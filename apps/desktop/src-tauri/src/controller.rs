@@ -437,6 +437,11 @@ impl Controller {
                 }
                 SourceKind::System
             }
+            // Only a suspicion, and capture goes on: say how to allow it, change nothing.
+            Warning::SystemAudioSilent => {
+                self.sink.emit(UiEvent::Error(error("system_audio_denied")));
+                return;
+            }
             Warning::CaptureLost(kind) => {
                 if kind == SourceKind::Mic {
                     self.sink.emit(UiEvent::Error(error("device_error")));

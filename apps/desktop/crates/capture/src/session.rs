@@ -75,6 +75,9 @@ pub enum Warning {
     NoEchoCancellation,
     /// A device went away or failed; that source is silent from now on.
     CaptureLost(SourceKind),
+    /// The system audio is nothing but silence although a call app is playing: the permission to
+    /// record it may be refused (macOS only). Capture goes on.
+    SystemAudioSilent,
 }
 
 /// Everything the shell hears from a session. `Stopped` is the last one: until then the session

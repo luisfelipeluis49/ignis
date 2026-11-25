@@ -2079,8 +2079,11 @@ version = "1.0.0"
 dependencies = [
  "cpal",
  "ignis-contracts",
+ "objc2",
  "objc2-core-audio",
+ "objc2-core-audio-types",
  "objc2-core-foundation",
+ "objc2-foundation",
  "windows",
 ]
 

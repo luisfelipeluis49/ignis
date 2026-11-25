@@ -110,7 +110,7 @@ unsafe fn read(
     (status == 0).then_some(size)
 }
 
-fn ids(
+pub(crate) fn ids(
     object: AudioObjectID,
     selector: AudioObjectPropertySelector,
     scope: AudioObjectPropertyScope,
@@ -141,7 +141,7 @@ fn ids(
     Some(list)
 }
 
-fn number(object: AudioObjectID, selector: AudioObjectPropertySelector) -> Option<u32> {
+pub(crate) fn number(object: AudioObjectID, selector: AudioObjectPropertySelector) -> Option<u32> {
     let mut value = 0u32;
     let out = NonNull::from(&mut value).cast();
     // SAFETY: `value` is 4 bytes, which is what is asked for.
@@ -149,7 +149,10 @@ fn number(object: AudioObjectID, selector: AudioObjectPropertySelector) -> Optio
     Some(value)
 }
 
-fn string(object: AudioObjectID, selector: AudioObjectPropertySelector) -> Option<String> {
+pub(crate) fn string(
+    object: AudioObjectID,
+    selector: AudioObjectPropertySelector,
+) -> Option<String> {
     let mut value: *mut CFString = std::ptr::null_mut();
     let out = NonNull::from(&mut value).cast();
     let size = size_of::<*mut CFString>() as u32;

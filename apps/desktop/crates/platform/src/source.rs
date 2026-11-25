@@ -15,6 +15,9 @@ pub enum SourceMessage {
     },
     /// The device went away or its stream failed.
     Lost(SourceKind),
+    /// The source runs but only silence arrives while there should be sound: the operating
+    /// system may be refusing access. Capture goes on.
+    Silent(SourceKind),
 }
 
 /// The queue every source of one session writes into. Memory only.
@@ -47,6 +50,10 @@ impl AudioSink {
 
     pub fn lost(&self) {
         let _ = self.queue.try_send(SourceMessage::Lost(self.kind));
+    }
+
+    pub fn silent(&self) {
+        let _ = self.queue.try_send(SourceMessage::Silent(self.kind));
     }
 }
 

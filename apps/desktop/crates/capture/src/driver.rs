@@ -204,6 +204,10 @@ impl Driver {
                 let _ = self.events.send(Event::Warning(Warning::CaptureLost(kind)));
                 Ok(())
             }
+            Output::Silent(_) => {
+                let _ = self.events.send(Event::Warning(Warning::SystemAudioSilent));
+                Ok(())
+            }
         }
     }
 
@@ -256,6 +260,9 @@ impl Driver {
                     }
                     Output::Lost(kind) => {
                         let _ = events.send(Event::Warning(Warning::CaptureLost(kind)));
+                    }
+                    Output::Silent(_) => {
+                        let _ = events.send(Event::Warning(Warning::SystemAudioSilent));
                     }
                 },
                 result = &mut attempts => return result,
