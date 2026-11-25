@@ -20,10 +20,12 @@ import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.t
 import { errorCode, type Log } from "../log.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
+import type { Notification } from "../workers/queue.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { FastPath } from "./fastpath.ts";
 import { newId } from "./ids.ts";
 import { devPack } from "./participants.ts";
+import { SessionRecord, type SlowPathDeps } from "./record.ts";
 import { Source } from "./source.ts";
 
 const CLOSE_REPLACED = 4001;
@@ -77,6 +79,8 @@ export interface Session {
   readonly sequences: Map<AudioSource, number>;
   /** Ids of the cards shown, so that card.feedback logs no id a client made up. */
   readonly shown: Set<string>;
+  /** What is kept for the slow path; null without one. */
+  readonly record: SessionRecord | null;
 }
 
 /** Counts only, across all sessions. */
@@ -188,10 +192,16 @@ export class Connection {
     this.socket.close(CLOSE_EXPIRED, "expired");
   }
 
+  /** An event of the slow path (13.2), for a socket of its user. */
+  notify({ type, payload }: Notification): void {
+    this.emit({ type, payload } as Pick<ServerEvent, "type" | "payload">);
+  }
+
   /** Ends capture for good: a session.stop message or POST /sessions/{id}/stop. */
   stop(): void {
     this.session.stoppedAt ??= this.context.now();
     const capture = this.endCapture();
+    void this.session.record?.finish();
     if (capture) this.sendState("stopped", capture);
   }
 
@@ -321,6 +331,7 @@ export class Connection {
             pack: devPack(companyId, id, userId),
             emit: (event) => this.emit(event),
             shown,
+            recorded: (intervention) => this.session.record?.intervention(intervention),
           });
     const capture: Capture = { mode, profile, sources, ready: false, fast };
     let unavailable = false;
@@ -337,7 +348,10 @@ export class Connection {
           if (this.capture === capture) this.emit({ type: "transcript.line", payload });
         },
         heard: (heard) => {
-          if (this.capture === capture) capture.fast?.hear(heard);
+          if (this.capture !== capture) return;
+          // First, so that a card of this sentence finds it.
+          this.session.record?.heard(heard);
+          capture.fast?.hear(heard);
         },
         unavailable: () => {
           if (this.capture !== capture || unavailable) return;
@@ -359,6 +373,7 @@ export class Connection {
     }
     if (this.capture !== capture) return;
     capture.ready = true;
+    this.session.record?.begin(mode);
     this.session.startedAt ??= now();
     log("session_started", { session_id: this.session.id, count: sources.size });
     this.sendState("active", capture);
@@ -385,6 +400,7 @@ export class Sessions {
   private readonly all = new Map<string, Session>();
   readonly frames: FrameCounters = { accepted: 0, rejected: 0 };
   private readonly context: Context;
+  private readonly slow: SlowPathDeps | undefined;
 
   constructor(
     asr: AsrAdapter,
@@ -393,7 +409,9 @@ export class Sessions {
     systemAsr: AsrAdapter = asr,
     limits: SessionLimits = DEFAULT_LIMITS,
     cards: CardOptions = defaultCards(),
+    slow?: SlowPathDeps,
   ) {
+    this.slow = slow;
     this.context = { asr, systemAsr, limits, log, frames: this.frames, now, cards };
   }
 
@@ -412,8 +430,10 @@ export class Sessions {
       .sort((a, b) => (a.stoppedAt ?? 0) - (b.stoppedAt ?? 0));
     for (const old of stopped.slice(0, -MAX_STOPPED_SESSIONS_PER_USER)) this.evict(old);
     if (own.length - stopped.length >= MAX_LIVE_SESSIONS_PER_USER) return null;
+    const id = newId("ses");
+    const scope = { company_id: identity.company_id, user_id: identity.user_id };
     const session: Session = {
-      id: newId("ses"),
+      id,
       companyId: identity.company_id,
       userId: identity.user_id,
       stoppedAt: null,
@@ -422,6 +442,7 @@ export class Sessions {
       startedAt: null,
       sequences: new Map(),
       shown: new Set(),
+      record: this.slow ? new SessionRecord(this.slow, this.context.log, scope, id) : null,
     };
     this.all.set(session.id, session);
     return session;
@@ -450,6 +471,8 @@ export class Sessions {
   private evict(session: Session): void {
     this.all.delete(session.id);
     session.connection?.expire();
+    // A session nobody came back to has stopped too.
+    void session.record?.finish();
     this.context.log("session_evicted", { session_id: session.id });
   }
 
@@ -464,5 +487,18 @@ export class Sessions {
   stop(session: Session): void {
     session.stoppedAt ??= this.context.now();
     session.connection?.stop();
+    void session.record?.finish();
+  }
+
+  /** To the sockets of that person in that company, and to nobody else. */
+  notify(notification: Notification): void {
+    for (const session of this.all.values())
+      if (session.companyId === notification.company_id && session.userId === notification.user_id)
+        session.connection?.notify(notification);
+  }
+
+  /** The gateway is going away: what the open sessions heard is handed on first. */
+  async finishAll(): Promise<void> {
+    await Promise.all([...this.all.values()].map((session) => session.record?.finish()));
   }
 }

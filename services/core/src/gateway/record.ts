@@ -1,0 +1,185 @@
+// What one session leaves for the slow path (AGENTS.md 7.4, 8.4, 9.1). It lives as long as the
+// session, across sockets, in memory only. Each turn hands on the user's own sentence, the records
+// of cards and the hints; at stop the rules that need the whole meeting (used with help, used on
+// your own) run here, so that other people's sentences never leave this process, and the buffer is
+// forgotten. Nothing here makes the fast path wait.
+import type { SessionMode } from "@ignis/contracts";
+import type { Intervention } from "../intelligence/types.ts";
+import { errorCode, type Log } from "../log.ts";
+import { meetingProposals, shownExpressions, usedOnYourOwn } from "../memory/index.ts";
+import type { LearningProposal, Utterance, WordCard } from "../memory/types.ts";
+import type { ReportOwnSentence } from "../models/types.ts";
+import type { Scope } from "../storage/db.ts";
+import type { Storage } from "../storage/index.ts";
+import type { Job, Publisher } from "../workers/queue.ts";
+import { endedAt, type Heard } from "./fastpath.ts";
+import { DEV_LANGUAGES } from "./participants.ts";
+
+export interface SlowPathDeps {
+  queue: Publisher;
+  storage: Storage;
+}
+
+export class SessionRecord {
+  private readonly deps: SlowPathDeps;
+  private readonly log: Log;
+  private readonly scope: Scope;
+  private readonly sessionId: string;
+  private mode: SessionMode = "meeting";
+  /** Wall clock, as the sentences' and cards' times are. */
+  private startedAt: number | null = null;
+  private said: Utterance[] = [];
+  private own = new Map<string, ReportOwnSentence>();
+  private interventions: Intervention[] = [];
+  private finished: Promise<void> | null = null;
+
+  constructor(deps: SlowPathDeps, log: Log, scope: Scope, sessionId: string) {
+    this.deps = deps;
+    this.log = log;
+    this.scope = scope;
+    this.sessionId = sessionId;
+  }
+
+  /** The first start decides the mode. */
+  begin(mode: SessionMode): void {
+    if (this.startedAt !== null) return;
+    this.mode = mode;
+    this.startedAt = Date.now();
+  }
+
+  heard(heard: Heard): void {
+    const { line, source, words } = heard;
+    if (this.finished || !line.final) return;
+    const ended_at = endedAt(heard);
+    const said: Utterance = {
+      segment_id: line.segment_id,
+      source,
+      user_id: line.speaker.user_id,
+      text: line.text,
+      language: line.language,
+      ended_at,
+    };
+    this.said.push(said);
+    // Only the user's own microphone is stored or reported (8.4).
+    if (!this.isOwn(said)) return;
+    this.own.set(said.segment_id, {
+      segment_id: said.segment_id,
+      text: said.text,
+      language: said.language,
+      words: words.map(({ text, confidence }) => ({ text, confidence })),
+    });
+    const first = words[0];
+    const last = words.at(-1);
+    const length = first && last ? Math.max(0, last.endMs - first.startMs) : 0;
+    this.publish({
+      ...this.base(),
+      type: "sentence",
+      sentence: {
+        ...said,
+        started_at: ended_at - length,
+        asr_confidence: words.length
+          ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
+          : null,
+        mode: this.mode,
+      },
+    });
+    this.hinted(said.segment_id);
+  }
+
+  intervention(intervention: Intervention): void {
+    if (this.finished) return;
+    this.interventions.push(intervention);
+    this.publish({ ...this.base(), type: "intervention", intervention });
+    // A suggestion repeats its hint's fields and teaches nothing by itself.
+    if (intervention.card) this.hinted(intervention.segment_id);
+  }
+
+  /** At stop, once: learning and the report are handed on and everything said is forgotten. */
+  finish(): Promise<void> {
+    if (this.finished) return this.finished;
+    const { said, own, interventions, startedAt, mode } = this;
+    this.said = [];
+    this.own = new Map();
+    this.interventions = [];
+    this.finished =
+      startedAt === null || mode !== "meeting"
+        ? Promise.resolve()
+        : this.stopped(said, own, interventions, startedAt).catch((error) => this.failed(error));
+    return this.finished;
+  }
+
+  private async stopped(
+    said: Utterance[],
+    own: Map<string, ReportOwnSentence>,
+    interventions: Intervention[],
+    startedAt: number,
+  ): Promise<void> {
+    const { user_id } = this.scope;
+    let cards: WordCard[] = [];
+    try {
+      // Cards saved in earlier sessions; without them only "used on your own" is lost.
+      cards = await this.deps.storage.forUser(this.scope).cards();
+    } catch (error) {
+      this.failed(error);
+    }
+    const proposals: LearningProposal[] = [
+      ...meetingProposals(interventions, said, user_id),
+      ...usedOnYourOwn(said, shownExpressions(interventions), new Date(startedAt), {
+        user_id,
+        cards,
+      }),
+    ];
+    const needed = new Map<string, { expression: string; meaning: string; times: number }>();
+    for (const { kind, shown, target_user_id, expression, meaning } of interventions) {
+      if (kind !== "word_hint" && kind !== "asked_answer") continue;
+      if (!shown || target_user_id !== user_id || !expression) continue;
+      const key = expression.toLowerCase();
+      const entry = needed.get(key) ?? { expression, meaning: meaning ?? "", times: 0 };
+      entry.times++;
+      needed.set(key, entry);
+    }
+    await this.deps.queue.publish({
+      ...this.base(),
+      type: "stopped",
+      mode: "meeting",
+      ...DEV_LANGUAGES,
+      proposals,
+      heard: heardBy(interventions),
+      sentences: [...own.values()],
+      words_needed: [...needed.values()],
+    });
+  }
+
+  /** DISCOVERED as soon as both the hint and its sentence are there. */
+  private hinted(segment_id: string): void {
+    const sentence = this.said.find((u) => u.segment_id === segment_id);
+    if (!sentence || this.mode !== "meeting") return;
+    const records = this.interventions.filter((i) => i.segment_id === segment_id);
+    const proposals = meetingProposals(records, [sentence], this.scope.user_id);
+    if (!proposals.length) return;
+    this.publish({ ...this.base(), type: "learning", proposals, heard: heardBy(records) });
+  }
+
+  private isOwn(said: Utterance): boolean {
+    return said.source === "mic" && said.user_id === this.scope.user_id;
+  }
+
+  private base() {
+    return { scope: this.scope, session_id: this.sessionId };
+  }
+
+  private publish(job: Job): void {
+    this.deps.queue.publish(job).catch((error) => this.failed(error));
+  }
+
+  private failed(error: unknown): void {
+    this.log("queue_failed", { session_id: this.sessionId, code: errorCode(error) });
+  }
+}
+
+/** The words each hint answered (13.3 `said`), by segment. */
+function heardBy(interventions: readonly Intervention[]): [string, string][] {
+  return interventions.flatMap(({ segment_id, card }) =>
+    card?.said ? [[segment_id, card.said] as [string, string]] : [],
+  );
+}

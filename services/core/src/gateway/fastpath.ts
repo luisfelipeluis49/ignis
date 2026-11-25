@@ -6,8 +6,8 @@
 // and no hint, and only "I did not understand" (7.1 case 9) goes to the judge. Rooms send "room"
 // audio, to which the rules of 7.3 apply as they are.
 //
-// Everything said is held in memory only and forgotten when the capture ends (8.4; interventions
-// are stored from M4). Of other people's sentences only the judge's window of six is kept.
+// Everything said here is held in memory only and forgotten when the capture ends (8.4). Of other
+// people's sentences only the judge's window of six is kept (record.ts keeps the session's).
 import type { AudioSource, Profile, ServerEvent, TranscriptLinePayload } from "@ignis/contracts";
 import type { AsrWord } from "../asr/types.ts";
 import { compile } from "../intelligence/compile.ts";
@@ -59,6 +59,8 @@ export interface FastPathContext {
   emit(event: Pick<ServerEvent, "type" | "payload">): void;
   /** Ids of the cards shown in this session, for card.feedback. It outlives the capture. */
   shown: Set<string>;
+  /** Every record, shown or dropped, for the slow path. */
+  recorded?(intervention: Intervention): void;
 }
 
 /** One transcript of one source, as the recogniser gave it. */
@@ -85,7 +87,7 @@ const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "
  * When the audio of a word (the last one said, by default) ended, on the wall clock; now when
  * that cannot be known. The deadlines count from here.
  */
-function endedAt(heard: Heard, said?: string | null): number {
+export function endedAt(heard: Heard, said?: string | null): number {
   const wanted = said && bare(said.split(" ").at(-1) ?? "");
   const word = wanted ? heard.words.findLast((w) => bare(w.text) === wanted) : undefined;
   const end = (word ?? heard.words.at(-1))?.endMs;
@@ -457,6 +459,7 @@ export class FastPath {
   }
 
   private record(intervention: Intervention): void {
+    this.context.recorded?.(intervention);
     this.interventions.push(intervention);
     if (this.interventions.length > MAX_INTERVENTIONS) this.interventions.shift();
   }
