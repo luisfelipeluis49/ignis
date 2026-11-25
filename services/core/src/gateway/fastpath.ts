@@ -2,10 +2,15 @@
 // the gate escalates go to the judge, and a card goes to the session's user when they are its
 // target. The gate and its cards never wait for a model: model calls are started and left.
 //
+// System audio (the far end of a desktop call) is never the user's own word: it gets no gate card
+// and no hint, and only "I did not understand" (7.1 case 9) goes to the judge. Rooms send "room"
+// audio, to which the rules of 7.3 apply as they are.
+//
 // Everything said is held in memory only and forgotten when the capture ends (8.4; interventions
 // are stored from M4). Of other people's sentences only the judge's window of six is kept.
 import type { AudioSource, Profile, ServerEvent, TranscriptLinePayload } from "@ignis/contracts";
 import type { AsrWord } from "../asr/types.ts";
+import { compile } from "../intelligence/compile.ts";
 import {
   type ContextPack,
   type DecisionSettings,
@@ -23,6 +28,8 @@ import {
   type TranscriptUpdate,
   wantsSuggestion,
 } from "../intelligence/index.ts";
+import { findPattern } from "../intelligence/matcher.ts";
+import { words } from "../intelligence/text.ts";
 import { errorCode } from "../log.ts";
 import type { ModelPort } from "../models/types.ts";
 import type { FastEvent, FastLog, FastLogFields } from "./fastlog.ts";
@@ -119,6 +126,10 @@ export class FastPath {
       // The recogniser port says nothing of the silence after the last word.
       silence_ms: 0,
     };
+    if (source === "system") {
+      if (final) this.hearSystem(heard, update);
+      return;
+    }
     const started = performance.now();
     const result = gate(update, this.context.pack);
     if (final || result.action === "FIRE")
@@ -159,25 +170,13 @@ export class FastPath {
     this.finished.add(segment_id);
     this.fired.delete(segment_id);
     const earlier = [...this.history];
-    this.remember({
-      segment_id,
-      source,
-      user_id: update.user_id,
-      speaker_label: update.speaker_label,
-      text: update.text,
-      language: update.language,
-      ended_at: Date.now(),
-    });
+    this.remember(update);
     const decided = this.interventions.find((i) => i.segment_id === segment_id);
     // A hint from a partial waited for the whole sentence.
     if (decided?.shown) this.suggest(decided, update);
 
-    // 9.3: a newer sentence of the same person makes the call in flight stale and takes its text.
     const waiting = this.pending.get(source);
-    const old =
-      waiting?.speaker === update.speaker_label && waiting.language === update.language
-        ? waiting
-        : undefined;
+    const old = this.sameTalk(waiting, update);
     // Carried text goes into the very next sentence or not at all.
     if (waiting?.stale) this.pending.delete(source);
     if (old) {
@@ -195,7 +194,41 @@ export class FastPath {
         : undefined;
     const reason = own ?? old?.reason;
     if (!reason) return;
-    const parts = [...(old?.parts ?? []), { segment_id, text: update.text }];
+    this.call(heard, update, reason, old, earlier);
+  }
+
+  /**
+   * A finished sentence of system audio. Unless it says that something was not understood it is
+   * only context: it is not judged, not folded into a call, and leaves the call in flight alone.
+   */
+  private hearSystem(heard: Heard, update: TranscriptUpdate): void {
+    this.finished.add(update.segment_id);
+    const earlier = [...this.history];
+    this.remember(update);
+    const said = words(update.text);
+    const patterns = compile(this.context.pack).not_understood.get(update.language) ?? [];
+    if (!patterns.some((pattern) => findPattern(pattern, said))) return;
+    if (!this.hasOwner(update, "context", earlier)) return;
+    const old = this.sameTalk(this.pending.get(update.source), update);
+    if (old) old.stale = true;
+    this.call(heard, update, "context", old, earlier);
+  }
+
+  /** 9.3: a newer sentence of the same person makes the call in flight stale and takes its text. */
+  private sameTalk(waiting: Pending | undefined, update: TranscriptUpdate): Pending | undefined {
+    return waiting?.speaker === update.speaker_label && waiting.language === update.language
+      ? waiting
+      : undefined;
+  }
+
+  private call(
+    heard: Heard,
+    update: TranscriptUpdate,
+    reason: EscalationReason,
+    old: Pending | undefined,
+    earlier: readonly HistorySentence[],
+  ): void {
+    const parts = [...(old?.parts ?? []), { segment_id: update.segment_id, text: update.text }];
     const call: Pending = {
       speaker: update.speaker_label,
       language: update.language,
@@ -208,8 +241,8 @@ export class FastPath {
 
   /**
    * 7.3: the judge sees only sentences a card could belong to. A person's own microphone, when
-   * they are learning the language or ask how to say something; of system audio only "I did not
-   * understand", whose card goes to the learner who spoke before.
+   * they are learning the language or ask how to say something; of unidentified speech only what
+   * needs context, whose card goes to the learner who spoke before.
    */
   private hasOwner(
     update: TranscriptUpdate,
@@ -288,7 +321,9 @@ export class FastPath {
         meeting_id: null,
         gate: { action: "ESCALATE", reason: call.reason },
       };
-      const hint = this.decide(sentence, answer, earlier);
+      // Whatever else the model finds in system audio is not the user's word.
+      const allowed = source !== "system" || answer.signal === "not_understood";
+      const hint = this.decide(sentence, allowed ? answer : null, earlier);
       if (hint?.shown) this.suggest(hint, sentence);
     };
     model.judge(request, budget).then(
@@ -410,8 +445,10 @@ export class FastPath {
     this.context.emit({ type: "card.cleared", payload: { intervention_id } });
   }
 
-  private remember(sentence: HistorySentence): void {
-    const all = [...this.history, sentence];
+  private remember(update: TranscriptUpdate): void {
+    const { segment_id, source, user_id, speaker_label, text, language } = update;
+    const sentence = { segment_id, source, user_id, speaker_label, text, language };
+    const all = [...this.history, { ...sentence, ended_at: Date.now() }];
     const kept = new Set([
       ...all.slice(-PREVIOUS),
       ...all.filter((s) => s.user_id === this.context.userId).slice(-OWN_KEPT),

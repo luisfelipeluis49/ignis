@@ -90,6 +90,7 @@ export function scriptedReport(facts: ScriptedFacts): string {
   const worst = Math.max(...gate.cold, ...gate.warm);
   return `${[
     `# Text benchmark, ${facts.date} (scripted judge, offline)`,
+    "**The judge answers are scripted into each item, so precision and recall here measure the gate and rules given perfect judge answers, not product accuracy.**",
     SYNTHETIC,
     "**These numbers measure the rules (gate and `decide()`), not any model.** The judge is scripted: each case carries the answer it gives and how long it takes. The recogniser is faked: each case is a final transcript; partials are not replayed. Where a label expects the gate alone there is no scripted answer, so a card the gate misses stays missed. No network call is made.",
     DEFINITIONS,

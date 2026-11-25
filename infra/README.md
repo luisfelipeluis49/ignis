@@ -41,7 +41,15 @@ Before the first apply, a human must:
    Deepgram in staging). Terraform creates them empty, and tasks cannot start without values.
    Before real audio is sent, confirm Deepgram's data retention terms and list it as a
    subprocessor (`AGENTS.md` 8.4).
-4. Once an image exists: push it to ECR and set `image_tag`, `service_commands` and
+4. Set `judge_model` to `<vendor>:<model>` (`anthropic`, `google` or `openai`). There is no
+   default (D-001), and a plan with tasks and no model fails. Apply with it, then set the value of
+   the one secret Terraform creates for that vendor, empty: `ignis-staging/ANTHROPIC_API_KEY`,
+   `ignis-staging/GEMINI_API_KEY` or `ignis-staging/OPENAI_API_KEY`. The judge receives what
+   people said, so before any real data:
+   - confirm the vendor is set to zero or minimal data retention (`AGENTS.md` 8.4);
+   - for Gemini, use the paid tier;
+   - list the vendor in the subprocessor list.
+5. Once an image exists: push it to ECR and set `image_tag`, `service_commands` and
    `desired_count`.
 
 What is deliberately absent:

@@ -44,21 +44,25 @@ resource "aws_ecs_task_definition" "service" {
       portMappings = [for p in [var.container_port] : { containerPort = p, protocol = "tcp" } if each.key == "gateway"]
 
       # Names from AGENTS.md 14.
-      environment = [
-        { name = "IGNIS_ENV", value = "staging" },
-        { name = "AWS_REGION", value = var.region },
-        { name = "REDIS_URL", value = "rediss://${aws_elasticache_replication_group.this.primary_endpoint_address}:6379" },
-        { name = "IGNIS_ASR_ENGINE", value = "deepgram" },
-        { name = "IGNIS_TTS_ENGINE", value = "fake" },
-      ]
+      environment = concat(
+        [
+          { name = "IGNIS_ENV", value = "staging" },
+          { name = "AWS_REGION", value = var.region },
+          { name = "REDIS_URL", value = "rediss://${aws_elasticache_replication_group.this.primary_endpoint_address}:6379" },
+          { name = "IGNIS_ASR_ENGINE", value = "deepgram" },
+          { name = "IGNIS_TTS_ENGINE", value = "fake" },
+        ],
+        [for model in [var.judge_model] : { name = "IGNIS_JUDGE_MODEL", value = model } if model != null && each.key == "gateway"],
+      )
 
-      # Only the gateway sends audio to the recogniser, so only it gets that key.
+      # Only the gateway calls the recogniser and the judge, so only it gets their keys.
       secrets = concat(
         [
           { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn },
           { name = "SESSION_SIGNING_KEY", valueFrom = aws_secretsmanager_secret.session_signing_key.arn },
         ],
         [for arn in [aws_secretsmanager_secret.deepgram_api_key.arn] : { name = "DEEPGRAM_API_KEY", valueFrom = arn } if each.key == "gateway"],
+        [for name, secret in aws_secretsmanager_secret.judge_api_key : { name = name, valueFrom = secret.arn } if each.key == "gateway"],
       )
 
       logConfiguration = {

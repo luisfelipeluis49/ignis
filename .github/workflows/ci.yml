@@ -139,6 +139,9 @@ jobs:
       # Same job, so that it reuses the image and the cargo cache. Fake recogniser, no keys.
       - name: End to end, capture library to transcript lines
         run: scripts/e2e.sh
+      # Its own dev stack, with the scripted judge: no keys.
+      - name: M3 demo, sentences to cards
+        run: scripts/demo-m3.sh
 
   # Build and test only: nothing is bundled, signed or published. These runners have no
   # microphone or system audio to speak of, so a green job is not "seen working".
