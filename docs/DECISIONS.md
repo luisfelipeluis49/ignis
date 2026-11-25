@@ -47,3 +47,14 @@ One line per new dependency, service or build step (`AGENTS.md` 17.7).
 | 2026-11-24 | Images `pgvector/pgvector:pg17`, `valkey/valkey:8.1` | pg 17, Valkey 8.1 | local services |
 | 2026-11-24 | `hashicorp/terraform` image, provider `hashicorp/aws` | 1.17.2, 6.74.0 | validate and mocked tests only; nothing applied |
 | 2026-11-24 | Compose-only variables `IGNIS_PG_PORT`, `IGNIS_VALKEY_PORT` | — | change local host ports (not in section 14) |
+
+Backend on Bun (after D-008):
+
+| Date | Dependency | Version | Why |
+|---|---|---|---|
+| 2026-11-25 | Bun (npm `bun`, only its install script approved), `oven/bun` image | 1.4.5 | backend runtime, test runner |
+| 2026-11-25 | `@types/bun` | 1.4.5 | types |
+| 2026-11-25 | `pg`, `iovalkey`, `@types/pg` | 8.23.1, 0.4.0, 8.23.1 | Postgres and Valkey clients |
+| 2026-11-25 | Variables outside section 14: `PORT`, `HOST`, `IGNIS_API_URL`, `IGNIS_SAY_TIMEOUT_MS`, `DO_NOT_TRACK` | — | server binding, dev scripts, Bun telemetry off |
+
+`ws`, `fastify` and Vitest in `services/core`, listed under D-006, were removed with D-008.
