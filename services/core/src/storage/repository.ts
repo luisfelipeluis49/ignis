@@ -9,6 +9,7 @@ import type {
   Language,
   LearningState,
   ReportBody,
+  SessionMode,
   Signal,
 } from "@ignis/contracts";
 import { words } from "../intelligence/text.ts";
@@ -23,12 +24,15 @@ export interface SentenceToStore extends Utterance {
   asr_confidence: number | null;
   speaker_label?: string | null;
   meeting_id?: string | null;
+  /** "meeting" when absent. Both are kept for the same days (D-031). */
+  mode?: SessionMode;
 }
 
 export interface StoredSentence extends Utterance {
   user_id: string;
   started_at: number;
   asr_confidence: number | null;
+  mode: SessionMode;
 }
 
 export interface WordMoment {
@@ -217,8 +221,8 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       await run((tx) =>
         tx.query(
           `INSERT INTO utterances (company_id, id, session_id, meeting_id, user_id, speaker_label,
-             text, language, started_at, ended_at, asr_confidence, expires_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             text, language, started_at, ended_at, asr_confidence, expires_at, mode)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            ON CONFLICT (company_id, id) DO NOTHING`,
           [
             company,
@@ -233,6 +237,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
             new Date(sentence.ended_at),
             sentence.asr_confidence,
             new Date(sentence.ended_at + retentionDays * DAY_MS),
+            sentence.mode ?? "meeting",
           ],
         ),
       );
@@ -243,7 +248,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       const session = uuid(session_id, "session_id");
       const found = await run((tx) =>
         tx.query(
-          `SELECT id, user_id, text, language, started_at, ended_at, asr_confidence
+          `SELECT id, user_id, text, language, started_at, ended_at, asr_confidence, mode
              FROM utterances WHERE session_id = $1 AND expires_at > now()
             ORDER BY ended_at, id`,
           [session],
@@ -258,6 +263,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         started_at: row.started_at.getTime(),
         ended_at: row.ended_at.getTime(),
         asr_confidence: row.asr_confidence,
+        mode: row.mode,
       }));
     },
 

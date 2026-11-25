@@ -398,6 +398,9 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     const recent = sentence({ started_at: NOW - 29 * DAY, ended_at: NOW - 29 * DAY });
     await repo.saveSentence(s, old);
     await repo.saveSentence(s, recent);
+    const practised = newUuid();
+    await repo.saveSentence(practised, sentence({ mode: "practice" }));
+    expect(await repo.sentences(practised)).toMatchObject([{ mode: "practice" }]);
     const oldReport = await repo.saveReport(s, report, new Date(NOW - 400 * DAY));
     // Expired data is not readable even before the purge.
     expect((await repo.sentences(s)).map((r) => r.segment_id)).toEqual([recent.segment_id]);
@@ -414,7 +417,9 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     expect(await storage.purgeExpired()).toEqual({ utterances: 2, reports: 1 });
     expect(await storage.purgeExpired()).toEqual({ utterances: 0, reports: 0 });
     const left = await query(urlFor(database), "SELECT id FROM utterances ORDER BY ended_at");
-    expect(left.rows.map((r) => r.id)).toEqual([recent.segment_id, own.segment_id]);
+    expect(left.rows).toHaveLength(3);
+    expect(left.rows.map((r) => r.id)).toContain(recent.segment_id);
+    expect(left.rows.map((r) => r.id)).toContain(own.segment_id);
     const reports = await query(urlFor(database), "SELECT id FROM conversation_reports");
     expect(reports.rows).toEqual([{ id: reportId }]);
   });
