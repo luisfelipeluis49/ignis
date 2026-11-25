@@ -5,6 +5,8 @@
 export interface LogFields {
   service?: string;
   session_id?: string;
+  segment_id?: string;
+  source?: "mic" | "system";
   user_id?: string;
   company_id?: string;
   method?: string;
@@ -20,6 +22,8 @@ export interface LogFields {
 const ALLOWED: readonly (keyof LogFields)[] = [
   "service",
   "session_id",
+  "segment_id",
+  "source",
   "user_id",
   "company_id",
   "method",

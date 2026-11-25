@@ -38,7 +38,30 @@ describe("config", () => {
     expect(() => loadGatewayConfig({ ...env, SESSION_SIGNING_KEY: "short" })).toThrow(
       "SESSION_SIGNING_KEY must be at least 32 characters",
     );
-    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "deepgram" })).toThrow("fake");
+    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "soniox" })).toThrow("deepgram");
+    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "deepgram" })).toThrow(
+      "DEEPGRAM_API_KEY",
+    );
+    expect(() => loadGatewayConfig({ ...env, IGNIS_SESSION_MAX_MINUTES: "0" })).toThrow(
+      "IGNIS_SESSION_MAX_MINUTES",
+    );
+  });
+  it("reads the recogniser and the session limits", () => {
+    expect(loadGatewayConfig(env)).toMatchObject({
+      asr: { engine: "fake" },
+      limits: { maxMs: 180 * 60_000, silencePauseMs: 10 * 60_000 },
+    });
+    const config = loadGatewayConfig({
+      ...env,
+      IGNIS_ASR_ENGINE: "deepgram",
+      DEEPGRAM_API_KEY: "k",
+      IGNIS_SESSION_MAX_MINUTES: "60",
+      IGNIS_SILENCE_PAUSE_MINUTES: "5",
+    });
+    expect(config).toMatchObject({
+      asr: { engine: "deepgram", apiKey: "k" },
+      limits: { maxMs: 3_600_000, silencePauseMs: 300_000 },
+    });
   });
 });
 

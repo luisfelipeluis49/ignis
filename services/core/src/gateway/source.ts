@@ -1,0 +1,237 @@
+// One audio source of a capture: its decoder, its recogniser stream and its sentences.
+// Audio is accepted only while the capture lives; `close` discards everything not yet handed to
+// the recogniser. Nothing is kept, logged or written.
+import type { AudioSource, TranscriptLinePayload } from "@ignis/contracts";
+import type { AsrAdapter, AsrResult, AsrStream } from "../asr/types.ts";
+import { errorCode, type Log, type LogFields } from "../log.ts";
+import { type Decoded, SourceDecoder } from "./audio.ts";
+import { newId } from "./ids.ts";
+
+const LANGUAGE_PAIR = "en__pt-BR";
+const KEYTERMS = ["Ignis"];
+const BYTES_PER_MS = 32;
+/** Frames held while the decoder and recogniser open: 5 s. */
+const MAX_QUEUED_FRAMES = 250;
+export const REOPEN_AFTER_MS = 5000;
+/** How far back an audio offset can be traced to its arrival: about a minute of frames. */
+const MAX_ARRIVALS = 3000;
+
+export interface SourceContext {
+  sessionId: string;
+  userId: string;
+  source: AudioSource;
+  asr: AsrAdapter;
+  log: Log;
+  now: () => number;
+  line(payload: TranscriptLinePayload): void;
+  /** The recogniser could not be reopened, or was lost. */
+  unavailable(): void;
+}
+
+export class Source {
+  private readonly context: SourceContext;
+  private decoder: SourceDecoder | null = null;
+  private stream: AsrStream | null = null;
+  private opening = false;
+  private closed = false;
+  private queued: { sequence: number; packet: Uint8Array }[] = [];
+  private segment: { id: string; partialLogged: boolean } | null = null;
+  /** When speech was last heard, on the session clock. */
+  private lastSpeechAt: number;
+  private failedAt = Number.NEGATIVE_INFINITY;
+  /** The recogniser was closed for silence. */
+  private paused = false;
+  /** Audio position in the current stream and when it arrived, for stage timings. */
+  private sentMs = 0;
+  private arrivals: { endMs: number; at: number }[] = [];
+  private reportedBadPacket = false;
+
+  constructor(context: SourceContext) {
+    this.context = context;
+    this.lastSpeechAt = context.now();
+  }
+
+  /** Opens the decoder and the recogniser. Frames that arrive meanwhile wait for `flush`. */
+  async open(): Promise<void> {
+    this.opening = true;
+    try {
+      const [decoder, stream] = await Promise.allSettled([
+        this.decoder ?? SourceDecoder.create(),
+        this.context.asr.open(LANGUAGE_PAIR, [...KEYTERMS]),
+      ]);
+      if (decoder.status === "fulfilled") this.decoder = decoder.value;
+      if (stream.status === "fulfilled") this.stream = stream.value;
+      // Stopped meanwhile: what has just opened is closed at once.
+      if (this.closed) return this.release();
+      if (decoder.status === "rejected") throw decoder.reason;
+      if (stream.status === "rejected") throw stream.reason;
+      this.sentMs = 0;
+      this.arrivals = [];
+      void this.transcribe(stream.value);
+    } finally {
+      this.opening = false;
+    }
+  }
+
+  /** Hands on what waited for `open`. */
+  flush(): void {
+    for (const { sequence, packet } of this.queued.splice(0)) this.decode(sequence, packet);
+  }
+
+  frame(sequence: number, packet: Uint8Array): void {
+    if (this.closed) return;
+    this.speech();
+    if (this.opening || !this.stream || this.queued.length) {
+      this.queued.push({ sequence, packet: new Uint8Array(packet) });
+      if (this.queued.length > MAX_QUEUED_FRAMES) this.queued.shift();
+      return;
+    }
+    this.decode(sequence, packet);
+  }
+
+  /** The client heard someone, or sent audio: a recogniser that is not there comes back. */
+  speech(): void {
+    if (this.closed) return;
+    const now = this.context.now();
+    this.lastSpeechAt = now;
+    if (this.stream || this.opening || now - this.failedAt < REOPEN_AFTER_MS) return;
+    const resumed = this.paused;
+    this.paused = false;
+    void this.open().then(
+      () => {
+        if (this.closed) return;
+        if (resumed) this.log("asr_resumed");
+        this.flush();
+      },
+      (error) => this.fail("asr_open_failed", error),
+    );
+  }
+
+  /** After a long silence the recogniser stream is closed; the session goes on. */
+  pauseIfSilent(silenceMs: number): void {
+    if (this.closed || !this.stream) return;
+    if (this.context.now() - this.lastSpeechAt < silenceMs) return;
+    this.paused = true;
+    this.dropStream();
+    this.log("asr_paused");
+  }
+
+  /** The recogniser stream, if one is open. */
+  get recogniser(): AsrStream | null {
+    return this.stream;
+  }
+
+  close(): void {
+    this.closed = true;
+    this.release();
+  }
+
+  private release(): void {
+    this.queued = [];
+    this.arrivals = [];
+    this.dropStream();
+    this.decoder?.free();
+    this.decoder = null;
+  }
+
+  private dropStream(): void {
+    const stream = this.stream;
+    this.stream = null;
+    this.segment = null;
+    void stream?.close().catch((error) => this.log("asr_failed", { code: errorCode(error) }));
+  }
+
+  private fail(event: string, error: unknown): void {
+    if (this.closed) return;
+    this.failedAt = this.context.now();
+    this.queued = [];
+    this.dropStream();
+    this.log(event, { code: errorCode(error) });
+    this.context.unavailable();
+  }
+
+  private decode(sequence: number, packet: Uint8Array): void {
+    const stream = this.stream;
+    if (!stream || !this.decoder) return;
+    let decoded: Decoded | null = null;
+    try {
+      decoded = this.decoder.decode(sequence, packet);
+    } catch (error) {
+      this.log("decode_failed", { code: errorCode(error) });
+    }
+    if (!decoded) {
+      if (!this.reportedBadPacket) this.log("decode_failed", { code: "bad_packet" });
+      this.reportedBadPacket = true;
+      return;
+    }
+    if (decoded.concealed) this.log("frames_concealed", { count: decoded.concealed });
+    for (const pcm of decoded.pcm) {
+      this.sentMs += pcm.byteLength / BYTES_PER_MS;
+      this.arrivals.push({ endMs: this.sentMs, at: performance.now() });
+      if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.shift();
+      void stream.send(pcm).catch((error) => this.log("asr_failed", { code: errorCode(error) }));
+    }
+  }
+
+  private async transcribe(stream: AsrStream): Promise<void> {
+    try {
+      for await (const result of stream.results()) {
+        if (this.stream !== stream) return;
+        this.line(result);
+      }
+      if (this.stream === stream) this.fail("asr_failed", new Error("ended"));
+    } catch (error) {
+      if (this.stream === stream) this.fail("asr_failed", error);
+    }
+  }
+
+  private line(result: AsrResult): void {
+    if (!result.text) return;
+    this.segment ??= { id: newId("seg"), partialLogged: false };
+    const segment = this.segment;
+    const final = result.kind === "final";
+    if (final) this.segment = null;
+    this.context.line({
+      segment_id: segment.id,
+      speaker: this.speaker(result),
+      text: result.text,
+      language: result.language,
+      at: new Date().toISOString(),
+      final,
+    });
+    // Stage timings (16.3): the first partial and the final of each sentence.
+    if (!final && segment.partialLogged) return;
+    segment.partialLogged = true;
+    const ms = this.since(result.words.at(-1)?.endMs);
+    this.log(final ? "asr_final" : "asr_partial", {
+      segment_id: segment.id,
+      chars: result.text.length,
+      ...(ms === undefined ? {} : { ms }),
+    });
+  }
+
+  /** Time from the arrival of the audio at `endMs` to now. */
+  private since(endMs: number | undefined): number | undefined {
+    // Offsets are rounded by recognisers: a millisecond of slack.
+    if (endMs === undefined || endMs > this.sentMs + 1) return undefined;
+    const arrival = this.arrivals.find((entry) => entry.endMs >= endMs - 1);
+    return arrival && Math.round(performance.now() - arrival.at);
+  }
+
+  // A microphone is its owner (8.5). System audio is other people, never identified: only the
+  // recogniser's numbering tells them apart (D-010).
+  private speaker(result: AsrResult): TranscriptLinePayload["speaker"] {
+    const { source, userId } = this.context;
+    if (source !== "system") return { user_id: userId, label: userId };
+    const counts = new Map<number, number>();
+    for (const { speaker } of result.words)
+      if (speaker !== undefined) counts.set(speaker, (counts.get(speaker) ?? 0) + 1);
+    const most = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    return { user_id: null, label: `Other speaker ${most + 1}` };
+  }
+
+  private log(event: string, fields: LogFields = {}): void {
+    const { sessionId, source } = this.context;
+    this.context.log(event, { session_id: sessionId, source, ...fields });
+  }
+}

@@ -2,7 +2,8 @@
 # Starts Postgres and Valkey (infra/compose.yaml) and the backend with fakes. No keys needed.
 # Runs in the foreground; Ctrl-C stops the backend (the containers stay up: see reset.sh).
 # Optional: PORT (8080), IGNIS_PG_PORT (5432), IGNIS_VALKEY_PORT (6379),
-# COMPOSE_PROJECT_NAME (ignis). No web app in M0.
+# COMPOSE_PROJECT_NAME (ignis), IGNIS_ASR_ENGINE (fake; deepgram needs DEEPGRAM_API_KEY).
+# No web app yet.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,7 +40,8 @@ export IGNIS_ENV=dev
 export HOST=127.0.0.1
 export DATABASE_URL="postgresql://ignis:ignis_dev_only@127.0.0.1:$IGNIS_PG_PORT/ignis"
 export REDIS_URL="redis://127.0.0.1:$IGNIS_VALKEY_PORT"
-export IGNIS_ASR_ENGINE=fake
+# deepgram sends the audio to Deepgram and costs money; the default never does.
+export IGNIS_ASR_ENGINE="${IGNIS_ASR_ENGINE:-fake}"
 export IGNIS_TTS_ENGINE=fake
 SESSION_SIGNING_KEY="$(<"$state/signing-key")"
 export SESSION_SIGNING_KEY

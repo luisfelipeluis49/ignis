@@ -4,7 +4,7 @@ import { type ClientMessage, type ServerEvent, validateServerEvent } from "@igni
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import type { IgnisEnv } from "../src/config.ts";
-import { createGateway } from "../src/gateway/server.ts";
+import { createGateway, type GatewayOptions } from "../src/gateway/server.ts";
 import { createLog } from "../src/log.ts";
 
 export const KEY = "test-only-signing-key-0123456789abcdef";
@@ -12,7 +12,11 @@ export const KEY = "test-only-signing-key-0123456789abcdef";
 export const token = (user = "usr_ana", company = "cmp_dev") =>
   signToken({ company_id: company, user_id: user, role: "member" }, KEY);
 
-export async function startGateway(env: IgnisEnv = "dev", check = async () => {}) {
+export async function startGateway(
+  env: IgnisEnv = "dev",
+  check = async () => {},
+  options: Partial<Pick<GatewayOptions, "asr" | "systemAsr" | "limits">> = {},
+) {
   /** Session expiry reads this clock, which only moves when a test moves it. */
   const clock = { now: 0 };
   const logs: string[] = [];
@@ -21,6 +25,7 @@ export async function startGateway(env: IgnisEnv = "dev", check = async () => {}
     signingKey: KEY,
     dependencies: { check },
     asr: new FakeAsr(),
+    ...options,
     log: createLog((line) => logs.push(line)),
     now: () => clock.now,
   });
