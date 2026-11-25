@@ -211,7 +211,9 @@ describe("generated types and declarations", () => {
 
   it("index.d.ts declares exactly what index.js exports", () => {
     const declarations = readFileSync(new URL("../src/index.d.ts", import.meta.url), "utf8");
-    const declared = [...declarations.matchAll(/^export declare const (\w+)/gm)].map((m) => m[1]);
+    const declared = [
+      ...declarations.matchAll(/^export declare (?:const|class|function) (\w+)/gm),
+    ].map((m) => m[1]);
     expect(declared.sort()).toEqual(Object.keys(contracts).sort());
   });
 });

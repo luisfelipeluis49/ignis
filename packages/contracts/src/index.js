@@ -1,5 +1,5 @@
 /* @ts-self-types="./index.d.ts" */
-// Runtime entry of @ignis/contracts: plain ESM, loadable by Node 22, Deno 2 and bundlers.
+// Runtime entry of @ignis/contracts: plain ESM, loadable by Bun, Node 22 and bundlers.
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import clientMessages from "../schema/client-messages.schema.json" with { type: "json" };
@@ -26,6 +26,46 @@ export const FRAME_HEADER_BYTES = 5;
 export const FRAME_DURATION_MS = 20;
 export const FRAME_SAMPLE_RATE_HZ = 16000;
 export const FRAME_CHANNELS = 1;
+
+// Provisional, because 13.1 does not say: the sequence is unsigned big-endian, and audio down
+// (source 0x10) uses the same header. rust/src/frame.rs does the same; vectors/frames.json
+// holds both to it.
+const SOURCE_BYTES = new Set(Object.values(FRAME_SOURCE));
+const MAX_SEQUENCE = 0xffffffff;
+
+export class FrameError extends Error {
+  constructor(code) {
+    super(code === "too_short" ? "frame too short" : "unknown frame source");
+    this.name = "FrameError";
+    this.code = code;
+  }
+}
+
+export function encodeFrame(source, sequence, packet) {
+  if (!SOURCE_BYTES.has(source)) throw new FrameError("unknown_source");
+  if (!Number.isInteger(sequence) || sequence < 0 || sequence > MAX_SEQUENCE) {
+    throw new RangeError("frame sequence must be an unsigned 32-bit integer");
+  }
+  if (packet.length === 0) throw new FrameError("too_short");
+  const frame = new Uint8Array(FRAME_HEADER_BYTES + packet.length);
+  frame[0] = source;
+  new DataView(frame.buffer).setUint32(1, sequence, false);
+  frame.set(packet, FRAME_HEADER_BYTES);
+  return frame;
+}
+
+export function decodeFrame(bytes) {
+  if (bytes.length <= FRAME_HEADER_BYTES) throw new FrameError("too_short");
+  const source = bytes[0];
+  if (!SOURCE_BYTES.has(source)) throw new FrameError("unknown_source");
+  // The offset matters: socket buffers are often views into a larger pool.
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return {
+    source,
+    sequence: view.getUint32(1, false),
+    packet: bytes.subarray(FRAME_HEADER_BYTES),
+  };
+}
 
 const values = (name) => Object.freeze([...common.$defs[name].enum]);
 export const SESSION_MODES = values("SessionMode");
