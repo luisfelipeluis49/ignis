@@ -62,7 +62,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. Its stated reason (faster and more reliable, especially with WebSockets) is marked [A]: not measured here; the M1 load test should check it. Bun was not measured: Opus decode (M1), `onnxruntime-node` and Smart Turn (M5) are unproven on it. Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
 2. *(Closed by D-009.)*
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
-4. **Unspecified bodies:** `/me`, `/me/words`, `/me/digest`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field.
+4. **Unspecified bodies:** `/me`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field. (`/me/words`, `/me/reports`, `/me/digest`: closed by D-012.)
 5. *(Closed by D-011: UUIDs.)*
 6. **Contract choices made in T1, to confirm:** `Card.expression`, `meaning`, `example`, `said` and `meeting_id` are nullable; every field shown in an example is required (including `meeting_hint`); `card.feedback.verdict` values come from 11.3; `client.kind`, `session.stop.reason` and `error.code` are free strings; frame sequence byte order and the down-audio header are not specified by 13.1; `doa.energy` range and the `at_ms` clock are undefined.
 7. **Housekeeping:** the worktree `.claude/worktrees/agent-af93f6d8b2a5be50a` holds uncommitted formatter changes to copies of `AGENTS.md` and `docs/` (not on main). Safe to discard by hand.

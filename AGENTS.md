@@ -971,6 +971,18 @@ GET  /health, /ready
 POST /dev/sessions/{id}/say  { text, speaker_user_id, source }    dev only: inject a final transcript
 ```
 
+Replies (D-012):
+
+```text
+GET /me/words      → { items: [LearningEvent], next_cursor }
+GET /me/reports    → { items: [{ report_id, session_id, created_at }], next_cursor }
+GET /me/reports/{id} → { report_id, session_id, created_at, body: ConversationReport.body }
+GET /me/digest     → { week, meetings, words_needed: [{ expression, meaning, times }],
+                       moved: [{ expression, language, from, to }], encouragement }
+```
+
+`next_cursor` is null on the last page; `from` is null for a word first saved that week. The digest carries no score.
+
 Errors: JSON `{ code, message }` with 400, 401, 403, 404, 409, 422, 429. Authorization is enforced in the backend and in the database (row-level security), never by hiding things in a client.
 
 ### 13.6 Internal ports (TypeScript)

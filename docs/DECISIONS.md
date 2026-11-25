@@ -15,6 +15,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-009 | 2026-11-25 | **M1 signs in with minted development tokens** pasted into the app; no sign-in endpoints in M1. Email magic link arrives with M6, when users and members exist; its endpoints are defined by a contracts task then | 10.9, 13.5, 15 |
 | D-010 | 2026-11-25 | **System-audio lines go to the session owner's own panel**, `user_id` null, labelled "Other speaker N", not stored. Reads 13.2's "speaker's own socket" as applying to people on Ignis (F2, M1) | 8.4, 8.5, 13.2 |
 | D-011 | 2026-11-25 | **Ids are UUIDs** in the database and in real data; prefixed ids such as `usr_ana` in 13 are readable examples only. Section 11 stays as written | 11, 13 |
+| D-012 | 2026-11-25 | **Reply formats** for `/me/words` and `/me/reports` (`{items, next_cursor}`; words keep `?state=`), `/me/reports/{id}` (`{report_id, session_id, created_at, body}`) and `/me/digest` (`{week, meetings, words_needed, moved:[{expression, language, from, to}], encouragement}`). No scores | 13.5 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
