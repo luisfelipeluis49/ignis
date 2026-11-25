@@ -52,6 +52,18 @@ importers:
         specifier: 5.1.1
         version: 5.1.1(@types/node@22.20.5)(jsdom@26.1.0)(vite@8.3.8(@types/node@22.20.5))
 
+  bench/audio:
+    devDependencies:
+      '@types/bun':
+        specifier: 1.4.5
+        version: 1.4.5
+      bun:
+        specifier: 1.4.5
+        version: 1.4.5
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
   packages/contracts:
     dependencies:
       ajv:
