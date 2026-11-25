@@ -24,3 +24,13 @@ Values used so that development can proceed while a question in `AGENTS.md` 20.2
 ## Dependencies added
 
 One line per new dependency, service or build step (`AGENTS.md` 17.7).
+
+| Date | Dependency | Version | Why |
+|---|---|---|---|
+| 2026-11-24 | pnpm (via corepack) | 11.29.0 | workspace; corepack could not launch 12.x |
+| 2026-11-24 | TypeScript | 7.0.2 | type-check |
+| 2026-11-24 | Biome | 2.6.8 | lint and format |
+| 2026-11-24 | Vitest (+ vite 8.3.8) | 5.1.1 | tests for contracts and client packages |
+| 2026-11-24 | ajv, ajv-formats | 8.20.0, 3.0.1 | contract validators. Needs CSP `unsafe-eval` in browser clients as built (revisit in M1: precompiled validators) |
+| 2026-11-24 | json-schema-to-typescript | 16.0.0 | generated contract types |
+| 2026-11-24 | @types/node | 22.20.5 | types |
