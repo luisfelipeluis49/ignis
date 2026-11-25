@@ -102,3 +102,5 @@ M3 desktop cards (provisional): card lifetime is `expires_at` minus the envelope
 
 M3 models: `IGNIS_JUDGE_MODEL=fake:<file>` selects a scripted fake (dev); live model tests need the key plus `IGNIS_LIVE_<VENDOR>_MODEL`; no new dependency (plain fetch). Gate defaults: confidence threshold 0.5; serious talk is held by a small cue list.
 | 2026-11-25 | Package `@ignis/bench-text` (dev only, pinned bun/types/typescript); CI text benchmark; `scripts/bench.sh` defaults to `text`; baseline prompt `bench/text/prompts/baseline.v1.md`; audio spend ledger shared | — | M3 text benchmark and bake-off runner. Adapters do not stream, so latency is to the complete answer |
+
+M4 report writing: new dev package `@ignis/bench-report`; `IGNIS_REPORT_MODEL=<vendor>:<model>` (fake in dev only, no fallback); provisional `MIN_WORD_CONFIDENCE=0.7` (words without a confidence count as low); 8192 output tokens, 60 s budget. Learning rules (provisional): a state never moves down; only shown hints add moments; the hinted sentence does not count as one of the "next three"; a `not_understood` hint saves nothing; the 13.6 functions take context arguments.
