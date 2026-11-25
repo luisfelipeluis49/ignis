@@ -1,0 +1,59 @@
+// What a worker does with one entry of the queue (AGENTS.md 9.1, 7.4, 7.7). Every step is safe to
+// run again: sentences and records are kept once, a segment moves a card once, and a session has
+// one report.
+import type { Log } from "../log.ts";
+import { toLearningEvent } from "../memory/index.ts";
+import type { ModelPort } from "../models/types.ts";
+import type { Storage } from "../storage/index.ts";
+import type { Job, Notify } from "./queue.ts";
+import { generateReport } from "./report/index.ts";
+
+export interface SlowPathOptions {
+  storage: Storage;
+  /** The report model: createModel(loadReportModelConfig(...)). */
+  model: Pick<ModelPort, "report">;
+  log: Log;
+}
+
+export function slowPath({ storage, model, log }: SlowPathOptions) {
+  return async function handle(job: Job, notify: Notify): Promise<void> {
+    const { scope, session_id } = job;
+    const repository = storage.forUser(scope);
+    if (job.type === "sentence") {
+      await repository.saveSentence(session_id, job.sentence);
+      return;
+    }
+    if (job.type === "intervention") {
+      await repository.saveIntervention(job.intervention);
+      return;
+    }
+
+    const cards = await repository.applyLearning(session_id, job.proposals, new Map(job.heard));
+    // To that user's own sockets, if any is open (D-019: otherwise they fetch).
+    for (const card of cards)
+      await notify({ ...scope, type: "learning_event.updated", payload: toLearningEvent(card) });
+    // Practice has no report here (7.5 gives spoken feedback).
+    if (job.type !== "stopped" || job.mode !== "meeting") return;
+
+    // A second delivery must not ask the model again.
+    let report_id = (await repository.reports()).find(
+      (r) => r.session_id === session_id,
+    )?.report_id;
+    if (!report_id) {
+      const body = await generateReport(
+        {
+          session_id,
+          learning_language: job.learning_language,
+          native_language: job.native_language,
+          sentences: job.sentences,
+          words_needed: job.words_needed,
+        },
+        // No company settings until M6: reports are on.
+        { model, enabled: true, log },
+      );
+      if (!body) return;
+      report_id = (await repository.saveReport(session_id, body)).report_id;
+    }
+    await notify({ ...scope, type: "report.ready", payload: { report_id, session_id } });
+  };
+}

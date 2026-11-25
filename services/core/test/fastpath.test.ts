@@ -7,7 +7,17 @@ import { FastPath } from "../src/gateway/fastpath.ts";
 import { devPack } from "../src/gateway/participants.ts";
 import { DEFAULT_SETTINGS } from "../src/intelligence/index.ts";
 import { type ScriptEntry, ScriptedModel } from "../src/models/scripted.ts";
-import { Client, eventually, type Gateway, KEY, STOP, startGateway, token } from "./helpers.ts";
+import {
+  ANA,
+  BEN,
+  Client,
+  eventually,
+  type Gateway,
+  KEY,
+  STOP,
+  startGateway,
+  token,
+} from "./helpers.ts";
 
 const SWITCH = "I need to adiar my meeting tomorrow.";
 const SWITCHED = "I need to postpone my meeting tomorrow.";
@@ -44,7 +54,7 @@ async function start(script: ScriptEntry[] = [], decision = {}) {
   return model;
 }
 
-async function join(user = "usr_ana") {
+async function join(user = ANA) {
   const auth = token(user);
   const session = await gateway.createSession(auth);
   const client = await Client.open(session.stream_url, auth);
@@ -78,7 +88,7 @@ describe("fast path", () => {
       kind: "word_hint",
       signal: "code_switch",
       expression: "postpone",
-      targets: ["usr_ana"],
+      targets: [ANA],
       tier: 1,
     });
     const suggestion = await ana.client.next("suggestion.shown");
@@ -179,7 +189,7 @@ describe("fast path", () => {
     await ana.say(before);
     await ana.say(asks, "system");
     const card = await ana.client.next("card.shown");
-    expect(card.payload).toMatchObject({ signal: "not_understood", targets: ["usr_ana"] });
+    expect(card.payload).toMatchObject({ signal: "not_understood", targets: [ANA] });
     // Another person's words are not put right.
     expect(model.calls.filter((call) => call.task === "suggest")).toEqual([]);
   });
@@ -273,8 +283,8 @@ describe("fast path", () => {
 
   it("sends nothing to a second user", async () => {
     await start([{ text: SWITCH, suggest: { answer: SWITCHED } }], { card_ttl_ms: 100 });
-    const ana = await join("usr_ana");
-    const ben = await join("usr_ben");
+    const ana = await join(ANA);
+    const ben = await join(BEN);
     await ana.say(SWITCH);
     await ana.client.next("card.shown");
     await ana.client.next("suggestion.shown");
@@ -323,9 +333,9 @@ describe("partials", () => {
     const events: string[] = [];
     const path = new FastPath({
       sessionId: "ses_1",
-      userId: "usr_ana",
+      userId: ANA,
       profile: "team",
-      pack: devPack("cmp_dev", "ses_1", "usr_ana"),
+      pack: devPack("cmp_dev", "ses_1", ANA),
       model,
       settings: DEFAULT_SETTINGS,
       log: () => {},
@@ -336,7 +346,7 @@ describe("partials", () => {
       path.hear({
         line: {
           segment_id: "seg_1",
-          speaker: { user_id: "usr_ana", label: "usr_ana" },
+          speaker: { user_id: ANA, label: ANA },
           text,
           language: "en",
           at: new Date().toISOString(),
@@ -366,9 +376,9 @@ describe("system audio partials", () => {
     const events: string[] = [];
     const path = new FastPath({
       sessionId: "ses_1",
-      userId: "usr_ana",
+      userId: ANA,
       profile: "team",
-      pack: devPack("cmp_dev", "ses_1", "usr_ana"),
+      pack: devPack("cmp_dev", "ses_1", ANA),
       model,
       settings: DEFAULT_SETTINGS,
       log: () => {},

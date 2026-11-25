@@ -3,7 +3,7 @@
 import { STATUS_CODES } from "node:http";
 import { type DevSayRequest, type ErrorBody, validateDevSayRequest } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
-import { bearer } from "../auth.ts";
+import { bearer, type Identity } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
 import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
 import { errorCode, type Log } from "../log.ts";
@@ -12,6 +12,8 @@ import type { ModelPort } from "../models/types.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
+import { meRoutes } from "./me.ts";
+import type { SlowPathDeps } from "./record.ts";
 import {
   type Connection,
   SESSION_SWEEP_MS,
@@ -43,6 +45,10 @@ export interface GatewayOptions {
   fastLog?: FastLog;
   /** The clock of session expiry; tests move it. */
   now?: () => number;
+  /** The queue and the storage. Without them nothing is kept and /me does not exist. */
+  slow?: SlowPathDeps;
+  /** Items per page of /me/words and /me/reports. */
+  pageSize?: number;
 }
 
 interface SocketData {
@@ -119,7 +125,12 @@ interface Route {
   method: "GET" | "POST";
   /** The pattern is what gets logged, never the path a client sent. */
   pattern: string;
-  handle(request: Request, id: string, body: unknown): Response | Promise<Response>;
+  handle(
+    request: Request,
+    id: string,
+    body: unknown,
+    query: URLSearchParams,
+  ): Response | Promise<Response>;
 }
 
 function match(routes: Route[], method: string, path: string): { route: Route; id: string } | null {
@@ -142,12 +153,24 @@ function match(routes: Route[], method: string, path: string): { route: Route; i
 
 export function createGateway(options: GatewayOptions) {
   const { env, signingKey, dependencies, log } = options;
-  const { asr, now, systemAsr, limits } = options;
-  const sessions = new Sessions(asr, log, now, systemAsr, limits, {
-    model: options.model ?? new FakeModel(),
-    settings: options.decision ?? DEFAULT_SETTINGS,
-    log: options.fastLog ?? createFastLog(),
-  });
+  const { asr, now, systemAsr, limits, slow } = options;
+  const sessions = new Sessions(
+    asr,
+    log,
+    now,
+    systemAsr,
+    limits,
+    {
+      model: options.model ?? new FakeModel(),
+      settings: options.decision ?? DEFAULT_SETTINGS,
+      log: options.fastLog ?? createFastLog(),
+    },
+    slow,
+  );
+  /** Resolves once the slow path's events can arrive. */
+  const subscribed = slow?.queue
+    .subscribe((notification) => sessions.notify(notification))
+    .catch((error) => log("notify_failed", { code: errorCode(error) }));
 
   const identify = (request: Request) =>
     bearer(request.headers.get("authorization") ?? undefined, signingKey);
@@ -229,7 +252,47 @@ export function createGateway(options: GatewayOptions) {
     });
   }
 
-  async function respond(request: Request, path: string): Promise<Response> {
+  if (slow) {
+    const me = meRoutes(slow.storage, options.pageSize);
+    type Handler = (typeof me)[keyof typeof me];
+    const reply = async (
+      request: Request,
+      run: (identity: Identity) => ReturnType<Handler>,
+    ): Promise<Response> => {
+      const identity = identify(request);
+      if (!identity) return fail(401);
+      const result = await run(identity);
+      return typeof result === "number" ? fail(result) : Response.json(result);
+    };
+    routes.push(
+      {
+        method: "GET",
+        pattern: "/v1/me/words",
+        handle: (request, _id, _body, query) => reply(request, (who) => me.words(who, query)),
+      },
+      {
+        method: "GET",
+        pattern: "/v1/me/reports",
+        handle: (request, _id, _body, query) => reply(request, (who) => me.reports(who, query)),
+      },
+      {
+        method: "GET",
+        pattern: "/v1/me/reports/:id",
+        handle: (request, id) => reply(request, (who) => me.report(who, id)),
+      },
+      {
+        method: "GET",
+        pattern: "/v1/me/digest",
+        handle: (request, _id, _body, query) => reply(request, (who) => me.digest(who, query)),
+      },
+    );
+  }
+
+  async function respond(
+    request: Request,
+    path: string,
+    query: URLSearchParams,
+  ): Promise<Response> {
     const started = performance.now();
     const found = match(routes, request.method, path);
     const route = found?.route.pattern;
@@ -246,7 +309,8 @@ export function createGateway(options: GatewayOptions) {
           });
           response = fail(read.status);
         } else {
-          response = await found.route.handle(request, safeDecode(found.id), read.body);
+          const id = safeDecode(found.id);
+          response = await found.route.handle(request, id, read.body, query);
         }
       }
     } catch (error) {
@@ -274,7 +338,7 @@ export function createGateway(options: GatewayOptions) {
       maxRequestBodySize: HARD_BODY_BYTES,
       fetch(request, server) {
         const { path, query } = target(request.url);
-        if (!request.headers.has("upgrade")) return respond(request, path);
+        if (!request.headers.has("upgrade")) return respond(request, path, query);
         if (path !== "/v1/stream") return refuse(404);
         const identity = identify(request);
         if (!identity) return refuse(401);
@@ -311,6 +375,7 @@ export function createGateway(options: GatewayOptions) {
 
   return {
     sessions,
+    subscribed,
     /** Returns the port, which differs from the one asked for when that was 0. */
     listen(hostname: string, port: number): number {
       server = serve(hostname, port);
@@ -320,6 +385,7 @@ export function createGateway(options: GatewayOptions) {
     /** Closes every socket and connection at once. */
     async close(): Promise<void> {
       clearInterval(sweeper);
+      await sessions.finishAll();
       await server?.stop(true);
     },
   };

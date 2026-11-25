@@ -1,0 +1,358 @@
+// The slow path from a sentence to /me, against real Postgres and Valkey (infra/compose.yaml),
+// with a scripted report model. The test makes its own database and its own queue names. Skipped
+// without DATABASE_URL and REDIS_URL, except in CI.
+//
+// Who may read: nobody but the person. Another user, an admin and the same user id in another
+// company get nothing.
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  type LearningState,
+  type Report,
+  type ReportsPage,
+  validateDigest,
+  validateReport,
+  validateReportsPage,
+  validateWordsPage,
+  type WordsPage,
+} from "@ignis/contracts";
+import { Redis } from "iovalkey";
+import pg from "pg";
+import { signToken } from "../src/auth.ts";
+import { devId } from "../src/dev/ids.ts";
+import { createLog } from "../src/log.ts";
+import { ScriptedModel } from "../src/models/scripted.ts";
+import { newUuid, openStorage, type Storage } from "../src/storage/index.ts";
+import { migrate } from "../src/storage/migrate.ts";
+import {
+  type Consumer,
+  createPublisher,
+  type Job,
+  type Publisher,
+  queueNames,
+  startConsumer,
+} from "../src/workers/queue.ts";
+import { slowPath } from "../src/workers/slowpath.ts";
+import { ANA, Client, eventually, type Gateway, KEY, startGateway, token } from "./helpers.ts";
+
+const adminUrl = process.env.DATABASE_URL;
+const redisUrl = process.env.REDIS_URL;
+const enabled = Boolean(adminUrl && redisUrl) || process.env.CI === "true";
+
+const suffix = newUuid().replaceAll("-", "").slice(-12);
+const database = `ignis_slow_${suffix}`;
+const login = `ignis_slow_app_${suffix}`;
+const PASSWORD = "ignis_test_only";
+const names = queueNames(`test-${suffix}`);
+
+function urlFor(db: string, user?: string): string {
+  const url = new URL(adminUrl as string);
+  url.pathname = `/${db}`;
+  if (user) {
+    url.username = user;
+    url.password = PASSWORD;
+  }
+  return url.toString();
+}
+
+async function query(url: string, sql: string) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
+const ADIAR = "I need to adiar my meeting tomorrow.";
+const USED = "Then let us postpone it to Friday.";
+const FILLER = "That is all from my side.";
+const CHUVA = "I forgot my guarda-chuva at the office.";
+const WRONG = "I finish the slides yesterday.";
+/** Said by someone else, on system audio: it must go nowhere. */
+const COLLEAGUE = "Quokka zephyr, send me the numbers.";
+
+const reportModel = () =>
+  new ScriptedModel([
+    {
+      text: WRONG,
+      report: {
+        answer: {
+          better: "I finished the slides yesterday.",
+          mistakes: [{ kind: "grammar", topic: "verb_tense", why: "Passado: finished." }],
+          went_well: ["Você explicou com clareza."],
+          focus_next: "Passado dos verbos.",
+        },
+      },
+    },
+  ]);
+
+describe.skipIf(!enabled)("slow path and /me", () => {
+  let storage: Storage;
+  let queue: Publisher;
+  let consumer: Consumer;
+  let gateway: Gateway;
+  let redis: Redis;
+  const model = reportModel();
+  const jobs: Job[] = [];
+  const workerLogs: string[] = [];
+
+  beforeAll(async () => {
+    await query(adminUrl as string, `CREATE DATABASE ${database}`);
+    await migrate(urlFor(database));
+    await query(
+      urlFor(database),
+      `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
+    );
+    storage = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 30 });
+    const publisher = createPublisher(
+      redisUrl as string,
+      createLog(() => {}),
+      names,
+    );
+    queue = {
+      ...publisher,
+      publish(job) {
+        jobs.push(job);
+        return publisher.publish(job);
+      },
+    };
+    const log = createLog((line) => workerLogs.push(line));
+    consumer = startConsumer({
+      redisUrl: redisUrl as string,
+      log,
+      names,
+      retryAfterMs: 100,
+      handle: slowPath({ storage, model, log }),
+    });
+    redis = new Redis(redisUrl as string);
+    gateway = await startGateway("dev", undefined, { slow: { queue, storage }, pageSize: 1 });
+  });
+
+  afterAll(async () => {
+    await gateway?.close();
+    await consumer?.close();
+    await queue?.close();
+    await storage?.close();
+    await redis?.del(names.stream, names.dead);
+    redis?.disconnect();
+    await query(adminUrl as string, `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+    await query(adminUrl as string, `DROP ROLE IF EXISTS ${login}`);
+  });
+
+  /** A started meeting of one user, with a way to say things in it. */
+  async function meeting(auth: string, user = ANA) {
+    const session = await gateway.createSession(auth);
+    const client = await Client.open(session.stream_url, auth);
+    await client.start();
+    const say = async (text: string, source: "mic" | "system" = "mic") => {
+      const body = JSON.stringify({ text, source, speaker_user_id: user });
+      await gateway.post(`/v1/dev/sessions/${session.session_id}/say`, auth, body);
+      await client.next("transcript.line");
+    };
+    const stop = () => client.send({ type: "session.stop", reason: "user" });
+    return { ...session, client, say, stop };
+  }
+
+  async function get<T>(path: string, auth: string): Promise<{ status: number; body: T }> {
+    const response = await fetch(`${gateway.base}${path}`, {
+      headers: { authorization: `Bearer ${auth}` },
+    });
+    return { status: response.status, body: (await response.json()) as T };
+  }
+
+  /** Every page, checked against the contract. */
+  async function words(auth: string, state?: LearningState) {
+    const items: WordsPage["items"] = [];
+    let cursor: string | null = null;
+    do {
+      const search = new URLSearchParams(state ? { state } : {});
+      if (cursor) search.set("cursor", cursor);
+      const { body } = await get<WordsPage>(`/v1/me/words?${search}`, auth);
+      expect(validateWordsPage(body)).toBe(true);
+      items.push(...body.items);
+      cursor = body.next_cursor;
+    } while (cursor);
+    return items;
+  }
+
+  const states = async (auth: string) =>
+    Object.fromEntries((await words(auth)).map((w) => [w.expression, w.learning_state]));
+
+  const reports = async (auth: string) => {
+    const { body } = await get<ReportsPage>("/v1/me/reports", auth);
+    expect(validateReportsPage(body)).toBe(true);
+    return body.items;
+  };
+
+  const drained = () =>
+    eventually(async () => expect(await redis.xlen(names.stream)).toBe(0), 5000);
+
+  const ana = token("usr_ana");
+  const ben = token("usr_ben");
+  const admin = signToken(
+    { company_id: devId("cmp_dev"), user_id: devId("usr_boss"), role: "admin" },
+    KEY,
+  );
+  const elsewhere = token("usr_ana", "cmp_other");
+
+  it("gives two cards their states and writes a report, to that person only", async () => {
+    const other = await meeting(ben, devId("usr_ben"));
+    const mine = await meeting(ana);
+    await mine.say(ADIAR);
+    // Heard live, while the meeting goes on.
+    const live = await mine.client.next("learning_event.updated");
+    expect(live.payload).toMatchObject({ expression: "postpone", learning_state: "DISCOVERED" });
+    await mine.say(USED);
+    await mine.say(COLLEAGUE, "system");
+    await mine.say(FILLER);
+    await mine.say(CHUVA);
+    await mine.say(WRONG);
+    mine.stop();
+
+    const ready = await mine.client.next("report.ready");
+    expect(ready.payload.session_id).toBe(mine.session_id);
+    await drained();
+
+    expect(await states(ana)).toEqual({ postpone: "ASSISTED", umbrella: "DISCOVERED" });
+    expect((await words(ana, "ASSISTED")).map((w) => w.expression)).toEqual(["postpone"]);
+
+    const list = await reports(ana);
+    expect(list.map((r) => r.report_id)).toEqual([ready.payload.report_id]);
+    const report = await get<Report>(`/v1/me/reports/${ready.payload.report_id}`, ana);
+    expect(validateReport(report.body)).toBe(true);
+    expect(report.body.body.mistakes).toHaveLength(1);
+    expect(report.body.body.words_needed.map((w) => w.expression).sort()).toEqual([
+      "postpone",
+      "umbrella",
+    ]);
+
+    const digest = await get("/v1/me/digest", ana);
+    expect(validateDigest(digest.body)).toBe(true);
+    expect(digest.body).toMatchObject({ meetings: 1 });
+
+    for (const auth of [ben, admin, elsewhere]) {
+      expect(await words(auth)).toEqual([]);
+      expect(await reports(auth)).toEqual([]);
+      expect((await get(`/v1/me/reports/${ready.payload.report_id}`, auth)).status).toBe(404);
+      expect((await get("/v1/me/digest", auth)).body).toMatchObject({
+        meetings: 0,
+        words_needed: [],
+        moved: [],
+      });
+    }
+    await other.client.settled();
+    expect(other.client.events.map((e) => e.type)).toEqual(["session.state"]);
+    other.stop();
+
+    // The other person's words never left the gateway; nothing said is in a log.
+    expect(JSON.stringify(jobs)).not.toContain("Quokka");
+    const stored = await query(urlFor(database), "SELECT text, user_id FROM utterances");
+    expect(stored.rows.map((r) => r.text).sort()).toEqual(
+      [ADIAR, USED, FILLER, CHUVA, WRONG].sort(),
+    );
+    const logs = [...gateway.logs, ...workerLogs].join("");
+    for (const said of ["Quokka", "adiar", "postpone", "slides", "guarda"])
+      expect(logs).not.toContain(said);
+  });
+
+  it("does not repeat itself when a job comes again", async () => {
+    const stopped = jobs.find((job) => job.type === "stopped") as Job;
+    const calls = model.calls.length;
+    const before = await words(ana);
+    await queue.publish(stopped);
+    await drained();
+    expect(model.calls.length).toBe(calls);
+    expect(await words(ana)).toEqual(before);
+    expect(await reports(ana)).toHaveLength(1);
+  });
+
+  it("counts a word used on one's own at stop, but not one repeated after a colleague", async () => {
+    const next = await meeting(ana);
+    await next.say("Can you take the umbrella?", "system");
+    await next.say("Yes, the umbrella.");
+    await next.say("We can postpone the review.");
+    next.stop();
+    await eventually(
+      async () =>
+        expect(await states(ana)).toEqual({
+          postpone: "USED_INDEPENDENTLY",
+          umbrella: "DISCOVERED",
+        }),
+      5000,
+    );
+    await drained();
+  });
+
+  it("writes a report when no sentence is stored", async () => {
+    const none = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 0 });
+    const scope = { company_id: devId("cmp_dev"), user_id: devId("usr_carla") };
+    const session_id = newUuid();
+    const handle = slowPath({ storage: none, model: reportModel(), log: createLog(() => {}) });
+    const sentences = [WRONG, FILLER, USED].map((text) => ({
+      segment_id: newUuid(),
+      text,
+      language: "en" as const,
+      words: text.split(" ").map((word) => ({ text: word, confidence: 0.99 })),
+    }));
+    const sent: string[] = [];
+    await handle(
+      {
+        type: "stopped",
+        scope,
+        session_id,
+        mode: "meeting",
+        learning_language: "en",
+        native_language: "pt-BR",
+        proposals: [],
+        heard: [],
+        sentences,
+        words_needed: [],
+      },
+      async (n) => void sent.push(n.type),
+    );
+    expect(sent).toEqual(["report.ready"]);
+    expect((await none.forUser(scope).reports()).map((r) => r.session_id)).toEqual([session_id]);
+    expect(await none.forUser(scope).sentences(session_id)).toEqual([]);
+    await none.close();
+  });
+
+  it("leaves a dead letter of ids and a code for a job that keeps failing", async () => {
+    const session_id = newUuid();
+    const segment_id = newUuid();
+    await queue.publish({
+      type: "sentence",
+      // Storing another person's sentence is refused every time.
+      scope: { company_id: devId("cmp_dev"), user_id: ANA },
+      session_id,
+      sentence: {
+        segment_id,
+        source: "mic",
+        user_id: devId("usr_ben"),
+        text: COLLEAGUE,
+        language: "en",
+        started_at: Date.now(),
+        ended_at: Date.now(),
+        asr_confidence: 1,
+      },
+    });
+    await eventually(async () => expect(await redis.xlen(names.dead)).toBe(1), 8000);
+    await drained();
+    const [entry] = await redis.xrange(names.dead, "-", "+");
+    expect(JSON.parse(entry?.[1][1] ?? "")).toEqual({
+      type: "sentence",
+      session_id,
+      segment_id,
+      code: "not_own",
+    });
+  }, 10_000);
+
+  it("refuses a request that is not valid", async () => {
+    expect((await get("/v1/me/words?state=MASTERED", ana)).status).toBe(400);
+    expect((await get("/v1/me/words?cursor=nonsense", ana)).status).toBe(400);
+    expect((await get("/v1/me/digest?week=2027-W53", ana)).status).toBe(400);
+    expect((await get("/v1/me/digest?week=2026-W53", ana)).status).toBe(200);
+    expect((await get("/v1/me/reports/rep_1", ana)).status).toBe(404);
+    expect((await get("/v1/me/words", "not-a-token")).status).toBe(401);
+  });
+});

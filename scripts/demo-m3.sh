@@ -105,7 +105,7 @@ expect() {
     const cards = of("card.shown");
     const [card] = cards;
     const ok = cards.length === 1 && card.signal === signal && card.expression === expression &&
-      card.tier === Number(tier) && card.targets.join() === "usr_ana" &&
+      card.tier === Number(tier) && card.targets.join() === "00000000-0000-7000-8000-0000000000a1" &&
       (!suggestion || of("suggestion.shown").some((s) =>
         s.text === suggestion && s.for_intervention_id === card.intervention_id));
     if (!ok) {

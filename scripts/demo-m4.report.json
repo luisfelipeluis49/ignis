@@ -1,0 +1,19 @@
+[
+  {
+    "text": "I finish the slides yesterday.",
+    "report": {
+      "answer": {
+        "better": "I finished the slides yesterday.",
+        "mistakes": [
+          {
+            "kind": "grammar",
+            "topic": "verb_tense",
+            "why": "Com \"yesterday\" o verbo vai para o passado: finished."
+          }
+        ],
+        "went_well": ["Você explicou o bloqueio com clareza."],
+        "focus_next": "Passado dos verbos regulares."
+      }
+    }
+  }
+]

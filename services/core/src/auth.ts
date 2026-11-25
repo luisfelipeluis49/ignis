@@ -1,6 +1,7 @@
 // HMAC-signed session tokens (13.5: the bearer token scopes the company). No sign-in flow in M0.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { ROLES, type Role } from "@ignis/contracts";
+import { isUuid } from "./ids.ts";
 
 export interface Identity {
   company_id: string;
@@ -25,11 +26,11 @@ export function verifyToken(token: string, key: string): Identity | null {
   try {
     const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     const { company_id, user_id, role, exp } = claims;
-    if (typeof company_id !== "string" || !company_id) return null;
-    if (typeof user_id !== "string" || !user_id) return null;
+    // Ids are UUIDs (D-011).
+    if (!isUuid(company_id) || !isUuid(user_id)) return null;
     if (!ROLES.includes(role)) return null;
     if (typeof exp !== "number" || exp * 1000 <= Date.now()) return null;
-    return { company_id, user_id, role };
+    return { company_id: company_id.toLowerCase(), user_id: user_id.toLowerCase(), role };
   } catch {
     return null;
   }

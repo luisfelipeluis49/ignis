@@ -1,0 +1,82 @@
+// A person's own words, reports and digest (AGENTS.md 13.5; reply formats of D-012). Whose they
+// are comes from the token and from nothing else: there is no way to name another person, an
+// admin is only another user, and the database enforces the same.
+import { LEARNING_STATES, type LearningState } from "@ignis/contracts";
+import type { Identity } from "../auth.ts";
+import { isUuid } from "../ids.ts";
+import { toLearningEvent } from "../memory/index.ts";
+import type { Storage } from "../storage/index.ts";
+import { digest, isoWeek, weekRange } from "../workers/digest.ts";
+import { DEV_LANGUAGES } from "./participants.ts";
+
+export const PAGE_SIZE = 50;
+
+/** The cursor is opaque to clients: the id of the last item they were given. */
+const cursorOf = (id: string): string => Buffer.from(id).toString("base64url");
+
+/** Newest first, `PAGE_SIZE` at a time. Null for a cursor we did not make. */
+function page<T>(
+  all: readonly T[],
+  id: (item: T) => string,
+  cursor: string | null,
+  size: number,
+  wanted: (item: T) => boolean = () => true,
+): { items: T[]; next_cursor: string | null } | null {
+  let rest = all;
+  if (cursor !== null) {
+    const last = Buffer.from(cursor, "base64url").toString();
+    if (!isUuid(last)) return null;
+    const at = all.findIndex((item) => id(item) === last);
+    // Gone (reports expire from the old end): nothing follows it.
+    rest = at < 0 ? [] : all.slice(at + 1);
+  }
+  const matching = rest.filter(wanted);
+  const items = matching.slice(0, size);
+  const last = items.at(-1);
+  return { items, next_cursor: matching.length > size && last ? cursorOf(id(last)) : null };
+}
+
+/** Each answers with the status that refuses, or the body. */
+export function meRoutes(storage: Storage, size = PAGE_SIZE) {
+  return {
+    async words(identity: Identity, query: URLSearchParams) {
+      const state = query.get("state");
+      if (state !== null && !LEARNING_STATES.includes(state as LearningState)) return 400;
+      // All of them, so that a cursor stays valid when its word changes state.
+      const cards = await storage.forUser(identity).cards();
+      const found = page(
+        cards,
+        (card) => card.learning_event_id,
+        query.get("cursor"),
+        size,
+        (card) => state === null || card.learning_state === state,
+      );
+      return found ? { ...found, items: found.items.map(toLearningEvent) } : 400;
+    },
+
+    async reports(identity: Identity, query: URLSearchParams) {
+      const reports = await storage.forUser(identity).reports();
+      return page(reports, (report) => report.report_id, query.get("cursor"), size) ?? 400;
+    },
+
+    async report(identity: Identity, id: string) {
+      // Someone else's report does not exist for this person.
+      if (!isUuid(id)) return 404;
+      return (await storage.forUser(identity).report(id)) ?? 404;
+    },
+
+    async digest(identity: Identity, query: URLSearchParams) {
+      const week = query.get("week") ?? isoWeek(new Date());
+      const range = weekRange(week);
+      if (!range) return 400;
+      const repository = storage.forUser(identity);
+      const [cards, moments, reports] = await Promise.all([
+        repository.cards(),
+        repository.moments({ since: new Date(range.start) }),
+        repository.reports(),
+      ]);
+      const { native_language } = DEV_LANGUAGES;
+      return digest({ week, range, cards, moments, reports, native_language });
+    },
+  };
+}

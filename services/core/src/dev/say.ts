@@ -14,6 +14,7 @@ import {
 } from "@ignis/contracts";
 import { signToken } from "../auth.ts";
 import { loadSigningKey } from "../config.ts";
+import { devId } from "./ids.ts";
 
 const USAGE = 'usage: say.sh "<sentence>" [--as usr_ana] [--source mic|system]';
 
@@ -34,7 +35,7 @@ function parse() {
     const [text, ...rest] = positionals;
     const source = values.source as AudioSource;
     if (!text || rest.length || !AUDIO_SOURCES.includes(source)) fail(USAGE, 2);
-    return { text, source, user: values.as };
+    return { text, source, user: devId(values.as) };
   } catch {
     fail(USAGE, 2);
   }
@@ -44,7 +45,7 @@ const { text, source, user } = parse();
 const base = process.env.IGNIS_API_URL || "http://127.0.0.1:8080";
 const timeoutMs = Number(process.env.IGNIS_SAY_TIMEOUT_MS || 5000);
 const token = signToken(
-  { company_id: "cmp_dev", user_id: user, role: "member" },
+  { company_id: devId("cmp_dev"), user_id: user, role: "member" },
   loadSigningKey(process.env),
 );
 const authorization = `Bearer ${token}`;

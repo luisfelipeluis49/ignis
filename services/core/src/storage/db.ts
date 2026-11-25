@@ -2,6 +2,7 @@
 // set_config(..., true), which ends with the transaction (D-006 condition 3). No pool or client
 // leaves this directory. pg errors can echo row values, which are user text: log codes only.
 import pg from "pg";
+import { isUuid } from "../ids.ts";
 import { errorCode } from "../log.ts";
 
 /** Whose data a call may touch: from the verified token, never from a request body. */
@@ -19,19 +20,13 @@ export class StorageError extends Error {
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const isUuid = (value: unknown): value is string =>
-  typeof value === "string" && UUID.test(value);
+export { isUuid, newUuid } from "../ids.ts";
 
 /** Ids are UUIDs (D-011). The message names the field, never the value. */
 export function uuid(value: unknown, field: string): string {
   if (!isUuid(value)) throw new StorageError("invalid_id", `${field} must be a UUID`);
   return value.toLowerCase();
 }
-
-/** UUIDv7: ids sort by the time they were made. */
-export const newUuid = (): string => Bun.randomUUIDv7();
 
 export type Tx = Pick<pg.PoolClient, "query">;
 

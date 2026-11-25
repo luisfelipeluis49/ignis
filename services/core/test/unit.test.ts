@@ -2,12 +2,17 @@ import { describe, expect, it } from "bun:test";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken, verifyToken } from "../src/auth.ts";
 import { loadGatewayConfig } from "../src/config.ts";
+import { devId } from "../src/dev/ids.ts";
 import { createLog } from "../src/log.ts";
 import { FakeModel } from "../src/models/fake.ts";
 import { connectDependencies } from "../src/storage/ready.ts";
 import { eventually, KEY } from "./helpers.ts";
 
-const identity = { company_id: "cmp_dev", user_id: "usr_ana", role: "member" } as const;
+const identity = {
+  company_id: devId("cmp_dev"),
+  user_id: devId("usr_ana"),
+  role: "member",
+} as const;
 
 describe("tokens", () => {
   it("round-trips an identity", () => {
@@ -142,4 +147,20 @@ describe("readiness", () => {
       await dependencies.close();
     },
   );
+});
+
+describe("token ids (D-011)", () => {
+  const key = "test-only-signing-key-0123456789abcdef";
+  const sign = (company_id: string, user_id: string) =>
+    signToken({ company_id, user_id, role: "member" }, key);
+
+  it("refuses ids that are not UUIDs", () => {
+    expect(verifyToken(sign("cmp_dev", identity.user_id), key)).toBeNull();
+    expect(verifyToken(sign(identity.company_id, "usr_ana"), key)).toBeNull();
+  });
+
+  it("reads a UUID in any case as lower case", () => {
+    const token = sign(identity.company_id.toUpperCase(), identity.user_id.toUpperCase());
+    expect(verifyToken(token, key)).toEqual(identity);
+  });
 });

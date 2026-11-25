@@ -11,6 +11,8 @@ import {
   UNCONNECTED_SESSION_TTL_MS,
 } from "../src/gateway/sessions.ts";
 import {
+  ANA,
+  BEN,
   Client,
   eventually,
   frame,
@@ -35,7 +37,7 @@ afterEach(async () => {
   await gateway.close();
 });
 
-const say = (id: string, auth: string, speaker = "usr_ana", text = "hello", source = "mic") =>
+const say = (id: string, auth: string, speaker = ANA, text = "hello", source = "mic") =>
   gateway.post(
     `/v1/dev/sessions/${id}/say`,
     auth,
@@ -208,7 +210,7 @@ describe("stream", () => {
     expect(line.payload).toMatchObject({
       text: "hello",
       final: true,
-      speaker: { user_id: "usr_ana" },
+      speaker: { user_id: ANA },
     });
 
     client.send(STOP);
@@ -221,7 +223,7 @@ describe("stream", () => {
     const { session, client } = await open();
     expect((await say(session.session_id, ana)).status).toBe(409);
     await client.start(["mic"]);
-    expect((await say(session.session_id, ana, "usr_ana", "hi", "system")).status).toBe(409);
+    expect((await say(session.session_id, ana, ANA, "hi", "system")).status).toBe(409);
     const path = `/v1/dev/sessions/${session.session_id}/say`;
     expect((await gateway.post(path, ana, "{}")).status).toBe(422);
   });
@@ -241,8 +243,8 @@ describe("stream", () => {
     await first.client.start();
     await second.client.start();
     // A sentence attributed to someone else reaches neither of them.
-    await say(first.session.session_id, ana, "usr_ben", "ben said this");
-    await say(first.session.session_id, ana, "usr_ana", "only for ana");
+    await say(first.session.session_id, ana, BEN, "ben said this");
+    await say(first.session.session_id, ana, ANA, "only for ana");
     await first.client.next("transcript.line");
     await first.client.settled();
     await second.client.settled();
@@ -255,7 +257,7 @@ describe("stream", () => {
     const { session, client } = await open();
     await client.start();
     // Whoever the request names as the speaker.
-    for (const speaker of ["usr_ana", "usr_ben"]) {
+    for (const speaker of [ANA, BEN]) {
       const text = `zqxother ${speaker}`;
       expect((await say(session.session_id, ana, speaker, text, "system")).status).toBe(204);
       expect((await client.next("transcript.line")).payload).toMatchObject({
@@ -336,7 +338,7 @@ describe("privacy", () => {
       await client.start();
       client.socket.send(frame(0x01, SENTINEL)); // accepted
       client.socket.send(frame(0x77, SENTINEL)); // invalid
-      await say(id, ana, "usr_ana", SENTINEL);
+      await say(id, ana, ANA, SENTINEL);
       await client.next("transcript.line");
       await say(id, ana, SENTINEL, SENTINEL);
       await gateway.post(path, ana, `{"text": "${SENTINEL}`); // malformed
