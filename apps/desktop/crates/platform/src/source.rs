@@ -1,5 +1,5 @@
 use std::fmt;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 
 use crate::SourceKind;
 
@@ -38,14 +38,27 @@ impl AudioSink {
     }
 
     pub fn push(&self, sample_rate: u32, samples: Vec<f32>) {
+        self.try_push(sample_rate, samples);
+    }
+
+    /// [`AudioSink::push`] that hands back a chunk it did not queue, so that an audio callback
+    /// need not free it. Does not allocate.
+    pub(crate) fn try_push(&self, sample_rate: u32, samples: Vec<f32>) -> Option<Vec<f32>> {
         if samples.is_empty() {
-            return;
+            return Some(samples);
         }
-        let _ = self.queue.try_send(SourceMessage::Audio {
+        let message = SourceMessage::Audio {
             kind: self.kind,
             sample_rate,
             samples,
-        });
+        };
+        match self.queue.try_send(message) {
+            Err(
+                TrySendError::Full(SourceMessage::Audio { samples, .. })
+                | TrySendError::Disconnected(SourceMessage::Audio { samples, .. }),
+            ) => Some(samples),
+            _ => None,
+        }
     }
 
     pub fn lost(&self) {

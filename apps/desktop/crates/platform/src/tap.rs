@@ -4,6 +4,7 @@
 //! so that it is tested on Linux. Nothing here writes audio anywhere but into the sink.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -102,22 +103,33 @@ pub(crate) struct Buffer<'a> {
     pub(crate) bytes: &'a [u8],
 }
 
-/// The average of every channel of every buffer: one interleaved buffer and one buffer per
-/// channel both work. A buffer shorter than the others shortens the result. Never panics (it
-/// runs on the audio thread).
-pub(crate) fn to_mono(sample: SampleType, buffers: &[Buffer<'_>]) -> Vec<f32> {
+/// Frames that every buffer with channels holds: a shorter buffer shortens the result.
+fn frames<'a>(sample: SampleType, buffers: impl Iterator<Item = Buffer<'a>>) -> usize {
     let width = sample.bytes();
-    let usable = || buffers.iter().filter(|buffer| buffer.channels > 0);
-    let frames = usable()
+    buffers
+        .filter(|buffer| buffer.channels > 0)
         .map(|buffer| buffer.bytes.len() / (width * buffer.channels as usize))
         .min()
-        .unwrap_or(0);
-    let mut mono = vec![0.0f32; frames];
+        .unwrap_or(0)
+}
+
+/// Fills `mono`, from frame `from` on, with the average of every channel of every buffer: one
+/// interleaved buffer and one buffer per channel both work. The caller stays within [`frames`].
+/// Never allocates or panics (it runs on the audio thread).
+fn mix<'a>(
+    sample: SampleType,
+    buffers: impl Iterator<Item = Buffer<'a>>,
+    from: usize,
+    mono: &mut [f32],
+) {
+    let width = sample.bytes();
     let mut channels = 0u32;
-    for buffer in usable() {
+    mono.fill(0.0);
+    for buffer in buffers.filter(|buffer| buffer.channels > 0) {
         channels = channels.saturating_add(buffer.channels);
         let frame = width * buffer.channels as usize;
-        for (sum, bytes) in mono.iter_mut().zip(buffer.bytes.chunks_exact(frame)) {
+        let rest = buffer.bytes.chunks_exact(frame).skip(from);
+        for (sum, bytes) in mono.iter_mut().zip(rest) {
             *sum += bytes
                 .chunks_exact(width)
                 .map(|bytes| decode(sample, bytes))
@@ -127,7 +139,6 @@ pub(crate) fn to_mono(sample: SampleType, buffers: &[Buffer<'_>]) -> Vec<f32> {
     if channels > 1 {
         mono.iter_mut().for_each(|sum| *sum /= channels as f32);
     }
-    mono
 }
 
 fn decode(sample: SampleType, bytes: &[u8]) -> f32 {
@@ -141,30 +152,50 @@ fn decode(sample: SampleType, bytes: &[u8]) -> f32 {
     }
 }
 
+/// Buffers made ahead for the audio callback, which must not allocate. [`Gate::refill`] makes
+/// up for those used: enough for 64 callbacks between two refills.
+const SPARE: usize = 64;
+/// Frames one of them holds; a longer callback takes several.
+const SPARE_FRAMES: usize = 8_192;
+
 struct Open {
     sink: AudioSink,
     format: Format,
     live: bool,
+    spare: Receiver<Vec<f32>>,
 }
 
 /// What stands between the audio callback and the sink. Nothing passes before [`Gate::play`] or
 /// once [`Gate::shut`] has returned.
 pub(crate) struct Gate {
     open: Mutex<Option<Open>>,
+    /// Where spare buffers go; outside the lock, so that refilling never costs a delivery.
+    refill: SyncSender<Vec<f32>>,
     /// Whether any sample since `play` was not exactly zero.
     heard: AtomicBool,
 }
 
 impl Gate {
     pub(crate) fn new(sink: AudioSink, format: Format) -> Self {
-        Self {
+        let (refill, spare) = sync_channel(SPARE);
+        let gate = Self {
             open: Mutex::new(Some(Open {
                 sink,
                 format,
                 live: false,
+                spare,
             })),
+            refill,
             heard: AtomicBool::new(false),
-        }
+        };
+        gate.refill();
+        gate
+    }
+
+    /// Tops up the spare buffers. Allocates: never from the audio callback.
+    pub(crate) fn refill(&self) {
+        let spare = || Vec::with_capacity(SPARE_FRAMES);
+        while self.refill.try_send(spare()).is_ok() {}
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Open>> {
@@ -188,20 +219,32 @@ impl Gate {
         }
     }
 
-    /// From the audio callback: never waits (a chunk that meets a stop or a format change is
-    /// dropped).
-    pub(crate) fn deliver(&self, buffers: &[Buffer<'_>]) {
+    /// From the audio callback: never waits and never allocates (audio that meets a stop, a
+    /// format change, or no spare buffer is dropped).
+    pub(crate) fn deliver<'a>(&self, buffers: impl Iterator<Item = Buffer<'a>> + Clone) {
         let Ok(guard) = self.open.try_lock() else {
             return;
         };
         let Some(open) = guard.as_ref().filter(|open| open.live) else {
             return;
         };
-        let mono = to_mono(open.format.sample, buffers);
-        if !self.heard.load(Ordering::Relaxed) && mono.iter().any(|sample| *sample != 0.0) {
-            self.heard.store(true, Ordering::Relaxed);
+        let total = frames(open.format.sample, buffers.clone());
+        for from in (0..total).step_by(SPARE_FRAMES) {
+            let Ok(mut mono) = open.spare.try_recv() else {
+                return;
+            };
+            // Within the capacity.
+            mono.resize((total - from).min(SPARE_FRAMES), 0.0);
+            mix(open.format.sample, buffers.clone(), from, &mut mono);
+            if !self.heard.load(Ordering::Relaxed) && mono.iter().any(|sample| *sample != 0.0) {
+                self.heard.store(true, Ordering::Relaxed);
+            }
+            if let Some(unsent) = open.sink.try_push(open.format.sample_rate, mono) {
+                // Kept, not freed here. It was just taken out, so there is room unless a
+                // refill took its place.
+                let _ = self.refill.try_send(unsent);
+            }
         }
-        open.sink.push(open.format.sample_rate, mono);
     }
 
     pub(crate) fn heard(&self) -> bool {
@@ -246,6 +289,54 @@ impl SilenceWatch {
         }
         self.done = self.silent_while_playing >= SILENT_AFTER;
         self.done
+    }
+}
+
+/// The output device to tap: `None` for what is played to any device. A chosen device that is
+/// gone is refused, never widened to everything.
+pub(crate) fn chosen_device<T>(
+    wanted: Option<&str>,
+    find: impl FnOnce(&str) -> Option<T>,
+) -> Result<Option<T>, CaptureError> {
+    wanted
+        .map(|uid| find(uid).ok_or(CaptureError::NoDevice))
+        .transpose()
+}
+
+/// Failures in a row to exclude this process before the system audio is given up.
+const EXCLUDE_TRIES: u32 = 10;
+
+/// Keeps this process out of the tap whenever it becomes a Core Audio process object, which may
+/// be after the tap is made.
+pub(crate) struct OwnExclusion {
+    excluded: Option<u32>,
+    failures: u32,
+}
+
+impl OwnExclusion {
+    /// `excluded`: the process object the tap was made without, if there was one.
+    pub(crate) fn new(excluded: Option<u32>) -> Self {
+        Self {
+            excluded,
+            failures: 0,
+        }
+    }
+
+    /// `own`: this process's object now; `exclude` changes the tap and says whether it did.
+    /// False once the tap cannot be trusted to leave Ignis out.
+    pub(crate) fn keep(&mut self, own: Option<u32>, exclude: impl FnOnce(u32) -> bool) -> bool {
+        match own {
+            Some(own) if self.excluded != Some(own) => {
+                if exclude(own) {
+                    self.excluded = Some(own);
+                    self.failures = 0;
+                } else {
+                    self.failures = self.failures.saturating_add(1);
+                }
+            }
+            _ => self.failures = 0,
+        }
+        self.failures < EXCLUDE_TRIES
     }
 }
 
@@ -338,7 +429,8 @@ impl<O: TapOps> Drop for Chain<O> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::Receiver;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
     use std::sync::Arc;
 
     use super::*;
@@ -415,6 +507,120 @@ mod tests {
         samples.iter().flat_map(|s| s.to_ne_bytes()).collect()
     }
 
+    /// Counts the allocations of each thread, to hold the callback path to none.
+    struct Counting;
+
+    thread_local! {
+        static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    // SAFETY: every call is passed on to the system allocator unchanged (the default `realloc`
+    // and `alloc_zeroed` go through `alloc`).
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
+            // SAFETY: the caller's promise.
+            unsafe { System.alloc(layout) }
+        }
+
+        unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+            // SAFETY: the caller's promise.
+            unsafe { System.dealloc(pointer, layout) }
+        }
+    }
+
+    #[global_allocator]
+    static COUNTING: Counting = Counting;
+
+    fn to_mono(sample: SampleType, buffers: &[Buffer<'_>]) -> Vec<f32> {
+        let buffers = buffers.iter().copied();
+        let mut mono = vec![0.0; frames(sample, buffers.clone())];
+        mix(sample, buffers, 0, &mut mono);
+        mono
+    }
+
+    #[test]
+    fn delivery_does_not_allocate_even_when_the_spare_buffers_run_out() {
+        let (gate, received) = gate();
+        gate.play();
+        // Longer than one spare buffer.
+        let bytes = floats(&vec![0.5; SPARE_FRAMES + 3]);
+        let buffer = Buffer {
+            channels: 1,
+            bytes: &bytes,
+        };
+        let before = ALLOCATIONS.get();
+        // Far more than the spare buffers there are.
+        for _ in 0..SPARE {
+            gate.deliver([buffer].into_iter());
+        }
+        assert_eq!(ALLOCATIONS.get(), before);
+        let lengths: Vec<usize> = std::iter::from_fn(|| received.try_recv().ok())
+            .map(|message| match message {
+                SourceMessage::Audio { samples, .. } => samples.len(),
+                _ => 0,
+            })
+            .collect();
+        assert_eq!(lengths.len(), SPARE);
+        assert_eq!(lengths[..2], [SPARE_FRAMES, 3]);
+
+        gate.refill();
+        gate.deliver([buffer].into_iter());
+        assert!(received.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_full_queue_gives_the_buffer_back_without_allocating() {
+        let (queue, _received) = source_queue();
+        let sink = AudioSink::new(SourceKind::System, queue);
+        while sink.try_push(MONO.sample_rate, vec![0.0]).is_none() {}
+        let gate = Gate::new(sink, MONO);
+        gate.play();
+        let bytes = floats(&[0.5; 4]);
+        let buffer = Buffer {
+            channels: 1,
+            bytes: &bytes,
+        };
+        let before = ALLOCATIONS.get();
+        for _ in 0..SPARE * 2 {
+            gate.deliver([buffer].into_iter());
+        }
+        assert_eq!(ALLOCATIONS.get(), before);
+        // Every buffer came back.
+        let guard = gate.lock();
+        assert_eq!(guard.as_ref().unwrap().spare.try_iter().count(), SPARE);
+    }
+
+    #[test]
+    fn a_chosen_device_that_is_gone_is_refused_not_widened() {
+        let find = |uid: &str| (uid == "headset").then_some(7);
+        assert_eq!(chosen_device(None, find), Ok(None));
+        assert_eq!(chosen_device(Some("headset"), find), Ok(Some(7)));
+        let gone = chosen_device(Some("gone"), find);
+        assert_eq!(gone, Err(CaptureError::NoDevice));
+    }
+
+    #[test]
+    fn this_process_is_excluded_whenever_it_appears() {
+        let mut own = OwnExclusion::new(None);
+        assert!(own.keep(None, |_| unreachable!()));
+        // It appears after the tap was made.
+        let mut asked = Vec::new();
+        for _ in 0..3 {
+            assert!(own.keep(Some(5), |object| {
+                asked.push(object);
+                true
+            }));
+        }
+        assert_eq!(asked, [5]);
+        // Excluded when the tap was made: nothing to do.
+        assert!(OwnExclusion::new(Some(5)).keep(Some(5), |_| unreachable!()));
+        // It cannot be excluded: given up after a few tries.
+        for attempt in 1..=EXCLUDE_TRIES {
+            assert_eq!(own.keep(Some(6), |_| false), attempt < EXCLUDE_TRIES);
+        }
+    }
+
     #[test]
     fn interleaved_and_planar_audio_mix_to_the_same_mono() {
         let interleaved = floats(&[0.5, -0.5, 1.0, 0.0, 0.25, 0.25]);
@@ -483,19 +689,19 @@ mod tests {
             channels: 1,
             bytes: &bytes,
         }];
-        gate.deliver(&buffers);
+        gate.deliver(buffers.into_iter());
         gate.lost();
         gate.silent();
         assert!(received.try_recv().is_err());
         assert!(!gate.heard());
 
         gate.play();
-        gate.deliver(&buffers);
+        gate.deliver(buffers.into_iter());
         gate.set_format(Format {
             sample_rate: 16_000,
             ..MONO
         });
-        gate.deliver(&buffers);
+        gate.deliver(buffers.into_iter());
         for expected in [24_000, 16_000] {
             let Ok(SourceMessage::Audio {
                 kind,
@@ -510,9 +716,9 @@ mod tests {
         }
 
         gate.shut();
-        gate.deliver(&buffers);
+        gate.deliver(buffers.into_iter());
         gate.play();
-        gate.deliver(&buffers);
+        gate.deliver(buffers.into_iter());
         gate.lost();
         // The sink is gone too, so the queue is closed.
         assert!(received.recv().is_err());
@@ -528,10 +734,10 @@ mod tests {
             std::thread::spawn(move || {
                 let bytes = floats(&[0.5; 4]);
                 for _ in 0..2_000 {
-                    gate.deliver(&[Buffer {
+                    gate.deliver(std::iter::once(Buffer {
                         channels: 1,
                         bytes: &bytes,
-                    }]);
+                    }));
                 }
             })
         };
@@ -546,10 +752,10 @@ mod tests {
         let (gate, _received) = gate();
         gate.play();
         let zeros = floats(&[0.0; 4]);
-        gate.deliver(&[Buffer {
+        gate.deliver(std::iter::once(Buffer {
             channels: 1,
             bytes: &zeros,
-        }]);
+        }));
         assert!(!gate.heard());
     }
 
