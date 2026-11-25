@@ -37,7 +37,7 @@ export const PRICES: Record<string, Price> = {
     keytermsUsdPerHour: 0.08,
     mark: "[S]",
     source: "https://elevenlabs.io/pricing/api",
-    note: "US$0.22-0.39/hour (sources disagree), keyterms +US$0.08",
+    note: "US$0.22-0.39/hour (sources disagree), keyterms +US$0.08; listed for Scribe v2 Realtime, assumed for scribe_v3_live (not verified)",
   },
   assemblyai: {
     usdPerHour: 0.3,

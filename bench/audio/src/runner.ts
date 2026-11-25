@@ -79,6 +79,8 @@ export interface Heard {
   atMs: number;
   kind: "partial" | "final";
   text: string;
+  /** A final the adapter made itself because none came (AsrResult.abandoned). */
+  abandoned?: boolean;
 }
 
 export interface FileRun {
@@ -110,9 +112,9 @@ export async function runRecording(
   let heardAt = started;
   const reading = (async () => {
     try {
-      for await (const { kind, text } of stream.results()) {
+      for await (const { kind, text, abandoned } of stream.results()) {
         heardAt = clock.now();
-        run.results.push({ atMs: heardAt, kind, text });
+        run.results.push({ atMs: heardAt, kind, text, ...(abandoned ? { abandoned } : {}) });
       }
     } catch (error) {
       run.failure = errorCode(error);

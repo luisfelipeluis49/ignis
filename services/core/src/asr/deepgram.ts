@@ -29,6 +29,8 @@ export interface DeepgramOptions {
    * after this long without audio it is asked to finalise.
    */
   finalizeIdleMs?: number;
+  /** How long to wait for that final before what was heard is used; twice finalizeIdleMs. */
+  abandonMs?: number;
   /** Waits before each reconnection attempt; the stream fails after the last. */
   retryDelaysMs?: number[];
   /** Audio kept while there is no connection; older audio is dropped. */
@@ -239,7 +241,7 @@ class DeepgramStream implements AsrStream {
   private audioStopped(): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send('{"type":"Finalize"}');
-    this.idle = setTimeout(() => this.abandon(), this.settings.finalizeIdleMs * 2);
+    this.idle = setTimeout(() => this.abandon(), this.settings.abandonMs);
   }
 
   /** The connection dropped. The sentence in progress ends with what was final. */
@@ -296,8 +298,8 @@ class DeepgramStream implements AsrStream {
     else if (heard.length) this.emit("partial", this.sentence);
   }
 
-  private finish(): void {
-    this.emit("final", this.sentence);
+  private finish(abandoned = false): void {
+    this.emit("final", this.sentence, abandoned);
     this.sentence = [];
   }
 
@@ -305,16 +307,17 @@ class DeepgramStream implements AsrStream {
   private abandon(): void {
     this.sentence.push(...this.interim);
     this.interim = [];
-    this.finish();
+    this.finish(true);
   }
 
-  private emit(kind: AsrResult["kind"], heard: AsrWord[]): void {
+  private emit(kind: AsrResult["kind"], heard: AsrWord[], abandoned = false): void {
     if (!heard.length) return;
     this.queue.push({
       kind,
       text: heard.map((word) => word.text).join(" "),
       language: dominant(heard),
       words: [...heard],
+      ...(abandoned ? { abandoned } : {}),
     });
   }
 
@@ -351,6 +354,7 @@ export class DeepgramAsr implements AsrAdapter {
       keepAliveMs: 3000,
       connectTimeoutMs: 5000,
       finalizeIdleMs: 500,
+      abandonMs: (options.finalizeIdleMs ?? 500) * 2,
       retryDelaysMs: [100, 500, 1000, 2000, 4000],
       maxBufferedMs: 5000,
       ...options,

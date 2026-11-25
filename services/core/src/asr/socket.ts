@@ -423,7 +423,7 @@ class SocketStream implements AsrStream {
     this.pending = null;
     this.cutoffMs = this.receivedBytes / BYTES_PER_MS;
     this.session?.reset?.();
-    this.queue.push({ ...pending, kind: "final" });
+    this.queue.push({ ...pending, kind: "final", abandoned: true });
   }
 
   results(): AsyncIterable<AsrResult> {

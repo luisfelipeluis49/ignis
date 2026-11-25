@@ -7,6 +7,11 @@
 // is forced. AGENTS.md 10.2 names "Universal (streaming)", so the default model is
 // universal-3-6-pro; IGNIS_ASSEMBLYAI_MODEL chooses another.
 //
+// A turn is final on end_of_turn alone. The current docs say turn_is_formatted always matches it
+// and do not mention format_turns, so that parameter is not sent. Should an account or model send
+// an unformatted end_of_turn first and a formatted copy after, the first one is taken: waiting
+// for the second could leave a sentence without a final.
+//
 // Retention: there is no request flag. Streaming has zero retention only for an account that has
 // opted out of model training, a dashboard setting on paid plans (8.2, 8.4).
 import {
@@ -79,9 +84,8 @@ function session(link: Link, model: string): Session {
         };
       });
       const language = toLanguage(message.language_code);
-      const final = message.end_of_turn === true && message.turn_is_formatted !== false;
       // `transcript` holds only finalised words: a partial is made of all of them.
-      if (!final) link.partial({ words, language });
+      if (message.end_of_turn !== true) link.partial({ words, language });
       else if (typeof message.transcript === "string" && message.transcript) {
         ended = order;
         link.final({ words, text: message.transcript, language });

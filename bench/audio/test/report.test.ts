@@ -47,6 +47,7 @@ function engine(
       ]),
       wordErrors: { hit: 0, total: 100 },
       finalMs: latency(file),
+      abandoned: { hit: 0, total: 20 },
       utterances: 1,
       partialMs: [],
       switchWords: 30,
@@ -102,6 +103,45 @@ describe("decision rule", () => {
       engine("soniox", () => 20, 100, around(300)),
     ]);
     expect(result.engine).toBe("deepgram");
+  });
+
+  /** Of the 30 switch words, `lenient` more are right but for their accents. */
+  const withAccents = (run: EngineRun, lenient: number): EngineRun => {
+    for (const score of run.scores)
+      for (const { outcomes } of score.directions.values()) {
+        outcomes.lenient = lenient;
+        outcomes.translated -= lenient;
+      }
+    return run;
+  };
+
+  it("leaves the choice to a human when strict and lenient recall pick differently", () => {
+    const accented = withAccents(
+      engine("soniox", () => 20),
+      10,
+    );
+    const result = decide([engine("deepgram", () => 27), accented]);
+    expect(result.engine).toBeNull();
+    expect(result.reasons.join()).toContain("strict recall picks deepgram");
+    expect(result.reasons.join()).toContain("picks soniox: a human must choose");
+    const same = withAccents(
+      engine("deepgram", () => 27),
+      2,
+    );
+    expect(decide([same, engine("soniox", () => 20)]).engine).toBe("deepgram");
+  });
+
+  it("withholds a recommendation when over 5% of an engine's finals were abandoned", () => {
+    const abandoning = (hit: number): EngineRun => {
+      const run = engine("soniox", () => 20);
+      for (const score of run.scores) score.abandoned = { hit, total: 20 };
+      return run;
+    };
+    const best = engine("deepgram", () => 29);
+    expect(decide([best, abandoning(1)]).engine).toBe("deepgram");
+    const result = decide([best, abandoning(2)]);
+    expect(result.engine).toBeNull();
+    expect(result.reasons.join()).toContain("soniox: 10.0% of its finals were abandoned");
   });
 
   it("says when the winner is below the target", () => {

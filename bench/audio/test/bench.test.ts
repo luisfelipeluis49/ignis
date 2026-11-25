@@ -1,12 +1,13 @@
 // The whole run, the spend guard and what may be printed or written.
 import { describe, expect, it } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { bench } from "../src/bench.ts";
 import type { Recording } from "../src/corpus.ts";
 import { scriptedFake } from "../src/fake.ts";
 import { virtualClock } from "../src/runner.ts";
-import { estimateUsd, reserve } from "../src/spend.ts";
+import { estimateUsd, ledgerPath, reserve } from "../src/spend.ts";
 import { labels, temporary, writeCorpus } from "./helpers.ts";
 
 describe("spend guard", () => {
@@ -25,6 +26,21 @@ describe("spend guard", () => {
     expect(() => reserve(19, ["deepgram"], 20, ledger)).toThrow("refused");
     expect(() => reserve(1, ["deepgram"], 21, ledger)).toThrow("build cap");
     expect(() => reserve(1, ["deepgram"], Number.NaN, ledger)).toThrow();
+  });
+
+  it("keeps the total outside the checkout, unless told where", () => {
+    expect(ledgerPath({})).toBe(join(homedir(), ".ignis", "bench-audio-spend.json"));
+    const path = join(temporary(), "new-folder", "spend.json");
+    expect(ledgerPath({ IGNIS_BENCH_LEDGER: path })).toBe(path);
+    expect(reserve(0.2, ["deepgram"], 1, path).after).toBe(0.2);
+    expect(existsSync(`${path}.lock`)).toBe(false);
+  });
+
+  it("refuses while another run holds the total", () => {
+    const ledger = join(temporary(), "spend.json");
+    writeFileSync(`${ledger}.lock`, "");
+    expect(() => reserve(0.1, ["deepgram"], 1, ledger)).toThrow("locked");
+    expect(existsSync(ledger)).toBe(false);
   });
 
   it("refuses when the total cannot be read", () => {
@@ -126,5 +142,36 @@ describe("a run", () => {
     expect(report).toContain("not measured");
     for (const word of ["adiar", "planilha", "umbrella", "adjourn"])
       expect(report).not.toContain(word);
+  });
+});
+
+describe("elevenlabs", () => {
+  it("runs both models as separate entries, named in the report", async () => {
+    const out = temporary();
+    const printed: string[] = [];
+    const path = await bench(
+      [
+        writeCorpus([secret("rec-1")]),
+        "--engine",
+        "elevenlabs",
+        "--out",
+        out,
+        "--location",
+        "test bench",
+        "--accept-retention",
+        "elevenlabs",
+      ],
+      {
+        env: { IGNIS_BENCH_LEDGER: join(out, "spend.json") },
+        print: (line) => void printed.push(line),
+        clock: virtualClock,
+        adapter: async (_engine, file) => scriptedFake(file),
+      },
+    );
+    const report = readFileSync(path as string, "utf8");
+    expect(report).toContain("| elevenlabs:scribe_v2_realtime |");
+    expect(report).toContain("| elevenlabs:scribe_v3_live |");
+    expect(report).toContain("recall lenient");
+    expect(existsSync(join(out, "spend.json"))).toBe(true);
   });
 });

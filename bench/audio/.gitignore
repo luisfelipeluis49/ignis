@@ -3,5 +3,3 @@
 *.labels.json
 !sample/*.labels.json
 corpus/
-.spend.json
-.spend.json.tmp

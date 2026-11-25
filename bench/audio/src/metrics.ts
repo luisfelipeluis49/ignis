@@ -2,7 +2,7 @@
 // per word. Results are counts and timings; no text leaves this module.
 import { align } from "./align.ts";
 import type { Labels, Language, Word } from "./corpus.ts";
-import { endFrame, type FileRun, startFrame } from "./runner.ts";
+import { endFrame, type FileRun, type Heard, startFrame } from "./runner.ts";
 import { fold, similarity, tokens } from "./text.ts";
 
 /**
@@ -73,8 +73,13 @@ export interface FileScore {
   /** Keyed "pt-BR in en": the language of the switch words, then that of the sentence. */
   directions: Map<string, Direction>;
   wordErrors: Count;
-  /** End of the last word of an utterance to the final that holds it, ms. */
+  /**
+   * End of the last word of an utterance to the final that holds it, ms. Not measured where that
+   * word was dropped or its final was abandoned.
+   */
   finalMs: number[];
+  /** Finals the adapter made itself (hit) out of all finals. */
+  abandoned: Count;
   utterances: number;
   /** End of a switch word to the first result that holds it, ms. */
   partialMs: number[];
@@ -127,15 +132,14 @@ export function scoreFile(labels: Labels, run: FileRun, words: Lexicon): FileSco
     });
   });
   const hypothesis: string[] = [];
-  /** For each hypothesis token, when the final holding it arrived. */
-  const arrived: number[] = [];
-  for (const result of run.results) {
-    if (result.kind !== "final") continue;
+  /** For each hypothesis token, the final holding it. */
+  const held: Heard[] = [];
+  const finals = run.results.filter((r) => r.kind === "final");
+  for (const result of finals)
     for (const token of tokens(result.text)) {
       hypothesis.push(token);
-      arrived.push(result.atMs);
+      held.push(result);
     }
-  }
   const { pairs, errors } = align(reference, hypothesis);
 
   const exact = (i: number) => {
@@ -222,16 +226,18 @@ export function scoreFile(labels: Labels, run: FileRun, words: Lexicon): FileSco
   labels.utterances.forEach((utterance, u) => {
     const last = utterance.words.at(-1) as Word;
     const sent = run.sentAt.get(endFrame(last.end));
-    let at: number | undefined;
-    for (const p of placed) {
-      if (p.utterance !== u) continue;
-      for (let i = p.from; i < p.to; i++) {
-        const j = pairs[i];
-        if (typeof j === "number") at = arrived[j];
-      }
+    const final = placed.find(
+      (p) => p.utterance === u && p.position === utterance.words.length - 1,
+    );
+    let holding: Heard | undefined;
+    for (let i = final?.from ?? 0; i < (final?.to ?? 0); i++) {
+      const j = pairs[i];
+      if (typeof j === "number") holding = held[j];
     }
+    // A dropped last word has no final to time; an abandoned final's time is ours.
+    if (sent === undefined || !holding || holding.abandoned) return;
     // A final from before the last word was sent cannot hold the end of the sentence.
-    if (sent !== undefined && at !== undefined && at >= sent) finalMs.push(at - sent);
+    if (holding.atMs >= sent) finalMs.push(holding.atMs - sent);
   });
 
   // From the text, not the words: some engines' partials carry no words (ElevenLabs).
@@ -252,6 +258,7 @@ export function scoreFile(labels: Labels, run: FileRun, words: Lexicon): FileSco
     directions,
     wordErrors: { hit: errors, total: reference.length },
     finalMs,
+    abandoned: { hit: finals.filter((f) => f.abandoned).length, total: finals.length },
     utterances: labels.utterances.length,
     partialMs,
     switchWords: switches.length,

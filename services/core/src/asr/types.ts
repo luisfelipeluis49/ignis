@@ -23,6 +23,11 @@ export interface AsrResult {
   text: string;
   language: Language;
   words: AsrWord[];
+  /**
+   * A final that is not the recogniser's: no final came in time (or the connection was lost) and
+   * what had been heard ended the sentence. Its time says nothing about the recogniser's speed.
+   */
+  abandoned?: true;
 }
 
 export interface AsrStream {
