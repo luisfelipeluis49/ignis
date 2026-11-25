@@ -13,4 +13,4 @@ coverage/
 *.tfstate
 *.tfstate.*
 .DS_Store
-bench/reports/
+bench/reports/*-text.md
