@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "client-messages.schema.json",
+  "title": "Client to server JSON frames (AGENTS.md 13.1)",
+  "$defs": {
+    "MeetingHint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calendar_event_id", "join_code"],
+      "properties": {
+        "calendar_event_id": {
+          "type": ["string", "null"]
+        },
+        "join_code": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "ClientInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "version", "os"],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        }
+      }
+    },
+    "SessionStartMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "mode", "profile", "meeting_hint", "sources", "client"],
+      "properties": {
+        "type": {
+          "const": "session.start"
+        },
+        "mode": {
+          "$ref": "common.schema.json#/$defs/SessionMode"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/$defs/Profile"
+        },
+        "meeting_hint": {
+          "$ref": "#/$defs/MeetingHint"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/AudioSource"
+          }
+        },
+        "client": {
+          "$ref": "#/$defs/ClientInfo"
+        }
+      }
+    },
+    "SessionStopMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": {
+          "const": "session.stop"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "VadMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "source", "speaking", "at_ms"],
+      "properties": {
+        "type": {
+          "const": "vad"
+        },
+        "source": {
+          "$ref": "common.schema.json#/$defs/AudioSource"
+        },
+        "speaking": {
+          "type": "boolean"
+        },
+        "at_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "DoaMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "angle_deg", "energy", "at_ms"],
+      "properties": {
+        "type": {
+          "const": "doa"
+        },
+        "angle_deg": {
+          "type": "number"
+        },
+        "energy": {
+          "type": "number"
+        },
+        "at_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "CardFeedbackMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "intervention_id", "verdict"],
+      "properties": {
+        "type": {
+          "const": "card.feedback"
+        },
+        "intervention_id": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "common.schema.json#/$defs/FeedbackVerdict"
+        }
+      }
+    },
+    "InterruptMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "const": "interrupt"
+        }
+      }
+    },
+    "ClientMessage": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SessionStartMessage"
+        },
+        {
+          "$ref": "#/$defs/SessionStopMessage"
+        },
+        {
+          "$ref": "#/$defs/VadMessage"
+        },
+        {
+          "$ref": "#/$defs/DoaMessage"
+        },
+        {
+          "$ref": "#/$defs/CardFeedbackMessage"
+        },
+        {
+          "$ref": "#/$defs/InterruptMessage"
+        }
+      ]
+    }
+  }
+}

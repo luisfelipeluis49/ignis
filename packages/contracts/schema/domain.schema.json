@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "domain.schema.json",
+  "title": "Card, learning event, report and error (AGENTS.md 13.3-13.5)",
+  "$defs": {
+    "CardCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "meaning"],
+      "properties": {
+        "expression": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        }
+      }
+    },
+    "Card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intervention_id",
+        "kind",
+        "signal",
+        "targets",
+        "expression",
+        "meaning",
+        "language",
+        "plain",
+        "example",
+        "said",
+        "candidates",
+        "tier",
+        "expires_at"
+      ],
+      "properties": {
+        "intervention_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "common.schema.json#/$defs/CardKind"
+        },
+        "signal": {
+          "$ref": "common.schema.json#/$defs/Signal"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expression": {
+          "type": ["string", "null"]
+        },
+        "meaning": {
+          "type": ["string", "null"]
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "plain": {
+          "type": ["string", "null"]
+        },
+        "example": {
+          "type": ["string", "null"]
+        },
+        "said": {
+          "type": ["string", "null"]
+        },
+        "candidates": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CardCandidate"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tier": {
+          "type": "integer",
+          "enum": [1, 2]
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "StateHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["learning_state", "at"],
+      "properties": {
+        "learning_state": {
+          "$ref": "common.schema.json#/$defs/LearningState"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "LearningEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "learning_event_id",
+        "user_id",
+        "language",
+        "expression",
+        "meaning",
+        "first_signal",
+        "learning_state",
+        "state_history",
+        "moments"
+      ],
+      "properties": {
+        "learning_event_id": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "first_signal": {
+          "$ref": "common.schema.json#/$defs/Signal"
+        },
+        "learning_state": {
+          "$ref": "common.schema.json#/$defs/LearningState"
+        },
+        "state_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StateHistoryEntry"
+          }
+        },
+        "moments": {
+          "type": "integer"
+        }
+      }
+    },
+    "ReportSentence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "text", "better", "topic"],
+      "properties": {
+        "segment_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "better": {
+          "type": "string"
+        },
+        "topic": {
+          "$ref": "common.schema.json#/$defs/MistakeTopic"
+        }
+      }
+    },
+    "ReportMistake": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "topic", "said", "better", "why", "count"],
+      "properties": {
+        "kind": {
+          "$ref": "common.schema.json#/$defs/MistakeKind"
+        },
+        "topic": {
+          "$ref": "common.schema.json#/$defs/MistakeTopic"
+        },
+        "said": {
+          "type": "string"
+        },
+        "better": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        }
+      }
+    },
+    "ReportWordNeeded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "meaning", "times"],
+      "properties": {
+        "expression": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "times": {
+          "type": "integer"
+        }
+      }
+    },
+    "ReportBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["my_sentences", "mistakes", "words_needed", "went_well", "focus_next"],
+      "properties": {
+        "my_sentences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportSentence"
+          }
+        },
+        "mistakes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportMistake"
+          }
+        },
+        "words_needed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportWordNeeded"
+          }
+        },
+        "went_well": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "focus_next": {
+          "type": "string"
+        }
+      }
+    },
+    "ErrorBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

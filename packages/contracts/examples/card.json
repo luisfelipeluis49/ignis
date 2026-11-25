@@ -1,0 +1,15 @@
+{
+  "intervention_id": "int_015",
+  "kind": "word_hint",
+  "signal": "code_switch",
+  "targets": ["usr_ana"],
+  "expression": "postpone",
+  "meaning": "adiar",
+  "language": "en",
+  "plain": null,
+  "example": "I need to postpone my meeting.",
+  "said": "adiar",
+  "candidates": null,
+  "tier": 1,
+  "expires_at": "2026-11-24T16:00:12.700Z"
+}

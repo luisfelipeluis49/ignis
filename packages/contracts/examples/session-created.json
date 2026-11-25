@@ -1,0 +1,4 @@
+{
+  "session_id": "ses_001",
+  "stream_url": "wss://api.example.com/v1/stream?session=ses_001"
+}

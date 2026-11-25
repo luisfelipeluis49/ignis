@@ -1,0 +1,6 @@
+{
+  "type": "vad",
+  "source": "mic",
+  "speaking": true,
+  "at_ms": 123456
+}

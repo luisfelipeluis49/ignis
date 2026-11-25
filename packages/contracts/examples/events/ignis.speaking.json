@@ -1,0 +1,13 @@
+{
+  "v": "1.0",
+  "event_id": "evt_007",
+  "seq": 48,
+  "type": "ignis.speaking",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "text": "umbrella. umbrella.",
+    "language": "en",
+    "reason": "asked_word"
+  }
+}

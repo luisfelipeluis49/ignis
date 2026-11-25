@@ -1,0 +1,502 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "server-events.schema.json",
+  "title": "Server to client events (AGENTS.md 13.1, 13.2)",
+  "$defs": {
+    "Participant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "display_name", "on_ignis"],
+      "properties": {
+        "user_id": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "on_ignis": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Speaker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "label"],
+      "properties": {
+        "user_id": {
+          "type": ["string", "null"]
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "SessionStatePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "mode", "profile", "meeting_id", "participants"],
+      "properties": {
+        "status": {
+          "$ref": "common.schema.json#/$defs/SessionStatus"
+        },
+        "mode": {
+          "$ref": "common.schema.json#/$defs/SessionMode"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/$defs/Profile"
+        },
+        "meeting_id": {
+          "type": ["string", "null"]
+        },
+        "participants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Participant"
+          }
+        }
+      }
+    },
+    "SessionStateEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "session.state"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/SessionStatePayload"
+        }
+      }
+    },
+    "TranscriptLinePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "speaker", "text", "language", "at", "final"],
+      "properties": {
+        "segment_id": {
+          "type": "string"
+        },
+        "speaker": {
+          "$ref": "#/$defs/Speaker"
+        },
+        "text": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "final": {
+          "type": "boolean"
+        }
+      }
+    },
+    "TranscriptLineEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "transcript.line"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/TranscriptLinePayload"
+        }
+      }
+    },
+    "CardShownEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "card.shown"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "domain.schema.json#/$defs/Card"
+        }
+      }
+    },
+    "CardClearedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intervention_id"],
+      "properties": {
+        "intervention_id": {
+          "type": "string"
+        }
+      }
+    },
+    "CardClearedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "card.cleared"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/CardClearedPayload"
+        }
+      }
+    },
+    "SuggestionShownPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intervention_id", "for_intervention_id", "text", "language", "expires_at"],
+      "properties": {
+        "intervention_id": {
+          "type": "string"
+        },
+        "for_intervention_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "SuggestionShownEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "suggestion.shown"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/SuggestionShownPayload"
+        }
+      }
+    },
+    "TranslationPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "text", "language", "spoken"],
+      "properties": {
+        "segment_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "spoken": {
+          "type": "boolean"
+        }
+      }
+    },
+    "TranslationEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "translation"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/TranslationPayload"
+        }
+      }
+    },
+    "IgnisSpeakingPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "language", "reason"],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "reason": {
+          "$ref": "common.schema.json#/$defs/SpeakingReason"
+        }
+      }
+    },
+    "IgnisSpeakingEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "ignis.speaking"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/IgnisSpeakingPayload"
+        }
+      }
+    },
+    "LearningEventUpdatedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "learning_event.updated"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "domain.schema.json#/$defs/LearningEvent"
+        }
+      }
+    },
+    "ReportReadyPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_id", "session_id"],
+      "properties": {
+        "report_id": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      }
+    },
+    "ReportReadyEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "report.ready"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/ReportReadyPayload"
+        }
+      }
+    },
+    "ServerErrorEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "error"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "domain.schema.json#/$defs/ErrorBody"
+        }
+      }
+    },
+    "ServerEvent": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SessionStateEvent"
+        },
+        {
+          "$ref": "#/$defs/TranscriptLineEvent"
+        },
+        {
+          "$ref": "#/$defs/CardShownEvent"
+        },
+        {
+          "$ref": "#/$defs/CardClearedEvent"
+        },
+        {
+          "$ref": "#/$defs/SuggestionShownEvent"
+        },
+        {
+          "$ref": "#/$defs/TranslationEvent"
+        },
+        {
+          "$ref": "#/$defs/IgnisSpeakingEvent"
+        },
+        {
+          "$ref": "#/$defs/LearningEventUpdatedEvent"
+        },
+        {
+          "$ref": "#/$defs/ReportReadyEvent"
+        },
+        {
+          "$ref": "#/$defs/ServerErrorEvent"
+        }
+      ]
+    }
+  }
+}

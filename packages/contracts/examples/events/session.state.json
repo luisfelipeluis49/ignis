@@ -1,0 +1,21 @@
+{
+  "v": "1.0",
+  "event_id": "evt_001",
+  "seq": 42,
+  "type": "session.state",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "status": "active",
+    "mode": "meeting",
+    "profile": "team",
+    "meeting_id": "mtg_001",
+    "participants": [
+      {
+        "user_id": "usr_ana",
+        "display_name": "Ana",
+        "on_ignis": true
+      }
+    ]
+  }
+}

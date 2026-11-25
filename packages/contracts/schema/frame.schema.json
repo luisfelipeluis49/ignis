@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "frame.schema.json",
+  "title": "Binary audio frame header, decoded form (AGENTS.md 13.1)",
+  "$defs": {
+    "FrameHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "sequence"],
+      "properties": {
+        "source": {
+          "type": "integer",
+          "enum": [1, 2, 3, 16]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    }
+  }
+}

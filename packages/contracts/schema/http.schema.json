@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "http.schema.json",
+  "title": "HTTP bodies that AGENTS.md 13.5 defines (errors use ErrorBody)",
+  "$defs": {
+    "SessionCreated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "stream_url"],
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "stream_url": {
+          "type": "string"
+        }
+      }
+    },
+    "DevSayRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "speaker_user_id", "source"],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "speaker_user_id": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "common.schema.json#/$defs/AudioSource"
+        }
+      }
+    }
+  }
+}

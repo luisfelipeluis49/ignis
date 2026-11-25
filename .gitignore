@@ -6,3 +6,10 @@ target/
 !.env.example
 *.log
 .claude/worktrees/
+*.tsbuildinfo
+coverage/
+.pnpm-store/
+.terraform/
+*.tfstate
+*.tfstate.*
+.DS_Store

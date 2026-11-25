@@ -1,0 +1,19 @@
+{
+  "v": "1.0",
+  "event_id": "evt_002",
+  "seq": 43,
+  "type": "transcript.line",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "segment_id": "seg_014",
+    "speaker": {
+      "user_id": "usr_ana",
+      "label": "Ana"
+    },
+    "text": "I need to adiar my meeting.",
+    "language": "en",
+    "at": "2026-11-24T16:00:04.700Z",
+    "final": true
+  }
+}

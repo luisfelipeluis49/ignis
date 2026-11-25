@@ -1,0 +1,527 @@
+// Generated from schema/*.schema.json by scripts/generate.js. Do not edit.
+// Regenerate with: pnpm --filter @ignis/contracts run generate
+
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionMode".
+ */
+export type SessionMode = "meeting" | "practice";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Profile".
+ */
+export type Profile = "team" | "boardroom";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AudioSource".
+ */
+export type AudioSource = "mic" | "system";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "FeedbackVerdict".
+ */
+export type FeedbackVerdict = "helpful" | "wrong" | "dismissed";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ClientMessage".
+ */
+export type ClientMessage =
+  SessionStartMessage | SessionStopMessage | VadMessage | DoaMessage | CardFeedbackMessage | InterruptMessage;
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Language".
+ */
+export type Language = "en" | "pt-BR" | "es-419";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Role".
+ */
+export type Role = "admin" | "member";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Signal".
+ */
+export type Signal =
+  | "code_switch"
+  | "says_unknown"
+  | "asks_partner"
+  | "asks_ignis"
+  | "trails_off"
+  | "talks_around"
+  | "restarts"
+  | "false_friend"
+  | "not_understood"
+  | "idiom"
+  | "term"
+  | "misread_risk";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CardKind".
+ */
+export type CardKind = "word_hint" | "asked_answer" | "listener_explain" | "misread_alert";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "LearningState".
+ */
+export type LearningState = "DISCOVERED" | "ASSISTED" | "REINFORCED" | "USED_INDEPENDENTLY";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MistakeKind".
+ */
+export type MistakeKind = "grammar" | "word_choice" | "false_friend";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MistakeTopic".
+ */
+export type MistakeTopic =
+  | "verb_tense"
+  | "verb_form"
+  | "agreement"
+  | "articles"
+  | "prepositions"
+  | "pronouns"
+  | "plurals"
+  | "word_order"
+  | "word_choice"
+  | "false_friend"
+  | "other";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionStatus".
+ */
+export type SessionStatus = "active" | "stopped";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SpeakingReason".
+ */
+export type SpeakingReason = "asked_word" | "interpreter" | "practice" | "greeting";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ServerEvent".
+ */
+export type ServerEvent =
+  | SessionStateEvent
+  | TranscriptLineEvent
+  | CardShownEvent
+  | CardClearedEvent
+  | SuggestionShownEvent
+  | TranslationEvent
+  | IgnisSpeakingEvent
+  | LearningEventUpdatedEvent
+  | ReportReadyEvent
+  | ServerErrorEvent;
+
+export interface ContractsRoot {}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeetingHint".
+ */
+export interface MeetingHint {
+  calendar_event_id: string | null;
+  join_code: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ClientInfo".
+ */
+export interface ClientInfo {
+  kind: string;
+  version: string;
+  os: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionStartMessage".
+ */
+export interface SessionStartMessage {
+  type: "session.start";
+  mode: SessionMode;
+  profile: Profile;
+  meeting_hint: MeetingHint;
+  sources: AudioSource[];
+  client: ClientInfo;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionStopMessage".
+ */
+export interface SessionStopMessage {
+  type: "session.stop";
+  reason: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "VadMessage".
+ */
+export interface VadMessage {
+  type: "vad";
+  source: AudioSource;
+  speaking: boolean;
+  at_ms: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DoaMessage".
+ */
+export interface DoaMessage {
+  type: "doa";
+  angle_deg: number;
+  energy: number;
+  at_ms: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CardFeedbackMessage".
+ */
+export interface CardFeedbackMessage {
+  type: "card.feedback";
+  intervention_id: string;
+  verdict: FeedbackVerdict;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "InterruptMessage".
+ */
+export interface InterruptMessage {
+  type: "interrupt";
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CardCandidate".
+ */
+export interface CardCandidate {
+  expression: string;
+  meaning: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Card".
+ */
+export interface Card {
+  intervention_id: string;
+  kind: CardKind;
+  signal: Signal;
+  targets: string[];
+  expression: string | null;
+  meaning: string | null;
+  language: Language;
+  plain: string | null;
+  example: string | null;
+  said: string | null;
+  candidates: CardCandidate[] | null;
+  tier: 1 | 2;
+  expires_at: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "StateHistoryEntry".
+ */
+export interface StateHistoryEntry {
+  learning_state: LearningState;
+  at: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "LearningEvent".
+ */
+export interface LearningEvent {
+  learning_event_id: string;
+  user_id: string;
+  language: Language;
+  expression: string;
+  meaning: string;
+  first_signal: Signal;
+  learning_state: LearningState;
+  state_history: StateHistoryEntry[];
+  moments: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportSentence".
+ */
+export interface ReportSentence {
+  segment_id: string;
+  text: string;
+  better: string;
+  topic: MistakeTopic;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportMistake".
+ */
+export interface ReportMistake {
+  kind: MistakeKind;
+  topic: MistakeTopic;
+  said: string;
+  better: string;
+  why: string;
+  count: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportWordNeeded".
+ */
+export interface ReportWordNeeded {
+  expression: string;
+  meaning: string;
+  times: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportBody".
+ */
+export interface ReportBody {
+  my_sentences: ReportSentence[];
+  mistakes: ReportMistake[];
+  words_needed: ReportWordNeeded[];
+  went_well: string[];
+  focus_next: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ErrorBody".
+ */
+export interface ErrorBody {
+  code: string;
+  message: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "FrameHeader".
+ */
+export interface FrameHeader {
+  source: 1 | 2 | 3 | 16;
+  sequence: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionCreated".
+ */
+export interface SessionCreated {
+  session_id: string;
+  stream_url: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DevSayRequest".
+ */
+export interface DevSayRequest {
+  text: string;
+  speaker_user_id: string;
+  source: AudioSource;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Participant".
+ */
+export interface Participant {
+  user_id: string;
+  display_name: string;
+  on_ignis: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Speaker".
+ */
+export interface Speaker {
+  user_id: string | null;
+  label: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionStatePayload".
+ */
+export interface SessionStatePayload {
+  status: SessionStatus;
+  mode: SessionMode;
+  profile: Profile;
+  meeting_id: string | null;
+  participants: Participant[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SessionStateEvent".
+ */
+export interface SessionStateEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "session.state";
+  session_id: string;
+  at: string;
+  payload: SessionStatePayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TranscriptLinePayload".
+ */
+export interface TranscriptLinePayload {
+  segment_id: string;
+  speaker: Speaker;
+  text: string;
+  language: Language;
+  at: string;
+  final: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TranscriptLineEvent".
+ */
+export interface TranscriptLineEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "transcript.line";
+  session_id: string;
+  at: string;
+  payload: TranscriptLinePayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CardShownEvent".
+ */
+export interface CardShownEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "card.shown";
+  session_id: string;
+  at: string;
+  payload: Card;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CardClearedPayload".
+ */
+export interface CardClearedPayload {
+  intervention_id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CardClearedEvent".
+ */
+export interface CardClearedEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "card.cleared";
+  session_id: string;
+  at: string;
+  payload: CardClearedPayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SuggestionShownPayload".
+ */
+export interface SuggestionShownPayload {
+  intervention_id: string;
+  for_intervention_id: string;
+  text: string;
+  language: Language;
+  expires_at: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SuggestionShownEvent".
+ */
+export interface SuggestionShownEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "suggestion.shown";
+  session_id: string;
+  at: string;
+  payload: SuggestionShownPayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TranslationPayload".
+ */
+export interface TranslationPayload {
+  segment_id: string;
+  text: string;
+  language: Language;
+  spoken: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TranslationEvent".
+ */
+export interface TranslationEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "translation";
+  session_id: string;
+  at: string;
+  payload: TranslationPayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IgnisSpeakingPayload".
+ */
+export interface IgnisSpeakingPayload {
+  text: string;
+  language: Language;
+  reason: SpeakingReason;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IgnisSpeakingEvent".
+ */
+export interface IgnisSpeakingEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "ignis.speaking";
+  session_id: string;
+  at: string;
+  payload: IgnisSpeakingPayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "LearningEventUpdatedEvent".
+ */
+export interface LearningEventUpdatedEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "learning_event.updated";
+  session_id: string;
+  at: string;
+  payload: LearningEvent;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportReadyPayload".
+ */
+export interface ReportReadyPayload {
+  report_id: string;
+  session_id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportReadyEvent".
+ */
+export interface ReportReadyEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "report.ready";
+  session_id: string;
+  at: string;
+  payload: ReportReadyPayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ServerErrorEvent".
+ */
+export interface ServerErrorEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "error";
+  session_id: string;
+  at: string;
+  payload: ErrorBody;
+}
