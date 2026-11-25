@@ -1,0 +1,255 @@
+// Integration over a real socket.
+import { once } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  Client,
+  frame,
+  type Gateway,
+  refused,
+  START,
+  STOP,
+  startGateway,
+  token,
+} from "./helpers.ts";
+
+const ana = token("usr_ana");
+const ben = token("usr_ben");
+const outsider = token("usr_eve", "cmp_other");
+
+let gateway: Gateway;
+beforeEach(async () => {
+  gateway = await startGateway();
+});
+afterEach(async () => {
+  await gateway.close();
+});
+
+const say = (id: string, auth: string, speaker = "usr_ana", text = "hello", source = "mic") =>
+  gateway.post(
+    `/v1/dev/sessions/${id}/say`,
+    auth,
+    JSON.stringify({ text, speaker_user_id: speaker, source }),
+  );
+
+async function open(auth = ana) {
+  const session = await gateway.createSession(auth);
+  return { session, client: await Client.open(session.stream_url, auth) };
+}
+
+describe("HTTP", () => {
+  it("answers health and ready", async () => {
+    expect((await fetch(`${gateway.base}/v1/health`)).status).toBe(200);
+    expect((await fetch(`${gateway.base}/v1/ready`)).status).toBe(200);
+  });
+
+  it("answers 503 when a dependency is down", async () => {
+    const down = await startGateway("dev", async () => {
+      throw new Error("down");
+    });
+    expect((await fetch(`${down.base}/v1/ready`)).status).toBe(503);
+    await down.close();
+  });
+
+  it("creates a session and returns its stream URL", async () => {
+    const session = await gateway.createSession(ana);
+    expect(session.stream_url).toBe(
+      `${gateway.base.replace("http", "ws")}/v1/stream?session=${session.session_id}`,
+    );
+    expect((await gateway.post("/v1/sessions", ana, "")).status).toBe(200);
+    expect((await gateway.post("/v1/sessions", ana, '{"mode":"meeting"}')).status).toBe(422);
+    expect((await gateway.post("/v1/sessions", null)).status).toBe(401);
+    expect((await gateway.post("/v1/sessions", `${ana}x`)).status).toBe(401);
+  });
+
+  it("keeps a session to its company and user", async () => {
+    const { session_id, stream_url } = await gateway.createSession(ana);
+    const stop = `/v1/sessions/${session_id}/stop`;
+    expect((await gateway.post(stop, ben)).status).toBe(403);
+    expect((await gateway.post(stop, outsider)).status).toBe(404);
+    expect((await say(session_id, ben)).status).toBe(403);
+    expect((await say(session_id, outsider)).status).toBe(404);
+    expect(await refused(stream_url, null)).toBe(401);
+    expect(await refused(stream_url, ben)).toBe(403);
+    expect(await refused(stream_url, outsider)).toBe(404);
+    expect((await gateway.post(stop, ana)).status).toBe(204);
+    expect(await refused(stream_url, ana)).toBe(409);
+  });
+
+  it("has no say route outside dev", async () => {
+    for (const env of ["staging", "prod"] as const) {
+      const other = await startGateway(env);
+      const { session_id, stream_url } = await other.createSession(ana);
+      expect(stream_url.startsWith("wss://")).toBe(true);
+      const response = await other.post(`/v1/dev/sessions/${session_id}/say`, ana, "{}");
+      expect(response.status).toBe(404);
+      await other.close();
+    }
+  });
+});
+
+describe("stream", () => {
+  it("starts, transcribes what was said and stops, counting seq by one", async () => {
+    const { session, client } = await open();
+    const state = await client.start();
+    expect(state.payload).toMatchObject({ status: "active", mode: "meeting", profile: "team" });
+
+    expect((await say(session.session_id, ana, "usr_ana", "hello", "system")).status).toBe(204);
+    const line = await client.next("transcript.line");
+    expect(line.payload).toMatchObject({
+      text: "hello",
+      final: true,
+      speaker: { user_id: "usr_ana" },
+    });
+
+    client.send(STOP);
+    expect((await client.next("session.state")).payload.status).toBe("stopped");
+    expect(client.events.map((event) => event.seq)).toEqual([1, 2, 3]);
+    expect((await say(session.session_id, ana)).status).toBe(409);
+  });
+
+  it("refuses say before start, for an undeclared source and with a bad body", async () => {
+    const { session, client } = await open();
+    expect((await say(session.session_id, ana)).status).toBe(409);
+    await client.start(["mic"]);
+    expect((await say(session.session_id, ana, "usr_ana", "hi", "system")).status).toBe(409);
+    const path = `/v1/dev/sessions/${session.session_id}/say`;
+    expect((await gateway.post(path, ana, "{}")).status).toBe(422);
+  });
+
+  it("sends session.state to the socket on an HTTP stop", async () => {
+    const { session, client } = await open();
+    await client.start();
+    await gateway.post(`/v1/sessions/${session.session_id}/stop`, ana);
+    expect((await client.next("session.state")).payload.status).toBe("stopped");
+    client.send(START());
+    expect((await client.next("error")).payload.code).toBe("session_stopped");
+  });
+
+  it("gives a second user nothing of the first user's transcript", async () => {
+    const first = await open(ana);
+    const second = await open(ben);
+    await first.client.start();
+    await second.client.start();
+    // A sentence attributed to someone else reaches neither of them.
+    await say(first.session.session_id, ana, "usr_ben", "ben said this");
+    await say(first.session.session_id, ana, "usr_ana", "only for ana");
+    await first.client.next("transcript.line");
+    await first.client.settled();
+    await second.client.settled();
+    expect(second.client.events.map((event) => event.type)).toEqual(["session.state"]);
+    const lines = first.client.events.filter((event) => event.type === "transcript.line");
+    expect(lines.map((event) => event.payload)).toMatchObject([{ text: "only for ana" }]);
+  });
+
+  it("accepts frames only between start and stop, from declared sources", async () => {
+    const { client } = await open();
+    const { frames } = gateway.sessions;
+    client.socket.send(frame());
+    client.socket.send(frame());
+    expect((await client.next("error")).payload.code).toBe("not_active");
+    await client.settled();
+    expect(frames).toEqual({ accepted: 0, rejected: 2 });
+    // Reported once, not once per frame.
+    expect(client.events).toHaveLength(1);
+
+    await client.start(["mic"]);
+    client.socket.send(frame(0x01));
+    client.socket.send(frame(0x02)); // not declared
+    client.socket.send(frame(0x10)); // downstream only
+    client.socket.send(Buffer.from([0x01, 0, 0])); // shorter than the header
+    expect((await client.next("error")).payload.code).toBe("invalid_frame");
+    await client.settled();
+    expect(frames).toEqual({ accepted: 1, rejected: 5 });
+
+    client.send(STOP);
+    client.socket.send(frame());
+    await client.settled();
+    expect(frames).toEqual({ accepted: 1, rejected: 6 });
+  });
+
+  it("does not stay active after its socket closes", async () => {
+    const { session, client } = await open();
+    await client.start();
+    client.socket.close();
+    await once(client.socket, "close");
+    await expect.poll(async () => (await say(session.session_id, ana)).status).toBe(409);
+    const again = await Client.open(session.stream_url, ana);
+    again.socket.send(frame());
+    expect((await again.next("error")).payload.code).toBe("not_active");
+  });
+
+  it("closes a socket that sends an oversized message", async () => {
+    const { client } = await open();
+    await client.start();
+    client.socket.send(Buffer.alloc(64 * 1024, 1));
+    const [code] = await once(client.socket, "close");
+    expect(code).toBe(1009);
+  });
+});
+
+describe("privacy", () => {
+  const SENTINEL = "zqxsentinelzqx";
+
+  it("writes no user text to any log, on success or error paths", async () => {
+    const written: string[] = [];
+    const originals = [process.stdout.write, process.stderr.write] as const;
+    const capture = (chunk: unknown) => {
+      written.push(String(chunk));
+      return true;
+    };
+    process.stdout.write = capture as typeof process.stdout.write;
+    process.stderr.write = capture as typeof process.stderr.write;
+    try {
+      const { session, client } = await open();
+      const id = session.session_id;
+      const path = `/v1/dev/sessions/${id}/say`;
+      client.socket.send(frame(0x01, SENTINEL)); // before start
+      await client.start();
+      client.socket.send(frame(0x01, SENTINEL)); // accepted
+      client.socket.send(frame(0x77, SENTINEL)); // invalid
+      await say(id, ana, "usr_ana", SENTINEL);
+      await client.next("transcript.line");
+      await say(id, ana, SENTINEL, SENTINEL);
+      await gateway.post(path, ana, `{"text": "${SENTINEL}`); // malformed
+      await gateway.post(path, ana, SENTINEL);
+      await gateway.post(path, ana, JSON.stringify({ [SENTINEL]: SENTINEL })); // invalid
+      await gateway.post(path, ana, JSON.stringify({ text: SENTINEL.repeat(2000) })); // too large
+      await gateway.post(path, SENTINEL, "{}");
+      await gateway.post("/v1/sessions", ana, JSON.stringify({ [SENTINEL]: 1 }));
+      await gateway.post(`/v1/sessions/${SENTINEL}/stop`, ana);
+      await fetch(`${gateway.base}/${SENTINEL}?q=${SENTINEL}`);
+      await fetch(`${gateway.base}/v1/health`, { method: "POST", body: SENTINEL });
+      await refused(`${session.stream_url}${SENTINEL}`, ana);
+      client.send(SENTINEL); // not JSON
+      client.send(JSON.stringify({ type: SENTINEL }));
+      client.send(JSON.stringify({ type: "session.stop", reason: "x", [SENTINEL]: 1 }));
+      client.send({ type: "session.stop", reason: SENTINEL });
+      client.socket.send(frame(0x01, SENTINEL)); // after stop
+      await client.settled();
+      // Nothing the client sent comes back in an error event either.
+      const errors = client.events.filter((event) => event.type === "error");
+      expect(errors.length).toBeGreaterThan(0);
+      expect(JSON.stringify(errors)).not.toContain(SENTINEL);
+    } finally {
+      [process.stdout.write, process.stderr.write] = originals;
+    }
+    const all = [...gateway.logs, ...written].join("");
+    expect(gateway.logs.length).toBeGreaterThan(10);
+    expect(all).not.toContain(SENTINEL);
+    expect(all).not.toContain(Buffer.from(SENTINEL).toString("base64"));
+    expect(all).not.toContain([...Buffer.from(SENTINEL)].join(","));
+    expect(all).not.toContain(ana);
+  });
+
+  it("gives the audio path no way to write to disk or the console", () => {
+    const src = new URL("../src/", import.meta.url);
+    const files = ["gateway", "asr"].flatMap((dir) =>
+      readdirSync(new URL(`${dir}/`, src)).map((name) => new URL(`${dir}/${name}`, src)),
+    );
+    expect(files.length).toBeGreaterThan(3);
+    for (const file of files) {
+      expect(readFileSync(file, "utf8")).not.toMatch(/node:fs|["']fs(\/promises)?["']|console\./);
+    }
+  });
+});
