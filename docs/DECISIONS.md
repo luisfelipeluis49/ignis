@@ -96,3 +96,5 @@ Provisional, M1 capture: `session.stop.reason` values sent are `call_ended`, `ap
 | 2026-11-25 | Package `@ignis/bench-audio` (dev only: `bun`, `@types/bun`, `typescript`, as already pinned); CI steps: reject committed benchmark audio and labels, run benchmark tests | — | M2 audio benchmark. Reports go to `bench/reports/`; provisional thresholds: neighbour accuracy ≥ 80%, false switches ≤ 5%, ≥ 10 recordings |
 
 M2 benchmark: variable `IGNIS_BENCH_LEDGER` (live-spend ledger, default `~/.ignis/bench-audio-spend.json`); the bench gives every engine the same finalisation timing (500 ms idle, 2000 ms cap).
+
+M3 desktop cards (provisional): card lifetime is `expires_at` minus the envelope `at`, counted from receipt (tolerates clock skew); at most 3 cards; `listener_explain` and `misread_alert` are ignored until M6/M8; feedback is best-effort and dropped while reconnecting or stopping; local shell command `send_feedback` and three `ignis://` events; macOS `acceptFirstMouse` on. Focus safety (cards not taking focus from the call app) is inferred from source, never run.
