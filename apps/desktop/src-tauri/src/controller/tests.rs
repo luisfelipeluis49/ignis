@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
+use ignis_capture::contracts::FeedbackVerdict;
 use ignis_capture::platform::{CallAppKind, SourceKind};
 use ignis_capture::Event;
 use serde_json::{json, Value};
@@ -83,6 +84,9 @@ impl Sink for LogSink {
             UiEvent::CallDetected(call) => format!("call detected {}", call.app.unwrap()),
             UiEvent::CallEnded => "call ended".into(),
             UiEvent::StoppedByPerson => "stopped by person".into(),
+            UiEvent::Card(card) => format!("card {}", card.payload.intervention_id),
+            UiEvent::CardCleared(cleared) => format!("card cleared {}", cleared.intervention_id),
+            UiEvent::Suggestion(s) => format!("suggestion {}", s.payload.intervention_id),
         });
     }
 }
@@ -158,6 +162,12 @@ impl Running for FakeRunning {
     fn stop(&self, reason: StopReason) {
         thread::sleep(Duration::from_millis(20));
         self.0.push(format!("stopped {}", reason.as_str()));
+    }
+
+    fn feedback(&self, intervention_id: String, verdict: FeedbackVerdict) -> bool {
+        let verdict = words(&[verdict]);
+        self.0.push(format!("feedback {intervention_id} {verdict}"));
+        true
     }
 }
 
@@ -307,6 +317,42 @@ fn line_event() -> Event {
         ))
         .unwrap(),
     )
+}
+
+fn example(json: &str) -> Event {
+    server_event(serde_json::from_str(json).unwrap())
+}
+
+#[test]
+fn cards_reach_the_webview_and_feedback_goes_only_to_a_running_session() {
+    let rig = Rig::new();
+    let feedback = || {
+        rig.controller
+            .feedback(FeedbackRequest {
+                intervention_id: "int_015".into(),
+                verdict: FeedbackVerdict::Dismissed,
+            })
+            .map_err(|failure| failure.code)
+    };
+    assert_eq!(feedback(), Err("not_ready".into()));
+
+    rig.start_both();
+    rig.say(example(include_str!(
+        "../../../../../packages/contracts/examples/events/card.shown.json"
+    )));
+    rig.say(example(include_str!(
+        "../../../../../packages/contracts/examples/events/suggestion.shown.json"
+    )));
+    rig.say(example(include_str!(
+        "../../../../../packages/contracts/examples/events/card.cleared.json"
+    )));
+    rig.log.wait_for("card cleared int_015");
+    assert!(rig.log.position("card int_015") < rig.log.position("suggestion int_016"));
+    assert_eq!(feedback(), Ok(()));
+    rig.log.wait_for("feedback int_015 dismissed");
+
+    rig.controller.stop(StopReason::User);
+    assert_eq!(feedback(), Err("not_ready".into()));
 }
 
 const ACTIVE_BOTH: &str = "capture active [mic,system] []";

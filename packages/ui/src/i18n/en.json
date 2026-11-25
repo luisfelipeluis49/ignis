@@ -54,5 +54,13 @@
   "error_system_audio_denied": "Access to the call's audio was refused. Allow it in the system settings.",
   "error_device_error": "An audio device had a problem.",
   "error_unknown": "Something went wrong ({code}).",
-  "demo": "Demo in the browser: no audio is captured or sent."
+  "demo": "Demo in the browser: no audio is captured or sent.",
+  "cardsLabel": "Hints",
+  "cardWordHint": "Word hint",
+  "cardAnswer": "Your answer",
+  "cardCandidates": "You may be looking for",
+  "cardExample": "Example",
+  "cardSuggestion": "The whole sentence",
+  "helpful": "Helpful",
+  "wrong": "Wrong"
 }

@@ -1,8 +1,14 @@
 // The bridge over Tauri. The shell (src-tauri) implements these commands and emits these events.
 // A command with a body takes one argument named `request`. Event payloads are the bare values:
-// CaptureState, TranscriptLinePayload, ErrorBody, DetectedCall, and null for call ended and
-// stopped by person.
-import type { ErrorBody, TranscriptLinePayload } from "@ignis/contracts";
+// CaptureState, TranscriptLinePayload, ErrorBody, DetectedCall, CardClearedPayload, null for call
+// ended and stopped by person, and for card shown and suggestion shown the whole server event.
+import type {
+  CardClearedPayload,
+  CardShownEvent,
+  ErrorBody,
+  SuggestionShownEvent,
+  TranscriptLinePayload,
+} from "@ignis/contracts";
 import type {
   BridgeListener,
   CaptureState,
@@ -20,6 +26,7 @@ export const COMMANDS = {
   start: "start_session",
   stop: "stop_session",
   status: "get_status",
+  feedback: "send_feedback",
 } as const;
 
 export const EVENTS = {
@@ -29,6 +36,9 @@ export const EVENTS = {
   callDetected: "ignis://call-detected",
   callEnded: "ignis://call-ended",
   stoppedByPerson: "ignis://stopped-by-person",
+  card: "ignis://card-shown",
+  cardCleared: "ignis://card-cleared",
+  suggestion: "ignis://suggestion-shown",
 } as const;
 
 async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
@@ -41,6 +51,11 @@ async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
     on<DetectedCall>(EVENTS.callDetected, (call) => listener({ type: "call_detected", call })),
     on<null>(EVENTS.callEnded, () => listener({ type: "call_ended" })),
     on<null>(EVENTS.stoppedByPerson, () => listener({ type: "stopped_by_person" })),
+    on<CardShownEvent>(EVENTS.card, (event) => listener({ type: "card", event })),
+    on<CardClearedPayload>(EVENTS.cardCleared, (cleared) =>
+      listener({ type: "card_cleared", cleared }),
+    ),
+    on<SuggestionShownEvent>(EVENTS.suggestion, (event) => listener({ type: "suggestion", event })),
   ]);
   const unlisten = () => {
     for (const result of results) if (result.status === "fulfilled") result.value();
@@ -58,6 +73,7 @@ export const tauriBridge: IgnisBridge = {
   signOut: () => invoke(COMMANDS.signOut),
   start: (request) => invoke(COMMANDS.start, { request }),
   stop: () => invoke(COMMANDS.stop),
+  feedback: (request) => invoke(COMMANDS.feedback, { request }),
   status: () => invoke<ShellStatus>(COMMANDS.status),
   subscribe,
 };

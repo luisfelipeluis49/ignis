@@ -17,7 +17,9 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
 
 use crate::controller::{Controller, Sink};
 use crate::engine::Desktop;
-use crate::ui::{error, names, CapturePhase, ShellStatus, SignInRequest, StartRequest, UiEvent};
+use crate::ui::{
+    error, names, CapturePhase, FeedbackRequest, ShellStatus, SignInRequest, StartRequest, UiEvent,
+};
 use crate::vault::Keychain;
 
 const PANEL: &str = "main";
@@ -58,6 +60,14 @@ async fn start_session(
 #[tauri::command]
 async fn stop_session(controller: State<'_, Shared>) -> Result<(), ErrorBody> {
     blocking(controller, |c| c.stop(StopReason::User)).await
+}
+
+#[tauri::command]
+async fn send_feedback(
+    controller: State<'_, Shared>,
+    request: FeedbackRequest,
+) -> Result<(), ErrorBody> {
+    blocking(controller, move |c| c.feedback(request)).await?
 }
 
 #[tauri::command]
@@ -138,8 +148,15 @@ impl Tray {
 /// Whether there is a tray to come back from once the panel is hidden.
 struct HasTray(bool);
 
+/// Without `focus`, a panel already on screen is left alone: `show` and `unminimize` can take the
+/// keyboard (on macOS `show` makes the window key; on Windows restoring activates it).
 fn show_panel(app: &AppHandle, focus: bool) {
     if let Some(window) = app.get_webview_window(PANEL) {
+        let on_screen =
+            window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true);
+        if !focus && on_screen {
+            return;
+        }
         let _ = window.unminimize();
         let _ = window.show();
         if focus {
@@ -179,6 +196,11 @@ fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
             }
             UiEvent::CallEnded => app.emit(names::CALL_ENDED, ()),
             UiEvent::StoppedByPerson => app.emit(names::STOPPED_BY_PERSON, ()),
+            // Cards never touch the window: it is on top while Ignis is on, and showing it
+            // could take the keyboard from the call app.
+            UiEvent::Card(card) => app.emit(names::CARD, card),
+            UiEvent::CardCleared(cleared) => app.emit(names::CARD_CLEARED, cleared),
+            UiEvent::Suggestion(suggestion) => app.emit(names::SUGGESTION, suggestion),
         };
     }
 }
@@ -192,7 +214,8 @@ pub fn run() {
             sign_out,
             start_session,
             stop_session,
-            get_status
+            get_status,
+            send_feedback
         ])
         .setup(move |app| {
             let (queue, events) = channel();

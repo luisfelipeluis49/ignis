@@ -129,14 +129,46 @@ button.primary {
   outline-offset: 2px;
 }
 
-.on {
+/* The badge and the cards stay in view however far the panel is scrolled. */
+.top {
   position: sticky;
   top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.top:empty {
+  display: none;
+}
+
+.on {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px 0;
-  background: var(--bg);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hint-card {
+  border-color: var(--accent);
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.hint-card ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.expression {
+  font-size: 1.4rem;
+  font-weight: 600;
 }
 
 .on .row {

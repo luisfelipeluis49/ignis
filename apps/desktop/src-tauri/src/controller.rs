@@ -16,8 +16,8 @@ use ignis_contracts::{AudioSource, ErrorBody, ServerEvent};
 
 use crate::engine::{Attempt, Engine, Running};
 use crate::ui::{
-    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, ShellStatus, SignInRequest,
-    StartRequest, UiEvent,
+    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, FeedbackRequest, ShellStatus,
+    SignInRequest, StartRequest, UiEvent,
 };
 use crate::vault::{Credentials, Vault};
 
@@ -316,6 +316,20 @@ impl Controller {
         Ok(())
     }
 
+    /// The person's verdict on a card, for the running session only.
+    pub fn feedback(&self, request: FeedbackRequest) -> Result<(), ErrorBody> {
+        let running = self
+            .lock()
+            .session
+            .as_ref()
+            .filter(|session| session.stopping.is_none())
+            .and_then(|session| session.running.clone());
+        match running {
+            Some(running) if running.feedback(request.intervention_id, request.verdict) => Ok(()),
+            _ => Err(error("not_ready")),
+        }
+    }
+
     /// Safe at any time. Returns once every device is released and nothing more will be sent.
     pub fn stop(&self, reason: StopReason) {
         let mut state = self.lock();
@@ -407,6 +421,15 @@ impl Controller {
                 }
                 ServerEvent::ServerErrorEvent(failure) => {
                     self.sink.emit(UiEvent::Error(error(&failure.payload.code)));
+                }
+                ServerEvent::CardShownEvent(card) => {
+                    self.sink.emit(UiEvent::Card(Box::new(card)));
+                }
+                ServerEvent::CardClearedEvent(cleared) => {
+                    self.sink.emit(UiEvent::CardCleared(cleared.payload));
+                }
+                ServerEvent::SuggestionShownEvent(suggestion) => {
+                    self.sink.emit(UiEvent::Suggestion(Box::new(suggestion)));
                 }
                 _ => {}
             },

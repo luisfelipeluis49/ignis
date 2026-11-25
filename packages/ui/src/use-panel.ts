@@ -1,5 +1,5 @@
 // Connects the reducer to a bridge. No command here is ever called except from a person's click.
-import type { ErrorBody } from "@ignis/contracts";
+import type { ErrorBody, FeedbackVerdict } from "@ignis/contracts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { IgnisBridge, SignInRequest, StartRequest } from "./bridge.ts";
 import { INITIAL_STATE, reduce } from "./state.ts";
@@ -30,7 +30,11 @@ export function usePanel(bridge: IgnisBridge) {
         if (!live) return;
         if (event.type === "capture") skip.capture = true;
         if (event.type === "call_detected" || event.type === "call_ended") skip.call = true;
-        dispatch(event);
+        if (event.type === "card" || event.type === "suggestion") {
+          dispatch({ ...event, now: Date.now() });
+        } else {
+          dispatch(event);
+        }
       });
       if (!live) return stopListening();
       unsubscribe = stopListening;
@@ -45,6 +49,18 @@ export function usePanel(bridge: IgnisBridge) {
       unsubscribe?.();
     };
   }, [bridge, attempt]);
+
+  // One timer, for whatever leaves the screen first.
+  useEffect(() => {
+    const ends = [...state.cards, ...state.suggestions].map((item) => item.until);
+    if (ends.length === 0) return;
+    const next = Math.min(...ends);
+    const timer = setTimeout(
+      () => dispatch({ type: "expire", now: Math.max(Date.now(), next) }),
+      Math.max(0, next - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [state.cards, state.suggestions]);
 
   /** One at a time per command, so that a double click does one thing. */
   const run = async (command: Command, action: () => Promise<void>) => {
@@ -68,6 +84,12 @@ export function usePanel(bridge: IgnisBridge) {
     reconnect: () => {
       dispatch({ type: "clear_error" });
       setAttempt((n) => n + 1);
+    },
+    /** The card goes at once: one verdict per card. */
+    feedback: (intervention_id: string, verdict: FeedbackVerdict) => {
+      dispatch({ type: "card_answered", id: intervention_id });
+      // Best effort: a verdict that cannot be sent is not worth interrupting a meeting for.
+      bridge.feedback({ intervention_id, verdict }).catch(() => {});
     },
     dismissOffer: () => dispatch({ type: "dismiss_offer" }),
     dismissError: () => dispatch({ type: "clear_error" }),

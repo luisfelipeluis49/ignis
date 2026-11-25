@@ -6,6 +6,7 @@ fn main() {
         "start_session",
         "stop_session",
         "get_status",
+        "send_feedback",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

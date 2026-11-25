@@ -11,7 +11,10 @@ use ignis_capture_platform::{
     source_queue, AudioSink, AudioSource, CaptureError, MicSource, SourceKind, SourceMessage,
     SystemSource,
 };
-use ignis_contracts::{ServerEvent, SessionMode, SessionStartMessage, SessionStartMessageType};
+use ignis_contracts::{
+    CardFeedbackMessage, CardFeedbackMessageType, FeedbackVerdict, ServerEvent, SessionMode,
+    SessionStartMessage, SessionStartMessageType,
+};
 use tokio::sync::mpsc::{
     channel as bounded, unbounded_channel, UnboundedReceiver, UnboundedSender,
 };
@@ -265,6 +268,7 @@ pub struct SessionHandle {
     session_id: String,
     stopper: Stopper,
     capture: Arc<Capture>,
+    feedback: UnboundedSender<CardFeedbackMessage>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -276,6 +280,17 @@ impl SessionHandle {
     /// False once capture has ended, for whatever reason.
     pub fn is_capturing(&self) -> bool {
         !self.capture.is_stopped()
+    }
+
+    /// Sends `card.feedback` (13.1) on the session's socket. False when the session has ended.
+    /// A verdict given while the connection is down, or just before a stop, is dropped.
+    pub fn feedback(&self, intervention_id: String, verdict: FeedbackVerdict) -> bool {
+        let message = CardFeedbackMessage {
+            intervention_id,
+            type_: CardFeedbackMessageType::CardFeedback,
+            verdict,
+        };
+        !self.capture.is_stopped() && self.feedback.send(message).is_ok()
     }
 
     /// Stops: releases the devices at once, sends `session.stop`, calls `POST .../stop` and
@@ -359,6 +374,8 @@ pub fn start_with(
         type_: SessionStartMessageType::SessionStart,
     };
     let (outputs, to_send) = bounded(OUTPUT_QUEUE);
+    // The person's clicks: few, so unbounded.
+    let (feedback, verdicts) = unbounded_channel();
     let (ready, started) = channel::<Result<String, StartError>>();
     let io = {
         let capture = capture.clone();
@@ -416,6 +433,7 @@ pub fn start_with(
                         events,
                         outputs: to_send,
                         commands: stop,
+                        feedback: verdicts,
                         capture,
                     };
                     driver.run(streaming).await;
@@ -438,6 +456,7 @@ pub fn start_with(
         session_id,
         stopper: stopper.clone(),
         capture: capture.clone(),
+        feedback,
         threads: Mutex::new(vec![io]),
     };
     // The handle now owns the stop: dropping it on an error tells the server too.

@@ -10,7 +10,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use fake_server::{Entry, FakeServer, Plan, Script, TOKEN};
-use ignis_capture::contracts::{FrameSource, ServerEvent};
+use ignis_capture::contracts::{FeedbackVerdict, FrameSource, ServerEvent};
 use ignis_capture::platform::{
     AudioSink, AudioSource, CaptureError, FakeProbe, FakeSource, SourceKind,
 };
@@ -603,5 +603,43 @@ fn a_stopper_stops_the_running_session() {
     assert_eq!(
         until_stopped(&events).1,
         StopCause::Requested(StopReason::User)
+    );
+}
+
+#[test]
+fn a_card_arrives_and_its_feedback_goes_on_the_session_socket() {
+    let server = FakeServer::start(Script::default());
+    let (started, _probes) = run(config(&server.url));
+    let (handle, events) = started.unwrap();
+    loop {
+        let event = events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a card.shown");
+        if let Event::Server(event) = event {
+            if let ServerEvent::CardShownEvent(shown) = *event {
+                assert_eq!(shown.payload.intervention_id, "int_1");
+                break;
+            }
+        }
+    }
+    assert!(handle.feedback("int_1".into(), FeedbackVerdict::Helpful));
+    wait_for("the feedback", || {
+        server.log().iter().any(text_of("card.feedback"))
+    });
+    handle.stop(StopReason::User);
+    assert!(!handle.feedback("int_1".into(), FeedbackVerdict::Wrong));
+    let sent: Vec<_> = server
+        .log()
+        .into_iter()
+        .filter_map(|e| match e {
+            Entry::Text(_, value) if value["type"] == "card.feedback" => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [serde_json::json!({
+            "type": "card.feedback", "intervention_id": "int_1", "verdict": "helpful",
+        })]
     );
 }

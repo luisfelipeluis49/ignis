@@ -2,7 +2,15 @@
 // (apps/desktop/src/tauri-bridge.ts); FakeBridge implements it for browsers and tests.
 // These shapes are between the webview and its shell, not part of the wire contracts (13).
 // Field names are snake_case so that Rust (serde) matches them without renaming.
-import type { AudioSource, ErrorBody, TranscriptLinePayload } from "@ignis/contracts";
+import type {
+  AudioSource,
+  CardClearedPayload,
+  CardFeedbackMessage,
+  CardShownEvent,
+  ErrorBody,
+  SuggestionShownEvent,
+  TranscriptLinePayload,
+} from "@ignis/contracts";
 
 /** `idle` means no capture device is open and nothing is sent. Every other phase shows the badge. */
 export type CapturePhase = "idle" | "starting" | "active" | "stopping";
@@ -56,7 +64,14 @@ export interface StartRequest {
   sources: AudioSource[];
 }
 
+/** `card.feedback` (13.1) without its `type`: the shell adds it. */
+export type FeedbackRequest = Omit<CardFeedbackMessage, "type">;
+
 export type BridgeEvent =
+  // Cards come with their envelope: its `at` and `expires_at` are both on the server's clock.
+  | { type: "card"; event: CardShownEvent }
+  | { type: "card_cleared"; cleared: CardClearedPayload }
+  | { type: "suggestion"; event: SuggestionShownEvent }
   | { type: "capture"; capture: CaptureState }
   | { type: "line"; line: TranscriptLinePayload }
   /** A failure that no command is waiting for. It does not by itself mean capture stopped. */
@@ -83,7 +98,8 @@ export type Unsubscribe = () => void;
  * - A command that fails rejects with an `ErrorBody`.
  * - The badge lives in the webview: while capturing, the shell keeps the panel visible or shows
  *   its own on indicator (F1).
- * - It never logs transcript text or the token.
+ * - It never logs transcript text, card text or the token.
+ * - Showing a card never moves the keyboard focus away from the call app.
  */
 export interface IgnisBridge {
   signIn(request: SignInRequest): Promise<void>;
@@ -91,6 +107,8 @@ export interface IgnisBridge {
   signOut(): Promise<void>;
   start(request: StartRequest): Promise<void>;
   stop(): Promise<void>;
+  /** The person's verdict on a card. Rejects when there is no session to send it on. */
+  feedback(request: FeedbackRequest): Promise<void>;
   /** The state now, for a webview that has just loaded or reloaded. */
   status(): Promise<ShellStatus>;
   /** Resolves once listening, so that a following `status` misses nothing. */

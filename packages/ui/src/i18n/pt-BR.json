@@ -54,5 +54,13 @@
   "error_system_audio_denied": "O acesso ao áudio da chamada foi recusado. Permita nas configurações do sistema.",
   "error_device_error": "Um dispositivo de áudio teve um problema.",
   "error_unknown": "Algo deu errado ({code}).",
-  "demo": "Demonstração no navegador: nenhum áudio é capturado ou enviado."
+  "demo": "Demonstração no navegador: nenhum áudio é capturado ou enviado.",
+  "cardsLabel": "Dicas",
+  "cardWordHint": "Dica de palavra",
+  "cardAnswer": "Sua resposta",
+  "cardCandidates": "Talvez você procure",
+  "cardExample": "Exemplo",
+  "cardSuggestion": "A frase inteira",
+  "helpful": "Ajudou",
+  "wrong": "Está errada"
 }

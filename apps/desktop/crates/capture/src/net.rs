@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use ignis_contracts::{
-    ClientMessage, ServerEvent, SessionCreated, SessionStartMessage, SessionStatus,
-    SessionStopMessage, SessionStopMessageType, VadMessage,
+    CardFeedbackMessage, ClientMessage, ServerEvent, SessionCreated, SessionStartMessage,
+    SessionStatus, SessionStopMessage, SessionStopMessageType, VadMessage,
 };
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Instant};
@@ -318,6 +318,15 @@ impl Streaming {
 
     pub(crate) async fn send_vad(&mut self, vad: VadMessage) -> Result<(), Failure> {
         self.inner.send_json(&ClientMessage::VadMessage(vad)).await
+    }
+
+    pub(crate) async fn send_feedback(
+        &mut self,
+        feedback: CardFeedbackMessage,
+    ) -> Result<(), Failure> {
+        self.inner
+            .send_json(&ClientMessage::CardFeedbackMessage(feedback))
+            .await
     }
 
     pub(crate) async fn ping(&mut self) -> Result<(), Failure> {
