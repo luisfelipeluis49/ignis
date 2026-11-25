@@ -45,6 +45,10 @@ export interface SignInRequest {
   token: string;
 }
 
+/**
+ * UI to shell only. `cross_language` is not sent to the server: `session.start` has no such field.
+ * The shell fills in `mode` (meeting), `profile` (team), `meeting_hint` and `client` itself.
+ */
 export interface StartRequest {
   /** The person's "this meeting is cross-language" mark. */
   cross_language: boolean;
@@ -73,6 +77,8 @@ export type Unsubscribe = () => void;
  * - `stop` is safe to call at any time, also while `start` is still pending: nothing captures
  *   afterwards.
  * - A command that fails rejects with an `ErrorBody`.
+ * - The badge lives in the webview: while capturing, the shell keeps the panel visible or shows
+ *   its own on indicator (F1).
  * - It never logs transcript text or the token.
  */
 export interface IgnisBridge {

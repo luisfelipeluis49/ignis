@@ -17,6 +17,8 @@ export interface PanelState {
   endedWithCall: boolean;
   /** Ignis has been on during the current call. */
   onDuringCall: boolean;
+  /** The person stopped it themselves, so a later call end stopped nothing. */
+  stoppedByPerson: boolean;
   lines: TranscriptLinePayload[];
   error: ErrorBody | null;
 }
@@ -29,6 +31,7 @@ export const INITIAL_STATE: PanelState = {
   offerDismissed: false,
   endedWithCall: false,
   onDuringCall: false,
+  stoppedByPerson: false,
   lines: [],
   error: null,
 };
@@ -40,6 +43,7 @@ export type PanelAction =
   | { type: "signed_in"; serverUrl: string }
   | { type: "signed_out" }
   | { type: "dismiss_offer" }
+  | { type: "stopped_by_person" }
   | { type: "failed"; error: ErrorBody }
   | { type: "clear_error" };
 
@@ -53,6 +57,7 @@ function withCapture(state: PanelState, capture: CaptureState): PanelState {
     lines: starts || stops ? [] : state.lines,
     onDuringCall: state.onDuringCall || (!stops && state.call !== null),
     endedWithCall: starts ? false : state.endedWithCall,
+    stoppedByPerson: starts ? false : state.stoppedByPerson,
     error: starts ? null : state.error,
   };
 }
@@ -89,14 +94,22 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         offerDismissed: false,
         endedWithCall: false,
         onDuringCall: state.capture.phase !== "idle",
+        stoppedByPerson: false,
       };
     case "call_ended":
       // The shell has already stopped capture.
-      return { ...state, call: null, onDuringCall: false, endedWithCall: state.onDuringCall };
+      return {
+        ...state,
+        call: null,
+        onDuringCall: false,
+        endedWithCall: state.onDuringCall && !state.stoppedByPerson,
+      };
     case "signed_in":
       return { ...state, signedIn: true, serverUrl: action.serverUrl, error: null };
     case "signed_out":
       return { ...state, signedIn: false, serverUrl: null, lines: [], error: null };
+    case "stopped_by_person":
+      return { ...state, stoppedByPerson: true, endedWithCall: false };
     case "dismiss_offer":
       return { ...state, offerDismissed: true };
     case "clear_error":

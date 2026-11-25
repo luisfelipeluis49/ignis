@@ -208,6 +208,16 @@ describe("start and stop (F1)", () => {
     expect(host.textContent).not.toContain("so Ignis was stopped");
   });
 
+  it("does not claim the call end stopped Ignis after the person had stopped it", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await emit(bridge, { type: "call_detected", call: { app: null } });
+    await click('input[name="cross_language"]');
+    await click('[data-action="start"]');
+    await click('[data-action="stop"]');
+    await emit(bridge, { type: "call_ended" });
+    expect(host.textContent).not.toContain("so Ignis was stopped");
+  });
+
   it("drops the offer on Not now, and does not carry a mark to the next meeting", async () => {
     const bridge = await show({ status: SIGNED_IN });
     await click('input[name="cross_language"]');

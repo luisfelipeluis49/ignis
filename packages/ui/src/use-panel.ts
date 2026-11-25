@@ -82,6 +82,10 @@ export function usePanel(bridge: IgnisBridge) {
         dispatch({ type: "signed_out" });
       }),
     start: (request: StartRequest) => run("start", () => bridge.start(request)),
-    stop: () => run("stop", () => bridge.stop()),
+    stop: () =>
+      run("stop", async () => {
+        await bridge.stop();
+        dispatch({ type: "stopped_by_person" });
+      }),
   };
 }
