@@ -23,6 +23,15 @@ const LANGUAGE_PAIR = "en__pt-BR";
 const KEYTERMS = ["Ignis"];
 const CLOSE_REPLACED = 4001;
 const SOCKET_OPEN = 1;
+const CLOSE_EXPIRED = 1000;
+/** Sessions a user may hold that are not stopped. */
+export const MAX_LIVE_SESSIONS_PER_USER = 5;
+/** Stopped sessions kept per user, so that a repeated stop still finds its session. */
+export const MAX_STOPPED_SESSIONS_PER_USER = 5;
+export const STOPPED_SESSION_TTL_MS = 60_000;
+/** For a session without a socket: never connected, or disconnected and not back. */
+export const UNCONNECTED_SESSION_TTL_MS = 5 * 60_000;
+export const SESSION_SWEEP_MS = 30_000;
 /** System audio carries other people, who are never identified by voice (8.5). */
 const OTHER_SPEAKER = { user_id: null, label: "Other speaker 1" };
 
@@ -45,7 +54,9 @@ export interface Session {
   readonly id: string;
   readonly companyId: string;
   readonly userId: string;
-  stopped: boolean;
+  stoppedAt: number | null;
+  /** Since when it has had no socket; null while one is attached. */
+  unconnectedSince: number | null;
   connection: Connection | null;
 }
 
@@ -59,6 +70,13 @@ interface Context {
   asr: AsrAdapter;
   log: Log;
   frames: FrameCounters;
+  now: () => number;
+}
+
+function expired(session: Session, now: number): boolean {
+  const { stoppedAt, unconnectedSince } = session;
+  if (stoppedAt !== null) return now - stoppedAt >= STOPPED_SESSION_TTL_MS;
+  return unconnectedSince !== null && now - unconnectedSince >= UNCONNECTED_SESSION_TTL_MS;
 }
 
 /** One socket. `seq` increases by one per socket (13.1). */
@@ -96,7 +114,10 @@ export class Connection {
   /** The socket is gone, whoever closed it. Only the numeric close code is logged. */
   closed(code: number): void {
     this.endCapture();
-    if (this.session.connection === this) this.session.connection = null;
+    if (this.session.connection === this) {
+      this.session.connection = null;
+      this.session.unconnectedSince = this.context.now();
+    }
     this.context.log("socket_closed", { session_id: this.session.id, code: String(code) });
   }
 
@@ -115,9 +136,15 @@ export class Connection {
     this.socket.close(CLOSE_REPLACED, "replaced");
   }
 
+  /** The session is being evicted. */
+  expire(): void {
+    this.endCapture();
+    this.socket.close(CLOSE_EXPIRED, "expired");
+  }
+
   /** Ends capture for good: a session.stop message or POST /sessions/{id}/stop. */
   stop(): void {
-    this.session.stopped = true;
+    this.session.stoppedAt ??= this.context.now();
     const capture = this.endCapture();
     if (capture) this.sendState("stopped", capture);
   }
@@ -197,7 +224,8 @@ export class Connection {
     }
     // vad, doa, card.feedback and interrupt are accepted and ignored in M0.
     if (data.type !== "session.start") return;
-    if (this.session.stopped) return this.error("session_stopped", "the session was stopped");
+    if (this.session.stoppedAt !== null)
+      return this.error("session_stopped", "the session was stopped");
     if (this.capture || this.starting)
       return this.error("already_started", "the session is already active");
 
@@ -277,21 +305,35 @@ export class Connection {
 }
 
 export class Sessions {
-  // Debt: stopped sessions are never evicted.
   private readonly all = new Map<string, Session>();
   readonly frames: FrameCounters = { accepted: 0, rejected: 0 };
   private readonly context: Context;
 
-  constructor(asr: AsrAdapter, log: Log) {
-    this.context = { asr, log, frames: this.frames };
+  constructor(asr: AsrAdapter, log: Log, now: () => number = Date.now) {
+    this.context = { asr, log, frames: this.frames, now };
   }
 
-  create(identity: Identity): Session {
+  get size(): number {
+    return this.all.size;
+  }
+
+  /** Null when the user already holds as many live sessions as allowed. */
+  create(identity: Identity): Session | null {
+    this.sweep();
+    const own = [...this.all.values()].filter(
+      (s) => s.companyId === identity.company_id && s.userId === identity.user_id,
+    );
+    const stopped = own
+      .filter((s) => s.stoppedAt !== null)
+      .sort((a, b) => (a.stoppedAt ?? 0) - (b.stoppedAt ?? 0));
+    for (const old of stopped.slice(0, -MAX_STOPPED_SESSIONS_PER_USER)) this.evict(old);
+    if (own.length - stopped.length >= MAX_LIVE_SESSIONS_PER_USER) return null;
     const session: Session = {
       id: newId("ses"),
       companyId: identity.company_id,
       userId: identity.user_id,
-      stopped: false,
+      stoppedAt: null,
+      unconnectedSince: this.context.now(),
       connection: null,
     };
     this.all.set(session.id, session);
@@ -302,18 +344,35 @@ export class Sessions {
   find(id: string, identity: Identity): Session | 403 | 404 {
     const session = this.all.get(id);
     if (!session || session.companyId !== identity.company_id) return 404;
+    if (expired(session, this.context.now())) {
+      this.evict(session);
+      return 404;
+    }
     return session.userId === identity.user_id ? session : 403;
+  }
+
+  /** Evicts what has outlived its time limit. */
+  sweep(): void {
+    const now = this.context.now();
+    for (const session of this.all.values()) if (expired(session, now)) this.evict(session);
+  }
+
+  private evict(session: Session): void {
+    this.all.delete(session.id);
+    session.connection?.expire();
+    this.context.log("session_evicted", { session_id: session.id });
   }
 
   /** One socket per session: a new one replaces the old one, which stops capturing. */
   attach(session: Session, socket: Socket): Connection {
     session.connection?.replace();
     session.connection = new Connection(session, socket, this.context);
+    session.unconnectedSince = null;
     return session.connection;
   }
 
   stop(session: Session): void {
-    session.stopped = true;
+    session.stoppedAt ??= this.context.now();
     session.connection?.stop();
   }
 }

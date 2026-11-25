@@ -13,6 +13,8 @@ export const token = (user = "usr_ana", company = "cmp_dev") =>
   signToken({ company_id: company, user_id: user, role: "member" }, KEY);
 
 export async function startGateway(env: IgnisEnv = "dev", check = async () => {}) {
+  /** Session expiry reads this clock, which only moves when a test moves it. */
+  const clock = { now: 0 };
   const logs: string[] = [];
   const gateway = createGateway({
     env,
@@ -20,6 +22,7 @@ export async function startGateway(env: IgnisEnv = "dev", check = async () => {}
     dependencies: { check },
     asr: new FakeAsr(),
     log: createLog((line) => logs.push(line)),
+    now: () => clock.now,
   });
   const base = `http://127.0.0.1:${gateway.listen("127.0.0.1", 0)}`;
 
@@ -41,6 +44,7 @@ export async function startGateway(env: IgnisEnv = "dev", check = async () => {}
 
   return {
     sessions: gateway.sessions,
+    clock,
     logs,
     base,
     post,

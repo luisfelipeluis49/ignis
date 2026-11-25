@@ -7,7 +7,7 @@ import { bearer } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { Dependencies } from "../storage/ready.ts";
-import { type Connection, type Session, Sessions } from "./sessions.ts";
+import { type Connection, SESSION_SWEEP_MS, type Session, Sessions } from "./sessions.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** Bun's own limit answers without our error body, so it is only the backstop. */
@@ -22,6 +22,8 @@ export interface GatewayOptions {
   dependencies: Pick<Dependencies, "check">;
   asr: AsrAdapter;
   log: Log;
+  /** The clock of session expiry; tests move it. */
+  now?: () => number;
 }
 
 interface SocketData {
@@ -37,6 +39,7 @@ const ERRORS: Record<number, ErrorBody> = {
   404: { code: "not_found", message: "not found" },
   409: { code: "conflict", message: "the session is not in a state that allows this" },
   422: { code: "invalid_body", message: "the body does not match the contract" },
+  429: { code: "too_many_sessions", message: "too many open sessions: stop one first" },
   500: { code: "internal", message: "internal error" },
   503: { code: "not_ready", message: "a dependency is not reachable" },
 };
@@ -46,6 +49,17 @@ const HOST_HEADER = /^([A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(:\d{1,5})?$/;
 
 const fail = (status: number) => Response.json(errorBody(status), { status });
 const empty = (status: number) => new Response(null, { status });
+
+/**
+ * The scheme of the stream URL. The load balancer says how the client reached it; without that
+ * header, only dev is plain. Of a list, the last value is the nearest proxy's.
+ */
+function streamScheme(forwarded: string | null, env: IgnisEnv): "ws" | "wss" {
+  const proto = forwarded?.split(",").at(-1)?.trim().toLowerCase();
+  if (proto === "https") return "wss";
+  if (proto === "http") return "ws";
+  return env === "dev" ? "ws" : "wss";
+}
 
 const refuse = (status: number) =>
   Response.json(errorBody(status), {
@@ -109,7 +123,7 @@ function match(routes: Route[], method: string, path: string): { route: Route; i
 
 export function createGateway(options: GatewayOptions) {
   const { env, signingKey, dependencies, log } = options;
-  const sessions = new Sessions(options.asr, log);
+  const sessions = new Sessions(options.asr, log, options.now);
 
   const identify = (request: Request) =>
     bearer(request.headers.get("authorization") ?? undefined, signingKey);
@@ -141,13 +155,14 @@ export function createGateway(options: GatewayOptions) {
         const host = request.headers.get("host") ?? "";
         if (!HOST_HEADER.test(host)) return fail(400);
         const session = sessions.create(identity);
+        if (!session) return fail(429);
         log("session_created", {
           session_id: session.id,
           user_id: identity.user_id,
           company_id: identity.company_id,
         });
-        // Outside dev, TLS ends at the load balancer.
-        const scheme = env === "dev" ? "ws" : "wss";
+        // TLS, where there is any, ends at the load balancer.
+        const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
         const stream_url = `${scheme}://${host}/v1/stream?session=${session.id}`;
         return Response.json({ session_id: session.id, stream_url });
       },
@@ -240,7 +255,7 @@ export function createGateway(options: GatewayOptions) {
         if (!identity) return refuse(401);
         const session = sessions.find(query.get("session") ?? "", identity);
         if (typeof session === "number") return refuse(session);
-        if (session.stopped) return refuse(409);
+        if (session.stoppedAt !== null) return refuse(409);
         return server.upgrade(request, { data: { session } }) ? undefined : refuse(400);
       },
       // Bun's default would print the error, with its message and source lines.
@@ -267,16 +282,19 @@ export function createGateway(options: GatewayOptions) {
   }
 
   let server: ReturnType<typeof serve> | undefined;
+  let sweeper: ReturnType<typeof setInterval> | undefined;
 
   return {
     sessions,
     /** Returns the port, which differs from the one asked for when that was 0. */
     listen(hostname: string, port: number): number {
       server = serve(hostname, port);
+      sweeper = setInterval(() => sessions.sweep(), SESSION_SWEEP_MS);
       return server.port as number;
     },
     /** Closes every socket and connection at once. */
     async close(): Promise<void> {
+      clearInterval(sweeper);
       await server?.stop(true);
     },
   };

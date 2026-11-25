@@ -3,6 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
+import { validateErrorBody } from "@ignis/contracts";
+import {
+  MAX_LIVE_SESSIONS_PER_USER,
+  MAX_STOPPED_SESSIONS_PER_USER,
+  STOPPED_SESSION_TTL_MS,
+  UNCONNECTED_SESSION_TTL_MS,
+} from "../src/gateway/sessions.ts";
 import {
   Client,
   eventually,
@@ -88,6 +95,105 @@ describe("HTTP", () => {
       expect(response.status).toBe(404);
       await other.close();
     }
+  });
+});
+
+describe("stream URL scheme", () => {
+  it("follows X-Forwarded-Proto, and the environment without it", async () => {
+    for (const [env, proto, scheme] of [
+      ["dev", null, "ws"],
+      ["dev", "https", "wss"],
+      ["staging", null, "wss"],
+      ["staging", "http", "ws"],
+      ["staging", "https", "wss"],
+      ["prod", "http, https", "wss"],
+      ["prod", "nonsense", "wss"],
+    ] as const) {
+      const other = await startGateway(env);
+      const response = await fetch(`${other.base}/v1/sessions`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${ana}`,
+          ...(proto ? { "x-forwarded-proto": proto } : {}),
+        },
+      });
+      const { stream_url } = (await response.json()) as { stream_url: string };
+      expect([env, proto, stream_url.split(":")[0]]).toEqual([env, proto, scheme]);
+      await other.close();
+    }
+  });
+});
+
+describe("session limits", () => {
+  const create = (auth = ana) => gateway.post("/v1/sessions", auth);
+  const stop = (id: string) => gateway.post(`/v1/sessions/${id}/stop`, ana);
+  const fill = async () => {
+    const all = [];
+    for (let i = 0; i < MAX_LIVE_SESSIONS_PER_USER; i++) all.push(await gateway.createSession(ana));
+    return all;
+  };
+
+  it("caps the live sessions of each user", async () => {
+    const [first] = await fill();
+    const refusal = await create();
+    expect(refusal.status).toBe(429);
+    expect(validateErrorBody(await refusal.json())).toBe(true);
+    expect((await create(ben)).status).toBe(200);
+    expect((await create(token("usr_ana", "cmp_other"))).status).toBe(200);
+    await stop(first?.session_id ?? "");
+    expect((await create()).status).toBe(200);
+  });
+
+  it("keeps only a few stopped sessions of a user, closing their sockets", async () => {
+    const oldest = await open();
+    await stop(oldest.session.session_id);
+    for (let i = 0; i < 20; i++) {
+      gateway.clock.now += 1;
+      await stop((await gateway.createSession(ana)).session_id);
+    }
+    expect(await oldest.client.closed).toBe(1000);
+    expect(gateway.sessions.size).toBeLessThanOrEqual(MAX_STOPPED_SESSIONS_PER_USER + 1);
+    expect((await stop(oldest.session.session_id)).status).toBe(404);
+  });
+
+  it("evicts a stopped session after its time limit", async () => {
+    const { session, client } = await open();
+    await client.start();
+    client.send(STOP); // stopped over the socket
+    await client.next("session.state");
+    gateway.clock.now += STOPPED_SESSION_TTL_MS - 1;
+    gateway.sessions.sweep();
+    expect(gateway.sessions.size).toBe(1);
+    gateway.clock.now += 1;
+    gateway.sessions.sweep();
+    expect(gateway.sessions.size).toBe(0);
+    expect(await client.closed).toBe(1000);
+    expect((await stop(session.session_id)).status).toBe(404);
+  });
+
+  it("evicts a session never connected, which frees the cap", async () => {
+    const [first] = await fill();
+    gateway.clock.now += UNCONNECTED_SESSION_TTL_MS - 1;
+    expect((await create()).status).toBe(429);
+    gateway.clock.now += 1;
+    expect(await refused(first?.stream_url ?? "", ana)).toBe(404);
+    expect((await create()).status).toBe(200);
+    expect(gateway.sessions.size).toBe(1);
+  });
+
+  it("keeps a connected session, and evicts it only some time after its socket is gone", async () => {
+    const { client } = await open();
+    gateway.clock.now += UNCONNECTED_SESSION_TTL_MS * 10;
+    gateway.sessions.sweep();
+    expect(gateway.sessions.size).toBe(1);
+    client.socket.close();
+    await eventually(() => expect(gateway.logs.join("")).toContain("socket_closed"));
+    gateway.clock.now += UNCONNECTED_SESSION_TTL_MS - 1;
+    gateway.sessions.sweep();
+    expect(gateway.sessions.size).toBe(1);
+    gateway.clock.now += 1;
+    gateway.sessions.sweep();
+    expect(gateway.sessions.size).toBe(0);
   });
 });
 

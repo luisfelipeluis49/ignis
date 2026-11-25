@@ -77,10 +77,13 @@ describe("readiness", () => {
     await dependencies.close();
   });
 
-  // Runs only where the services exist (CI, or a developer with them up).
-  it.skipIf(!process.env.DATABASE_URL || !process.env.REDIS_URL)(
+  // Skipped only outside CI, where the services may not be there. In CI it must run.
+  const configured = Boolean(process.env.DATABASE_URL && process.env.REDIS_URL);
+  it.skipIf(!configured && process.env.CI !== "true")(
     "succeeds against real Postgres and Valkey",
     async () => {
+      expect(Boolean(process.env.DATABASE_URL), "DATABASE_URL must be set in CI").toBe(true);
+      expect(Boolean(process.env.REDIS_URL), "REDIS_URL must be set in CI").toBe(true);
       const dependencies = connectDependencies(
         process.env.DATABASE_URL as string,
         process.env.REDIS_URL as string,
