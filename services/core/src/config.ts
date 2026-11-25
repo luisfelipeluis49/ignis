@@ -13,6 +13,8 @@ export interface GatewayConfig {
   signingKey: string;
   asr: { engine: "fake" } | { engine: Exclude<AsrEngine, "fake">; apiKey: string };
   limits: { maxMs: number; silencePauseMs: number };
+  /** Deadlines of a card and how long it stays (7.2, 13.3). */
+  decision: { hint_deadline_ms: number; listener_deadline_ms: number; card_ttl_ms: number };
 }
 
 type Env = Record<string, string | undefined>;
@@ -47,6 +49,14 @@ function minutes(env: Env, name: string, fallback: number): number {
   return value * 60_000;
 }
 
+/** The deadlines of 7.2 are upper limits: they may only be tightened. */
+function millis(env: Env, name: string, fallback: number, max: number): number {
+  const value = Number(env[name] || fallback);
+  if (!Number.isInteger(value) || value <= 0 || value > max)
+    throw new ConfigError(`${name} must be a whole number of milliseconds, at most ${max}`);
+  return value;
+}
+
 // The fake recogniser makes up text from real audio: it is for development only, and so is the
 // default. The other recognisers of M2 are for development and the benchmark too: no engine is
 // chosen, and not all of them can be told to retain nothing (8.2).
@@ -79,6 +89,11 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
     limits: {
       maxMs: minutes(env, "IGNIS_SESSION_MAX_MINUTES", 180),
       silencePauseMs: minutes(env, "IGNIS_SILENCE_PAUSE_MINUTES", 10),
+    },
+    decision: {
+      hint_deadline_ms: millis(env, "IGNIS_HINT_DEADLINE_MS", 2000, 2000),
+      listener_deadline_ms: millis(env, "IGNIS_LISTENER_DEADLINE_MS", 3000, 3000),
+      card_ttl_ms: millis(env, "IGNIS_CARD_TTL_MS", 8000, 60_000),
     },
   };
 }

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Injects a final transcript into a dev session and prints the transcript.line that comes back.
-#   scripts/say.sh "<sentence>" [--as usr_ana] [--source mic|system]
-# Exits non-zero if the line does not arrive. Uses the settings written by dev.sh unless
+# Injects final transcripts into a dev session and prints the transcript.line, card.shown and
+# suggestion.shown events that come back.
+#   scripts/say.sh "<sentence>" [--as usr_ana] [--source mic|system] [--before "<sentence>"]
+#   scripts/say.sh --script <file.jsonl> [--as usr_ana]     (prints cards and suggestions only)
+# Exits non-zero if a line does not arrive. Uses the settings written by dev.sh unless
 # SESSION_SIGNING_KEY is already set (then IGNIS_API_URL says where the backend is).
 set -euo pipefail
 
@@ -20,4 +22,4 @@ fi
 bun="$root/services/core/node_modules/.bin/bun"
 [[ -x "$bun" ]] || bun=bun
 
-exec "$bun" --no-env-file --no-install "$root/services/core/src/dev/say.ts" "$@"
+exec "$bun" --no-env-file --no-install "$root/scripts/say.ts" "$@"

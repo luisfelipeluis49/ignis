@@ -1,0 +1,436 @@
+// The fast path of one capture (AGENTS.md 7.2, 9.3): partials and finals go to the gate, finals
+// the gate escalates go to the judge, and a card goes to the session's user when they are its
+// target. The gate and its cards never wait for a model: model calls are started and left.
+//
+// Everything said is held in memory only and forgotten when the capture ends (8.4; interventions
+// are stored from M4). Of other people's sentences only the judge's window of six is kept.
+import type { AudioSource, Profile, ServerEvent, TranscriptLinePayload } from "@ignis/contracts";
+import type { AsrWord } from "../asr/types.ts";
+import {
+  type ContextPack,
+  type DecisionSettings,
+  decide,
+  type EscalationReason,
+  type GateResult,
+  gate,
+  type HistorySentence,
+  type Intervention,
+  type JudgeRequest,
+  type JudgeResult,
+  keepSuggestion,
+  type Sentence,
+  type SessionContext,
+  type TranscriptUpdate,
+  wantsSuggestion,
+} from "../intelligence/index.ts";
+import { errorCode } from "../log.ts";
+import type { ModelPort } from "../models/types.ts";
+import type { FastEvent, FastLog, FastLogFields } from "./fastlog.ts";
+import { newId } from "./ids.ts";
+
+/** The judge's window (7.2), and all that is kept of other people. */
+const PREVIOUS = 6;
+/** The cooldown looks at the user's own last two sentences (7.2), however long ago. */
+const OWN_KEPT = 2;
+/** A judge slower than the talk must not make the text grow for ever. */
+const MAX_FOLDED = 2;
+const MAX_INTERVENTIONS = 200;
+/** Ids remembered for card.feedback. */
+const MAX_SHOWN_IDS = 500;
+/** A timer may fire a little before its time. */
+const TIMER_SLACK_MS = 5;
+
+export interface FastPathContext {
+  sessionId: string;
+  userId: string;
+  profile: Profile;
+  pack: ContextPack;
+  model: ModelPort;
+  settings: DecisionSettings;
+  log: FastLog;
+  /** To the session's own socket. */
+  emit(event: Pick<ServerEvent, "type" | "payload">): void;
+  /** Ids of the cards shown in this session, for card.feedback. It outlives the capture. */
+  shown: Set<string>;
+}
+
+/** One transcript of one source, as the recogniser gave it. */
+export interface Heard {
+  line: TranscriptLinePayload;
+  source: AudioSource;
+  words: AsrWord[];
+  /** How long ago the audio at this offset arrived; undefined when it cannot be traced. */
+  ago(endMs: number): number | undefined;
+}
+
+/** A judge call in flight, or text carried to the next one. */
+interface Pending {
+  speaker: string;
+  language: TranscriptLinePayload["language"];
+  reason: EscalationReason;
+  parts: { segment_id: string; text: string }[];
+  stale: boolean;
+}
+
+const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "");
+
+/**
+ * When the audio of a word (the last one said, by default) ended, on the wall clock; now when
+ * that cannot be known. The deadlines count from here.
+ */
+function endedAt(heard: Heard, said?: string | null): number {
+  const wanted = said && bare(said.split(" ").at(-1) ?? "");
+  const word = wanted ? heard.words.findLast((w) => bare(w.text) === wanted) : undefined;
+  const end = (word ?? heard.words.at(-1))?.endMs;
+  return Date.now() - ((end === undefined ? undefined : heard.ago(end)) ?? 0);
+}
+
+export class FastPath {
+  private readonly context: FastPathContext;
+  private history: HistorySentence[] = [];
+  private interventions: Intervention[] = [];
+  /** A gate card found on a partial, kept until the segment's final. */
+  private readonly fired = new Map<string, { gate: GateResult; at: number }>();
+  private readonly finished = new Set<string>();
+  private readonly pending = new Map<AudioSource, Pending>();
+  /** Cards on screen, with the timer that clears each. */
+  private readonly live = new Map<string, ReturnType<typeof setTimeout>>();
+  private closed = false;
+
+  constructor(context: FastPathContext) {
+    this.context = context;
+  }
+
+  hear(heard: Heard): void {
+    const { line, source } = heard;
+    const { segment_id, final } = line;
+    // Each segment is finished once.
+    if (this.closed || this.finished.has(segment_id)) return;
+    const update: TranscriptUpdate = {
+      segment_id,
+      session_id: this.context.sessionId,
+      source,
+      user_id: line.speaker.user_id,
+      speaker_label: line.speaker.label,
+      final,
+      text: line.text,
+      language: line.language,
+      words: heard.words,
+      // The recogniser port says nothing of the silence after the last word.
+      silence_ms: 0,
+    };
+    const started = performance.now();
+    const result = gate(update, this.context.pack);
+    if (final || result.action === "FIRE")
+      this.log("stage", {
+        stage: "gate",
+        segment_id,
+        source,
+        outcome: result.action,
+        ms: Math.round(performance.now() - started),
+      });
+    if (result.action === "FIRE" && !this.fired.has(segment_id))
+      this.fired.set(segment_id, { gate: result, at: endedAt(heard, result.card.said) });
+    const fired = this.fired.get(segment_id);
+    // `decide()` answers once per segment, so a later update cannot show a second card.
+    if (fired)
+      this.decide(
+        { ...update, meeting_id: null, gate: fired.gate, trigger_at: fired.at },
+        null,
+        this.history,
+      );
+    if (final) this.finish(heard, update, result, fired !== undefined);
+  }
+
+  /** Ends the path: cards are cleared and everything said is forgotten. */
+  close(): void {
+    if (this.closed) return;
+    for (const id of [...this.live.keys()]) this.clear(id);
+    this.closed = true;
+    this.history = [];
+    this.interventions = [];
+    this.fired.clear();
+    this.finished.clear();
+    this.pending.clear();
+  }
+
+  private finish(heard: Heard, update: TranscriptUpdate, result: GateResult, fired: boolean): void {
+    const { segment_id, source } = update;
+    this.finished.add(segment_id);
+    this.fired.delete(segment_id);
+    const earlier = [...this.history];
+    this.remember({
+      segment_id,
+      source,
+      user_id: update.user_id,
+      speaker_label: update.speaker_label,
+      text: update.text,
+      language: update.language,
+      ended_at: Date.now(),
+    });
+    const decided = this.interventions.find((i) => i.segment_id === segment_id);
+    // A hint from a partial waited for the whole sentence.
+    if (decided?.shown) this.suggest(decided, update);
+
+    // 9.3: a newer sentence of the same person makes the call in flight stale and takes its text.
+    const waiting = this.pending.get(source);
+    const old =
+      waiting?.speaker === update.speaker_label && waiting.language === update.language
+        ? waiting
+        : undefined;
+    // Carried text goes into the very next sentence or not at all.
+    if (waiting?.stale) this.pending.delete(source);
+    if (old) {
+      old.stale = true;
+      this.pending.delete(source);
+    }
+    // This sentence has its card: the older text waits for the next call.
+    if (fired || decided) {
+      if (old) this.pending.set(source, { ...old });
+      return;
+    }
+    const own =
+      result.action === "ESCALATE" && this.hasOwner(update, result.reason, earlier)
+        ? result.reason
+        : undefined;
+    const reason = own ?? old?.reason;
+    if (!reason) return;
+    const parts = [...(old?.parts ?? []), { segment_id, text: update.text }];
+    const call: Pending = {
+      speaker: update.speaker_label,
+      language: update.language,
+      reason,
+      parts: parts.slice(-(MAX_FOLDED + 1)),
+      stale: false,
+    };
+    this.judge(call, { ...update, trigger_at: endedAt(heard) }, earlier);
+  }
+
+  /**
+   * 7.3: the judge sees only sentences a card could belong to. A person's own microphone, when
+   * they are learning the language or ask how to say something; of system audio only "I did not
+   * understand", whose card goes to the learner who spoke before.
+   */
+  private hasOwner(
+    update: TranscriptUpdate,
+    reason: EscalationReason,
+    earlier: readonly HistorySentence[],
+  ): boolean {
+    const learner = (user_id: string | null, language: string) =>
+      this.context.pack.participants.some(
+        (p) => p.user_id === user_id && p.on_ignis && p.learning_language === language,
+      );
+    if (update.user_id !== null)
+      return reason === "asking_phrase" || learner(update.user_id, update.language);
+    // The learner must have spoken within the judge's window, not long before.
+    const recent = earlier.slice(-PREVIOUS);
+    return reason === "context" && recent.some((s) => learner(s.user_id, s.language));
+  }
+
+  private judge(
+    call: Pending,
+    update: TranscriptUpdate & { trigger_at: number },
+    earlier: readonly HistorySentence[],
+  ): void {
+    const { pack, settings, model } = this.context;
+    const { segment_id, source } = update;
+    // What is left of the hint's deadline (7.2).
+    const budget = settings.hint_deadline_ms - (Date.now() - update.trigger_at);
+    if (budget <= 0) {
+      this.log("late_drop", { stage: "judge", segment_id, source });
+      return;
+    }
+    const text = call.parts.map((part) => part.text).join(" ");
+    const folded = new Set(call.parts.map((part) => part.segment_id));
+    const speaker = pack.participants.find((p) => p.user_id === update.user_id);
+    const request: JudgeRequest = {
+      segment_id,
+      sentence: { speaker_label: update.speaker_label, text, language: update.language },
+      previous: earlier
+        .filter((s) => !folded.has(s.segment_id))
+        .slice(-PREVIOUS)
+        .map((s) => ({ speaker_label: s.speaker_label, text: s.text, language: s.language })),
+      speaker: speaker
+        ? {
+            native_language: speaker.native_language,
+            learning_language: speaker.learning_language,
+          }
+        : null,
+      reason: call.reason,
+      context: {
+        languages: pack.languages,
+        terms: pack.terms.map(({ surface, language, kind, meaning }) => ({
+          surface,
+          language,
+          kind,
+          meaning,
+        })),
+      },
+    };
+    this.pending.set(source, call);
+    const started = performance.now();
+    const settle = (answer: JudgeResult | null, failure?: string) => {
+      if (this.pending.get(source) === call) this.pending.delete(source);
+      const ms = Math.round(performance.now() - started);
+      let outcome = failure ?? (answer ? "answer" : "no_answer");
+      if (call.stale) outcome = "stale";
+      this.log("stage", { stage: "judge", segment_id, source, outcome, ms });
+      if (this.closed || call.stale) return;
+      if (!answer) {
+        // A model gives up at its deadline: a card it might have had is late.
+        if (ms >= budget - TIMER_SLACK_MS)
+          this.log("late_drop", { stage: "judge", segment_id, source });
+        return;
+      }
+      const sentence: Sentence = {
+        ...update,
+        text,
+        meeting_id: null,
+        gate: { action: "ESCALATE", reason: call.reason },
+      };
+      const hint = this.decide(sentence, answer, earlier);
+      if (hint?.shown) this.suggest(hint, sentence);
+    };
+    model.judge(request, budget).then(
+      (answer) => this.guard(segment_id, "judge", () => settle(answer)),
+      (error) => this.guard(segment_id, "judge", () => settle(null, errorCode(error))),
+    );
+  }
+
+  /** Records what `decide()` says and shows the card; returns the new intervention. */
+  private decide(
+    sentence: Sentence,
+    judged: JudgeResult | null,
+    history: readonly HistorySentence[],
+  ): Intervention | undefined {
+    const { sessionId, userId, profile, pack, settings } = this.context;
+    const ctx: SessionContext = {
+      now: Date.now,
+      newId,
+      session_id: sessionId,
+      mode: "meeting",
+      profile,
+      pack,
+      settings,
+      history,
+      interventions: this.interventions,
+      interpreter_on: false,
+    };
+    const [intervention] = decide(sentence, judged, ctx);
+    if (!intervention) return undefined;
+    this.record(intervention);
+    const { intervention_id, segment_id, kind, signal, tier, latency_ms, card } = intervention;
+    const fields = { intervention_id, segment_id, kind, signal, tier, source: sentence.source };
+    const outcome = intervention.dropped_reason ?? "shown";
+    this.log("intervention", { ...fields, outcome, ms: latency_ms });
+    if (intervention.dropped_reason === "late_drop") this.log("late_drop", fields);
+    // 13.2: to the card's targets only. This socket is the session user's.
+    if (card?.targets.includes(userId)) {
+      this.context.emit({ type: "card.shown", payload: card });
+      this.rememberShown(intervention_id);
+      this.live.set(
+        intervention_id,
+        setTimeout(() => this.clear(intervention_id), settings.card_ttl_ms),
+      );
+      this.log("stage", {
+        stage: "delivery",
+        segment_id,
+        intervention_id,
+        ms: Date.now() - sentence.trigger_at,
+      });
+    }
+    return intervention;
+  }
+
+  /** F7: asked for after the hint; nothing waits for it. */
+  private suggest(hint: Intervention, sentence: TranscriptUpdate): void {
+    const { model, pack, userId, settings } = this.context;
+    const { segment_id, text, language } = sentence;
+    // Only the person's own words are put right, and not their "what do you mean?".
+    if (sentence.user_id !== userId || hint.target_user_id !== userId) return;
+    if (hint.signal === "not_understood" || !hint.expression) return;
+    if (!wantsSuggestion(hint, text)) return;
+    const started = performance.now();
+    const settle = (answer: string | null, failure?: string) => {
+      const ms = Math.round(performance.now() - started);
+      // Too late once the hint has left the screen.
+      const gone = this.closed || !this.live.has(hint.intervention_id);
+      const kept = gone ? null : keepSuggestion(answer, text, language, pack);
+      const outcome = failure ?? (gone ? "late" : kept ? "shown" : "none");
+      this.log("stage", { stage: "suggest", segment_id, outcome, ms });
+      if (!kept) return;
+      const intervention_id = newId("int");
+      const now = Date.now();
+      this.record({
+        ...hint,
+        intervention_id,
+        kind: "suggestion",
+        latency_ms: ms,
+        created_at: new Date(now).toISOString(),
+        card: null,
+      });
+      this.context.emit({
+        type: "suggestion.shown",
+        payload: {
+          intervention_id,
+          for_intervention_id: hint.intervention_id,
+          text: kept,
+          language,
+          expires_at: new Date(now + settings.card_ttl_ms).toISOString(),
+        },
+      });
+    };
+    const request = {
+      segment_id,
+      text,
+      language,
+      expression: hint.expression,
+      meaning: hint.meaning,
+    };
+    model.suggest(request).then(
+      (answer) => this.guard(segment_id, "suggest", () => settle(answer)),
+      (error) => this.guard(segment_id, "suggest", () => settle(null, errorCode(error))),
+    );
+  }
+
+  /** Nothing thrown after a model call may go unhandled, where it would be printed. */
+  private guard(segment_id: string, stage: "judge" | "suggest", run: () => void): void {
+    try {
+      run();
+    } catch (error) {
+      this.log("stage", { stage, segment_id, outcome: errorCode(error) });
+    }
+  }
+
+  private clear(intervention_id: string): void {
+    const timer = this.live.get(intervention_id);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.live.delete(intervention_id);
+    this.context.emit({ type: "card.cleared", payload: { intervention_id } });
+  }
+
+  private remember(sentence: HistorySentence): void {
+    const all = [...this.history, sentence];
+    const kept = new Set([
+      ...all.slice(-PREVIOUS),
+      ...all.filter((s) => s.user_id === this.context.userId).slice(-OWN_KEPT),
+    ]);
+    this.history = all.filter((s) => kept.has(s));
+  }
+
+  private record(intervention: Intervention): void {
+    this.interventions.push(intervention);
+    if (this.interventions.length > MAX_INTERVENTIONS) this.interventions.shift();
+  }
+
+  private rememberShown(intervention_id: string): void {
+    const { shown } = this.context;
+    shown.add(intervention_id);
+    if (shown.size > MAX_SHOWN_IDS) shown.delete(shown.values().next().value as string);
+  }
+
+  private log(event: FastEvent, fields: FastLogFields): void {
+    this.context.log(event, { session_id: this.context.sessionId, ...fields });
+  }
+}

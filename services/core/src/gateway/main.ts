@@ -1,7 +1,9 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
 import { createAsrAdapter } from "../asr/index.ts";
-import { ConfigError, loadGatewayConfig } from "../config.ts";
+import { ConfigError, loadGatewayConfig, loadModelConfig } from "../config.ts";
+import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
 import { createLog, errorCode } from "../log.ts";
+import { createModel } from "../models/index.ts";
 import { guardProcess, onShutdown } from "../process.ts";
 import { connectDependencies } from "../storage/ready.ts";
 import { createGateway } from "./server.ts";
@@ -17,7 +19,12 @@ function config() {
     // The fake has no speakers to tell apart: one adapter does for both.
     const systemAsr =
       engine === "fake" ? asr : createAsrAdapter(engine, process.env, { log, diarize: true });
-    return { ...loaded, recognisers: { asr, systemAsr } };
+    // Staging and production refuse to start without a judge model (D-001: there is no default).
+    const model = createModel(loadModelConfig(process.env, loaded.env), {
+      cardTtlMs: loaded.decision.card_ttl_ms,
+    });
+    const decision = { ...DEFAULT_SETTINGS, ...loaded.decision };
+    return { ...loaded, recognisers: { asr, systemAsr }, model, decision };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -26,7 +33,8 @@ function config() {
   }
 }
 
-const { env, host, port, databaseUrl, redisUrl, signingKey, recognisers, limits } = config();
+const { env, host, port, databaseUrl, redisUrl, signingKey, recognisers, limits, ...cards } =
+  config();
 const dependencies = connectDependencies(databaseUrl, redisUrl, log);
 
 const gateway = createGateway({
@@ -35,6 +43,8 @@ const gateway = createGateway({
   dependencies,
   ...recognisers,
   limits,
+  model: cards.model,
+  decision: cards.decision,
   log,
 });
 

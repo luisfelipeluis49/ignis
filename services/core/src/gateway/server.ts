@@ -5,8 +5,13 @@ import { type DevSayRequest, type ErrorBody, validateDevSayRequest } from "@igni
 import type { AsrAdapter } from "../asr/types.ts";
 import { bearer } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
+import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
 import { errorCode, type Log } from "../log.ts";
+import { FakeModel } from "../models/fake.ts";
+import type { ModelPort } from "../models/types.ts";
 import type { Dependencies } from "../storage/ready.ts";
+import { devLanguage } from "./devlanguage.ts";
+import { createFastLog, type FastLog } from "./fastlog.ts";
 import {
   type Connection,
   SESSION_SWEEP_MS,
@@ -30,7 +35,12 @@ export interface GatewayOptions {
   /** The recogniser of system audio, when it differs (speakers told apart). */
   systemAsr?: AsrAdapter;
   limits?: SessionLimits;
+  /** The judge and suggestion model; by default one that says nothing. */
+  model?: ModelPort;
+  /** Deadlines, thresholds and the life of a card. */
+  decision?: DecisionSettings;
   log: Log;
+  fastLog?: FastLog;
   /** The clock of session expiry; tests move it. */
   now?: () => number;
 }
@@ -133,7 +143,11 @@ function match(routes: Route[], method: string, path: string): { route: Route; i
 export function createGateway(options: GatewayOptions) {
   const { env, signingKey, dependencies, log } = options;
   const { asr, now, systemAsr, limits } = options;
-  const sessions = new Sessions(asr, log, now, systemAsr, limits);
+  const sessions = new Sessions(asr, log, now, systemAsr, limits, {
+    model: options.model ?? new FakeModel(),
+    settings: options.decision ?? DEFAULT_SETTINGS,
+    log: options.fastLog ?? createFastLog(),
+  });
 
   const identify = (request: Request) =>
     bearer(request.headers.get("authorization") ?? undefined, signingKey);
@@ -208,7 +222,8 @@ export function createGateway(options: GatewayOptions) {
         // A line goes to its speaker's own socket only. A colleague's sentence on the microphone
         // has no socket here. System audio is other people: whatever the request names as the
         // speaker, it is not attributed (8.5) and reaches the session owner, who heard it.
-        if (source === "system" || speaker_user_id === session.userId) stream.inject(text);
+        if (source === "system" || speaker_user_id === session.userId)
+          stream.inject(text, devLanguage(text));
         return empty(204);
       },
     });

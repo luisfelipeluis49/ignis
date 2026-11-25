@@ -51,6 +51,31 @@ describe("say.sh", () => {
   );
 
   it(
+    "prints the cards of a sentence, after one said before it",
+    async () => {
+      const gateway = await startGateway();
+      const result = await run(gateway.base, { IGNIS_SAY_WAIT_MS: "200" }, [
+        "I forgot my guarda-chuva at the office.",
+        "--before",
+        "Good morning.",
+      ]);
+      await gateway.close();
+      expect(result.code).toBe(0);
+      const events = result.stdout
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(events.map((event) => event.type)).toEqual([
+        "transcript.line",
+        "transcript.line",
+        "card.shown",
+      ]);
+      expect(events[2].payload).toMatchObject({ expression: "umbrella", targets: ["usr_ana"] });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "exits non-zero when it cannot get a line",
     async () => {
       const staging = await startGateway("staging"); // no say route

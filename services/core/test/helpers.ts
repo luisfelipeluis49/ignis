@@ -4,6 +4,7 @@ import { type ClientMessage, type ServerEvent, validateServerEvent } from "@igni
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import type { IgnisEnv } from "../src/config.ts";
+import { createFastLog } from "../src/gateway/fastlog.ts";
 import { createGateway, type GatewayOptions } from "../src/gateway/server.ts";
 import { createLog } from "../src/log.ts";
 
@@ -15,7 +16,9 @@ export const token = (user = "usr_ana", company = "cmp_dev") =>
 export async function startGateway(
   env: IgnisEnv = "dev",
   check = async () => {},
-  options: Partial<Pick<GatewayOptions, "asr" | "systemAsr" | "limits">> = {},
+  options: Partial<
+    Pick<GatewayOptions, "asr" | "systemAsr" | "limits" | "model" | "decision">
+  > = {},
 ) {
   /** Session expiry reads this clock, which only moves when a test moves it. */
   const clock = { now: 0 };
@@ -27,6 +30,7 @@ export async function startGateway(
     asr: new FakeAsr(),
     ...options,
     log: createLog((line) => logs.push(line)),
+    fastLog: createFastLog((line) => logs.push(line)),
     now: () => clock.now,
   });
   const base = `http://127.0.0.1:${gateway.listen("127.0.0.1", 0)}`;

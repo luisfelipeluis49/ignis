@@ -5,6 +5,7 @@ import type { AudioSource, TranscriptLinePayload } from "@ignis/contracts";
 import type { AsrAdapter, AsrResult, AsrStream } from "../asr/types.ts";
 import { errorCode, type Log, type LogFields } from "../log.ts";
 import { type Decoded, SourceDecoder } from "./audio.ts";
+import type { Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
 
 const LANGUAGE_PAIR = "en__pt-BR";
@@ -24,6 +25,8 @@ export interface SourceContext {
   log: Log;
   now: () => number;
   line(payload: TranscriptLinePayload): void;
+  /** After `line`: the same sentence with its words, for the fast path. */
+  heard(heard: Heard): void;
   /** The recogniser could not be reopened, or was lost. */
   unavailable(): void;
 }
@@ -191,14 +194,26 @@ export class Source {
     const segment = this.segment;
     const final = result.kind === "final";
     if (final) this.segment = null;
-    this.context.line({
+    const payload: TranscriptLinePayload = {
       segment_id: segment.id,
       speaker: this.speaker(result),
       text: result.text,
       language: result.language,
       at: new Date().toISOString(),
       final,
-    });
+    };
+    this.context.line(payload);
+    try {
+      this.context.heard({
+        line: payload,
+        source: this.context.source,
+        words: result.words,
+        ago: (endMs) => this.since(endMs),
+      });
+    } catch (error) {
+      // A fault of the fast path must not end recognition.
+      this.log("fastpath_failed", { segment_id: segment.id, code: errorCode(error) });
+    }
     // Stage timings (16.3): the first partial and the final of each sentence.
     if (!final && segment.partialLogged) return;
     segment.partialLogged = true;
