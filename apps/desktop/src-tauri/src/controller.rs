@@ -1,0 +1,509 @@
+//! What the shell does, without Tauri: the guarantees of `IgnisBridge` (packages/ui/src/bridge.ts)
+//! over the capture library. Every method that starts or stops blocks: call them off the UI thread.
+//!
+//! Events are handed to the [`Sink`] while the state is locked, so their order is the order of the
+//! changes. A sink must therefore only queue them.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+
+use ignis_capture::platform::{output_choice, CallApp, CallEvent, CaptureError, SourceKind};
+use ignis_capture::{
+    ConnectionState, Event, SessionConfig, StartError, StopCause, StopReason, Token, Warning,
+};
+use ignis_contracts::{AudioSource, ErrorBody, ServerEvent};
+
+use crate::engine::{Attempt, Engine, Running};
+use crate::ui::{
+    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, ShellStatus, SignInRequest,
+    StartRequest, UiEvent,
+};
+use crate::vault::{Credentials, Vault};
+
+pub trait Sink: Send + Sync {
+    /// Must not block and must not call back into the controller.
+    fn emit(&self, event: UiEvent);
+}
+
+struct Session {
+    id: u64,
+    attempt: Arc<dyn Attempt>,
+    running: Option<Arc<dyn Running>>,
+    /// Set by whoever stops it first; that one, or the pending start, finishes it.
+    stopping: Option<StopReason>,
+    /// The output device the system audio is taken from; `None` is the default one.
+    output_device: Option<String>,
+}
+
+#[derive(Default)]
+struct State {
+    /// `None` until the keychain has been read.
+    credentials: Option<Option<Credentials>>,
+    call: Option<CallApp>,
+    capture: CaptureState,
+    session: Option<Session>,
+    sessions_begun: u64,
+}
+
+impl State {
+    fn current(&mut self, id: u64) -> Option<&mut Session> {
+        self.session.as_mut().filter(|session| session.id == id)
+    }
+}
+
+pub struct Controller {
+    state: Mutex<State>,
+    /// Signalled when a session has ended.
+    ended: Condvar,
+    engine: Box<dyn Engine>,
+    vault: Box<dyn Vault>,
+    sink: Box<dyn Sink>,
+    version: String,
+}
+
+fn detected(app: &CallApp) -> DetectedCall {
+    DetectedCall {
+        app: Some(app.kind.name().to_owned()),
+    }
+}
+
+/// Whether anything changed.
+fn set_warning(capture: &mut CaptureState, warning: CaptureWarning, on: bool) -> bool {
+    let had = capture.warnings.contains(&warning);
+    if on && !had {
+        capture.warnings.push(warning);
+    } else if !on {
+        capture.warnings.retain(|other| *other != warning);
+    }
+    had != on
+}
+
+/// `https`, or `http` to this machine: the rule of the capture library, checked at sign-in so that
+/// a bad address is refused before the token is kept.
+fn acceptable_server(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url) else {
+        return false;
+    };
+    match (url.scheme(), url.host_str()) {
+        ("https", Some(_)) => true,
+        ("http", Some(host)) => matches!(host, "localhost" | "127.0.0.1" | "[::1]"),
+        _ => false,
+    }
+}
+
+/// The bridge's error codes (`KNOWN_ERROR_CODES`) for a failed start.
+fn start_error(failure: &StartError) -> ErrorBody {
+    error(match failure {
+        StartError::Capture(SourceKind::Mic, CaptureError::PermissionDenied) => "microphone_denied",
+        StartError::Capture(SourceKind::System, CaptureError::PermissionDenied) => {
+            "system_audio_denied"
+        }
+        StartError::Capture(..) => "device_error",
+        StartError::Unauthorized => "unauthorized",
+        StartError::TooManySessions => "too_many_sessions",
+        StartError::Server(code) => match code.as_str() {
+            "unreachable" | "connect_timeout" | "start_timeout" | "socket_closed"
+            | "send_failed" => "server_unreachable",
+            "session_lost" => "not_found",
+            other if other.starts_with("http_5") => "server_unreachable",
+            other => other,
+        },
+        StartError::InvalidConfig(_) | StartError::Pipeline(_) | StartError::Cancelled => {
+            "internal"
+        }
+    })
+}
+
+/// What to tell the person when a session ends that they did not stop.
+fn end_error(cause: StopCause) -> Option<ErrorBody> {
+    Some(error(match cause {
+        StopCause::Requested(_) => return None,
+        StopCause::ServerStopped => "session_stopped",
+        StopCause::Replaced => "replaced",
+        StopCause::SessionLost => "not_found",
+        StopCause::Unauthorized => "unauthorized",
+        StopCause::ConnectionLost => "server_unreachable",
+    }))
+}
+
+impl Controller {
+    pub fn new(
+        engine: Box<dyn Engine>,
+        vault: Box<dyn Vault>,
+        sink: Box<dyn Sink>,
+        version: impl Into<String>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(State::default()),
+            ended: Condvar::new(),
+            engine,
+            vault,
+            sink,
+            version: version.into(),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The state, with the keychain read once. A keychain that cannot be read counts as signed
+    /// out and is tried again next time.
+    fn with_credentials(&self) -> MutexGuard<'_, State> {
+        if self.lock().credentials.is_none() {
+            // Outside the lock: the system may ask the person to unlock the keychain.
+            if let Ok(loaded) = self.vault.load() {
+                self.lock().credentials.get_or_insert(loaded);
+            }
+        }
+        self.lock()
+    }
+
+    fn emit_capture(&self, state: &State) {
+        self.sink.emit(UiEvent::Capture(state.capture.clone()));
+    }
+
+    pub fn status(&self) -> ShellStatus {
+        let state = self.with_credentials();
+        let credentials = state.credentials.as_ref().and_then(Option::as_ref);
+        ShellStatus {
+            signed_in: credentials.is_some(),
+            server_url: credentials.map(|c| c.server_url.clone()),
+            capture: state.capture.clone(),
+            call: state.call.as_ref().map(detected),
+        }
+    }
+
+    /// Whether the phase is anything but idle: the "Ignis on" indicator must show.
+    pub fn is_on(&self) -> bool {
+        self.lock().session.is_some()
+    }
+
+    pub fn sign_in(&self, request: SignInRequest) -> Result<(), ErrorBody> {
+        let credentials = Credentials {
+            server_url: request.server_url.trim().to_owned(),
+            token: request.token.trim().to_owned(),
+        };
+        if !acceptable_server(&credentials.server_url) {
+            return Err(error("server_unreachable"));
+        }
+        if credentials.token.is_empty() {
+            return Err(error("unauthorized"));
+        }
+        // A session of an earlier sign-in does not outlive it.
+        self.stop(StopReason::User);
+        self.vault
+            .save(&credentials)
+            .map_err(|_| error("internal"))?;
+        self.lock().credentials = Some(Some(credentials));
+        Ok(())
+    }
+
+    /// Stops capture, then forgets the token.
+    pub fn sign_out(&self) -> Result<(), ErrorBody> {
+        // Out of reach first, so that no start can slip in while the session stops.
+        let before = self.lock().credentials.replace(None);
+        self.stop(StopReason::User);
+        if self.vault.delete().is_err() {
+            self.lock().credentials = before;
+            return Err(error("internal"));
+        }
+        Ok(())
+    }
+
+    /// Only ever called for the person's own click (F1). Returns once the session is active, has
+    /// failed, or was stopped while starting (which is not a failure).
+    pub fn start(self: &Arc<Self>, request: StartRequest) -> Result<(), ErrorBody> {
+        let mut kinds: Vec<AudioSource> = Vec::new();
+        for kind in request.sources {
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        if !kinds.contains(&AudioSource::Mic) {
+            return Err(error("internal"));
+        }
+
+        let (id, attempt, config, output_device) = {
+            let mut state = self.with_credentials();
+            let Some(Some(credentials)) = &state.credentials else {
+                return Err(error("unauthorized"));
+            };
+            let config = SessionConfig::new(
+                credentials.server_url.clone(),
+                Token::new(credentials.token.clone()),
+                &self.version,
+            );
+            if state.session.is_some() {
+                return Err(error("not_ready"));
+            }
+            let choice = output_choice(state.call.as_ref());
+            // With no call detected there is no other device to be missing.
+            let mismatch =
+                kinds.contains(&AudioSource::System) && state.call.is_some() && choice.warn;
+            let attempt = self.engine.attempt();
+            state.sessions_begun += 1;
+            let id = state.sessions_begun;
+            state.session = Some(Session {
+                id,
+                attempt: attempt.clone(),
+                running: None,
+                stopping: None,
+                output_device: choice.device_id.clone(),
+            });
+            state.capture = CaptureState {
+                phase: CapturePhase::Starting,
+                sources: kinds.clone(),
+                warnings: Vec::new(),
+            };
+            set_warning(
+                &mut state.capture,
+                CaptureWarning::OutputDeviceMismatch,
+                mismatch,
+            );
+            // Before any device is opened.
+            self.emit_capture(&state);
+            (id, attempt, config, choice.device_id)
+        };
+
+        let (running, events) = match attempt.start(config, &kinds, output_device) {
+            Ok(started) => started,
+            Err(failure) => {
+                let asked_to_stop = self
+                    .lock()
+                    .current(id)
+                    .is_some_and(|session| session.stopping.is_some());
+                self.finish(id);
+                return if asked_to_stop || failure == StartError::Cancelled {
+                    Ok(())
+                } else {
+                    Err(start_error(&failure))
+                };
+            }
+        };
+
+        let stop_now = match self.lock().current(id) {
+            Some(session) => {
+                session.running = Some(running.clone());
+                session.stopping
+            }
+            None => Some(StopReason::User),
+        };
+        if let Some(reason) = stop_now {
+            // Asked while pending: whoever asked is waiting for this.
+            running.stop(reason);
+            self.finish(id);
+            return Ok(());
+        }
+
+        // What the session has already said (warnings about its devices).
+        while let Ok(event) = events.try_recv() {
+            if self.on_session_event(id, event) {
+                return Ok(());
+            }
+        }
+        {
+            let mut state = self.lock();
+            if state
+                .current(id)
+                .is_some_and(|session| session.stopping.is_none())
+            {
+                state.capture.phase = CapturePhase::Active;
+                self.emit_capture(&state);
+            }
+        }
+        let controller = self.clone();
+        thread::spawn(move || loop {
+            match events.recv() {
+                Ok(event) => {
+                    if controller.on_session_event(id, event) {
+                        return;
+                    }
+                }
+                // The session's threads are gone without saying why.
+                Err(_) => return controller.end(id, Some(error("internal"))),
+            }
+        });
+        Ok(())
+    }
+
+    /// Safe at any time. Returns once every device is released and nothing more will be sent.
+    pub fn stop(&self, reason: StopReason) {
+        let mut state = self.lock();
+        let Some(session) = state.session.as_mut() else {
+            return;
+        };
+        let id = session.id;
+        if session.stopping.is_none() {
+            session.stopping = Some(reason);
+            let attempt = session.attempt.clone();
+            let running = session.running.clone();
+            state.capture.phase = CapturePhase::Stopping;
+            self.emit_capture(&state);
+            drop(state);
+            // Releases the devices at once, also while the start is pending.
+            attempt.cancel(reason);
+            if let Some(running) = running {
+                running.stop(reason);
+                self.finish(id);
+                return;
+            }
+            state = self.lock();
+        }
+        // Someone else finishes it: the pending start, or the stop that came first.
+        while state.current(id).is_some() {
+            state = self
+                .ended
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// The session is over: idle.
+    fn finish(&self, id: u64) {
+        let mut state = self.lock();
+        if state.current(id).is_some() {
+            state.session = None;
+            state.capture = CaptureState::default();
+            self.emit_capture(&state);
+            self.ended.notify_all();
+        }
+    }
+
+    /// The session ended by itself.
+    fn end(&self, id: u64, failure: Option<ErrorBody>) {
+        let running = {
+            let mut state = self.lock();
+            let Some(session) = state.current(id) else {
+                return;
+            };
+            if session.stopping.is_some() {
+                return;
+            }
+            session.stopping = Some(StopReason::AppClosing);
+            let running = session.running.clone();
+            state.capture.phase = CapturePhase::Stopping;
+            self.emit_capture(&state);
+            running
+        };
+        if let Some(running) = running {
+            // Waits for the session's threads; the reason is not sent for a session that ended.
+            running.stop(StopReason::AppClosing);
+        }
+        self.finish(id);
+        if let Some(failure) = failure {
+            self.sink.emit(UiEvent::Error(failure));
+        }
+    }
+
+    /// True when there is nothing more to hear from this session. Never logs an event: it may
+    /// hold what was said.
+    fn on_session_event(&self, id: u64, event: Event) -> bool {
+        if let Event::Stopped(cause) = event {
+            self.end(id, end_error(cause));
+            return true;
+        }
+        let mut state = self.lock();
+        if state.current(id).is_none() {
+            return true;
+        }
+        match event {
+            Event::Server(event) => match *event {
+                ServerEvent::TranscriptLineEvent(line) => {
+                    self.sink.emit(UiEvent::Line(Box::new(line.payload)));
+                }
+                ServerEvent::ServerErrorEvent(failure) => {
+                    self.sink.emit(UiEvent::Error(error(&failure.payload.code)));
+                }
+                _ => {}
+            },
+            Event::Connection(connection) => {
+                let away = connection == ConnectionState::Reconnecting;
+                if set_warning(&mut state.capture, CaptureWarning::Reconnecting, away) {
+                    self.emit_capture(&state);
+                }
+            }
+            Event::Warning(warning) => {
+                self.apply_warning(&mut state.capture, warning);
+                self.emit_capture(&state);
+            }
+            Event::Stopped(_) => {}
+        }
+        false
+    }
+
+    fn apply_warning(&self, capture: &mut CaptureState, warning: Warning) {
+        let lost = match warning {
+            Warning::NoEchoCancellation => {
+                set_warning(capture, CaptureWarning::UseHeadphones, true);
+                return;
+            }
+            Warning::SystemAudioUnavailable(why) => {
+                if why == CaptureError::PermissionDenied {
+                    self.sink.emit(UiEvent::Error(error("system_audio_denied")));
+                }
+                SourceKind::System
+            }
+            Warning::CaptureLost(kind) => {
+                if kind == SourceKind::Mic {
+                    self.sink.emit(UiEvent::Error(error("device_error")));
+                }
+                kind
+            }
+        };
+        capture.sources.retain(|source| *source != lost);
+        if lost == SourceKind::System {
+            set_warning(capture, CaptureWarning::SystemAudioUnavailable, true);
+            set_warning(capture, CaptureWarning::OutputDeviceMismatch, false);
+        }
+    }
+
+    /// From the call detector. It offers (F1) and it stops; it never starts.
+    pub fn on_call(&self, event: CallEvent) {
+        match event {
+            CallEvent::Started(app) => {
+                let mut state = self.lock();
+                self.sink.emit(UiEvent::CallDetected(detected(&app)));
+                state.call = Some(app);
+                self.check_output(&mut state);
+            }
+            CallEvent::OutputChanged(app) => {
+                let mut state = self.lock();
+                state.call = Some(app);
+                self.check_output(&mut state);
+            }
+            CallEvent::Ended => {
+                // Capture stops first, then the webview hears that the call ended.
+                self.stop(StopReason::CallEnded);
+                let mut state = self.lock();
+                state.call = None;
+                self.sink.emit(UiEvent::CallEnded);
+            }
+        }
+    }
+
+    /// Whether the running capture still takes the device the call plays on (10.4).
+    fn check_output(&self, state: &mut State) {
+        let (Some(session), Some(call)) = (&state.session, &state.call) else {
+            return;
+        };
+        if !state.capture.sources.contains(&AudioSource::System) {
+            return;
+        }
+        let captured = session
+            .output_device
+            .clone()
+            .or_else(|| self.engine.default_output_device());
+        let followed = call.output_device.is_some() && call.output_device == captured;
+        if set_warning(
+            &mut state.capture,
+            CaptureWarning::OutputDeviceMismatch,
+            !followed,
+        ) {
+            self.emit_capture(state);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

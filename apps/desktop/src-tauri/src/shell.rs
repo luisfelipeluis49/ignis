@@ -1,0 +1,258 @@
+//! The Tauri side: commands, events, the floating panel and the tray indicator. Nothing here
+//! logs, and the webview has no permission beyond capabilities/main.json.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use ignis_capture::platform::{default_call_detector, CallWatcher};
+use ignis_capture::StopReason;
+use ignis_contracts::ErrorBody;
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{TrayIcon, TrayIconBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
+
+use crate::controller::{Controller, Sink};
+use crate::engine::Desktop;
+use crate::ui::{error, names, CapturePhase, ShellStatus, SignInRequest, StartRequest, UiEvent};
+use crate::vault::Keychain;
+
+const PANEL: &str = "main";
+const CALL_POLL: Duration = Duration::from_secs(2);
+const ICON_SIDE: u32 = 32;
+
+type Shared = Arc<Controller>;
+
+/// The controller's blocking work, off the UI thread.
+async fn blocking<T: Send + 'static>(
+    controller: State<'_, Shared>,
+    work: impl FnOnce(Shared) -> T + Send + 'static,
+) -> Result<T, ErrorBody> {
+    let controller = controller.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || work(controller))
+        .await
+        .map_err(|_| error("internal"))
+}
+
+#[tauri::command]
+async fn sign_in(controller: State<'_, Shared>, request: SignInRequest) -> Result<(), ErrorBody> {
+    blocking(controller, move |c| c.sign_in(request)).await?
+}
+
+#[tauri::command]
+async fn sign_out(controller: State<'_, Shared>) -> Result<(), ErrorBody> {
+    blocking(controller, |c| c.sign_out()).await?
+}
+
+#[tauri::command]
+async fn start_session(
+    controller: State<'_, Shared>,
+    request: StartRequest,
+) -> Result<(), ErrorBody> {
+    blocking(controller, move |c| c.start(request)).await?
+}
+
+#[tauri::command]
+async fn stop_session(controller: State<'_, Shared>) -> Result<(), ErrorBody> {
+    blocking(controller, |c| c.stop(StopReason::User)).await
+}
+
+#[tauri::command]
+async fn get_status(controller: State<'_, Shared>) -> Result<ShellStatus, ErrorBody> {
+    blocking(controller, |c| c.status()).await
+}
+
+/// Queues events for the thread that talks to the webview and the tray.
+struct Queue(Sender<UiEvent>);
+
+impl Sink for Queue {
+    fn emit(&self, event: UiEvent) {
+        let _ = self.0.send(event);
+    }
+}
+
+/// A grey ring while off, a filled green dot while on.
+fn tray_image(on: bool) -> Image<'static> {
+    let centre = (ICON_SIDE as f32 - 1.0) / 2.0;
+    let colour: [u8; 3] = if on { [34, 170, 90] } else { [128, 128, 128] };
+    let mut rgba = Vec::new();
+    for y in 0..ICON_SIDE {
+        for x in 0..ICON_SIDE {
+            let from_centre = (x as f32 - centre).hypot(y as f32 - centre) / centre;
+            let inside = from_centre <= 0.9 && (on || from_centre >= 0.6);
+            rgba.extend_from_slice(&colour);
+            rgba.push(if inside { 255 } else { 0 });
+        }
+    }
+    Image::new_owned(rgba, ICON_SIDE, ICON_SIDE)
+}
+
+struct Tray {
+    icon: TrayIcon,
+    status: MenuItem<Wry>,
+    stop: MenuItem<Wry>,
+}
+
+impl Tray {
+    fn build(app: &AppHandle) -> tauri::Result<Self> {
+        let status = MenuItem::with_id(app, "status", "Ignis is off", false, None::<&str>)?;
+        let show = MenuItem::with_id(app, "show", "Show panel", true, None::<&str>)?;
+        let stop = MenuItem::with_id(app, "stop", "Stop Ignis", false, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "quit", "Quit Ignis", true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&status, &show, &stop, &quit])?;
+        let icon = TrayIconBuilder::with_id("ignis")
+            .icon(tray_image(false))
+            .tooltip("Ignis")
+            .menu(&menu)
+            .on_menu_event(|app, event| match event.id().as_ref() {
+                "show" => show_panel(app, true),
+                "stop" => {
+                    let controller = app.state::<Shared>().inner().clone();
+                    thread::spawn(move || controller.stop(StopReason::User));
+                }
+                // The exit handler stops the session before the process ends.
+                "quit" => app.exit(0),
+                _ => {}
+            })
+            .build(app)?;
+        Ok(Self { icon, status, stop })
+    }
+
+    /// The "Ignis on" indicator outside the panel (F1, 8.3). The title shows in the macOS menu
+    /// bar; Windows shows the icon and the tooltip.
+    fn show(&self, on: bool) {
+        let label = if on { "Ignis on" } else { "Ignis" };
+        let _ = self.icon.set_icon(Some(tray_image(on)));
+        let _ = self.icon.set_tooltip(Some(label));
+        let _ = self.icon.set_title(Some(if on { label } else { "" }));
+        let _ = self
+            .status
+            .set_text(if on { "Ignis on" } else { "Ignis is off" });
+        let _ = self.stop.set_enabled(on);
+    }
+}
+
+/// Whether there is a tray to come back from once the panel is hidden.
+struct HasTray(bool);
+
+fn show_panel(app: &AppHandle, focus: bool) {
+    if let Some(window) = app.get_webview_window(PANEL) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        if focus {
+            let _ = window.set_focus();
+        }
+    }
+}
+
+/// Passes the controller's events on, in order, until the app ends.
+fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
+    let mut was_on = false;
+    for event in events {
+        // A failed emit has no one to tell; the webview asks for the status when it loads.
+        let _ = match event {
+            UiEvent::Capture(capture) => {
+                let on = capture.phase != CapturePhase::Idle;
+                if on != was_on {
+                    was_on = on;
+                    if let Some(tray) = &tray {
+                        tray.show(on);
+                    }
+                    if let Some(window) = app.get_webview_window(PANEL) {
+                        let _ = window.set_minimizable(!on);
+                    }
+                    if on {
+                        show_panel(app, false);
+                    }
+                }
+                app.emit(names::CAPTURE, capture)
+            }
+            UiEvent::Line(line) => app.emit(names::LINE, line),
+            UiEvent::Error(failure) => app.emit(names::ERROR, failure),
+            UiEvent::CallDetected(call) => {
+                // The offer to start (F1), without taking the keyboard from the call.
+                show_panel(app, false);
+                app.emit(names::CALL_DETECTED, call)
+            }
+            UiEvent::CallEnded => app.emit(names::CALL_ENDED, ()),
+        };
+    }
+}
+
+pub fn run() {
+    let watcher: Arc<Mutex<Option<CallWatcher>>> = Arc::default();
+    let watching = watcher.clone();
+    let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            sign_in,
+            sign_out,
+            start_session,
+            stop_session,
+            get_status
+        ])
+        .setup(move |app| {
+            let (queue, events) = channel();
+            let controller = Controller::new(
+                Box::new(Desktop),
+                Box::new(Keychain),
+                Box::new(Queue(queue)),
+                app.package_info().version.to_string(),
+            );
+            app.manage(controller.clone());
+            // On Linux the tray library panics when libayatana-appindicator is missing.
+            let handle = app.handle().clone();
+            let tray = catch_unwind(AssertUnwindSafe(|| Tray::build(&handle)))
+                .ok()
+                .and_then(Result::ok);
+            app.manage(HasTray(tray.is_some()));
+            let handle = app.handle().clone();
+            thread::spawn(move || deliver(&handle, tray, events));
+            // None on Linux: the person starts by hand.
+            if let Some(detector) = default_call_detector() {
+                let seen = CallWatcher::spawn(detector, CALL_POLL, move |event| {
+                    controller.on_call(event);
+                });
+                *watching.lock().unwrap_or_else(PoisonError::into_inner) = Some(seen);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            api.prevent_close();
+            // While Ignis is on, the panel and its badge stay up.
+            if window.state::<Shared>().is_on() {
+                return;
+            }
+            // Off: stay in the tray to offer the next call, or quit where there may be none.
+            if window.state::<HasTray>().0 && cfg!(not(target_os = "linux")) {
+                let _ = window.hide();
+            } else {
+                window.app_handle().exit(0);
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("Ignis could not start");
+
+    app.run(move |app, event| match event {
+        RunEvent::Exit => {
+            // Waits: the devices are released and the server is told before the process ends.
+            if let Some(controller) = app.try_state::<Shared>() {
+                controller.stop(StopReason::AppClosing);
+            }
+            drop(
+                watcher
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take(),
+            );
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_panel(app, true),
+        _ => {}
+    });
+}

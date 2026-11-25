@@ -1,0 +1,12 @@
+fn main() {
+    // The app's own commands are denied unless a capability lists them (capabilities/main.json).
+    let manifest = tauri_build::AppManifest::new().commands(&[
+        "sign_in",
+        "sign_out",
+        "start_session",
+        "stop_session",
+        "get_status",
+    ]);
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
+        .expect("the Tauri build step failed");
+}

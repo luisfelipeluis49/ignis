@@ -50,4 +50,4 @@ traced() {
 traced session
 traced audio
 
-printf '\ncheck: all passed\n'
+printf '\ncheck: capture library passed\n'
