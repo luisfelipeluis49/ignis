@@ -1,0 +1,105 @@
+// The only way the UI talks to the native shell. The desktop app implements it over Tauri
+// (apps/desktop/src/tauri-bridge.ts); FakeBridge implements it for browsers and tests.
+// These shapes are between the webview and its shell, not part of the wire contracts (13).
+// Field names are snake_case so that Rust (serde) matches them without renaming.
+import type { AudioSource, ErrorBody, TranscriptLinePayload } from "@ignis/contracts";
+
+/** `idle` means no capture device is open and nothing is sent. Every other phase shows the badge. */
+export type CapturePhase = "idle" | "starting" | "active" | "stopping";
+
+export type CaptureWarning =
+  /** No echo cancellation: the far end may be heard twice. */
+  | "use_headphones"
+  /** The call app plays to another device than the one captured (10.4). */
+  | "output_device_mismatch"
+  /** System audio was asked for and could not be opened. */
+  | "system_audio_unavailable"
+  /** The connection dropped; capture is still on while the shell reconnects. */
+  | "reconnecting";
+
+export interface CaptureState {
+  phase: CapturePhase;
+  /** The sources actually being captured. */
+  sources: AudioSource[];
+  warnings: CaptureWarning[];
+}
+
+export const IDLE_CAPTURE: CaptureState = { phase: "idle", sources: [], warnings: [] };
+
+export interface DetectedCall {
+  /** The call app's name, when the shell knows it. */
+  app: string | null;
+}
+
+export interface ShellStatus {
+  signed_in: boolean;
+  server_url: string | null;
+  capture: CaptureState;
+  /** A call already using the microphone, if any. */
+  call: DetectedCall | null;
+}
+
+export interface SignInRequest {
+  server_url: string;
+  /** A pasted development token (D-009). The shell keeps it in the OS keychain. */
+  token: string;
+}
+
+export interface StartRequest {
+  /** The person's "this meeting is cross-language" mark. */
+  cross_language: boolean;
+  /** Always includes "mic". */
+  sources: AudioSource[];
+}
+
+export type BridgeEvent =
+  | { type: "capture"; capture: CaptureState }
+  | { type: "line"; line: TranscriptLinePayload }
+  /** A failure that no command is waiting for. It does not by itself mean capture stopped. */
+  | { type: "error"; error: ErrorBody }
+  | { type: "call_detected"; call: DetectedCall }
+  | { type: "call_ended" };
+
+export type BridgeListener = (event: BridgeEvent) => void;
+export type Unsubscribe = () => void;
+
+/**
+ * What the shell must guarantee:
+ * - Capture begins only when `start` is called. The shell never calls it for the person (F1).
+ * - It emits phase `starting` before opening any device, and `idle` only after every device is
+ *   released and nothing more will be sent.
+ * - When the call ends, the shell stops capture itself and then emits `call_ended`. The UI does
+ *   not call `stop` for it.
+ * - `stop` is safe to call at any time, also while `start` is still pending: nothing captures
+ *   afterwards.
+ * - A command that fails rejects with an `ErrorBody`.
+ * - It never logs transcript text or the token.
+ */
+export interface IgnisBridge {
+  signIn(request: SignInRequest): Promise<void>;
+  /** Stops capture if on, then forgets the token. */
+  signOut(): Promise<void>;
+  start(request: StartRequest): Promise<void>;
+  stop(): Promise<void>;
+  /** The state now, for a webview that has just loaded or reloaded. */
+  status(): Promise<ShellStatus>;
+  /** Resolves once listening, so that a following `status` misses nothing. */
+  subscribe(listener: BridgeListener): Promise<Unsubscribe>;
+}
+
+/** Error codes the UI has its own text for. Any other code shows a general message. */
+export const KNOWN_ERROR_CODES = [
+  "unauthorized",
+  "forbidden",
+  "not_found",
+  "not_ready",
+  "too_many_sessions",
+  "asr_unavailable",
+  "internal",
+  "server_unreachable",
+  "microphone_denied",
+  "system_audio_denied",
+  "device_error",
+] as const;
+
+export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];

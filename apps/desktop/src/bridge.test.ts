@@ -1,0 +1,88 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { BridgeEvent } from "@ignis/ui";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const tauri = vi.hoisted(() => ({
+  invoked: [] as unknown[][],
+  handlers: new Map<string, (event: { payload: unknown }) => void>(),
+  inShell: false,
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (...args: unknown[]) => void tauri.invoked.push(args),
+  isTauri: () => tauri.inShell,
+}));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+    tauri.handlers.set(name, handler);
+    return () => tauri.handlers.delete(name);
+  },
+}));
+
+const { createBridge } = await import("./bridge.ts");
+const { EVENTS, tauriBridge } = await import("./tauri-bridge.ts");
+
+beforeEach(() => {
+  tauri.invoked.length = 0;
+  tauri.handlers.clear();
+});
+
+describe("Tauri bridge", () => {
+  // These names are what the Rust shell must implement.
+  it("invokes the shell's commands with one request argument", async () => {
+    await tauriBridge.signIn({ server_url: "https://x.test", token: "t" });
+    await tauriBridge.start({ cross_language: true, sources: ["mic"] });
+    await tauriBridge.stop();
+    await tauriBridge.status();
+    await tauriBridge.signOut();
+    expect(tauri.invoked).toEqual([
+      ["sign_in", { request: { server_url: "https://x.test", token: "t" } }],
+      ["start_session", { request: { cross_language: true, sources: ["mic"] } }],
+      ["stop_session"],
+      ["get_status"],
+      ["sign_out"],
+    ]);
+  });
+
+  it("maps the shell's events and stops listening", async () => {
+    const events: BridgeEvent[] = [];
+    const unsubscribe = await tauriBridge.subscribe((event) => events.push(event));
+    expect([...tauri.handlers.keys()].sort()).toEqual(Object.values(EVENTS).sort());
+    tauri.handlers.get("ignis://call-detected")?.({ payload: { app: "Zoom" } });
+    tauri.handlers.get("ignis://call-ended")?.({ payload: null });
+    expect(events).toEqual([
+      { type: "call_detected", call: { app: "Zoom" } },
+      { type: "call_ended" },
+    ]);
+    unsubscribe();
+    expect(tauri.handlers.size).toBe(0);
+  });
+
+  it("uses the fake, marked as a demo, only outside the shell", () => {
+    expect(createBridge().demo).toBe(true);
+    tauri.inShell = true;
+    expect(createBridge()).toEqual({ bridge: tauriBridge, demo: false });
+    tauri.inShell = false;
+  });
+});
+
+describe("webview code", () => {
+  // The contracts' runtime validators need `unsafe-eval`, which the CSP forbids.
+  it("imports only types from @ignis/contracts, logs nothing and stores nothing", () => {
+    const sources = ["./", "../../../packages/ui/src/"].flatMap((dir) => {
+      const path = fileURLToPath(new URL(dir, import.meta.url));
+      return readdirSync(path, { recursive: true, encoding: "utf8" })
+        .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
+        .map((file) => readFileSync(`${path}${file}`, "utf8"));
+    });
+    const imports = sources.flatMap(
+      (source) => source.match(/^(import|export)[^;]*?from "@ignis\/contracts[^"]*"/gm) ?? [],
+    );
+    expect(imports.length).toBeGreaterThan(0);
+    for (const statement of imports) expect(statement).toMatch(/^(import|export) type /);
+    for (const source of sources) {
+      expect(source).not.toMatch(/console\.|localStorage|sessionStorage|indexedDB/);
+    }
+  });
+});

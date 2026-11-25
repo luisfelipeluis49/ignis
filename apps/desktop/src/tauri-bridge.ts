@@ -1,0 +1,60 @@
+// The bridge over Tauri. The shell (src-tauri) implements these commands and emits these events.
+// A command with a body takes one argument named `request`. Event payloads are the bare values:
+// CaptureState, TranscriptLinePayload, ErrorBody, DetectedCall, and null for call ended.
+import type { ErrorBody, TranscriptLinePayload } from "@ignis/contracts";
+import type {
+  BridgeListener,
+  CaptureState,
+  DetectedCall,
+  IgnisBridge,
+  ShellStatus,
+  Unsubscribe,
+} from "@ignis/ui";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export const COMMANDS = {
+  signIn: "sign_in",
+  signOut: "sign_out",
+  start: "start_session",
+  stop: "stop_session",
+  status: "get_status",
+} as const;
+
+export const EVENTS = {
+  capture: "ignis://capture-state",
+  line: "ignis://transcript-line",
+  error: "ignis://error",
+  callDetected: "ignis://call-detected",
+  callEnded: "ignis://call-ended",
+} as const;
+
+async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
+  const on = <T>(event: string, handle: (payload: T) => void) =>
+    listen<T>(event, ({ payload }) => handle(payload));
+  const results = await Promise.allSettled([
+    on<CaptureState>(EVENTS.capture, (capture) => listener({ type: "capture", capture })),
+    on<TranscriptLinePayload>(EVENTS.line, (line) => listener({ type: "line", line })),
+    on<ErrorBody>(EVENTS.error, (error) => listener({ type: "error", error })),
+    on<DetectedCall>(EVENTS.callDetected, (call) => listener({ type: "call_detected", call })),
+    on<null>(EVENTS.callEnded, () => listener({ type: "call_ended" })),
+  ]);
+  const unlisten = () => {
+    for (const result of results) if (result.status === "fulfilled") result.value();
+  };
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) {
+    unlisten();
+    throw failed.reason;
+  }
+  return unlisten;
+}
+
+export const tauriBridge: IgnisBridge = {
+  signIn: (request) => invoke(COMMANDS.signIn, { request }),
+  signOut: () => invoke(COMMANDS.signOut),
+  start: (request) => invoke(COMMANDS.start, { request }),
+  stop: () => invoke(COMMANDS.stop),
+  status: () => invoke<ShellStatus>(COMMANDS.status),
+  subscribe,
+};
