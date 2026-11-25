@@ -6,6 +6,7 @@ import type {
   CardKind,
   ClientMessage,
   DevSayRequest,
+  Digest,
   ErrorBody,
   FeedbackVerdict,
   FrameHeader,
@@ -15,7 +16,9 @@ import type {
   MistakeKind,
   MistakeTopic,
   Profile,
+  Report,
   ReportBody,
+  ReportsPage,
   Role,
   ServerEvent,
   SessionCreated,
@@ -23,6 +26,7 @@ import type {
   SessionStatus,
   Signal,
   SpeakingReason,
+  WordsPage,
 } from "./generated/types.ts";
 
 export type * from "./generated/types.ts";
@@ -99,4 +103,8 @@ export declare const validateReportBody: Validator<ReportBody>;
 export declare const validateErrorBody: Validator<ErrorBody>;
 export declare const validateSessionCreated: Validator<SessionCreated>;
 export declare const validateDevSayRequest: Validator<DevSayRequest>;
+export declare const validateWordsPage: Validator<WordsPage>;
+export declare const validateReportsPage: Validator<ReportsPage>;
+export declare const validateReport: Validator<Report>;
+export declare const validateDigest: Validator<Digest>;
 export declare const validateFrameHeader: Validator<FrameHeader>;

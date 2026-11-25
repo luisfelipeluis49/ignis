@@ -15,6 +15,26 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-009 | 2026-11-25 | **M1 signs in with minted development tokens** pasted into the app; no sign-in endpoints in M1. Email magic link arrives with M6, when users and members exist; its endpoints are defined by a contracts task then | 10.9, 13.5, 15 |
 | D-010 | 2026-11-25 | **System-audio lines go to the session owner's own panel**, `user_id` null, labelled "Other speaker N", not stored. Reads 13.2's "speaker's own socket" as applying to people on Ignis (F2, M1) | 8.4, 8.5, 13.2 |
 | D-011 | 2026-11-25 | **Ids are UUIDs** in the database and in real data; prefixed ids such as `usr_ana` in 13 are readable examples only. Section 11 stays as written | 11, 13 |
+| D-012 | 2026-11-25 | **Reply formats** for `/me/words` and `/me/reports` (`{items, next_cursor}`; words keep `?state=`), `/me/reports/{id}` (`{report_id, session_id, created_at, body}`) and `/me/digest` (`{week, meetings, words_needed, moved:[{expression, language, from, to}], encouragement}`). No scores | 13.5 |
+| D-013 | 2026-11-25 | **On the desktop only the microphone is the user.** Call audio never creates hints or saved words, except `not_understood`. The shared transcription of others' audio per meeting is the spec's 9.4 (M6) | 7.3, 8.5, 9.4 |
+| D-014 | 2026-11-25 | **Opt-in voice recognition, room and desktop, built in M7.** People, including external guests, register beforehand (name, email) and opt in; the calendar supplies who was invited. Unrecognised voices are left out and never stored (they are still analysed momentarily). **Legal review before any real use** (changes 8.5; BIPA, LGPD, GDPR) | 8.1, 8.5, F15 |
+| D-015 | 2026-11-25 | **A recognised guest's sentences are kept for them** (30 days), read on the website after email magic-link sign-in; an email link may be sent to them | 8.4, 10.9 |
+| D-016 | 2026-11-25 | **Web transcript page, M8:** original text; hover on key words, culture-bound expressions, language switches and company terms shows the meaning, in English unless the reader switches translation on. Never shows hints or practice data | new feature |
+| D-017 | 2026-11-25 | **Shared transcript, M8**, always on for registered, opted-in participants; readable by participants of that meeting, which may include managers who attended; deleted after 30 days; no audio recorded; no model training on audio; transcribed words may feed only that company's glossary, never other companies. Decided by Luís over the recommendation of per-meeting consent. Changes rule 3 (6.3), F2, 8.2, 8.4 and the "out of scope" list in 15 | 6.3, 8, 15 |
+| D-018 | 2026-11-25 | **Deleting one's data, or withdrawing consent, removes one's lines** from every shared transcript | F16, 8 |
+| D-019 | 2026-11-25 | After stop and at launch the app **fetches** reports and words; no always-open socket | 13.2, 13.5 |
+| D-020 | 2026-11-25 | Down audio uses the same frame header; a **new event `ignis.speaking.ended`** marks the end or interruption of a spoken line (M5 contracts task) | 13.1, 13.2 |
+| D-021 | 2026-11-25 | The load balancer routes practice streams straight to the `practice` service | 10.10 |
+| D-022 | 2026-11-25 | Undefined request and reply formats are **drafted and approved per milestone**, when it starts | 13.5 |
+| D-023 | 2026-11-25 | Domain and email sender are configuration with placeholders; development uses a fake sender. The team registers the domain before real use | 10.9 |
+| D-024 | 2026-11-25 | **Nango (hosted)** behind an `IntegrationPort`, listed as a subprocessor; fake in development | 10.8, 20.2 |
+| D-025 | 2026-11-25 | The room audio source is named `room` | 13.1 |
+| D-026 | 2026-11-25 | Room device pairing issues a revocable token; a device certificate before selling; the printed code resolves to the room's current meeting | F15 |
+| D-027 | 2026-11-25 | Phone cards are **pushed**, encrypted so Apple and Google cannot read them, and **shown on the lock screen** (chosen knowing others may see it) | 6.3, 8.3, F15 |
+| D-028 | 2026-11-25 | Python is allowed but not settled for the room device: a Python / Rust / C++ study is written before M7 device code, and Luís chooses | 10.1, 20.2 |
+| D-029 | 2026-11-25 | WorkOS for SSO and SCIM, behind a port, fake in development; no account yet | 10.9 |
+| D-030 | 2026-11-25 | Pragmatics catalogue: model drafts marked unreviewed; a named team member approves each entry; unapproved entries are never shown | 7.6, F5 |
+| D-031 | 2026-11-25 | Defaults, changeable: digest by UTC ISO week; storage disk encryption suffices for sentences; practice sentences kept 30 days; mandatory notice means the person ticks "I posted it"; Slack glossary reads admin-chosen channels; meetings grouped by calendar id and join code (fingerprint later); listener-help cap a setting, off, and non-users get nothing; the interpreter never speaks into a remote call; data export is a zip of JSON; stream error codes stay free strings | various |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).

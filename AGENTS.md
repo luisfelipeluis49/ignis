@@ -971,6 +971,18 @@ GET  /health, /ready
 POST /dev/sessions/{id}/say  { text, speaker_user_id, source }    dev only: inject a final transcript
 ```
 
+Replies (D-012):
+
+```text
+GET /me/words      → { items: [LearningEvent], next_cursor }
+GET /me/reports    → { items: [{ report_id, session_id, created_at }], next_cursor }
+GET /me/reports/{id} → { report_id, session_id, created_at, body: ConversationReport.body }
+GET /me/digest     → { week, meetings, words_needed: [{ expression, meaning, times }],
+                       moved: [{ expression, language, from, to }], encouragement }
+```
+
+`next_cursor` is null on the last page; `from` is null for a word first saved that week. The digest carries no score.
+
 Errors: JSON `{ code, message }` with 400, 401, 403, 404, 409, 422, 429. Authorization is enforced in the backend and in the database (row-level security), never by hiding things in a client.
 
 ### 13.6 Internal ports (TypeScript)
@@ -1151,6 +1163,8 @@ The prototype was a Raspberry Pi 5 device with a consumer speakerphone and a 3.5
 | D-005 | The 18-month plan in 5.9 (base case ≈ US$575k ARR) is the team's working target | 5.9 |
 
 Later decisions are recorded in `docs/DECISIONS.md`. Of them, **D-008** (2026-11-25) changes this file: the backend runs on Bun (10.1).
+
+**D-013 to D-018 (2026-11-25) also change this file, and win over it where they differ:** opt-in voice recognition on desktop as well as in the room (8.5); guests' own sentences kept for them (8.4); a web transcript page and, in M8, a **shared transcript** among registered, opted-in participants of a meeting (6.3 rule 3, F2, 8.2, 8.4, and the "out of scope" list in 15). Legal review is required before real use of either.
 
 Decisions already built into this file and not reopened: no media server (9.2); own audio capture with Recall.ai only as fallback (10.4); Tauri for desktop and mobile (10.1); Postgres before a graph database (10.7); speech recogniser chosen by benchmark (10.2); B2B only; no AR glasses.
 

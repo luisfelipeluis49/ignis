@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "learning_event_id": "le_002",
+      "user_id": "usr_ana",
+      "language": "en",
+      "expression": "umbrella",
+      "meaning": "guarda-chuva",
+      "first_signal": "code_switch",
+      "learning_state": "ASSISTED",
+      "state_history": [
+        {
+          "learning_state": "DISCOVERED",
+          "at": "2026-11-24T16:00:04.700Z"
+        },
+        {
+          "learning_state": "ASSISTED",
+          "at": "2026-11-24T16:00:12.700Z"
+        }
+      ],
+      "moments": 2
+    }
+  ],
+  "next_cursor": "cur_002"
+}

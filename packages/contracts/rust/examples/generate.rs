@@ -25,6 +25,10 @@ fn localise(node: &mut Value) {
             if object.get("format").is_some_and(|f| f == "date-time") {
                 object.remove("format");
             }
+            // The same for patterns: typify would check them with a regex crate.
+            if object.get("pattern").is_some_and(Value::is_string) {
+                object.remove("pattern");
+            }
             // typify ignores `const`; a one-value enum means the same and is enforced.
             if object.get("const").is_some_and(Value::is_string) {
                 let value = object.remove("const");

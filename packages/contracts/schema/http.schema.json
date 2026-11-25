@@ -31,6 +31,130 @@
           "$ref": "common.schema.json#/$defs/AudioSource"
         }
       }
+    },
+    "WordsPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "domain.schema.json#/$defs/LearningEvent"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "ReportSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_id", "session_id", "created_at"],
+      "properties": {
+        "report_id": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "ReportsPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportSummary"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "Report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_id", "session_id", "created_at", "body"],
+      "properties": {
+        "report_id": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "body": {
+          "$ref": "domain.schema.json#/$defs/ReportBody"
+        }
+      }
+    },
+    "DigestMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "language", "from", "to"],
+      "properties": {
+        "expression": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LearningState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to": {
+          "$ref": "common.schema.json#/$defs/LearningState"
+        }
+      }
+    },
+    "Digest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["week", "meetings", "words_needed", "moved", "encouragement"],
+      "properties": {
+        "week": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$"
+        },
+        "meetings": {
+          "type": "integer"
+        },
+        "words_needed": {
+          "type": "array",
+          "items": {
+            "$ref": "domain.schema.json#/$defs/ReportWordNeeded"
+          }
+        },
+        "moved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DigestMove"
+          }
+        },
+        "encouragement": {
+          "type": "string"
+        }
+      }
     }
   }
 }
