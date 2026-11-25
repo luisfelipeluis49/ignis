@@ -128,6 +128,8 @@ class DeepgramStream implements AsrStream {
   private socket: WebSocket | null = null;
   /** Finalised words of the sentence in progress. */
   private sentence: AsrWord[] = [];
+  /** Words after those, shown in a partial and not yet final. */
+  private interim: AsrWord[] = [];
   /** Audio waiting for a connection. */
   private waiting: Uint8Array[] = [];
   private waitingBytes = 0;
@@ -236,14 +238,14 @@ class DeepgramStream implements AsrStream {
   private audioStopped(): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send('{"type":"Finalize"}');
-    this.idle = setTimeout(() => this.finish(), this.settings.finalizeIdleMs * 2);
+    this.idle = setTimeout(() => this.abandon(), this.settings.finalizeIdleMs * 2);
   }
 
   /** The connection dropped. The sentence in progress ends with what was final. */
   private lost(): void {
     this.settings.log("asr_disconnected", { code: "connection_lost" });
     if (Date.now() - this.openedAt >= STABLE_MS) this.attempts = 0;
-    this.finish();
+    this.abandon();
     // With nobody speaking there is nothing to reconnect for; `send` does it.
     if (Date.now() - this.lastAudioAt < this.settings.keepAliveMs) this.reconnect();
   }
@@ -283,9 +285,11 @@ class DeepgramStream implements AsrStream {
     this.attempts = 0;
     const heard = words(message, this.offsetMs);
     if (message.is_final !== true) {
+      this.interim = heard;
       this.emit("partial", [...this.sentence, ...heard]);
       return;
     }
+    this.interim = [];
     this.sentence.push(...heard);
     if (message.speech_final === true || message.from_finalize === true) this.finish();
     else if (heard.length) this.emit("partial", this.sentence);
@@ -294,6 +298,13 @@ class DeepgramStream implements AsrStream {
   private finish(): void {
     this.emit("final", this.sentence);
     this.sentence = [];
+  }
+
+  /** No final words are coming: what was shown as a partial ends the sentence as it is. */
+  private abandon(): void {
+    this.sentence.push(...this.interim);
+    this.interim = [];
+    this.finish();
   }
 
   private emit(kind: AsrResult["kind"], heard: AsrWord[]): void {
@@ -323,6 +334,7 @@ class DeepgramStream implements AsrStream {
     clearInterval(this.keepAlive);
     this.clearWaiting();
     this.sentence = [];
+    this.interim = [];
     this.socket?.close(1000);
     this.queue.end(failure);
   }

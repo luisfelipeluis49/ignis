@@ -234,6 +234,25 @@ describe("deepgram adapter", () => {
     expect(seen.results.at(-1)?.words[0]?.startMs).toBe(1000);
   });
 
+  it("ends a sentence that was only ever partial, on a drop and on silence", async () => {
+    const server = fakeDeepgram();
+    const stream = await open(server.url, { finalizeIdleMs: 30 });
+    const seen = collect(stream);
+    const first = await nth(server.connections, 0);
+    first.send(results([word("dropped", 0)]));
+    await eventually(() => expect(seen.results).toHaveLength(1));
+    first.drop();
+    await eventually(() => expect(seen.results).toHaveLength(2));
+    expect(seen.results[1]).toMatchObject({ kind: "final", text: "dropped" });
+
+    await stream.send(chunk());
+    const second = await nth(server.connections, 1);
+    await eventually(() => expect(second.audio).toHaveLength(1));
+    second.send(results([word("unanswered", 0)]));
+    await eventually(() => expect(seen.results).toHaveLength(4));
+    expect(seen.results[3]).toMatchObject({ kind: "final", text: "unanswered" });
+  });
+
   it("waits for speech to reconnect when dropped while quiet", async () => {
     const server = fakeDeepgram();
     const stream = await open(server.url, { keepAliveMs: 40 });
