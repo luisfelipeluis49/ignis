@@ -16,8 +16,14 @@ import {
 import { FakeAsrStream } from "../asr/fake.ts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
+import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
 import { errorCode, type Log } from "../log.ts";
+import { FakeModel } from "../models/fake.ts";
+import type { ModelPort } from "../models/types.ts";
+import { createFastLog, type FastLog } from "./fastlog.ts";
+import { FastPath } from "./fastpath.ts";
 import { newId } from "./ids.ts";
+import { devPack } from "./participants.ts";
 import { Source } from "./source.ts";
 
 const CLOSE_REPLACED = 4001;
@@ -53,6 +59,8 @@ interface Capture {
   sources: Map<AudioSource, Source>;
   /** False until every decoder and recogniser is open. */
   ready: boolean;
+  /** Null in practice, which has no hints (7.5). */
+  fast: FastPath | null;
 }
 
 export interface Session {
@@ -67,6 +75,8 @@ export interface Session {
   startedAt: number | null;
   /** Highest frame sequence taken per source. It outlives a socket: a client resumes its count. */
   readonly sequences: Map<AudioSource, number>;
+  /** Ids of the cards shown, so that card.feedback logs no id a client made up. */
+  readonly shown: Set<string>;
 }
 
 /** Counts only, across all sessions. */
@@ -83,7 +93,21 @@ interface Context {
   log: Log;
   frames: FrameCounters;
   now: () => number;
+  cards: CardOptions;
 }
+
+/** What the fast path needs. Its deadlines are on the wall clock, not on `now`. */
+export interface CardOptions {
+  model: ModelPort;
+  settings: DecisionSettings;
+  log: FastLog;
+}
+
+const defaultCards = (): CardOptions => ({
+  model: new FakeModel(),
+  settings: DEFAULT_SETTINGS,
+  log: createFastLog(),
+});
 
 function expired(session: Session, now: number): boolean {
   const { stoppedAt, unconnectedSince } = session;
@@ -175,6 +199,8 @@ export class Connection {
     this.reported.clear();
     const capture = this.capture;
     this.capture = null;
+    // Clears the cards on screen, then forgets what was said.
+    capture?.fast?.close();
     for (const source of capture?.sources.values() ?? []) source.close();
     return capture;
   }
@@ -259,7 +285,8 @@ export class Connection {
       if (data.speaking) this.capture?.sources.get(data.source)?.speech();
       return;
     }
-    // doa, card.feedback and interrupt are accepted and ignored in M1.
+    if (data.type === "card.feedback") return this.feedback(data.intervention_id, data.verdict);
+    // doa and interrupt are accepted and ignored.
     if (data.type !== "session.start") return;
     if (this.session.stoppedAt !== null)
       return this.error("session_stopped", "the session was stopped");
@@ -267,12 +294,35 @@ export class Connection {
     await this.start(data.mode, data.profile, new Set(data.sources));
   }
 
+  /** Logged as an id and a verdict only (16.4); storage comes in M4. */
+  private feedback(id: string, verdict: "helpful" | "wrong" | "dismissed"): void {
+    const known = this.session.shown.has(id);
+    this.context.cards.log("card_feedback", {
+      session_id: this.session.id,
+      ...(known ? { intervention_id: id, verdict } : { outcome: "unknown_intervention" }),
+    });
+  }
+
   // The capture exists from here, so audio that follows session.start is taken at once and
   // waits; a stop before everything is open discards it.
   private async start(mode: SessionMode, profile: Profile, names: Set<AudioSource>): Promise<void> {
     const { asr, systemAsr, log, now } = this.context;
     const sources = new Map<AudioSource, Source>();
-    const capture: Capture = { mode, profile, sources, ready: false };
+    const { cards } = this.context;
+    const { companyId, id, userId, shown } = this.session;
+    const fast =
+      mode === "practice"
+        ? null
+        : new FastPath({
+            ...cards,
+            sessionId: id,
+            userId,
+            profile,
+            pack: devPack(companyId, id, userId),
+            emit: (event) => this.emit(event),
+            shown,
+          });
+    const capture: Capture = { mode, profile, sources, ready: false, fast };
     let unavailable = false;
     for (const name of names) {
       const source = new Source({
@@ -285,6 +335,9 @@ export class Connection {
         // transcript.line goes to the session owner's socket only (13.2, D-010).
         line: (payload) => {
           if (this.capture === capture) this.emit({ type: "transcript.line", payload });
+        },
+        heard: (heard) => {
+          if (this.capture === capture) capture.fast?.hear(heard);
         },
         unavailable: () => {
           if (this.capture !== capture || unavailable) return;
@@ -339,8 +392,9 @@ export class Sessions {
     now: () => number = Date.now,
     systemAsr: AsrAdapter = asr,
     limits: SessionLimits = DEFAULT_LIMITS,
+    cards: CardOptions = defaultCards(),
   ) {
-    this.context = { asr, systemAsr, limits, log, frames: this.frames, now };
+    this.context = { asr, systemAsr, limits, log, frames: this.frames, now, cards };
   }
 
   get size(): number {
@@ -367,6 +421,7 @@ export class Sessions {
       connection: null,
       startedAt: null,
       sequences: new Map(),
+      shown: new Set(),
     };
     this.all.set(session.id, session);
     return session;
