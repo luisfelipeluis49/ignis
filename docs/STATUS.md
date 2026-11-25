@@ -46,7 +46,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 - **Built:** adapters for Deepgram, Soniox, Gladia, ElevenLabs and AssemblyAI (`services/core/src/asr/`); audio benchmark `bench/audio/` (corpus format in `bench/audio/CORPUS.md`), switch-point recall report.
 - **Demo:** `scripts/bench.sh audio` (synthetic sample, fake engine, no keys).
 - **Never run:** any live vendor; live spend US$0.
-- **A human must:** record at least 3 hours and 300 switch points (10 or more recordings, both directions) with word times, languages and plausible translations; get written consent from everyone audible naming all five vendors, retention and how to withdraw; keep audio and labels out of the repository; provide the five keys; run a one-recording smoke test per engine with a small `--max-usd`; then the full run (estimated about US$14 to 17, above what a first limit should be) and record the engine as a decision.
+- **A human must:** record at least 3 hours and 300 switch points (10 or more recordings, both directions) with word times, languages and plausible translations; get written consent from everyone audible naming all five vendors, retention and how to withdraw; keep audio and labels out of the repository; provide the five keys; run a one-recording smoke test per engine with a small `--max-usd`; then the full run (estimated at about US$14 for five engines; the second ElevenLabs model adds to it, and the build cap is US$20) and record the engine as a decision.
 - **Open:** strict or accent-insensitive recall decides? (the report withholds a recommendation when they disagree).
 
 ## Open questions
