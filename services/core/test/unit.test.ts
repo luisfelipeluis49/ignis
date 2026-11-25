@@ -46,6 +46,18 @@ describe("config", () => {
       "IGNIS_SESSION_MAX_MINUTES",
     );
   });
+  it.each(["staging", "prod"])("refuses the fake or no recogniser in %s", (IGNIS_ENV) => {
+    for (const IGNIS_ASR_ENGINE of [undefined, "", "fake"])
+      expect(() => loadGatewayConfig({ ...env, IGNIS_ENV, IGNIS_ASR_ENGINE })).toThrow(
+        'IGNIS_ASR_ENGINE must be "deepgram" unless IGNIS_ENV is dev',
+      );
+    const deepgram = { ...env, IGNIS_ENV, IGNIS_ASR_ENGINE: "deepgram" };
+    expect(() => loadGatewayConfig(deepgram)).toThrow("DEEPGRAM_API_KEY");
+    expect(loadGatewayConfig({ ...deepgram, DEEPGRAM_API_KEY: "k" }).asr).toEqual({
+      engine: "deepgram",
+      apiKey: "k",
+    });
+  });
   it("reads the recogniser and the session limits", () => {
     expect(loadGatewayConfig(env)).toMatchObject({
       asr: { engine: "fake" },

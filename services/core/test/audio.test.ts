@@ -1,11 +1,12 @@
 // The audio path over a real socket, with real Opus packets.
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { encodeFrame, FRAME_SOURCE, type FrameSourceByte } from "@ignis/contracts";
 import OpusScript from "opusscript";
 import { FakeAsr, type FakeAsrStream } from "../src/asr/fake.ts";
 import type { AsrAdapter } from "../src/asr/types.ts";
 import { MAX_CONCEALED_FRAMES, SourceDecoder } from "../src/gateway/audio.ts";
 import { DEFAULT_LIMITS, type SessionLimits } from "../src/gateway/sessions.ts";
+import { withoutLibopusLines } from "../src/libopus.ts";
 import { Client, eventually, START, STOP, startGateway, token } from "./helpers.ts";
 
 const ana = token("usr_ana");
@@ -271,5 +272,41 @@ describe("decoder", () => {
     expect(decoder.decode(21, packet)?.pcm.at(-1)?.length).toBe(640);
     decoder.free();
     expect(decoder.decode(22, packet)).toBeNull();
+  });
+});
+
+describe("decoder output", () => {
+  it("prints nothing for a corrupt packet", async () => {
+    const decoder = await SourceDecoder.create();
+    const printed = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(decoder.decode(0, new Uint8Array([0xff, 0xff, 0xff]))).toBeNull();
+      expect(printed).not.toHaveBeenCalled();
+    } finally {
+      printed.mockRestore();
+      decoder.free();
+    }
+  });
+
+  it("drops only the library's lines and always restores console.error", () => {
+    const printed = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const spy = console.error;
+      const other = new Error("something else");
+      withoutLibopusLines(() => {
+        console.error("libopus -4 OPUS_INVALID_PACKET");
+        console.error("another problem", 1);
+        console.error(other);
+      });
+      expect(printed.mock.calls).toEqual([["another problem", 1], [other]]);
+      expect(() =>
+        withoutLibopusLines(() => {
+          throw other;
+        }),
+      ).toThrow(other);
+      expect(console.error).toBe(spy);
+    } finally {
+      printed.mockRestore();
+    }
   });
 });

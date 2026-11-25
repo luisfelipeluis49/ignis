@@ -436,6 +436,37 @@ describe("privacy", () => {
     const all = output + (await errors);
     expect(all).toContain('"stopped"');
     expect(all).not.toContain(SENTINEL);
+    expect(all).toContain('"bad_packet"');
+    expect(all).not.toContain("libopus");
+  });
+
+  it("does not start outside dev with the fake recogniser, and says why without values", async () => {
+    const child = Bun.spawn(
+      [process.execPath, "--no-env-file", "--no-install", "src/gateway/main.ts"],
+      {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: {
+          PATH: process.env.PATH ?? "",
+          IGNIS_ENV: "staging",
+          PORT: "0",
+          DATABASE_URL: `postgresql://u:${SENTINEL}@127.0.0.1:1/db`,
+          REDIS_URL: "redis://127.0.0.1:1",
+          SESSION_SIGNING_KEY: KEY,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [output, errors, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    expect(code).toBe(1);
+    expect(errors).toContain("IGNIS_ASR_ENGINE");
+    expect(output + errors).not.toContain(SENTINEL);
+    expect(output + errors).not.toContain(KEY);
+    expect(output).not.toContain('"listening"');
   });
 
   it("gives the audio path no way to write to disk or the console", () => {
@@ -449,5 +480,9 @@ describe("privacy", () => {
         /node:fs|["']fs(\/promises)?["']|console\.|\bBun\.(write|file|stdout|stderr)\b|from ["']bun["']/,
       );
     }
+    // The one exception on that path: it filters console.error and prints nothing of its own.
+    const filter = readFileSync(new URL("libopus.ts", src), "utf8");
+    expect(filter).not.toMatch(/node:fs|["']fs(\/promises)?["']|\bBun\.|console\.(?!error\b)/);
+    expect(filter).not.toMatch(/console\.error\(/);
   });
 });

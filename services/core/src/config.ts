@@ -46,9 +46,13 @@ function minutes(env: Env, name: string, fallback: number): number {
   return value * 60_000;
 }
 
-function recogniser(env: Env): GatewayConfig["asr"] {
-  const engine = env.IGNIS_ASR_ENGINE || "fake";
-  if (engine === "fake") return { engine };
+// The fake recogniser makes up text from real audio: it is for development only, and so is the
+// default.
+function recogniser(env: Env, ignisEnv: IgnisEnv): GatewayConfig["asr"] {
+  const engine = env.IGNIS_ASR_ENGINE || (ignisEnv === "dev" ? "fake" : "");
+  if (engine === "fake" && ignisEnv === "dev") return { engine };
+  if (!engine || engine === "fake")
+    throw new ConfigError('IGNIS_ASR_ENGINE must be "deepgram" unless IGNIS_ENV is dev');
   if (engine === "deepgram") return { engine, apiKey: required(env, "DEEPGRAM_API_KEY") };
   throw new ConfigError('IGNIS_ASR_ENGINE: only "fake" and "deepgram" exist');
 }
@@ -60,14 +64,15 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
   // Only the fake speech synthesis exists: refuse anything else rather than silently faking it.
   if (env.IGNIS_TTS_ENGINE && env.IGNIS_TTS_ENGINE !== "fake")
     throw new ConfigError('IGNIS_TTS_ENGINE: only "fake" exists');
+  const ignisEnv = loadEnv(env);
   return {
-    env: loadEnv(env),
+    env: ignisEnv,
     host: env.HOST || "0.0.0.0",
     port,
     databaseUrl: required(env, "DATABASE_URL"),
     redisUrl: required(env, "REDIS_URL"),
     signingKey: loadSigningKey(env),
-    asr: recogniser(env),
+    asr: recogniser(env, ignisEnv),
     limits: {
       maxMs: minutes(env, "IGNIS_SESSION_MAX_MINUTES", 180),
       silencePauseMs: minutes(env, "IGNIS_SILENCE_PAUSE_MINUTES", 10),
