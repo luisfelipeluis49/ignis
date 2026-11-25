@@ -67,3 +67,9 @@ Backend on Bun (after D-008):
 1. **One socket per session:** a new socket replaces the old one, which is closed with code 4001. Not in 13.1.
 2. **Stream error codes** (free strings in the contracts, but clients will depend on them): `already_started`, `asr_unavailable`, `bad_body`, `bad_request`, `conflict`, `forbidden`, `internal`, `too_many_sessions`, `invalid_body`, `invalid_event`, `invalid_frame`, `invalid_message`, `not_active`, `not_found`, `not_ready`, `unauthorized`.
 3. **Session limits** (constants, not in section 14): 5 live sessions per company and user, then 429; stopped sessions kept 60 s (at most 5 per user); sessions with no socket evicted after 5 minutes, including dropped connections, which then answer 404 (matters for client reconnect in M1).
+
+## Provisional, M1 (not decisions)
+
+- Binary frames (13.1 is silent): sequence unsigned big-endian, per source per session, continuing across reconnects; duplicates and older numbers dropped; gaps concealed; one socket per session.
+- macOS system audio through `cpal` loopback, which needs macOS 14.6 (6.1 and 10.4 say 14.2+). Behind `AudioSource`, so a direct Core Audio tap can be added. **Awaiting a human.**
+- Opus decoding on the gateway: `opus-decoder` (WASM).
