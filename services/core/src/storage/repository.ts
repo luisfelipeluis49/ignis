@@ -1,0 +1,481 @@
+// One person's data (AGENTS.md 8.4, 11.3). Every method works on the rows of the scope's user in
+// the scope's company, and there is no method that reads anyone else's: an admin is only another
+// user here. Row-level security enforces the same in the database.
+// Everything here carries what people said: never log arguments, results or error messages.
+import type {
+  Card,
+  CardKind,
+  FeedbackVerdict,
+  Language,
+  LearningState,
+  ReportBody,
+  Signal,
+} from "@ignis/contracts";
+import { words } from "../intelligence/text.ts";
+import type { Intervention } from "../intelligence/types.ts";
+import { applyLearning } from "../memory/index.ts";
+import type { LearningProposal, Utterance, WordCard } from "../memory/types.ts";
+import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
+
+/** A finished sentence to keep. `started_at` and `ended_at` are epoch milliseconds. */
+export interface SentenceToStore extends Utterance {
+  started_at: number;
+  asr_confidence: number | null;
+  speaker_label?: string | null;
+  meeting_id?: string | null;
+}
+
+export interface StoredSentence extends Utterance {
+  user_id: string;
+  started_at: number;
+  asr_confidence: number | null;
+}
+
+export interface WordMoment {
+  session_id: string;
+  segment_id: string;
+  expression: string;
+  meaning: string | null;
+  language: Language;
+  signal: Signal;
+  heard: string | null;
+  at: string;
+}
+
+export interface ReportSummary {
+  report_id: string;
+  session_id: string;
+  created_at: string;
+}
+
+export interface StoredReport extends ReportSummary {
+  body: ReportBody;
+}
+
+export interface Repository {
+  /**
+   * Keeps one sentence of the user's own microphone, and refuses any other (`not_own`). With a
+   * retention of 0 days nothing is written ("not_stored").
+   */
+  saveSentence(session_id: string, sentence: SentenceToStore): Promise<"stored" | "not_stored">;
+  /** The user's unexpired sentences of one session, oldest first. */
+  sentences(session_id: string): Promise<StoredSentence[]>;
+  /**
+   * Records a card, shown or dropped, once per `intervention_id`. Its target is the user or
+   * nobody; a record with no target can never be read back.
+   */
+  saveIntervention(intervention: Intervention): Promise<void>;
+  /**
+   * The records aimed at the user. `card` is rebuilt from the stored columns for the learning
+   * rules (language and candidates): never send it to a client.
+   */
+  interventions(session_id: string): Promise<Intervention[]>;
+  /**
+   * `applyLearning` against the stored cards, with their rows locked: the same segment again
+   * changes nothing and no state goes down. Returns the cards created or changed. A use of a
+   * word that has no card yet is ignored, so apply hints no later than uses. `heard` maps a
+   * segment id to what was said there.
+   */
+  applyLearning(
+    session_id: string,
+    proposals: readonly LearningProposal[],
+    heard?: ReadonlyMap<string, string>,
+  ): Promise<WordCard[]>;
+  /** The user's word cards, newest first. Send `toLearningEvent(card)` on the wire. */
+  cards(state?: LearningState): Promise<WordCard[]>;
+  /** The user's word moments, oldest first. */
+  moments(filter?: { session_id?: string; since?: Date }): Promise<WordMoment[]>;
+  /** One report per session: a second one is not written (`created` false). */
+  saveReport(
+    session_id: string,
+    body: ReportBody,
+    created_at?: Date,
+  ): Promise<{ report_id: string; created: boolean }>;
+  /** The user's reports of the last 12 months, newest first. */
+  reports(): Promise<ReportSummary[]>;
+  report(report_id: string): Promise<StoredReport | null>;
+  /** False when the user has no such intervention. */
+  saveFeedback(intervention_id: string, verdict: FeedbackVerdict): Promise<boolean>;
+}
+
+const iso = (at: Date): string => at.toISOString();
+const DAY_MS = 86_400_000;
+
+interface CardRow {
+  id: string;
+  user_id: string;
+  language: Language;
+  expression: string;
+  expression_key: string;
+  meaning: string;
+  first_signal: Signal;
+  learning_state: LearningState;
+  state_history: WordCard["state_history"];
+  last_moment_at: Date;
+  moment_segments: string[];
+}
+
+// `moments` and `moment_segments` are the word_moments of the card.
+const CARDS = `
+  SELECT e.id, e.user_id, e.language, e.expression, e.expression_key, e.meaning, e.first_signal,
+         e.learning_state, e.state_history, e.last_moment_at,
+         ARRAY(SELECT m.segment_id::text FROM word_moments m
+                WHERE m.user_id = e.user_id AND m.language = e.language
+                  AND m.expression_key = e.expression_key
+                ORDER BY m.at, m.id) AS moment_segments
+    FROM learning_events e`;
+
+const toCard = (row: CardRow): WordCard => ({
+  learning_event_id: row.id,
+  user_id: row.user_id,
+  language: row.language,
+  expression: row.expression,
+  meaning: row.meaning,
+  first_signal: row.first_signal,
+  learning_state: row.learning_state,
+  state_history: row.state_history,
+  moments: row.moment_segments.length,
+  moment_segments: row.moment_segments,
+  last_moment_at: iso(row.last_moment_at),
+});
+
+/** As the learning rules compare expressions. */
+const expressionKey = (expression: string): string => words(expression).join(" ");
+
+interface InterventionRow {
+  id: string;
+  session_id: string;
+  segment_id: string;
+  kind: Intervention["kind"];
+  signal: Signal | null;
+  target_user_id: string;
+  expression: string | null;
+  meaning: string | null;
+  plain: string | null;
+  language: Language | null;
+  candidates: Card["candidates"];
+  tier: 1 | 2;
+  latency_ms: number;
+  shown: boolean;
+  dropped_reason: Intervention["dropped_reason"];
+  created_at: Date;
+}
+
+const isCardKind = (kind: Intervention["kind"]): kind is CardKind =>
+  kind !== "suggestion" && kind !== "translation";
+
+function toIntervention(row: InterventionRow): Intervention {
+  const { id, kind, signal, language, created_at, candidates, ...rest } = row;
+  const card: Card | null =
+    language && signal && isCardKind(kind)
+      ? {
+          intervention_id: id,
+          kind,
+          signal,
+          targets: [row.target_user_id],
+          expression: row.expression,
+          meaning: row.meaning,
+          language,
+          plain: row.plain,
+          example: null,
+          said: null,
+          candidates,
+          tier: row.tier,
+          expires_at: iso(created_at),
+        }
+      : null;
+  return { ...rest, intervention_id: id, kind, signal, created_at: iso(created_at), card };
+}
+
+export function repository(db: Db, scope: Scope, retentionDays: number): Repository {
+  const company = uuid(scope.company_id, "company_id");
+  const user = uuid(scope.user_id, "user_id");
+  const run = <T>(work: (tx: Tx) => Promise<T>) =>
+    db.scoped({ company_id: company, user_id: user }, work);
+  const own = (id: string, what: string): void => {
+    if (id.toLowerCase() !== user)
+      throw new StorageError("not_own", `${what} belongs to someone else`);
+  };
+
+  async function loadCard(tx: Tx, language: Language, key: string): Promise<WordCard | null> {
+    const found = await tx.query<CardRow>(
+      `${CARDS} WHERE e.language = $1 AND e.expression_key = $2 FOR UPDATE OF e`,
+      [language, key],
+    );
+    return found.rows[0] ? toCard(found.rows[0]) : null;
+  }
+
+  return {
+    async saveSentence(session_id, sentence) {
+      // Only the user's own microphone (8.4): colleagues and system audio are never written.
+      if (sentence.source !== "mic" || sentence.user_id?.toLowerCase() !== user)
+        throw new StorageError("not_own", "only the user's own microphone sentences are stored");
+      const id = uuid(sentence.segment_id, "segment_id");
+      const session = uuid(session_id, "session_id");
+      const meeting = sentence.meeting_id ? uuid(sentence.meeting_id, "meeting_id") : null;
+      if (retentionDays === 0) return "not_stored";
+      await run((tx) =>
+        tx.query(
+          `INSERT INTO utterances (company_id, id, session_id, meeting_id, user_id, speaker_label,
+             text, language, started_at, ended_at, asr_confidence, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           ON CONFLICT (company_id, id) DO NOTHING`,
+          [
+            company,
+            id,
+            session,
+            meeting,
+            user,
+            sentence.speaker_label ?? null,
+            sentence.text,
+            sentence.language,
+            new Date(sentence.started_at),
+            new Date(sentence.ended_at),
+            sentence.asr_confidence,
+            new Date(sentence.ended_at + retentionDays * DAY_MS),
+          ],
+        ),
+      );
+      return "stored";
+    },
+
+    async sentences(session_id) {
+      const session = uuid(session_id, "session_id");
+      const found = await run((tx) =>
+        tx.query(
+          `SELECT id, user_id, text, language, started_at, ended_at, asr_confidence
+             FROM utterances WHERE session_id = $1 AND expires_at > now()
+            ORDER BY ended_at, id`,
+          [session],
+        ),
+      );
+      return found.rows.map((row) => ({
+        segment_id: row.id,
+        source: "mic" as const,
+        user_id: row.user_id,
+        text: row.text,
+        language: row.language,
+        started_at: row.started_at.getTime(),
+        ended_at: row.ended_at.getTime(),
+        asr_confidence: row.asr_confidence,
+      }));
+    },
+
+    async saveIntervention(i) {
+      if (i.target_user_id !== null) own(i.target_user_id, "the intervention");
+      const values = [
+        company,
+        uuid(i.intervention_id, "intervention_id"),
+        uuid(i.session_id, "session_id"),
+        uuid(i.segment_id, "segment_id"),
+        i.kind,
+        i.signal,
+        i.target_user_id === null ? null : user,
+        i.expression,
+        i.meaning,
+        i.plain,
+        i.card?.language ?? null,
+        i.card?.candidates ? JSON.stringify(i.card.candidates) : null,
+        i.tier,
+        Math.round(i.latency_ms),
+        i.shown,
+        i.dropped_reason,
+        i.created_at,
+      ];
+      // No conflict target and no RETURNING: either would need to read the row back, which
+      // nobody may do for a record with no target.
+      await run((tx) =>
+        tx.query(
+          `INSERT INTO interventions (company_id, id, session_id, segment_id, kind, signal,
+             target_user_id, expression, meaning, plain, language, candidates, tier, latency_ms,
+             shown, dropped_reason, created_at)
+           VALUES (${values.map((_, n) => `$${n + 1}`).join(", ")})
+           ON CONFLICT DO NOTHING`,
+          values,
+        ),
+      );
+    },
+
+    async interventions(session_id) {
+      const session = uuid(session_id, "session_id");
+      const found = await run((tx) =>
+        tx.query<InterventionRow>(
+          `SELECT id, session_id, segment_id, kind, signal, target_user_id, expression, meaning,
+                  plain, language, candidates, tier, latency_ms, shown, dropped_reason, created_at
+             FROM interventions WHERE session_id = $1 ORDER BY created_at, id`,
+          [session],
+        ),
+      );
+      return found.rows.map(toIntervention);
+    },
+
+    async applyLearning(session_id, proposals, heard) {
+      const session = uuid(session_id, "session_id");
+      const byCard = new Map<string, LearningProposal[]>();
+      for (const proposal of proposals) {
+        own(proposal.user_id, "the proposal");
+        uuid(proposal.segment_id, "segment_id");
+        const key = expressionKey(proposal.expression);
+        if (key === "") continue;
+        const group = JSON.stringify([proposal.language, key]);
+        const p = { ...proposal, user_id: user, segment_id: proposal.segment_id.toLowerCase() };
+        byCard.set(group, [...(byCard.get(group) ?? []), p]);
+      }
+      if (byCard.size === 0) return [];
+
+      return run(async (tx) => {
+        const changed: WordCard[] = [];
+        // Locks in a fixed order, so that two writers cannot deadlock.
+        for (const group of [...byCard.keys()].sort()) {
+          const [language, key] = JSON.parse(group) as [Language, string];
+          const mine = byCard.get(group) as LearningProposal[];
+          // A row lock cannot hold a card that does not exist yet: lock its unique key first.
+          await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            JSON.stringify([company, user, language, key]),
+          ]);
+          const stored = await loadCard(tx, language, key);
+          const [next] = applyLearning(mine, { cards: stored ? [stored] : [], newId: newUuid });
+          if (!next) continue;
+
+          const values = [
+            company,
+            next.learning_event_id,
+            next.meaning,
+            next.learning_state,
+            JSON.stringify(next.state_history),
+            next.last_moment_at,
+          ];
+          if (stored)
+            await tx.query(
+              `UPDATE learning_events SET meaning = $3, learning_state = $4, state_history = $5,
+                 last_moment_at = $6, updated_at = now()
+               WHERE company_id = $1 AND id = $2`,
+              values,
+            );
+          else
+            await tx.query(
+              `INSERT INTO learning_events (company_id, id, meaning, learning_state, state_history,
+                 last_moment_at, user_id, language, expression, expression_key, first_signal)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+              [...values, user, language, next.expression, key, next.first_signal],
+            );
+
+          const known = new Set(stored?.moment_segments);
+          for (const segment of next.moment_segments.filter((s) => !known.has(s))) {
+            const hint = mine.find((p) => p.kind === "hint_shown" && p.segment_id === segment);
+            if (hint?.kind !== "hint_shown") continue;
+            await tx.query(
+              `INSERT INTO word_moments (company_id, id, user_id, session_id, segment_id,
+                 expression, expression_key, meaning, language, signal, heard, at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+              [
+                company,
+                newUuid(),
+                user,
+                session,
+                segment,
+                hint.expression,
+                key,
+                hint.meaning,
+                language,
+                hint.signal,
+                heard?.get(segment) ?? null,
+                hint.at,
+              ],
+            );
+          }
+          changed.push(next);
+        }
+        return changed;
+      });
+    },
+
+    async cards(state) {
+      const found = await run((tx) =>
+        tx.query<CardRow>(
+          `${CARDS} WHERE $1::text IS NULL OR e.learning_state = $1
+            ORDER BY e.created_at DESC, e.id DESC`,
+          [state ?? null],
+        ),
+      );
+      return found.rows.map(toCard);
+    },
+
+    async moments(filter = {}) {
+      const session = filter.session_id ? uuid(filter.session_id, "session_id") : null;
+      const found = await run((tx) =>
+        tx.query(
+          `SELECT session_id, segment_id, expression, meaning, language, signal, heard, at
+             FROM word_moments
+            WHERE ($1::uuid IS NULL OR session_id = $1) AND ($2::timestamptz IS NULL OR at >= $2)
+            ORDER BY at, id`,
+          [session, filter.since ?? null],
+        ),
+      );
+      return found.rows.map((row) => ({ ...row, at: iso(row.at) }) as WordMoment);
+    },
+
+    async saveReport(session_id, body, created_at) {
+      const session = uuid(session_id, "session_id");
+      return run(async (tx) => {
+        const inserted = await tx.query<{ id: string }>(
+          `INSERT INTO conversation_reports (company_id, id, user_id, session_id, body, created_at)
+           VALUES ($1, $2, $3, $4, $5, coalesce($6, now()))
+           ON CONFLICT (company_id, user_id, session_id) DO NOTHING RETURNING id`,
+          [company, newUuid(), user, session, JSON.stringify(body), created_at ?? null],
+        );
+        if (inserted.rows[0]) return { report_id: inserted.rows[0].id, created: true };
+        const found = await tx.query<{ id: string }>(
+          "SELECT id FROM conversation_reports WHERE session_id = $1",
+          [session],
+        );
+        return { report_id: (found.rows[0] as { id: string }).id, created: false };
+      });
+    },
+
+    async reports() {
+      const found = await run((tx) =>
+        tx.query(
+          `SELECT id, session_id, created_at FROM conversation_reports
+            WHERE created_at > now() - interval '12 months' ORDER BY created_at DESC, id DESC`,
+        ),
+      );
+      return found.rows.map((row) => ({
+        report_id: row.id,
+        session_id: row.session_id,
+        created_at: iso(row.created_at),
+      }));
+    },
+
+    async report(report_id) {
+      const id = uuid(report_id, "report_id");
+      const found = await run((tx) =>
+        tx.query(
+          `SELECT id, session_id, created_at, body FROM conversation_reports
+            WHERE id = $1 AND created_at > now() - interval '12 months'`,
+          [id],
+        ),
+      );
+      const row = found.rows[0];
+      if (!row) return null;
+      return {
+        report_id: row.id,
+        session_id: row.session_id,
+        created_at: iso(row.created_at),
+        body: row.body,
+      };
+    },
+
+    async saveFeedback(intervention_id, verdict) {
+      const intervention = uuid(intervention_id, "intervention_id");
+      const inserted = await run((tx) =>
+        tx.query(
+          `INSERT INTO feedback (company_id, id, user_id, intervention_id, verdict)
+           SELECT $1, $2, $3, i.id, $5 FROM interventions i WHERE i.id = $4`,
+          [company, newUuid(), user, intervention, verdict],
+        ),
+      );
+      return inserted.rowCount === 1;
+    },
+  };
+}
