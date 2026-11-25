@@ -63,7 +63,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 2. *(Closed by D-009.)*
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
 4. **Unspecified bodies:** `/me`, `/me/words`, `/me/digest`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field.
-5. **ID format:** 13 uses prefixed strings (`usr_ana`), 11 types `company_id` as uuid (matters in M6).
+5. *(Closed by D-011: UUIDs.)*
 6. **Contract choices made in T1, to confirm:** `Card.expression`, `meaning`, `example`, `said` and `meeting_id` are nullable; every field shown in an example is required (including `meeting_hint`); `card.feedback.verdict` values come from 11.3; `client.kind`, `session.stop.reason` and `error.code` are free strings; frame sequence byte order and the down-audio header are not specified by 13.1; `doa.energy` range and the `at_ms` clock are undefined.
 7. **Housekeeping:** the worktree `.claude/worktrees/agent-af93f6d8b2a5be50a` holds uncommitted formatter changes to copies of `AGENTS.md` and `docs/` (not on main). Safe to discard by hand.
 8. **Infrastructure, before any real plan or apply (human):** a TLS certificate for the load balancer (without one it admits nobody); fill the `DATABASE_URL` and `SESSION_SIGNING_KEY` secrets (created empty); a URL copied from the RDS master secret goes stale on rotation, and row-level security needs a non-owner database role (M6); NAT gateway cost; where Terraform state lives; how traffic reaches `practice`. Unverified until a real plan: the Valkey engine version values, RDS parameters, instance types offered in `sa-east-1`.

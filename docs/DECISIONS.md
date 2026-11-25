@@ -14,6 +14,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-008 | 2026-11-25 | **The backend runs on Bun**, replacing D-007 and the runtime in D-006. Decided by Luís from their own research (best fit for this use case). Bun was not measured with the M0 spike. `AGENTS.md` updated to 1.2 to match. Clients and `packages/contracts` stay on the pnpm workspace | 10.1, D-002 |
 | D-009 | 2026-11-25 | **M1 signs in with minted development tokens** pasted into the app; no sign-in endpoints in M1. Email magic link arrives with M6, when users and members exist; its endpoints are defined by a contracts task then | 10.9, 13.5, 15 |
 | D-010 | 2026-11-25 | **System-audio lines go to the session owner's own panel**, `user_id` null, labelled "Other speaker N", not stored. Reads 13.2's "speaker's own socket" as applying to people on Ignis (F2, M1) | 8.4, 8.5, 13.2 |
+| D-011 | 2026-11-25 | **Ids are UUIDs** in the database and in real data; prefixed ids such as `usr_ana` in 13 are readable examples only. Section 11 stays as written | 11, 13 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
