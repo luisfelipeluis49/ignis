@@ -129,3 +129,5 @@ M4 report writing: new dev package `@ignis/bench-report`; `IGNIS_REPORT_MODEL=<v
 M4 storage: `scripts/migrate.sh` (run with the database owner's URL; `--dev-login` in dev only); roles `ignis_owner` and `ignis_app`, dev login `ignis_app_dev`; the backend must connect as an `ignis_app` login. Additions to section 11: `utterances.mode`, `interventions.language` and `candidates`, a unique `expression_key`, `(company_id, id)` keys, `utterances.user_id` not null, one report per session, no foreign keys to M6 tables yet. No new dependency.
 
 M4 slow path (provisional): Valkey streams `ignis:turns` and `ignis:turns:dead`, channel `ignis:notify`; entries trimmed after 24 h; dead letter after 5 deliveries; `/me` page size 50; digest `meetings` counts sessions with a word moment or a report; encouragement from templates; "Hint shown" is written live, the other states at stop; a report is not retried when the model fails; hourly retention purge.
+
+M4 screens: report retries after stop span about 2 minutes (provisional).
