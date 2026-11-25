@@ -55,6 +55,12 @@ export interface Recording {
   pcm: Uint8Array;
 }
 
+/**
+ * Alignment is quadratic: an hour of speech (about 12,000 words) takes about 1 GB. Longer
+ * recordings are refused here, before anything is paid for.
+ */
+export const MAX_RECORDING_SEC = 3600;
+
 const ID = /^[a-z0-9][a-z0-9_-]{0,40}$/i;
 const PAIR = /^[a-zA-Z0-9-]+__[a-zA-Z0-9-]+$/;
 
@@ -73,6 +79,8 @@ export function validateLabels(labels: unknown, durationSec: number): string[] {
   const problems: string[] = [];
   const bad: Bad = (problem) => void problems.push(problem);
   if (!isObject(labels)) return ["labels must be an object"];
+  if (durationSec > MAX_RECORDING_SEC)
+    bad(`audio is longer than ${MAX_RECORDING_SEC / 60} minutes: split the recording`);
   if (labels.format !== FORMAT) bad(`format must be ${FORMAT}`);
   if (typeof labels.id !== "string" || !ID.test(labels.id)) bad("id must be a plain identifier");
   if (typeof labels.synthetic !== "boolean") bad("synthetic must be true or false");

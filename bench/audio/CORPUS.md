@@ -44,6 +44,7 @@ encrypted benchmark store, **outside this repository**. CI rejects them.
 - `language` is the language of the sentence; a word whose `lang` differs is a **switch point** and
   needs `translations`: every plausible thing a recogniser that translates it might write
   (`planilha`: `spreadsheet`, `sheet`, `plan`). This separates translated from misspelt and wrong.
+- A recording is at most 60 minutes: split longer meetings.
 - `keyterms` must not contain a switch word of any file. The benchmark runs without and with them.
 - Languages: `en`, `pt-BR`, `es-419`.
 

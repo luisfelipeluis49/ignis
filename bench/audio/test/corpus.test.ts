@@ -45,6 +45,11 @@ describe("corpus", () => {
     expect(problems).not.toContain("adiar");
   });
 
+  it("refuses a recording longer than an hour", () => {
+    expect(validateLabels(good(), 3601).join()).toContain("split the recording");
+    expect(validateLabels(good(), 3600)).toEqual([]);
+  });
+
   it("needs consent from everyone in a real recording, naming all five vendors", () => {
     const l = real();
     l.speakers.push({ id: "spk-2", consent: { ...consent, vendors: ["deepgram"] } });
