@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use ignis_capture::contracts::ServerEvent;
 use ignis_capture::platform::{AudioSource, FakeProbe, FakeSource, SourceKind};
-use ignis_capture::{start, Event, SessionConfig, StopReason, Token};
+use ignis_capture::{start, Event, SessionConfig, StopReason, Stopper, Token};
 
 const USAGE: &str = "usage: stream_wav [--server URL] [--token T | IGNIS_TOKEN] \
                      [--system other.wav] [--wait SECONDS] speech.wav";
@@ -124,7 +124,7 @@ fn run() -> Result<(), String> {
         Token::new(args.token),
         env!("CARGO_PKG_VERSION"),
     );
-    let (handle, events) = start(config, sources).map_err(|e| e.to_string())?;
+    let (handle, events) = start(config, sources, &Stopper::new()).map_err(|e| e.to_string())?;
     eprintln!("session_id: {}", handle.session_id());
 
     while !probes.iter().all(FakeProbe::finished) {

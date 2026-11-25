@@ -18,6 +18,17 @@ pub enum CallAppKind {
 }
 
 impl CallAppKind {
+    /// For the person (the offer to start, F1).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Zoom => "Zoom",
+            Self::Teams => "Microsoft Teams",
+            Self::Slack => "Slack",
+            Self::WhatsApp => "WhatsApp",
+            Self::Browser => "your browser",
+        }
+    }
+
     /// From a Windows executable name (`zoom.exe`) or a macOS bundle id (`us.zoom.xos`).
     pub fn from_process(name: &str) -> Option<Self> {
         let name = name.to_ascii_lowercase();

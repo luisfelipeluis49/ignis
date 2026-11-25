@@ -16,7 +16,7 @@ use ignis_capture::platform::{
 };
 use ignis_capture::{
     start_with, ConnectionState, Event, PassThrough, Processing, SessionConfig, SessionHandle,
-    StartError, StopCause, StopReason, Token, Vad, Warning, VAD_WINDOW,
+    StartError, StopCause, StopReason, Stopper, Token, Vad, Warning, VAD_WINDOW,
 };
 
 struct AlwaysSpeech;
@@ -55,7 +55,7 @@ fn run(config: SessionConfig) -> (Started, [FakeProbe; 2]) {
     let (mic, mic_probe) = source(SourceKind::Mic);
     let (system, system_probe) = source(SourceKind::System);
     (
-        start_with(config, vec![mic, system], processing()),
+        start_with(config, vec![mic, system], &Stopper::new(), processing()),
         [mic_probe, system_probe],
     )
 }
@@ -153,8 +153,13 @@ fn no_audio_leaves_before_session_start_or_after_session_stop() {
     });
     assert_eq!(probes[0].opens(), 0, "a device was opened before start");
 
-    let (handle, events) =
-        start_with(config(&server.url), vec![mic, system], processing()).unwrap();
+    let (handle, events) = start_with(
+        config(&server.url),
+        vec![mic, system],
+        &Stopper::new(),
+        processing(),
+    )
+    .unwrap();
     assert_eq!(played_before_active.load(Ordering::SeqCst), 0);
     assert_eq!(handle.session_id(), "ses_1");
     assert!(handle.is_capturing());
@@ -472,7 +477,8 @@ fn without_system_audio_the_session_runs_on_the_microphone() {
         mic,
         Box::new(Broken(SourceKind::System)) as Box<dyn AudioSource>,
     ];
-    let (handle, events) = start_with(config(&server.url), sources, processing()).unwrap();
+    let (handle, events) =
+        start_with(config(&server.url), sources, &Stopper::new(), processing()).unwrap();
     wait_for("audio", || !audio_on(&server.log(), 1).is_empty());
     handle.stop(StopReason::User);
     let log = server.log();
@@ -494,11 +500,66 @@ fn without_a_microphone_nothing_starts() {
         system,
         Box::new(Broken(SourceKind::Mic)) as Box<dyn AudioSource>,
     ];
-    let started = start_with(config(&server.url), sources, processing());
+    let started = start_with(config(&server.url), sources, &Stopper::new(), processing());
     assert_eq!(
         started.err(),
         Some(StartError::Capture(SourceKind::Mic, CaptureError::NoDevice))
     );
     assert!(!probe.is_open());
     assert!(server.log().is_empty());
+}
+
+#[test]
+fn a_stop_while_the_start_is_pending_captures_nothing() {
+    let server = FakeServer::start(Script {
+        ack_delay: Duration::from_secs(5),
+        ..Script::default()
+    });
+    let (mic, probe) = source(SourceKind::Mic);
+    let stopper = Stopper::new();
+    let pending = {
+        let (stopper, config) = (stopper.clone(), config(&server.url));
+        std::thread::spawn(move || {
+            start_with(config, vec![mic], &stopper, processing()).map(|_| ())
+        })
+    };
+    wait_for("session.start", || {
+        server.log().iter().any(text_of("session.start"))
+    });
+    let asked = Instant::now();
+    stopper.stop(StopReason::User);
+    assert!(!probe.is_open(), "the device is released at once");
+    assert_eq!(pending.join().unwrap(), Err(StartError::Cancelled));
+    assert!(asked.elapsed() < Duration::from_secs(2));
+    assert_eq!(probe.plays(), 0);
+    let log = server.log();
+    assert_eq!(audio_bytes(&log), 0);
+    assert_eq!(posts(&log), ["/v1/sessions", "/v1/sessions/ses_1/stop"]);
+}
+
+#[test]
+fn a_stop_before_the_start_opens_nothing() {
+    let server = FakeServer::start(Script::default());
+    let (mic, probe) = source(SourceKind::Mic);
+    let stopper = Stopper::new();
+    stopper.stop(StopReason::CallEnded);
+    let started = start_with(config(&server.url), vec![mic], &stopper, processing());
+    assert_eq!(started.err(), Some(StartError::Cancelled));
+    assert_eq!(probe.opens(), 0);
+    assert!(server.log().is_empty());
+}
+
+#[test]
+fn a_stopper_stops_the_running_session() {
+    let server = FakeServer::start(Script::default());
+    let (mic, probe) = source(SourceKind::Mic);
+    let stopper = Stopper::new();
+    let (_handle, events) =
+        start_with(config(&server.url), vec![mic], &stopper, processing()).unwrap();
+    stopper.stop(StopReason::User);
+    assert!(!probe.is_open());
+    assert_eq!(
+        until_stopped(&events).1,
+        StopCause::Requested(StopReason::User)
+    );
 }

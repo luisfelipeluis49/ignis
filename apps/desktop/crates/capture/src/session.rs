@@ -12,7 +12,9 @@ use ignis_capture_platform::{
     SystemSource,
 };
 use ignis_contracts::{ServerEvent, SessionMode, SessionStartMessage, SessionStartMessageType};
-use tokio::sync::mpsc::{channel as bounded, unbounded_channel, UnboundedSender};
+use tokio::sync::mpsc::{
+    channel as bounded, unbounded_channel, UnboundedReceiver, UnboundedSender,
+};
 
 use crate::config::SessionConfig;
 use crate::driver::Driver;
@@ -88,6 +90,8 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StartError {
+    /// Stopped through the [`Stopper`] before the start finished.
+    Cancelled,
     InvalidConfig(String),
     Capture(SourceKind, CaptureError),
     /// The voice activity detector or the encoder could not be set up.
@@ -101,6 +105,7 @@ pub enum StartError {
 impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Cancelled => f.write_str("stopped before the start finished"),
             Self::InvalidConfig(why) => write!(f, "invalid settings: {why}"),
             Self::Capture(kind, error) => write!(f, "cannot capture {kind}: {error}"),
             Self::Pipeline(why) => write!(f, "audio processing failed to start: {why}"),
@@ -163,6 +168,64 @@ impl Capture {
     }
 }
 
+/// Stops one session, also while [`start`] is still pending. Make a new one for each start.
+#[derive(Clone)]
+pub struct Stopper(Arc<StopState>);
+
+struct StopState {
+    commands: UnboundedSender<StopReason>,
+    /// Taken by the start that uses this stopper.
+    waiting: Mutex<Option<UnboundedReceiver<StopReason>>>,
+    /// Whether a stop was asked for, and the devices to release when it is.
+    devices: Mutex<(bool, Option<Arc<Capture>>)>,
+}
+
+impl Default for Stopper {
+    fn default() -> Self {
+        let (commands, waiting) = unbounded_channel();
+        Self(Arc::new(StopState {
+            commands,
+            waiting: Mutex::new(Some(waiting)),
+            devices: Mutex::new((false, None)),
+        }))
+    }
+}
+
+impl Stopper {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Releases the devices at once and asks the session to stop. Does not wait for the server.
+    /// Safe to call at any time, from any thread; nothing captures afterwards.
+    pub fn stop(&self, reason: StopReason) {
+        let capture = {
+            let mut devices = lock(&self.0.devices);
+            devices.0 = true;
+            devices.1.take()
+        };
+        if let Some(capture) = capture {
+            capture.release();
+        }
+        let _ = self.0.commands.send(reason);
+    }
+
+    fn is_requested(&self) -> bool {
+        lock(&self.0.devices).0
+    }
+
+    /// Hands over the devices. False, with them released, when a stop came first.
+    fn hold(&self, capture: &Arc<Capture>) -> bool {
+        let mut devices = lock(&self.0.devices);
+        if devices.0 {
+            capture.release();
+        } else {
+            devices.1 = Some(capture.clone());
+        }
+        !devices.0
+    }
+}
+
 /// The processing of the audio, replaceable in tests.
 pub struct Processing {
     /// Makes one detector per source.
@@ -192,7 +255,7 @@ pub fn desktop_sources(output_device: Option<String>) -> Vec<Box<dyn AudioSource
 /// A running session. Dropping it stops it.
 pub struct SessionHandle {
     session_id: String,
-    commands: UnboundedSender<StopReason>,
+    stopper: Stopper,
     capture: Arc<Capture>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -210,8 +273,8 @@ impl SessionHandle {
     /// Stops: releases the devices at once, sends `session.stop`, calls `POST .../stop` and
     /// returns when that is done (or has timed out). Safe to call more than once.
     pub fn stop(&self, reason: StopReason) {
+        self.stopper.stop(reason);
         self.capture.release();
-        let _ = self.commands.send(reason);
         for thread in lock(&self.threads).drain(..) {
             let _ = thread.join();
         }
@@ -226,18 +289,21 @@ impl Drop for SessionHandle {
 
 /// Starts a session on the person's action (F1), blocking until it is active or has failed:
 /// opens the devices, `POST /v1/sessions`, the socket, `session.start`, waits for
-/// `session.state` active, and only then captures. It can take tens of seconds against a slow
-/// server: call it off the UI thread (in an async runtime, through `spawn_blocking`).
+/// `session.state` active, and only then captures. `stopper` stops it, also while this call is
+/// pending. It can take tens of seconds against a slow server: call it off the UI thread (in an
+/// async runtime, through `spawn_blocking`).
 pub fn start(
     config: SessionConfig,
     sources: Vec<Box<dyn AudioSource>>,
+    stopper: &Stopper,
 ) -> Result<(SessionHandle, Receiver<Event>), StartError> {
-    start_with(config, sources, Processing::default())
+    start_with(config, sources, stopper, Processing::default())
 }
 
 pub fn start_with(
     config: SessionConfig,
     sources: Vec<Box<dyn AudioSource>>,
+    stopper: &Stopper,
     mut processing: Processing,
 ) -> Result<(SessionHandle, Receiver<Event>), StartError> {
     let api = Api::new(
@@ -246,6 +312,12 @@ pub fn start_with(
         config.timing.request,
     )
     .map_err(StartError::InvalidConfig)?;
+    let mut stop = lock(&stopper.0.waiting)
+        .take()
+        .ok_or_else(|| StartError::InvalidConfig("this stopper was used before".into()))?;
+    if stopper.is_requested() {
+        return Err(StartError::Cancelled);
+    }
     let (events, received) = channel();
     let (queue, audio) = source_queue();
     let sources = open(sources, queue, &events)?;
@@ -254,6 +326,9 @@ pub fn start_with(
         stopped: AtomicBool::new(false),
         sources: Mutex::new(sources),
     });
+    if !stopper.hold(&capture) {
+        return Err(StartError::Cancelled);
+    }
     // From here on, an early return must release the devices.
     let guard = ReleaseOnError(Some(capture.clone()));
 
@@ -276,7 +351,6 @@ pub fn start_with(
         type_: SessionStartMessageType::SessionStart,
     };
     let (outputs, to_send) = bounded(OUTPUT_QUEUE);
-    let (commands, stop) = unbounded_channel();
     let (ready, started) = channel::<Result<String, StartError>>();
     let io = {
         let capture = capture.clone();
@@ -295,6 +369,7 @@ pub fn start_with(
                     }
                 };
                 runtime.block_on(async move {
+                    // Not abandoned on a stop: the id is needed to stop the session.
                     let created = match api.create_session().await {
                         Ok(created) => created,
                         Err(failure) => {
@@ -306,15 +381,20 @@ pub fn start_with(
                     let mut on_event = move |event| {
                         let _ = forward.send(Event::Server(Box::new(event)));
                     };
-                    let streaming = match api.connect(&created.stream_url, timing.request).await {
-                        Ok(link) => link.start(&start, timing.start_ack, &mut on_event).await,
-                        Err(failure) => Err(failure),
+                    let connect = async {
+                        let link = api.connect(&created.stream_url, timing.request).await?;
+                        link.start(&start, timing.start_ack, &mut on_event).await
+                    };
+                    let streaming = tokio::select! {
+                        biased;
+                        _ = stop.recv() => Err(StartError::Cancelled),
+                        streaming = connect => streaming.map_err(StartError::from),
                     };
                     let streaming = match streaming {
                         Ok(streaming) => streaming,
-                        Err(failure) => {
+                        Err(error) => {
                             let _ = api.stop_session(&created.session_id).await;
-                            let _ = ready.send(Err(failure.into()));
+                            let _ = ready.send(Err(error));
                             return;
                         }
                     };
@@ -348,14 +428,19 @@ pub fn start_with(
     };
     let handle = SessionHandle {
         session_id,
-        commands,
+        stopper: stopper.clone(),
         capture: capture.clone(),
         threads: Mutex::new(vec![io]),
     };
     // The handle now owns the stop: dropping it on an error tells the server too.
     guard.disarm();
     lock(&handle.threads).push(processor?);
-    if let Err((kind, error)) = capture.play() {
+    let played = capture.play();
+    if stopper.is_requested() {
+        // Dropping the handle waits for the server to be told.
+        return Err(StartError::Cancelled);
+    }
+    if let Err((kind, error)) = played {
         handle.stop(StopReason::User);
         return Err(StartError::Capture(kind, error));
     }
