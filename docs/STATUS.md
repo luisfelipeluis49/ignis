@@ -6,8 +6,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 | Milestone | State |
 |---|---|
-| M0 Skeleton | building |
-| M1 It hears | planned |
+| M0 Skeleton | built (not yet seen working) |
+| M1 It hears | building |
 | M2 It keeps the switch | planned |
 | M3 It helps | planned |
 | M4 It remembers | planned |
@@ -21,7 +21,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 - **Built:** pnpm workspace and `packages/contracts` (13.1–13.5); backend skeleton on Bun in `services/core` (health, ready, sessions, stream socket, dev `say`, fake recogniser and model); `infra/compose.yaml`, `infra/docker/`, `infra/terraform/` (staging, validated and mock-tested only); `scripts/{dev,say,reset}.sh`; `.github/workflows/ci.yml`; runtime spike in `bench/runtime-spike/`.
 - **Demo:** `scripts/dev.sh` in one terminal, then `scripts/say.sh "hello"` in another; `scripts/reset.sh` afterwards. Needs Docker and Node 22.13 or newer. Other ports: `PORT`, `IGNIS_PG_PORT`, `IGNIS_VALKEY_PORT`.
-- **Tests (2026-11-25):** 120 contract tests; 28 backend tests with live Postgres and Valkey; 3 mocked Terraform tests; lint has warnings only (from the spike code).
+- **Tests (2026-11-25):** 120 contract tests; 34 backend tests with live Postgres and Valkey; 3 mocked Terraform tests; lint has warnings only (from the spike code).
 - **A human must:** (1) run the demo and watch the `transcript.line` ("Seen working"); (2) push a branch and get a green CI run: **CI has only been linted, never run**, because nothing is pushed.
 - **Not proven:** Bun under load, Opus decode and `onnxruntime` on Bun.
 - **Debt for M1, before staging takes traffic:** sessions are held in gateway memory while ECS plans two or more tasks (needs stickiness or Valkey-backed sessions); dev tokens last 12 hours and cannot be revoked; no device token yet; Bun's idle WebSocket behaviour during long silences is unmeasured.
@@ -30,7 +30,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 ## Open questions
 
 1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. Its stated reason (faster and more reliable, especially with WebSockets) is marked [A]: not measured here; the M1 load test should check it. Bun was not measured: Opus decode (M1), `onnxruntime-node` and Smart Turn (M5) are unproven on it. Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
-2. **Sign-in has no endpoint (blocks part of M1).** 10.9 says email magic link for Team; 13.5 has no sign-in endpoint.
+2. *(Closed by D-009.)*
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
 4. **Unspecified bodies:** `/me`, `/me/words`, `/me/digest`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field.
 5. **ID format:** 13 uses prefixed strings (`usr_ana`), 11 types `company_id` as uuid (matters in M6).
@@ -38,5 +38,5 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 7. **Housekeeping:** the worktree `.claude/worktrees/agent-af93f6d8b2a5be50a` holds uncommitted formatter changes to copies of `AGENTS.md` and `docs/` (not on main). Safe to discard by hand.
 8. **Infrastructure, before any real plan or apply (human):** a TLS certificate for the load balancer (without one it admits nobody); fill the `DATABASE_URL` and `SESSION_SIGNING_KEY` secrets (created empty); a URL copied from the RDS master secret goes stale on rotation, and row-level security needs a non-owner database role (M6); NAT gateway cost; where Terraform state lives; how traffic reaches `practice`. Unverified until a real plan: the Valkey engine version values, RDS parameters, instance types offered in `sa-east-1`.
 9. **Contracts README** still names Node 22 and Deno as its import targets; the backend is Bun (fix in the next contracts task).
-10. **Who receives system-audio lines** (13.2 against F2 and M1). Current behaviour in `docs/DECISIONS.md`.
-11. **Sign-in for M1** (see 2). Option A: add request-link and exchange-token endpoints in M1. Option B (recommended by the Advisor and the orchestrator): M1 uses minted dev tokens pasted into the app; magic-link sign-in arrives with M6, when users and members exist.
+10. *(Closed by D-010.)*
+11. *(Closed by D-009.)*

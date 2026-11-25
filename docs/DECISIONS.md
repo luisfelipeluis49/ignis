@@ -12,6 +12,8 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-006 | 2026-11-25 | **The backend runs on Node.js 22 LTS** (spike inconclusive between Node and Deno, so the default). Libraries: `ws`, Fastify, Ajv, `pg`, `iovalkey`, `@discordjs/opus` (fallback `opus-decoder`), `onnxruntime-node`, Vitest. Conditions below | 10.1, `bench/runtime-spike/REPORT.md` |
 | D-007 | 2026-11-25 | **The backend runs on Deno 2**, replacing the runtime in D-006. Decided by Luís after seeing the spike: for Deno's other qualities (TypeScript with no build step, built-in test, lint and format tools, permission sandbox), not speed; the spike found the two tied. Server: `Deno.serve`. Clients and `packages/contracts` stay on the pnpm workspace | 10.1, D-006 |
 | D-008 | 2026-11-25 | **The backend runs on Bun**, replacing D-007 and the runtime in D-006. Decided by Luís from their own research (best fit for this use case). Bun was not measured with the M0 spike. `AGENTS.md` updated to 1.2 to match. Clients and `packages/contracts` stay on the pnpm workspace | 10.1, D-002 |
+| D-009 | 2026-11-25 | **M1 signs in with minted development tokens** pasted into the app; no sign-in endpoints in M1. Email magic link arrives with M6, when users and members exist; its endpoints are defined by a contracts task then | 10.9, 13.5, 15 |
+| D-010 | 2026-11-25 | **System-audio lines go to the session owner's own panel**, `user_id` null, labelled "Other speaker N", not stored. Reads 13.2's "speaker's own socket" as applying to people on Ignis (F2, M1) | 8.4, 8.5, 13.2 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
@@ -62,6 +64,6 @@ Backend on Bun (after D-008):
 
 ## Provisional behaviour, awaiting a human (M0)
 
-1. **System-audio lines** are delivered as `transcript.line` to the session owner's socket, with `user_id` null and label "Other speaker 1". This follows F2 and M1 ("both sides' sentences appear in the panel") and contradicts 13.2 read literally ("the speaker's own socket only").
-2. **One socket per session:** a new socket replaces the old one, which is closed with code 4001. Not in 13.1.
-3. **Stream error codes** (free strings in the contracts, but clients will depend on them): `already_started`, `asr_unavailable`, `bad_body`, `bad_request`, `conflict`, `forbidden`, `internal`, `invalid_body`, `invalid_event`, `invalid_frame`, `invalid_message`, `not_active`, `not_found`, `not_ready`, `unauthorized`.
+1. **One socket per session:** a new socket replaces the old one, which is closed with code 4001. Not in 13.1.
+2. **Stream error codes** (free strings in the contracts, but clients will depend on them): `already_started`, `asr_unavailable`, `bad_body`, `bad_request`, `conflict`, `forbidden`, `internal`, `too_many_sessions`, `invalid_body`, `invalid_event`, `invalid_frame`, `invalid_message`, `not_active`, `not_found`, `not_ready`, `unauthorized`.
+3. **Session limits** (constants, not in section 14): 5 live sessions per company and user, then 429; stopped sessions kept 60 s (at most 5 per user); sessions with no socket evicted after 5 minutes, including dropped connections, which then answer 404 (matters for client reconnect in M1).
