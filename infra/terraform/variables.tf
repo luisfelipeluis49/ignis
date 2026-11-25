@@ -49,6 +49,22 @@ variable "judge_model" {
   }
 }
 
+variable "report_model" {
+  description = "The workers' report model as <vendor>:<model>, vendor anthropic, google or openai (IGNIS_REPORT_MODEL). Needed before any task runs."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.report_model != null || var.desired_count == 0
+    error_message = "report_model is not set and the workers would have tasks: set it to <vendor>:<model> (there is no default model, D-001), or keep desired_count = 0."
+  }
+
+  validation {
+    condition     = var.report_model == null || can(regex("^(anthropic|google|openai):[A-Za-z0-9][A-Za-z0-9._-]*$", var.report_model))
+    error_message = "report_model must be <vendor>:<model>, vendor anthropic, google or openai."
+  }
+}
+
 variable "container_port" {
   description = "Port the gateway listens on inside its container."
   type        = number

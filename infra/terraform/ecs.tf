@@ -53,16 +53,18 @@ resource "aws_ecs_task_definition" "service" {
           { name = "IGNIS_TTS_ENGINE", value = "fake" },
         ],
         [for model in [var.judge_model] : { name = "IGNIS_JUDGE_MODEL", value = model } if model != null && each.key == "gateway"],
+        [for model in [var.report_model] : { name = "IGNIS_REPORT_MODEL", value = model } if model != null && each.key == "workers"],
       )
 
-      # Only the gateway calls the recogniser and the judge, so only it gets their keys.
+      # Only the gateway calls the recogniser and the judge, and only the workers the report
+      # model: each gets only its own keys.
       secrets = concat(
         [
           { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn },
           { name = "SESSION_SIGNING_KEY", valueFrom = aws_secretsmanager_secret.session_signing_key.arn },
         ],
         [for arn in [aws_secretsmanager_secret.deepgram_api_key.arn] : { name = "DEEPGRAM_API_KEY", valueFrom = arn } if each.key == "gateway"],
-        [for name, secret in aws_secretsmanager_secret.judge_api_key : { name = name, valueFrom = secret.arn } if each.key == "gateway"],
+        [for name, secret in aws_secretsmanager_secret.model_api_key : { name = name, valueFrom = secret.arn } if name == lookup(local.service_model_keys, each.key, null)],
       )
 
       logConfiguration = {

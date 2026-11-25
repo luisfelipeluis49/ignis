@@ -26,22 +26,27 @@ resource "aws_secretsmanager_secret" "deepgram_api_key" {
   description = "API key of the speech recogniser (Deepgram)"
 }
 
-# The key of the named judge model's vendor, and of no other. No model named: no secret.
+# The keys of the named models' vendors, and of no other. One secret per vendor: the judge and the
+# report model may share it. No model named: no secret.
 locals {
   # The names of AGENTS.md 14.
-  judge_key_names = {
+  model_key_names = {
     anthropic = "ANTHROPIC_API_KEY"
     google    = "GEMINI_API_KEY"
     openai    = "OPENAI_API_KEY"
   }
-  judge_keys = toset([for vendor, key in local.judge_key_names : key if startswith(coalesce(var.judge_model, "unset"), "${vendor}:")])
+  # Which key each service is given; null when it has no model.
+  service_model_keys = {
+    gateway = try(local.model_key_names[split(":", var.judge_model)[0]], null)
+    workers = try(local.model_key_names[split(":", var.report_model)[0]], null)
+  }
 }
 
-resource "aws_secretsmanager_secret" "judge_api_key" {
-  for_each = local.judge_keys
+resource "aws_secretsmanager_secret" "model_api_key" {
+  for_each = toset(compact(values(local.service_model_keys)))
 
   name        = "${local.name}/${each.key}"
-  description = "API key of the judge model's vendor"
+  description = "API key of a model vendor"
 }
 
 # Used by ECS to pull the image, write logs and inject secrets.
@@ -70,7 +75,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
           aws_secretsmanager_secret.session_signing_key.arn,
           aws_secretsmanager_secret.deepgram_api_key.arn,
         ],
-        [for secret in aws_secretsmanager_secret.judge_api_key : secret.arn],
+        [for secret in aws_secretsmanager_secret.model_api_key : secret.arn],
       )
     }]
   })

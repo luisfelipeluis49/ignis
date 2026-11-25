@@ -31,10 +31,10 @@ export interface Storage {
   /** `scope` comes from the verified token. Throws when its ids are not UUIDs. */
   forUser(scope: Scope): Repository;
   /**
-   * Deletes expired sentences (their retention) and reports (12 months), of every company.
-   * Returns counts only. A worker calls it on a timer.
+   * Deletes expired sentences and interventions (the same retention) and reports (12 months), of
+   * every company. Returns counts only. A worker calls it on a timer.
    */
-  purgeExpired(): Promise<{ utterances: number; reports: number }>;
+  purgeExpired(): Promise<{ utterances: number; reports: number; interventions: number }>;
   close(): Promise<void>;
 }
 
@@ -53,7 +53,11 @@ export function openStorage(options: {
     async purgeExpired() {
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
       const row = found.rows[0];
-      return { utterances: Number(row.utterances), reports: Number(row.reports) };
+      return {
+        utterances: Number(row.utterances),
+        reports: Number(row.reports),
+        interventions: Number(row.interventions),
+      };
     },
     close: () => db.close(),
   };

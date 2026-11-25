@@ -65,10 +65,11 @@ export interface Repository {
   /** The user's unexpired sentences of one session, oldest first. */
   sentences(session_id: string): Promise<StoredSentence[]>;
   /**
-   * Records a card, shown or dropped, once per `intervention_id`. Its target is the user or
-   * nobody; a record with no target can never be read back.
+   * Records a card of the user's, shown or dropped, once per `intervention_id`, for as long as
+   * their sentences are kept. A card with no target (it may hold other people's words) is never
+   * written, nor is any with a retention of 0 days ("not_stored").
    */
-  saveIntervention(intervention: Intervention): Promise<void>;
+  saveIntervention(intervention: Intervention): Promise<"stored" | "not_stored">;
   /**
    * The records aimed at the user. `card` is rebuilt from the stored columns for the learning
    * rules (language and candidates): never send it to a client.
@@ -268,7 +269,8 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
     },
 
     async saveIntervention(i) {
-      if (i.target_user_id !== null) own(i.target_user_id, "the intervention");
+      if (i.target_user_id === null) return "not_stored";
+      own(i.target_user_id, "the intervention");
       const values = [
         company,
         uuid(i.intervention_id, "intervention_id"),
@@ -276,7 +278,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         uuid(i.segment_id, "segment_id"),
         i.kind,
         i.signal,
-        i.target_user_id === null ? null : user,
+        user,
         i.expression,
         i.meaning,
         i.plain,
@@ -287,19 +289,20 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         i.shown,
         i.dropped_reason,
         i.created_at,
+        new Date(Date.parse(i.created_at) + retentionDays * DAY_MS),
       ];
-      // No conflict target and no RETURNING: either would need to read the row back, which
-      // nobody may do for a record with no target.
+      if (retentionDays === 0) return "not_stored";
       await run((tx) =>
         tx.query(
           `INSERT INTO interventions (company_id, id, session_id, segment_id, kind, signal,
              target_user_id, expression, meaning, plain, language, candidates, tier, latency_ms,
-             shown, dropped_reason, created_at)
+             shown, dropped_reason, created_at, expires_at)
            VALUES (${values.map((_, n) => `$${n + 1}`).join(", ")})
            ON CONFLICT DO NOTHING`,
           values,
         ),
       );
+      return "stored";
     },
 
     async interventions(session_id) {
@@ -308,7 +311,8 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         tx.query<InterventionRow>(
           `SELECT id, session_id, segment_id, kind, signal, target_user_id, expression, meaning,
                   plain, language, candidates, tier, latency_ms, shown, dropped_reason, created_at
-             FROM interventions WHERE session_id = $1 ORDER BY created_at, id`,
+             FROM interventions WHERE session_id = $1 AND expires_at > now()
+            ORDER BY created_at, id`,
           [session],
         ),
       );
@@ -477,7 +481,8 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       const inserted = await run((tx) =>
         tx.query(
           `INSERT INTO feedback (company_id, id, user_id, intervention_id, verdict)
-           SELECT $1, $2, $3, i.id, $5 FROM interventions i WHERE i.id = $4`,
+           SELECT $1, $2, $3, i.id, $5 FROM interventions i
+            WHERE i.id = $4 AND i.expires_at > now()`,
           [company, newUuid(), user, intervention, verdict],
         ),
       );

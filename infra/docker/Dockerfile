@@ -28,6 +28,8 @@ ENV NODE_ENV=production DO_NOT_TRACK=1 PORT=8080
 # Copied whole: pnpm's node_modules are relative symlinks across the tree.
 # Owned by root, so the service cannot modify its own code.
 COPY --from=install /app /app
+# The certificate authorities of RDS (public), for sslmode=verify-full in a database URL.
+ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds-global-bundle.pem
 WORKDIR /app/services/core
 USER 1000:1000
 EXPOSE 8080

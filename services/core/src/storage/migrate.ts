@@ -3,6 +3,10 @@
 // with the backend's own:
 //   DATABASE_URL=<owner URL> scripts/migrate.sh
 //   ... scripts/migrate.sh --dev-login   also makes the local login of the backend (IGNIS_ENV=dev)
+//   APP_DATABASE_URL=<backend URL> ... scripts/migrate.sh --app-login
+//       also makes the backend's login: the user and password of that URL, IN ROLE ignis_app.
+//       Running it again sets the password again.
+// A DATABASE_URL without a user and password takes them from PGUSER and PGPASSWORD.
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 import { errorCode } from "../log.ts";
@@ -34,10 +38,47 @@ GRANT USAGE, CREATE ON SCHEMA public TO ignis_owner;
 GRANT USAGE ON SCHEMA public TO ignis_app;
 `;
 
-/** Returns the names of the migrations it applied. */
+export interface Login {
+  user: string;
+  password: string;
+}
+
+/** The login named by the backend's DATABASE_URL, or null when it lacks a user or a password. */
+export function loginFromUrl(url: string): Login | null {
+  try {
+    const { username, password } = new URL(url);
+    if (!username || !password) return null;
+    return { user: decodeURIComponent(username), password: decodeURIComponent(password) };
+  } catch {
+    return null;
+  }
+}
+
+// Makes the backend's login, or sets its password again. An existing role is only touched when it
+// is already such a login: never the migrator, an owner, a superuser or a BYPASSRLS role.
+async function ensureAppLogin(client: pg.Client, { user, password }: Login): Promise<void> {
+  const found = await client.query<{ app: boolean }>(
+    `SELECT rolname <> current_user AND NOT rolsuper AND NOT rolbypassrls
+            AND pg_has_role(oid, 'ignis_app', 'MEMBER')
+            AND NOT pg_has_role(oid, 'ignis_owner', 'MEMBER') AS app
+       FROM pg_roles WHERE rolname = $1`,
+    [user],
+  );
+  const role = client.escapeIdentifier(user);
+  const secret = client.escapeLiteral(password);
+  if (!found.rows[0])
+    await client.query(`CREATE ROLE ${role} LOGIN PASSWORD ${secret} IN ROLE ignis_app`);
+  else if (found.rows[0].app) await client.query(`ALTER ROLE ${role} PASSWORD ${secret}`);
+  else throw Object.assign(new Error("not an application login"), { code: "unsafe_role" });
+}
+
+/**
+ * Returns the names of the migrations it applied. `until` stops after that one (for tests of an
+ * upgrade).
+ */
 export async function migrate(
   databaseUrl: string,
-  options: { devLogin?: boolean } = {},
+  options: { appLogin?: Login | undefined; until?: string } = {},
 ): Promise<string[]> {
   const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5000 });
   await client.connect();
@@ -50,7 +91,9 @@ export async function migrate(
     );
     const done = await client.query<{ name: string }>("SELECT name FROM schema_migrations");
     const applied = new Set(done.rows.map((row) => row.name));
-    const names = (await readdir(MIGRATIONS)).filter((name) => name.endsWith(".sql")).sort();
+    const names = (await readdir(MIGRATIONS))
+      .filter((name) => name.endsWith(".sql") && !(options.until && name > options.until))
+      .sort();
     const ran: string[] = [];
     for (const name of names.filter((n) => !applied.has(n))) {
       const sql = await readFile(new URL(name, MIGRATIONS), "utf8");
@@ -67,15 +110,7 @@ export async function migrate(
       }
       ran.push(name);
     }
-    if (options.devLogin) {
-      const found = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [
-        DEV_LOGIN.user,
-      ]);
-      if (found.rowCount === 0)
-        await client.query(
-          `CREATE ROLE ${DEV_LOGIN.user} LOGIN PASSWORD '${DEV_LOGIN.password}' IN ROLE ignis_app`,
-        );
-    }
+    if (options.appLogin) await ensureAppLogin(client, options.appLogin);
     return ran;
   } finally {
     await client.end();
@@ -89,8 +124,20 @@ if (import.meta.main) {
     console.error("migrate: DATABASE_URL is required, and --dev-login needs IGNIS_ENV=dev");
     process.exit(2);
   }
+  const wantsLogin = process.argv.includes("--app-login");
+  const appLogin = wantsLogin
+    ? loginFromUrl(process.env.APP_DATABASE_URL ?? "")
+    : devLogin
+      ? DEV_LOGIN
+      : undefined;
+  if (appLogin === null || (wantsLogin && devLogin)) {
+    console.error(
+      "migrate: --app-login needs APP_DATABASE_URL with a user and password, and no --dev-login",
+    );
+    process.exit(2);
+  }
   try {
-    const ran = await migrate(url, { devLogin });
+    const ran = await migrate(url, { appLogin });
     console.log(`migrate: ${ran.length ? ran.join(", ") : "nothing to apply"}`);
   } catch (error) {
     // The code only: a message may echo values.

@@ -43,8 +43,8 @@ const consumer = startConsumer({ redisUrl, log, handle: slowPath({ storage, mode
 
 async function purge(): Promise<void> {
   try {
-    const { utterances, reports } = await storage.purgeExpired();
-    log("purged", { service: "workers", count: utterances + reports });
+    const { utterances, reports, interventions } = await storage.purgeExpired();
+    log("purged", { service: "workers", count: utterances + reports + interventions });
   } catch (error) {
     log("purge_failed", { service: "workers", code: errorCode(error) });
   }

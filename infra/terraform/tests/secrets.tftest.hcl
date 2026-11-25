@@ -35,7 +35,7 @@ override_resource {
 }
 
 override_resource {
-  target          = aws_secretsmanager_secret.judge_api_key
+  target          = aws_secretsmanager_secret.model_api_key
   override_during = plan
   values = {
     arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:judge-test"
@@ -55,6 +55,15 @@ override_resource {
   override_during = plan
   values = {
     primary_endpoint_address = "cache.test.internal"
+  }
+}
+
+override_resource {
+  target          = aws_db_instance.this
+  override_during = plan
+  values = {
+    address            = "database.test.internal"
+    master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:master-test" }]
   }
 }
 
@@ -104,11 +113,31 @@ run "judge_anthropic" {
   variables {
     desired_count = 1
     judge_model   = "anthropic:some-model"
+    report_model  = "google:report-model"
   }
 
   assert {
-    condition     = toset(keys(aws_secretsmanager_secret.judge_api_key)) == toset(["ANTHROPIC_API_KEY"]) && aws_secretsmanager_secret.judge_api_key["ANTHROPIC_API_KEY"].name == "ignis-staging/ANTHROPIC_API_KEY"
-    error_message = "Only the named vendor's key gets a secret."
+    condition = contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].environment,
+      { name = "IGNIS_REPORT_MODEL", value = "google:report-model" },
+      ) && contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].secrets,
+      { name = "GEMINI_API_KEY", valueFrom = aws_secretsmanager_secret.model_api_key["GEMINI_API_KEY"].arn },
+    )
+    error_message = "The workers must receive the report model and its vendor key."
+  }
+
+  assert {
+    condition = !contains(
+      [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
+      "GEMINI_API_KEY",
+    )
+    error_message = "The gateway must not receive the report vendor's key."
+  }
+
+  assert {
+    condition     = toset(keys(aws_secretsmanager_secret.model_api_key)) == toset(["ANTHROPIC_API_KEY", "GEMINI_API_KEY"]) && aws_secretsmanager_secret.model_api_key["ANTHROPIC_API_KEY"].name == "ignis-staging/ANTHROPIC_API_KEY"
+    error_message = "Only the named vendors' keys get secrets."
   }
 
   assert {
@@ -122,7 +151,7 @@ run "judge_anthropic" {
   assert {
     condition = contains(
       jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets,
-      { name = "ANTHROPIC_API_KEY", valueFrom = aws_secretsmanager_secret.judge_api_key["ANTHROPIC_API_KEY"].arn },
+      { name = "ANTHROPIC_API_KEY", valueFrom = aws_secretsmanager_secret.model_api_key["ANTHROPIC_API_KEY"].arn },
     )
     error_message = "The gateway must receive the vendor key from Secrets Manager."
   }
@@ -141,7 +170,7 @@ run "judge_anthropic" {
   }
 
   assert {
-    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, aws_secretsmanager_secret.judge_api_key["ANTHROPIC_API_KEY"].arn)
+    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, aws_secretsmanager_secret.model_api_key["ANTHROPIC_API_KEY"].arn)
     error_message = "The execution role must be able to read the vendor key."
   }
 }
@@ -152,11 +181,31 @@ run "judge_google" {
   variables {
     desired_count = 1
     judge_model   = "google:some-model"
+    report_model  = "openai:report-model"
   }
 
   assert {
-    condition     = toset(keys(aws_secretsmanager_secret.judge_api_key)) == toset(["GEMINI_API_KEY"]) && aws_secretsmanager_secret.judge_api_key["GEMINI_API_KEY"].name == "ignis-staging/GEMINI_API_KEY"
-    error_message = "Only the named vendor's key gets a secret."
+    condition = contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].environment,
+      { name = "IGNIS_REPORT_MODEL", value = "openai:report-model" },
+      ) && contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].secrets,
+      { name = "OPENAI_API_KEY", valueFrom = aws_secretsmanager_secret.model_api_key["OPENAI_API_KEY"].arn },
+    )
+    error_message = "The workers must receive the report model and its vendor key."
+  }
+
+  assert {
+    condition = !contains(
+      [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
+      "OPENAI_API_KEY",
+    )
+    error_message = "The gateway must not receive the report vendor's key."
+  }
+
+  assert {
+    condition     = toset(keys(aws_secretsmanager_secret.model_api_key)) == toset(["GEMINI_API_KEY", "OPENAI_API_KEY"]) && aws_secretsmanager_secret.model_api_key["GEMINI_API_KEY"].name == "ignis-staging/GEMINI_API_KEY"
+    error_message = "Only the named vendors' keys get secrets."
   }
 
   assert {
@@ -170,7 +219,7 @@ run "judge_google" {
   assert {
     condition = contains(
       jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets,
-      { name = "GEMINI_API_KEY", valueFrom = aws_secretsmanager_secret.judge_api_key["GEMINI_API_KEY"].arn },
+      { name = "GEMINI_API_KEY", valueFrom = aws_secretsmanager_secret.model_api_key["GEMINI_API_KEY"].arn },
     )
     error_message = "The gateway must receive the vendor key from Secrets Manager."
   }
@@ -189,7 +238,7 @@ run "judge_google" {
   }
 
   assert {
-    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, aws_secretsmanager_secret.judge_api_key["GEMINI_API_KEY"].arn)
+    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, aws_secretsmanager_secret.model_api_key["GEMINI_API_KEY"].arn)
     error_message = "The execution role must be able to read the vendor key."
   }
 }
@@ -200,11 +249,31 @@ run "judge_openai" {
   variables {
     desired_count = 1
     judge_model   = "openai:some-model"
+    report_model  = "anthropic:report-model"
   }
 
   assert {
-    condition     = toset(keys(aws_secretsmanager_secret.judge_api_key)) == toset(["OPENAI_API_KEY"]) && aws_secretsmanager_secret.judge_api_key["OPENAI_API_KEY"].name == "ignis-staging/OPENAI_API_KEY"
-    error_message = "Only the named vendor's key gets a secret."
+    condition = contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].environment,
+      { name = "IGNIS_REPORT_MODEL", value = "anthropic:report-model" },
+      ) && contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].secrets,
+      { name = "ANTHROPIC_API_KEY", valueFrom = aws_secretsmanager_secret.model_api_key["ANTHROPIC_API_KEY"].arn },
+    )
+    error_message = "The workers must receive the report model and its vendor key."
+  }
+
+  assert {
+    condition = !contains(
+      [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
+      "ANTHROPIC_API_KEY",
+    )
+    error_message = "The gateway must not receive the report vendor's key."
+  }
+
+  assert {
+    condition     = toset(keys(aws_secretsmanager_secret.model_api_key)) == toset(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) && aws_secretsmanager_secret.model_api_key["OPENAI_API_KEY"].name == "ignis-staging/OPENAI_API_KEY"
+    error_message = "Only the named vendors' keys get secrets."
   }
 
   assert {
@@ -218,7 +287,7 @@ run "judge_openai" {
   assert {
     condition = contains(
       jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets,
-      { name = "OPENAI_API_KEY", valueFrom = aws_secretsmanager_secret.judge_api_key["OPENAI_API_KEY"].arn },
+      { name = "OPENAI_API_KEY", valueFrom = aws_secretsmanager_secret.model_api_key["OPENAI_API_KEY"].arn },
     )
     error_message = "The gateway must receive the vendor key from Secrets Manager."
   }
@@ -237,16 +306,16 @@ run "judge_openai" {
   }
 
   assert {
-    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, aws_secretsmanager_secret.judge_api_key["OPENAI_API_KEY"].arn)
+    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, aws_secretsmanager_secret.model_api_key["OPENAI_API_KEY"].arn)
     error_message = "The execution role must be able to read the vendor key."
   }
 }
 
-run "no_judge_model_and_no_tasks" {
+run "no_models_and_no_tasks" {
   command = plan
 
   assert {
-    condition     = length(aws_secretsmanager_secret.judge_api_key) == 0
+    condition     = length(aws_secretsmanager_secret.model_api_key) == 0
     error_message = "No model is named, so there is no vendor secret."
   }
 
@@ -264,6 +333,7 @@ run "refuses_tasks_without_a_judge_model" {
 
   variables {
     desired_count = 1
+    report_model  = "openai:report-model"
   }
 
   expect_failures = [var.judge_model]
@@ -287,4 +357,73 @@ run "refuses_an_unknown_vendor" {
   }
 
   expect_failures = [var.judge_model]
+}
+
+run "one_vendor_for_both_models" {
+  command = plan
+
+  variables {
+    desired_count = 1
+    judge_model   = "anthropic:some-model"
+    report_model  = "anthropic:report-model"
+  }
+
+  assert {
+    condition     = toset(keys(aws_secretsmanager_secret.model_api_key)) == toset(["ANTHROPIC_API_KEY"])
+    error_message = "One vendor has one secret."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers"] : contains(
+        [for x in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].secrets : x.name],
+        "ANTHROPIC_API_KEY",
+      )
+    ])
+    error_message = "Both services must receive the shared key."
+  }
+}
+
+run "refuses_tasks_without_a_report_model" {
+  command = plan
+
+  variables {
+    desired_count = 1
+    judge_model   = "openai:some-model"
+  }
+
+  expect_failures = [var.report_model]
+}
+
+run "refuses_the_fake_report_model" {
+  command = plan
+
+  variables {
+    report_model = "fake:script.json"
+  }
+
+  expect_failures = [var.report_model]
+}
+
+run "migration_task" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.migrate.container_definitions)[0].command == ["bun", "--no-env-file", "--no-install", "src/storage/migrate.ts", "--app-login"]
+    error_message = "The migration task must run the migrations and make the backend's login."
+  }
+
+  assert {
+    condition = toset([for x in jsondecode(aws_ecs_task_definition.migrate.container_definitions)[0].secrets : "${x.name}=${x.valueFrom}"]) == toset([
+      "PGUSER=arn:aws:secretsmanager:sa-east-1:123456789012:secret:master-test:username::",
+      "PGPASSWORD=arn:aws:secretsmanager:sa-east-1:123456789012:secret:master-test:password::",
+      "APP_DATABASE_URL=${aws_secretsmanager_secret.database_url.arn}",
+    ])
+    error_message = "The migration takes the owner's credentials from the secret RDS manages."
+  }
+
+  assert {
+    condition     = !contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, "arn:aws:secretsmanager:sa-east-1:123456789012:secret:master-test")
+    error_message = "The services must not be able to read the owner's secret."
+  }
 }
