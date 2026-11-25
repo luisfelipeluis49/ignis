@@ -119,9 +119,9 @@ export function useReview(bridge: IgnisBridge, signedIn: boolean, phase: Capture
   }, [signedIn, refreshAll, resetWords, resetReports, resetReport, resetDigest]);
 
   useEffect(() => {
-    if (phase !== "idle") {
+    if (phase === "active") {
       wasOn.current = true;
-    } else if (wasOn.current) {
+    } else if (phase === "idle" && wasOn.current) {
       wasOn.current = false;
       setEnded((n) => n + 1);
     }
