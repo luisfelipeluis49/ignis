@@ -51,9 +51,11 @@ describe("Tauri bridge", () => {
     expect([...tauri.handlers.keys()].sort()).toEqual(Object.values(EVENTS).sort());
     tauri.handlers.get("ignis://call-detected")?.({ payload: { app: "Zoom" } });
     tauri.handlers.get("ignis://call-ended")?.({ payload: null });
+    tauri.handlers.get("ignis://stopped-by-person")?.({ payload: null });
     expect(events).toEqual([
       { type: "call_detected", call: { app: "Zoom" } },
       { type: "call_ended" },
+      { type: "stopped_by_person" },
     ]);
     unsubscribe();
     expect(tauri.handlers.size).toBe(0);

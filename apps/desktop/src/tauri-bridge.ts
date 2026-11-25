@@ -1,6 +1,7 @@
 // The bridge over Tauri. The shell (src-tauri) implements these commands and emits these events.
 // A command with a body takes one argument named `request`. Event payloads are the bare values:
-// CaptureState, TranscriptLinePayload, ErrorBody, DetectedCall, and null for call ended.
+// CaptureState, TranscriptLinePayload, ErrorBody, DetectedCall, and null for call ended and
+// stopped by person.
 import type { ErrorBody, TranscriptLinePayload } from "@ignis/contracts";
 import type {
   BridgeListener,
@@ -27,6 +28,7 @@ export const EVENTS = {
   error: "ignis://error",
   callDetected: "ignis://call-detected",
   callEnded: "ignis://call-ended",
+  stoppedByPerson: "ignis://stopped-by-person",
 } as const;
 
 async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
@@ -38,6 +40,7 @@ async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
     on<ErrorBody>(EVENTS.error, (error) => listener({ type: "error", error })),
     on<DetectedCall>(EVENTS.callDetected, (call) => listener({ type: "call_detected", call })),
     on<null>(EVENTS.callEnded, () => listener({ type: "call_ended" })),
+    on<null>(EVENTS.stoppedByPerson, () => listener({ type: "stopped_by_person" })),
   ]);
   const unlisten = () => {
     for (const result of results) if (result.status === "fulfilled") result.value();

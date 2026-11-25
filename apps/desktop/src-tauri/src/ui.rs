@@ -64,6 +64,8 @@ pub enum UiEvent {
     Error(ErrorBody),
     CallDetected(DetectedCall),
     CallEnded,
+    /// The person's own stop: from the panel, the tray or a sign-out.
+    StoppedByPerson,
 }
 
 /// The `ignis://` events of `apps/desktop/src/tauri-bridge.ts`.
@@ -73,6 +75,7 @@ pub mod names {
     pub const ERROR: &str = "ignis://error";
     pub const CALL_DETECTED: &str = "ignis://call-detected";
     pub const CALL_ENDED: &str = "ignis://call-ended";
+    pub const STOPPED_BY_PERSON: &str = "ignis://stopped-by-person";
 }
 
 /// A failure as the webview gets it. The message stays empty: the UI has its own text per code.

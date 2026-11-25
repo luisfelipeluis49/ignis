@@ -197,17 +197,22 @@ impl Stopper {
     }
 
     /// Releases the devices at once and asks the session to stop. Does not wait for the server.
-    /// Safe to call at any time, from any thread; nothing captures afterwards.
+    /// Safe to call at any time, from any thread; nothing captures afterwards. The server is told
+    /// the reason of the first call.
     pub fn stop(&self, reason: StopReason) {
         let capture = {
             let mut devices = lock(&self.0.devices);
-            devices.0 = true;
+            // Sent before anyone can see the flag: a start that gives up on seeing it cannot get
+            // its own reason in first.
+            if !devices.0 {
+                devices.0 = true;
+                let _ = self.0.commands.send(reason);
+            }
             devices.1.take()
         };
         if let Some(capture) = capture {
             capture.release();
         }
-        let _ = self.0.commands.send(reason);
     }
 
     fn is_requested(&self) -> bool {

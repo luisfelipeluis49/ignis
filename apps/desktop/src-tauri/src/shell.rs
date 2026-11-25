@@ -178,6 +178,7 @@ fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
                 app.emit(names::CALL_DETECTED, call)
             }
             UiEvent::CallEnded => app.emit(names::CALL_ENDED, ()),
+            UiEvent::StoppedByPerson => app.emit(names::STOPPED_BY_PERSON, ()),
         };
     }
 }

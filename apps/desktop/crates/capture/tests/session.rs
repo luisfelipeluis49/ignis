@@ -537,6 +537,48 @@ fn a_stop_while_the_start_is_pending_captures_nothing() {
     assert_eq!(posts(&log), ["/v1/sessions", "/v1/sessions/ses_1/stop"]);
 }
 
+/// A device on which the person's stop lands just as capture begins, and is slow to release.
+struct StoppedWhilePlaying(Box<dyn AudioSource>, Stopper);
+
+impl AudioSource for StoppedWhilePlaying {
+    fn kind(&self) -> SourceKind {
+        self.0.kind()
+    }
+
+    fn open(&mut self, sink: AudioSink) -> Result<(), CaptureError> {
+        self.0.open(sink)
+    }
+
+    fn play(&mut self) -> Result<(), CaptureError> {
+        let stopper = self.1.clone();
+        std::thread::spawn(move || stopper.stop(StopReason::User));
+        sleep(Duration::from_millis(100));
+        self.0.play()
+    }
+
+    fn close(&mut self) {
+        sleep(Duration::from_millis(200));
+        self.0.close();
+    }
+}
+
+#[test]
+fn a_start_cancelled_late_says_who_cancelled_it() {
+    let server = FakeServer::start(Script::default());
+    let (mic, probe) = source(SourceKind::Mic);
+    let stopper = Stopper::new();
+    let sources: Vec<Box<dyn AudioSource>> =
+        vec![Box::new(StoppedWhilePlaying(mic, stopper.clone()))];
+    let started = start_with(config(&server.url), sources, &stopper, processing());
+    assert_eq!(started.err(), Some(StartError::Cancelled));
+    wait_for("the release", || !probe.is_open());
+    let log = server.log();
+    let Entry::Text(_, message) = &log[position(&log, text_of("session.stop"))] else {
+        unreachable!()
+    };
+    assert_eq!(message["reason"], "user");
+}
+
 #[test]
 fn a_stop_before_the_start_opens_nothing() {
     let server = FakeServer::start(Script::default());

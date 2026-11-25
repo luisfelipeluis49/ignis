@@ -82,6 +82,7 @@ impl Sink for LogSink {
             UiEvent::Error(failure) => format!("error {}", failure.code),
             UiEvent::CallDetected(call) => format!("call detected {}", call.app.unwrap()),
             UiEvent::CallEnded => "call ended".into(),
+            UiEvent::StoppedByPerson => "stopped by person".into(),
         });
     }
 }
@@ -327,7 +328,13 @@ fn starting_is_said_before_any_device_opens_and_idle_only_after_the_release() {
     rig.controller.stop(StopReason::User);
     assert_eq!(
         rig.log.all(),
-        [STOPPING_BOTH, "cancel user", "stopped user", IDLE]
+        [
+            "stopped by person",
+            STOPPING_BOTH,
+            "cancel user",
+            "stopped user",
+            IDLE
+        ]
     );
     assert!(!rig.controller.is_on());
 }
@@ -434,6 +441,20 @@ fn a_call_end_stops_capture_and_then_says_so() {
             "call ended"
         ]
     );
+}
+
+/// The tray's Stop is `stop(User)` too. A call end alone never says it (the test above).
+#[test]
+fn the_persons_stop_is_said_once_and_before_the_call_end() {
+    let rig = Rig::new();
+    rig.controller.on_call(CallEvent::Started(zoom(None)));
+    rig.start_both();
+    rig.controller.stop(StopReason::User);
+    rig.controller.stop(StopReason::User);
+    rig.controller.on_call(CallEvent::Ended);
+    let said = rig.log.all();
+    assert_eq!(said.iter().filter(|e| *e == "stopped by person").count(), 1);
+    assert!(rig.log.position("stopped by person") < rig.log.position("call ended"));
 }
 
 #[test]
@@ -671,6 +692,7 @@ fn the_shapes_are_the_bridges() {
         names::ERROR,
         names::CALL_DETECTED,
         names::CALL_ENDED,
+        names::STOPPED_BY_PERSON,
         "sign_in",
         "sign_out",
         "start_session",
