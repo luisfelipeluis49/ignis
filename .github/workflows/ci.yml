@@ -69,6 +69,8 @@ jobs:
         run: corepack pnpm test
       - name: Audio benchmark on the synthetic sample (fake engine, no keys)
         run: scripts/bench.sh audio --out "$RUNNER_TEMP/bench"
+      - name: Text benchmark (scripted judge, no keys)
+        run: scripts/bench.sh text --out "$RUNNER_TEMP/bench"
 
   dev-scripts:
     name: dev.sh and say.sh
