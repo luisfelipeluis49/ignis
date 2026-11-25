@@ -45,6 +45,33 @@ export declare const FRAME_DURATION_MS: 20;
 export declare const FRAME_SAMPLE_RATE_HZ: 16000;
 export declare const FRAME_CHANNELS: 1;
 
+export type FrameSourceByte = (typeof FRAME_SOURCE)[keyof typeof FRAME_SOURCE];
+export type FrameErrorCode = "too_short" | "unknown_source";
+
+export declare class FrameError extends Error {
+  constructor(code: FrameErrorCode);
+  readonly code: FrameErrorCode;
+}
+
+export interface Frame {
+  source: FrameSourceByte;
+  sequence: number;
+  /** A view into the decoded bytes, not a copy. */
+  packet: Uint8Array;
+}
+
+/**
+ * [source][sequence, u32 big-endian][Opus packet]. Throws FrameError for an unknown source or an
+ * empty packet, RangeError for a sequence that is not an unsigned 32-bit integer.
+ */
+export declare function encodeFrame(
+  source: FrameSourceByte,
+  sequence: number,
+  packet: Uint8Array,
+): Uint8Array<ArrayBuffer>;
+/** Throws FrameError for a frame without a packet byte or with an unknown source. */
+export declare function decodeFrame(bytes: Uint8Array): Frame;
+
 export declare const SESSION_MODES: readonly SessionMode[];
 export declare const PROFILES: readonly Profile[];
 export declare const LANGUAGES: readonly Language[];

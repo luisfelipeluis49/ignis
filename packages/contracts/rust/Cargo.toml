@@ -1,0 +1,20 @@
+[package]
+name = "ignis-contracts"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Types of AGENTS.md section 13, generated from packages/contracts/schema, and the audio frame codec"
+
+# Standalone: it has its own lockfile, and other workspaces use it as a path dependency.
+[workspace]
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+
+# The generator (examples/generate.rs) and the tests only: not built by dependants.
+[dev-dependencies]
+prettyplease = "0.2.37"
+schemars = "0.8.22"
+serde_json = "1.0.154"
+syn = "2"
+typify = { version = "=0.10.1", default-features = false }

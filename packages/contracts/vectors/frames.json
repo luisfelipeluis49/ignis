@@ -1,0 +1,103 @@
+{
+  "valid": [
+    {
+      "name": "mic, first frame",
+      "source": 1,
+      "sequence": 0,
+      "packet": "f8fffe",
+      "frame": "0100000000f8fffe"
+    },
+    {
+      "name": "system, byte order",
+      "source": 2,
+      "sequence": 16909060,
+      "packet": "0b",
+      "frame": "02010203040b"
+    },
+    {
+      "name": "room, low byte only",
+      "source": 3,
+      "sequence": 255,
+      "packet": "00",
+      "frame": "03000000ff00"
+    },
+    {
+      "name": "down audio, same header (provisional)",
+      "source": 16,
+      "sequence": 256,
+      "packet": "f8fffe",
+      "frame": "1000000100f8fffe"
+    },
+    {
+      "name": "high bit set",
+      "source": 1,
+      "sequence": 2147483648,
+      "packet": "aa",
+      "frame": "0180000000aa"
+    },
+    {
+      "name": "last sequence",
+      "source": 1,
+      "sequence": 4294967295,
+      "packet": "deadbeef",
+      "frame": "01ffffffffdeadbeef"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "empty",
+      "frame": "",
+      "error": "too_short"
+    },
+    {
+      "name": "source only",
+      "frame": "01",
+      "error": "too_short"
+    },
+    {
+      "name": "two bytes",
+      "frame": "0100",
+      "error": "too_short"
+    },
+    {
+      "name": "three bytes",
+      "frame": "010000",
+      "error": "too_short"
+    },
+    {
+      "name": "four bytes",
+      "frame": "01000000",
+      "error": "too_short"
+    },
+    {
+      "name": "header without a packet",
+      "frame": "0100000000",
+      "error": "too_short"
+    },
+    {
+      "name": "length is checked before the source",
+      "frame": "ff00000000",
+      "error": "too_short"
+    },
+    {
+      "name": "source 0x00",
+      "frame": "0000000000f8",
+      "error": "unknown_source"
+    },
+    {
+      "name": "source 0x04",
+      "frame": "0400000000f8",
+      "error": "unknown_source"
+    },
+    {
+      "name": "source 0x11",
+      "frame": "1100000000f8",
+      "error": "unknown_source"
+    },
+    {
+      "name": "source 0xff",
+      "frame": "ff00000000f8",
+      "error": "unknown_source"
+    }
+  ]
+}

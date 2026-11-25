@@ -5,30 +5,83 @@ The shared contracts of `AGENTS.md` section 13. Changing a name here needs a hum
 
 - `schema/`: JSON Schema (draft 2020-12), the source.
 - `examples/`: one example per message.
-- `src/generated/types.ts`: generated and committed. `pnpm --filter @ignis/contracts run generate`;
-  `check:generated` fails when it is stale.
-- `src/index.js`: constants and validators, plain ESM. `src/index.d.ts` declares it.
+- `vectors/frames.json`: audio frame test vectors shared by both codecs.
+- `src/generated/types.ts` and `rust/src/generated.rs`: generated and committed.
+- `src/index.js`: constants, validators and the frame codec, plain ESM. `src/index.d.ts` declares it.
+- `rust/`: the `ignis-contracts` crate.
 
-## Import
+## Generate and check
 
-Add `"@ignis/contracts": "workspace:*"` to the consuming package's dependencies, run
-`pnpm install`, then (Node 22 and Deno 2, no build step):
+```sh
+pnpm --filter @ignis/contracts run generate         # writes both generated files
+pnpm --filter @ignis/contracts run check:generated  # fails when either is stale
+cargo test --locked --manifest-path packages/contracts/rust/Cargo.toml
+```
+
+Both scripts need `cargo` as well as Node. `corepack pnpm test` does not run the Rust tests.
+
+## TypeScript
+
+Add `"@ignis/contracts": "workspace:*"` to the consuming package's dependencies and run
+`pnpm install`. There is no build step. The backend runs on Bun, which resolves the package
+through the `node_modules` that pnpm creates.
 
 ```js
-import { FRAME_SOURCE, validateClientMessage } from "@ignis/contracts";
+import { decodeFrame, encodeFrame, FRAME_SOURCE, validateClientMessage } from "@ignis/contracts";
+
+const bytes = encodeFrame(FRAME_SOURCE.mic, 0, opusPacket);
+const { source, sequence, packet } = decodeFrame(bytes); // throws FrameError
 ```
 
 ```ts
 import type { ClientMessage, ServerEvent } from "@ignis/contracts";
 ```
 
-Deno resolves it through the `node_modules` that pnpm creates, so run `pnpm install` first.
 Type-checking consumers need `moduleResolution` `nodenext` or `bundler`.
+
+## Rust
+
+```toml
+# the path is relative to the consuming crate
+ignis-contracts = { path = "../../../../packages/contracts/rust" }
+serde_json = "1"
+```
+
+```rust
+use ignis_contracts::{decode_frame, encode_frame, FrameSource, ServerEvent};
+
+let bytes = encode_frame(FrameSource::Mic, 0, &opus_packet)?;
+let frame = decode_frame(&bytes)?; // frame.source, frame.sequence, frame.packet
+
+if let ServerEvent::TranscriptLineEvent(event) = serde_json::from_str(text)? {
+    show(event.payload);
+}
+```
+
+- `ClientMessage` and `ServerEvent` are enums with one variant per message type. Each variant's
+  `type` (and an event's `v`) is a one-value enum, for example `VadMessageType::Vad`.
+- A message that matches no variant fails with a general "did not match any variant" error. Do not
+  log a parse error's text: it can quote what the sender wrote.
+- Timestamps are `String`: the crate does not check the `date-time` format.
+- The crate depends only on `serde`; the generator's libraries are development dependencies.
+
+## Audio frames
+
+`[1 byte source][4 bytes sequence][Opus packet]`; sources `0x01` microphone, `0x02` system audio,
+`0x03` room beam, `0x10` audio down.
+
+Provisional, because `AGENTS.md` 13.1 does not say:
+
+- the sequence is unsigned big-endian;
+- audio down (`0x10`) uses the same five-byte header.
+
+Both codecs reject an unknown source byte, and a frame of five bytes or fewer (no Opus packet).
+Counting sequences (per source per session, continuing across reconnects) is the work of the
+sender and the receiver, not of the codec.
 
 ## Notes
 
 - Validators compile on first use with Ajv, which generates code at run time: a page whose
-  Content Security Policy forbids `unsafe-eval` can use the types and constants but not the
+  Content Security Policy forbids `unsafe-eval` can use the types, constants and codec but not the
   validators.
 - A failed validator's `errors` can contain field names chosen by the sender. Do not log them.
-- The byte order of the 4-byte frame sequence is not specified yet, so there is no frame codec here.

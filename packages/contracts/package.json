@@ -9,11 +9,12 @@
       "default": "./src/index.js"
     },
     "./schema/*": "./schema/*",
-    "./examples/*": "./examples/*"
+    "./examples/*": "./examples/*",
+    "./vectors/*": "./vectors/*"
   },
   "scripts": {
-    "generate": "node scripts/generate.js",
-    "check:generated": "node scripts/generate.js --check",
+    "generate": "node scripts/generate.js && cargo run --quiet --locked --manifest-path rust/Cargo.toml --example generate",
+    "check:generated": "node scripts/generate.js --check && cargo run --quiet --locked --manifest-path rust/Cargo.toml --example generate -- --check",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
