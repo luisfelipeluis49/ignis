@@ -127,7 +127,7 @@ const fixture: Shape = {
   direction: oneOf(["en", "pt"]),
   polarity: oneOf(["positive", "near_miss"]),
   note: isString,
-  tags: listOf(oneOf(["demo", "section19"])),
+  tags: listOf(oneOf(["demo", "section19", "scripted_only"])),
   participants: someOf(participant),
   terms: listOf(term),
   history: listOf(history),
@@ -192,8 +192,33 @@ describe("fixtures", () => {
   });
 
   it("keep the demo and Section 19 cases out of the held-out split", () => {
-    const tagged = rows.filter(({ row }) => (row.tags as string[]).length > 0);
-    expect(tagged.filter(({ row }) => (row.tags as string[]).includes("demo"))).toHaveLength(2);
-    expect(tagged.filter(({ folder }) => folder === "heldout")).toEqual([]);
+    const tagged = (tag: string) => rows.filter(({ row }) => (row.tags as string[]).includes(tag));
+    expect(tagged("demo")).toHaveLength(2);
+    const pinned = [...tagged("demo"), ...tagged("section19")];
+    expect(pinned.filter(({ folder }) => folder === "heldout")).toEqual([]);
+  });
+
+  it("have labels that agree with their category and scripted judge", () => {
+    const bad = rows.flatMap(({ row }) => {
+      const { id, category, polarity, judge } = row as Record<string, string> & {
+        judge: { intervene: boolean; expression: string | null } | null;
+      };
+      const { gate, card } = row.expect as {
+        gate: string[];
+        card: { signal: string[]; expression_any: string[] } | null;
+      };
+      const wrong: string[] = [];
+      if (SIGNAL_CATEGORIES.includes(category as string)) {
+        if ((polarity === "positive") !== (card !== null)) wrong.push("polarity");
+        if (card && !card.signal.includes(category as string)) wrong.push("signal");
+      }
+      if (category?.startsWith("quiet_") && (polarity === "positive") !== (card === null))
+        wrong.push("polarity");
+      if (card && gate.join() === "ESCALATE")
+        if (!judge?.intervene || !card.expression_any.includes(judge.expression ?? ""))
+          wrong.push("scripted judge does not give the card");
+      return wrong.map((reason) => `${id}: ${reason}`);
+    });
+    expect(bad).toEqual([]);
   });
 });

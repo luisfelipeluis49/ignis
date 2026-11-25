@@ -14,7 +14,7 @@ One scenario per line (JSONL), one file per category. `heldout/` holds about a t
 | `category` | a signal of 7.1, `quiet_*` (7.2), `whose_word` (7.3), `asked_word` (7.8) or `suggestion` (F7) |
 | `direction` | `en`: a `pt-BR` native speaking English. `pt`: an English native speaking Portuguese |
 | `polarity` | `positive` or `near_miss`, see below |
-| `note`, `tags` | the rule behind the case; tags `demo`, `section19` (never held out) |
+| `note`, `tags` | the rule behind the case; tags `demo`, `section19` (never held out), `scripted_only` (see below) |
 | `participants` | `Participant[]` of the context pack (`services/core/src/intelligence/types.ts`) |
 | `terms` | company glossary entries: `surface`, `language`, `kind` |
 | `history` | earlier sentences, oldest first: `speaker`, `source`, `text`, `language`, `card_shown` (that person got a card on it) |
@@ -37,6 +37,10 @@ Run the gate on the text. On `FIRE`, `decide()` with no judge result. On `ESCALA
 Thresholds: scripted confidences are 0.95 or higher when a card is expected and 0.15 or lower when it must be dropped, so any reasonable default works.
 
 Gate-path positives use common everyday and work words. The gate's lexicons are expected to hold them.
+
+**`scripted_only`** (all of `quiet_threshold` and `quiet_deadline`): the same sentence is labelled card and no card, and only the scripted confidence or latency differs. A live model bake-off must exclude these.
+
+The held-out tier-1 positives for `code_switch`, `asks_partner` and `asks_ignis` use target words that no training case uses, so a lexicon copied from the training files does not pass them. Elsewhere vocabulary overlaps between the two splits.
 
 ## Polarity
 
