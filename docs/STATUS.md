@@ -19,11 +19,13 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 ## M0 Skeleton
 
-- **Built:** nothing yet.
-- **Demo:** —
-- **Tests:** —
-- **A human must:** —
-- **Provisional defaults:** see `docs/DECISIONS.md`.
+- **Built:** pnpm workspace and `packages/contracts` (13.1–13.5); backend skeleton on Bun in `services/core` (health, ready, sessions, stream socket, dev `say`, fake recogniser and model); `infra/compose.yaml`, `infra/docker/`, `infra/terraform/` (staging, validated and mock-tested only); `scripts/{dev,say,reset}.sh`; `.github/workflows/ci.yml`; runtime spike in `bench/runtime-spike/`.
+- **Demo:** `scripts/dev.sh` in one terminal, then `scripts/say.sh "hello"` in another; `scripts/reset.sh` afterwards. Needs Docker and Node 22.13 or newer. Other ports: `PORT`, `IGNIS_PG_PORT`, `IGNIS_VALKEY_PORT`.
+- **Tests (2026-11-25):** 120 contract tests; 28 backend tests with live Postgres and Valkey; 3 mocked Terraform tests; lint has warnings only (from the spike code).
+- **A human must:** (1) run the demo and watch the `transcript.line` ("Seen working"); (2) push a branch and get a green CI run: **CI has only been linted, never run**, because nothing is pushed.
+- **Not proven:** Bun under load, Opus decode and `onnxruntime` on Bun.
+- **Debt for M1, before staging takes traffic:** sessions are held in gateway memory while ECS plans two or more tasks (needs stickiness or Valkey-backed sessions); dev tokens last 12 hours and cannot be revoked; no device token yet; Bun's idle WebSocket behaviour during long silences is unmeasured.
+- **Provisional defaults and behaviour:** see `docs/DECISIONS.md`.
 
 ## Open questions
 
@@ -36,3 +38,5 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 7. **Housekeeping:** the worktree `.claude/worktrees/agent-af93f6d8b2a5be50a` holds uncommitted formatter changes to copies of `AGENTS.md` and `docs/` (not on main). Safe to discard by hand.
 8. **Infrastructure, before any real plan or apply (human):** a TLS certificate for the load balancer (without one it admits nobody); fill the `DATABASE_URL` and `SESSION_SIGNING_KEY` secrets (created empty); a URL copied from the RDS master secret goes stale on rotation, and row-level security needs a non-owner database role (M6); NAT gateway cost; where Terraform state lives; how traffic reaches `practice`. Unverified until a real plan: the Valkey engine version values, RDS parameters, instance types offered in `sa-east-1`.
 9. **Contracts README** still names Node 22 and Deno as its import targets; the backend is Bun (fix in the next contracts task).
+10. **Who receives system-audio lines** (13.2 against F2 and M1). Current behaviour in `docs/DECISIONS.md`.
+11. **Sign-in for M1** (see 2). Option A: add request-link and exchange-token endpoints in M1. Option B (recommended by the Advisor and the orchestrator): M1 uses minted dev tokens pasted into the app; magic-link sign-in arrives with M6, when users and members exist.

@@ -58,3 +58,10 @@ Backend on Bun (after D-008):
 | 2026-11-25 | Variables outside section 14: `PORT`, `HOST`, `IGNIS_API_URL`, `IGNIS_SAY_TIMEOUT_MS`, `DO_NOT_TRACK` | — | server binding, dev scripts, Bun telemetry off |
 
 `ws`, `fastify` and Vitest in `services/core`, listed under D-006, were removed with D-008.
+| 2026-11-25 | Build-only images and actions: `node:22.23.5-slim`, `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0 (pinned by commit), `rhysd/actionlint` 1.7.12, runner `ubuntu-24.04`; `NODE_ENV=production` in the image (outside section 14) | — | Docker build and CI |
+
+## Provisional behaviour, awaiting a human (M0)
+
+1. **System-audio lines** are delivered as `transcript.line` to the session owner's socket, with `user_id` null and label "Other speaker 1". This follows F2 and M1 ("both sides' sentences appear in the panel") and contradicts 13.2 read literally ("the speaker's own socket only").
+2. **One socket per session:** a new socket replaces the old one, which is closed with code 4001. Not in 13.1.
+3. **Stream error codes** (free strings in the contracts, but clients will depend on them): `already_started`, `asr_unavailable`, `bad_body`, `bad_request`, `conflict`, `forbidden`, `internal`, `invalid_body`, `invalid_event`, `invalid_frame`, `invalid_message`, `not_active`, `not_found`, `not_ready`, `unauthorized`.
