@@ -7,7 +7,13 @@ import { bearer } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { Dependencies } from "../storage/ready.ts";
-import { type Connection, SESSION_SWEEP_MS, type Session, Sessions } from "./sessions.ts";
+import {
+  type Connection,
+  SESSION_SWEEP_MS,
+  type Session,
+  type SessionLimits,
+  Sessions,
+} from "./sessions.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** Bun's own limit answers without our error body, so it is only the backstop. */
@@ -21,6 +27,9 @@ export interface GatewayOptions {
   signingKey: string;
   dependencies: Pick<Dependencies, "check">;
   asr: AsrAdapter;
+  /** The recogniser of system audio, when it differs (speakers told apart). */
+  systemAsr?: AsrAdapter;
+  limits?: SessionLimits;
   log: Log;
   /** The clock of session expiry; tests move it. */
   now?: () => number;
@@ -123,7 +132,8 @@ function match(routes: Route[], method: string, path: string): { route: Route; i
 
 export function createGateway(options: GatewayOptions) {
   const { env, signingKey, dependencies, log } = options;
-  const sessions = new Sessions(options.asr, log, options.now);
+  const { asr, now, systemAsr, limits } = options;
+  const sessions = new Sessions(asr, log, now, systemAsr, limits);
 
   const identify = (request: Request) =>
     bearer(request.headers.get("authorization") ?? undefined, signingKey);

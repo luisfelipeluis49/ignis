@@ -1,4 +1,5 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
+import { DeepgramAsr } from "../asr/deepgram.ts";
 import { FakeAsr } from "../asr/fake.ts";
 import { ConfigError, loadGatewayConfig } from "../config.ts";
 import { createLog, errorCode } from "../log.ts";
@@ -20,9 +21,26 @@ function config() {
   }
 }
 
-const { env, host, port, databaseUrl, redisUrl, signingKey } = config();
+const { env, host, port, databaseUrl, redisUrl, signingKey, asr, limits } = config();
 const dependencies = connectDependencies(databaseUrl, redisUrl, log);
-const gateway = createGateway({ env, signingKey, dependencies, asr: new FakeAsr(), log });
+
+function recognisers() {
+  if (asr.engine === "fake") return { asr: new FakeAsr() };
+  const { apiKey } = asr;
+  return {
+    asr: new DeepgramAsr({ apiKey, log }),
+    systemAsr: new DeepgramAsr({ apiKey, log, diarize: true }),
+  };
+}
+
+const gateway = createGateway({
+  env,
+  signingKey,
+  dependencies,
+  ...recognisers(),
+  limits,
+  log,
+});
 
 log("listening", { service: "gateway", port: gateway.listen(host, port) });
 

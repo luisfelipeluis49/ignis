@@ -10,6 +10,8 @@ export interface GatewayConfig {
   databaseUrl: string;
   redisUrl: string;
   signingKey: string;
+  asr: { engine: "fake" } | { engine: "deepgram"; apiKey: string };
+  limits: { maxMs: number; silencePauseMs: number };
 }
 
 type Env = Record<string, string | undefined>;
@@ -37,14 +39,27 @@ export function loadSigningKey(env: Env): string {
   return key;
 }
 
+function minutes(env: Env, name: string, fallback: number): number {
+  const value = Number(env[name] || fallback);
+  if (!Number.isFinite(value) || value <= 0)
+    throw new ConfigError(`${name} must be a positive number of minutes`);
+  return value * 60_000;
+}
+
+function recogniser(env: Env): GatewayConfig["asr"] {
+  const engine = env.IGNIS_ASR_ENGINE || "fake";
+  if (engine === "fake") return { engine };
+  if (engine === "deepgram") return { engine, apiKey: required(env, "DEEPGRAM_API_KEY") };
+  throw new ConfigError('IGNIS_ASR_ENGINE: only "fake" and "deepgram" exist');
+}
+
 export function loadGatewayConfig(env: Env): GatewayConfig {
   const port = Number(env.PORT || 8080);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new ConfigError("PORT must be a port number");
-  // Only the fakes exist in M0: refuse anything else rather than silently faking it.
-  for (const name of ["IGNIS_ASR_ENGINE", "IGNIS_TTS_ENGINE"]) {
-    if (env[name] && env[name] !== "fake") throw new ConfigError(`${name}: only "fake" exists`);
-  }
+  // Only the fake speech synthesis exists: refuse anything else rather than silently faking it.
+  if (env.IGNIS_TTS_ENGINE && env.IGNIS_TTS_ENGINE !== "fake")
+    throw new ConfigError('IGNIS_TTS_ENGINE: only "fake" exists');
   return {
     env: loadEnv(env),
     host: env.HOST || "0.0.0.0",
@@ -52,5 +67,10 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
     databaseUrl: required(env, "DATABASE_URL"),
     redisUrl: required(env, "REDIS_URL"),
     signingKey: loadSigningKey(env),
+    asr: recogniser(env),
+    limits: {
+      maxMs: minutes(env, "IGNIS_SESSION_MAX_MINUTES", 180),
+      silencePauseMs: minutes(env, "IGNIS_SILENCE_PAUSE_MINUTES", 10),
+    },
   };
 }

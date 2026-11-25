@@ -1,0 +1,113 @@
+// The small panel: sign-in, start and stop, the badge, the chat notice and the transcript.
+import { useEffect, useState } from "react";
+import type { IgnisBridge } from "./bridge.ts";
+import { ChatNotice } from "./components/ChatNotice.tsx";
+import { OnBadge } from "./components/OnBadge.tsx";
+import { SignIn } from "./components/SignIn.tsx";
+import { StartCard } from "./components/StartCard.tsx";
+import { Transcript } from "./components/Transcript.tsx";
+import {
+  errorText,
+  MESSAGES,
+  preferredLanguage,
+  UI_LANGUAGES,
+  type UiLanguage,
+} from "./i18n/index.ts";
+import { usePanel } from "./use-panel.ts";
+
+export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: UiLanguage }) {
+  const panel = usePanel(props.bridge);
+  const { state, pending } = panel;
+  // Not remembered: the webview stores nothing.
+  const [language, setLanguage] = useState<UiLanguage>(
+    () => props.language ?? preferredLanguage(navigator.languages),
+  );
+  const [systemAudio, setSystemAudio] = useState(true);
+  const t = MESSAGES[language];
+  const idle = state.capture.phase === "idle";
+  const offer = state.offerDismissed ? null : state.call;
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  return (
+    <main className="panel">
+      <header>
+        <h1>Ignis</h1>
+        <select
+          aria-label={t.languageSwitch}
+          value={language}
+          onChange={(event) => setLanguage(event.target.value as UiLanguage)}
+        >
+          {UI_LANGUAGES.map((code) => (
+            <option key={code} value={code}>
+              {MESSAGES[code].languageName}
+            </option>
+          ))}
+        </select>
+      </header>
+      {props.demo && <p className="warning">{t.demo}</p>}
+
+      {/* Outside every other condition: whenever something is captured, it shows. */}
+      <OnBadge
+        messages={t}
+        capture={state.capture}
+        stopping={pending.has("stop") || state.capture.phase === "stopping"}
+        onStop={panel.stop}
+      />
+
+      {state.error && (
+        <div className="error" role="alert">
+          <p>{errorText(t, state.error)}</p>
+          <button
+            type="button"
+            onClick={state.signedIn === null ? panel.reconnect : panel.dismissError}
+          >
+            {state.signedIn === null ? t.retry : t.dismiss}
+          </button>
+        </div>
+      )}
+      {state.endedWithCall && idle && <output className="hint">{t.endedWithCall}</output>}
+
+      {state.signedIn === null && !state.error && <p className="hint">{t.loading}</p>}
+      {state.signedIn === false && (
+        <SignIn messages={t} busy={pending.has("signIn")} onSignIn={panel.signIn} />
+      )}
+
+      {/* Unmounted while capturing, and keyed by the call: a mark is for one meeting. */}
+      {state.signedIn && idle && (
+        <>
+          <StartCard
+            key={state.call ? "call" : "manual"}
+            messages={t}
+            offer={offer}
+            busy={pending.has("start")}
+            systemAudio={systemAudio}
+            onSystemAudio={setSystemAudio}
+            onStart={panel.start}
+            onDismiss={panel.dismissOffer}
+          />
+          <footer>
+            <span className="hint">{state.serverUrl}</span>
+            <button
+              type="button"
+              data-action="sign-out"
+              disabled={pending.has("signOut")}
+              onClick={panel.signOut}
+            >
+              {t.signOut}
+            </button>
+          </footer>
+        </>
+      )}
+
+      {!idle && (
+        <>
+          <ChatNotice language={language} />
+          <Transcript messages={t} lines={state.lines} />
+        </>
+      )}
+    </main>
+  );
+}
