@@ -1,6 +1,8 @@
 // The fast path through a real socket: dev "say" in, cards out, with a scripted judge.
 import { afterEach, describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import { loadGatewayConfig } from "../src/config.ts";
+import { devLanguage } from "../src/gateway/devlanguage.ts";
 import { FastPath } from "../src/gateway/fastpath.ts";
 import { devPack } from "../src/gateway/participants.ts";
 import { DEFAULT_SETTINGS } from "../src/intelligence/index.ts";
@@ -190,6 +192,16 @@ describe("fast path", () => {
     expect(model.calls).toEqual([]);
   });
 
+  it("forgets the learner once the talk has left the judge's window", async () => {
+    const model = await start();
+    const ana = await join();
+    await ana.say("We need to make the money thing of the project go lower.");
+    const calls = model.calls.length;
+    for (let i = 0; i < 6; i++) await ana.say("Good morning.", "system");
+    await ana.say("Sorry, what do you mean?", "system");
+    expect(model.calls).toHaveLength(calls);
+  });
+
   it("sends nothing to a second user", async () => {
     await start([{ text: SWITCH, suggest: { answer: SWITCHED } }], { card_ttl_ms: 100 });
     const ana = await join("usr_ana");
@@ -275,6 +287,26 @@ describe("partials", () => {
     expect(model.calls.map((call) => call.task)).toEqual(["suggest"]);
     path.close();
     expect(events.at(-1)).toBe("card.cleared");
+  });
+});
+
+describe("the dev say path's language", () => {
+  it("is the labelled one for every sentence of the ordinary talk", async () => {
+    gateway = await startGateway();
+    const file = new URL("../../../bench/fixtures/ordinary-talk.jsonl", import.meta.url);
+    const rows = readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { n: number; text: string; language: string });
+    const wrong = rows.filter((row) => devLanguage(row.text) !== row.language);
+    expect(wrong.map((row) => row.n)).toEqual([]);
+  });
+
+  it("reaches the transcript line", async () => {
+    await start();
+    const ana = await join();
+    await ana.say("Pronto, já voltei.");
+    expect(ana.payloads("transcript.line")).toMatchObject([{ language: "pt-BR" }]);
   });
 });
 

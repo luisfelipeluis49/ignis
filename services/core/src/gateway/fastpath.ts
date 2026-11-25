@@ -222,7 +222,9 @@ export class FastPath {
       );
     if (update.user_id !== null)
       return reason === "asking_phrase" || learner(update.user_id, update.language);
-    return reason === "context" && earlier.some((s) => learner(s.user_id, s.language));
+    // The learner must have spoken within the judge's window, not long before.
+    const recent = earlier.slice(-PREVIOUS);
+    return reason === "context" && recent.some((s) => learner(s.user_id, s.language));
   }
 
   private judge(
