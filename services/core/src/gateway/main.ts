@@ -1,6 +1,5 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
-import { DeepgramAsr } from "../asr/deepgram.ts";
-import { FakeAsr } from "../asr/fake.ts";
+import { createAsrAdapter } from "../asr/index.ts";
 import { ConfigError, loadGatewayConfig } from "../config.ts";
 import { createLog, errorCode } from "../log.ts";
 import { guardProcess, onShutdown } from "../process.ts";
@@ -12,7 +11,13 @@ guardProcess(log, "gateway");
 
 function config() {
   try {
-    return loadGatewayConfig(process.env);
+    const loaded = loadGatewayConfig(process.env);
+    const { engine } = loaded.asr;
+    const asr = createAsrAdapter(engine, process.env, { log });
+    // The fake has no speakers to tell apart: one adapter does for both.
+    const systemAsr =
+      engine === "fake" ? asr : createAsrAdapter(engine, process.env, { log, diarize: true });
+    return { ...loaded, recognisers: { asr, systemAsr } };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -21,23 +26,14 @@ function config() {
   }
 }
 
-const { env, host, port, databaseUrl, redisUrl, signingKey, asr, limits } = config();
+const { env, host, port, databaseUrl, redisUrl, signingKey, recognisers, limits } = config();
 const dependencies = connectDependencies(databaseUrl, redisUrl, log);
-
-function recognisers() {
-  if (asr.engine === "fake") return { asr: new FakeAsr() };
-  const { apiKey } = asr;
-  return {
-    asr: new DeepgramAsr({ apiKey, log }),
-    systemAsr: new DeepgramAsr({ apiKey, log, diarize: true }),
-  };
-}
 
 const gateway = createGateway({
   env,
   signingKey,
   dependencies,
-  ...recognisers(),
+  ...recognisers,
   limits,
   log,
 });

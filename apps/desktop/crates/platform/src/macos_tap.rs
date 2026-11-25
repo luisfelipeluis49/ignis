@@ -33,12 +33,12 @@ use objc2_core_audio::{
     kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
     kAudioObjectUnknown, kAudioProcessPropertyBundleID, kAudioProcessPropertyDevices,
     kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyPID,
-    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyUID,
-    AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID, AudioDeviceIOProcID, AudioDeviceStart,
-    AudioDeviceStop, AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap,
-    AudioHardwareDestroyAggregateDevice, AudioHardwareDestroyProcessTap,
-    AudioObjectGetPropertyData, AudioObjectID, AudioObjectPropertyAddress, CATapDescription,
-    CATapMuteBehavior,
+    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyDescription,
+    kAudioTapPropertyUID, AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID,
+    AudioDeviceIOProcID, AudioDeviceStart, AudioDeviceStop, AudioHardwareCreateAggregateDevice,
+    AudioHardwareCreateProcessTap, AudioHardwareDestroyAggregateDevice,
+    AudioHardwareDestroyProcessTap, AudioObjectGetPropertyData, AudioObjectID,
+    AudioObjectPropertyAddress, AudioObjectSetPropertyData, CATapDescription, CATapMuteBehavior,
 };
 use objc2_core_audio_types::{
     kAudioFormatFlagIsBigEndian, kAudioFormatFlagIsFloat, kAudioFormatFlagIsNonInterleaved,
@@ -50,7 +50,9 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained, CFStri
 use objc2_foundation::{NSArray, NSInteger, NSNumber, NSString};
 
 use crate::macos::{ids, number, string};
-use crate::tap::{self, Buffer, Chain, Description, Format, Gate, SilenceWatch, TapOps};
+use crate::tap::{
+    self, Buffer, Chain, Description, Format, Gate, OwnExclusion, SilenceWatch, TapOps,
+};
 use crate::{AudioSink, AudioSource, CallAppKind, CaptureError, SourceKind};
 
 const _: () = {
@@ -65,6 +67,8 @@ const _: () = {
 const SYSTEM_OBJECT: AudioObjectID = kAudioObjectSystemObject as AudioObjectID;
 /// How often the format, the devices and the silence are looked at while capturing.
 const WATCH: Duration = Duration::from_millis(500);
+/// How often spare buffers are made and this process is kept out of the tap.
+const TICK: Duration = Duration::from_millis(50);
 /// Looks in a row at a format that cannot be read before the source counts as lost.
 const UNREADABLE: u32 = 4;
 /// A new aggregate device may take a moment to show its input stream.
@@ -99,8 +103,9 @@ impl AudioSource for SystemSource {
 
     fn open(&mut self, sink: AudioSink) -> Result<(), CaptureError> {
         self.close();
-        // A device that is gone falls back to the tap of everything.
-        let device = self.device_id.as_deref().and_then(device_with_uid);
+        // A chosen device that is gone is an error: the session then runs without system audio
+        // and says so.
+        let device = tap::chosen_device(self.device_id.as_deref(), device_with_uid)?;
         let chain = Chain::open(CoreAudio::new(sink, device))?;
         self.tap = Some(Tap { chain, watch: None });
         Ok(())
@@ -111,6 +116,15 @@ impl AudioSource for SystemSource {
         let ops = tap.chain.ops();
         let (gate, aggregate) = (ops.gate()?, ops.aggregate);
         let device = ops.device.as_ref().map(|(device, _)| *device);
+        let (tapped, mut own) = (ops.tap, OwnExclusion::new(ops.excluded));
+        let mut keep_out = move || {
+            own.keep(own_process_object(), |object| {
+                exclude_process(tapped, object).is_ok()
+            })
+        };
+        // Before anything passes: opening the other sources may have made this process one
+        // that Core Audio knows.
+        keep_out();
         gate.play();
         tap.chain.start()?;
         if tap.watch.is_none() {
@@ -121,7 +135,19 @@ impl AudioSource for SystemSource {
                     let mut silence = SilenceWatch::default();
                     let mut last = Instant::now();
                     let mut unreadable = 0;
-                    while stopped.recv_timeout(WATCH) == Err(RecvTimeoutError::Timeout) {
+                    let mut looked = Instant::now();
+                    while stopped.recv_timeout(TICK) == Err(RecvTimeoutError::Timeout) {
+                        gate.refill();
+                        // Ignis may first play or record long after the tap was made.
+                        if !keep_out() {
+                            gate.lost();
+                            gate.shut();
+                            return;
+                        }
+                        if looked.elapsed() < WATCH {
+                            continue;
+                        }
+                        looked = Instant::now();
                         let alive =
                             |object| number(object, kAudioDevicePropertyDeviceIsAlive) != Some(0);
                         // A headset that switches to call mode changes the rate.
@@ -185,6 +211,8 @@ struct CoreAudio {
     device: Option<(AudioObjectID, String)>,
     tap: AudioObjectID,
     tap_uid: String,
+    /// This process's object, if the tap was made without it.
+    excluded: Option<AudioObjectID>,
     aggregate: AudioObjectID,
     io_proc: AudioDeviceIOProcID,
     /// The IOProc's client data: kept alive for as long as the IOProc is registered.
@@ -198,6 +226,7 @@ impl CoreAudio {
             device,
             tap: kAudioObjectUnknown,
             tap_uid: String::new(),
+            excluded: None,
             aggregate: kAudioObjectUnknown,
             io_proc: None,
             gate: None,
@@ -211,12 +240,11 @@ impl CoreAudio {
 
 impl TapOps for CoreAudio {
     fn create_tap(&mut self) -> Result<(), CaptureError> {
-        // Ignis's own sound is never "the other side". Unknown until this process plays or
-        // records, and then there is nothing of ours to exclude.
-        let own: Vec<Retained<NSNumber>> = own_process_object()
-            .into_iter()
-            .map(NSNumber::new_u32)
-            .collect();
+        // Ignis's own sound is never "the other side". This process may not be a process
+        // object yet: `play` and its watch exclude it once it is.
+        self.excluded = own_process_object();
+        let own: Vec<Retained<NSNumber>> =
+            self.excluded.into_iter().map(NSNumber::new_u32).collect();
         let excluded = NSArray::from_retained_slice(&own);
         // SAFETY: plain initialisers and setters of CATapDescription with objects that live
         // across the calls.
@@ -369,18 +397,15 @@ unsafe extern "C-unwind" fn io_proc_callback(
             (*list).mNumberBuffers as usize,
         )
     };
-    let buffers: Vec<Buffer<'_>> = buffers
-        .iter()
-        .filter(|buffer| !buffer.mData.is_null())
-        .map(|buffer| Buffer {
-            channels: buffer.mNumberChannels,
-            // SAFETY: `mData` holds `mDataByteSize` bytes during the callback.
-            bytes: unsafe {
-                std::slice::from_raw_parts(buffer.mData.cast::<u8>(), buffer.mDataByteSize as usize)
-            },
-        })
-        .collect();
-    gate.deliver(&buffers);
+    // No collection: this thread must not allocate.
+    let filled = buffers.iter().filter(|buffer| !buffer.mData.is_null());
+    gate.deliver(filled.map(|buffer| Buffer {
+        channels: buffer.mNumberChannels,
+        // SAFETY: `mData` holds `mDataByteSize` bytes during the callback.
+        bytes: unsafe {
+            std::slice::from_raw_parts(buffer.mData.cast::<u8>(), buffer.mDataByteSize as usize)
+        },
+    }));
     0
 }
 
@@ -528,6 +553,50 @@ fn own_process_object() -> Option<AudioObjectID> {
         )
     };
     (status == 0 && object != kAudioObjectUnknown).then_some(object)
+}
+
+/// Makes `process` the one process a running tap leaves out: reads the tap's description,
+/// changes its list and sets it back, so the tap keeps its UID and scope. The calls are those of
+/// Chromium's `catap_audio_input_stream.mm`.
+fn exclude_process(tap: AudioObjectID, process: AudioObjectID) -> Result<(), CaptureError> {
+    let mut address = AudioObjectPropertyAddress {
+        mSelector: kAudioTapPropertyDescription,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let mut value: *mut CATapDescription = std::ptr::null_mut();
+    let mut size = size_of::<*mut CATapDescription>() as u32;
+    // SAFETY: the property writes one object pointer into `value`, which is `size` bytes.
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            tap,
+            NonNull::from(&mut address),
+            0,
+            null(),
+            NonNull::from(&mut size),
+            NonNull::from(&mut value).cast(),
+        )
+    };
+    check(status, "read the tap's description")?;
+    // SAFETY: the object is returned with a reference that the caller owns.
+    let description = unsafe { Retained::from_raw(value) }
+        .ok_or_else(|| CaptureError::Backend("the tap has no description".into()))?;
+    let excluded = NSArray::from_retained_slice(&[NSNumber::new_u32(process)]);
+    // SAFETY: a setter of CATapDescription; the array lives across the call.
+    unsafe { description.setProcesses(&excluded) };
+    // SAFETY: `value` still points to the object that `description` holds; the call takes a
+    // pointer to that pointer, and no ownership.
+    let status = unsafe {
+        AudioObjectSetPropertyData(
+            tap,
+            NonNull::from(&mut address),
+            0,
+            null(),
+            size,
+            NonNull::from(&mut value).cast(),
+        )
+    };
+    check(status, "exclude Ignis from the tap")
 }
 
 /// Whether a call app is playing now (on `device`, when one is tapped).
