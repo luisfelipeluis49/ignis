@@ -68,3 +68,4 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
     - Gladia switches language per utterance only; paid plans keep data 3 weeks, with no opt-out flag (conflicts with 8.4 "zero or minimal retention").
     - AssemblyAI needs a dashboard opt-out for zero retention; ElevenLabs zero retention is Enterprise only; Soniox says it does not store streams; Deepgram `mip_opt_out` is not zero retention.
     - Soniox and AssemblyAI bill for open-stream time, so per-audio-hour prices understate them.
+14. **Spec points found while writing the M3 fixtures** (provisional readings in `bench/fixtures/README.md`): the judge output schema (7.2) has no `candidates` field, so cards with candidates (13.3, for trailing off or restarting) cannot be produced by the judge; it also has no signal for an asked or switched word outside the lexicon; an ask that names nobody has no signal.
