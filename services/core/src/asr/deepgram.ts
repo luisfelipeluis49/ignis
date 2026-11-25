@@ -82,7 +82,8 @@ function language(tag: unknown): Language | null {
 
 function dominant(words: AsrWord[]): Language {
   const counts = new Map<Language, number>();
-  for (const word of words) counts.set(word.language, (counts.get(word.language) ?? 0) + 1);
+  for (const { language } of words)
+    if (language) counts.set(language, (counts.get(language) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "en";
 }
 

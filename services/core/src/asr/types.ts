@@ -8,7 +8,8 @@ import type { Language } from "@ignis/contracts";
 
 export interface AsrWord {
   text: string;
-  language: Language;
+  /** Absent when the recogniser names no language for this word. */
+  language?: Language;
   confidence: number;
   /** Offsets in the audio given to this stream. */
   startMs: number;

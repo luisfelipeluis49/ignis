@@ -1,5 +1,6 @@
 // Configuration from the environment (AGENTS.md 14). Errors name variables, never values.
 // PORT and HOST are not in section 14: they are the listen address of the gateway.
+import { ASR_ENGINES, ASR_KEY_VARIABLES, type AsrEngine } from "./asr/engines.ts";
 
 export type IgnisEnv = "dev" | "staging" | "prod";
 
@@ -10,7 +11,7 @@ export interface GatewayConfig {
   databaseUrl: string;
   redisUrl: string;
   signingKey: string;
-  asr: { engine: "fake" } | { engine: "deepgram"; apiKey: string };
+  asr: { engine: "fake" } | { engine: Exclude<AsrEngine, "fake">; apiKey: string };
   limits: { maxMs: number; silencePauseMs: number };
 }
 
@@ -47,14 +48,16 @@ function minutes(env: Env, name: string, fallback: number): number {
 }
 
 // The fake recogniser makes up text from real audio: it is for development only, and so is the
-// default.
+// default. The other recognisers of M2 are for development and the benchmark too: no engine is
+// chosen, and not all of them can be told to retain nothing (8.2).
 function recogniser(env: Env, ignisEnv: IgnisEnv): GatewayConfig["asr"] {
-  const engine = env.IGNIS_ASR_ENGINE || (ignisEnv === "dev" ? "fake" : "");
-  if (engine === "fake" && ignisEnv === "dev") return { engine };
-  if (!engine || engine === "fake")
+  const name = env.IGNIS_ASR_ENGINE || (ignisEnv === "dev" ? "fake" : "");
+  if (ignisEnv !== "dev" && name !== "deepgram")
     throw new ConfigError('IGNIS_ASR_ENGINE must be "deepgram" unless IGNIS_ENV is dev');
-  if (engine === "deepgram") return { engine, apiKey: required(env, "DEEPGRAM_API_KEY") };
-  throw new ConfigError('IGNIS_ASR_ENGINE: only "fake" and "deepgram" exist');
+  const engine = ASR_ENGINES.find((entry) => entry === name);
+  if (!engine) throw new ConfigError(`IGNIS_ASR_ENGINE must be one of ${ASR_ENGINES.join(", ")}`);
+  if (engine === "fake") return { engine };
+  return { engine, apiKey: required(env, ASR_KEY_VARIABLES[engine]) };
 }
 
 export function loadGatewayConfig(env: Env): GatewayConfig {
