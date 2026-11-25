@@ -64,6 +64,22 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  bench/fixtures:
+    dependencies:
+      '@ignis/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@types/bun':
+        specifier: 1.4.5
+        version: 1.4.5
+      bun:
+        specifier: 1.4.5
+        version: 1.4.5
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
   packages/contracts:
     dependencies:
       ajv:
