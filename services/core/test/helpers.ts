@@ -22,7 +22,10 @@ export async function startGateway(
   env: IgnisEnv = "dev",
   check = async () => {},
   options: Partial<
-    Pick<GatewayOptions, "asr" | "systemAsr" | "limits" | "model" | "decision">
+    Pick<
+      GatewayOptions,
+      "asr" | "systemAsr" | "limits" | "model" | "decision" | "slow" | "pageSize"
+    >
   > = {},
 ) {
   /** Session expiry reads this clock, which only moves when a test moves it. */
