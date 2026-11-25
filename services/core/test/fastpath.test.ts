@@ -1,6 +1,8 @@
 // The fast path through a real socket: dev "say" in, cards out, with a scripted judge.
 import { afterEach, describe, expect, it } from "bun:test";
 import { loadGatewayConfig } from "../src/config.ts";
+import { FastPath } from "../src/gateway/fastpath.ts";
+import { devPack } from "../src/gateway/participants.ts";
 import { DEFAULT_SETTINGS } from "../src/intelligence/index.ts";
 import { type ScriptEntry, ScriptedModel } from "../src/models/scripted.ts";
 import { Client, eventually, type Gateway, KEY, STOP, startGateway, token } from "./helpers.ts";
@@ -230,6 +232,49 @@ describe("fast path", () => {
     ]);
     const all = gateway.logs.join("");
     for (const said of ["adiar", "postpone", "meeting", "zqxmade"]) expect(all).not.toContain(said);
+  });
+});
+
+describe("partials", () => {
+  it("fire the gate card before the final, once, with the suggestion after the final", async () => {
+    gateway = await startGateway();
+    const model = new ScriptedModel([{ text: SWITCH, suggest: { answer: SWITCHED } }]);
+    const events: string[] = [];
+    const path = new FastPath({
+      sessionId: "ses_1",
+      userId: "usr_ana",
+      profile: "team",
+      pack: devPack("cmp_dev", "ses_1", "usr_ana"),
+      model,
+      settings: DEFAULT_SETTINGS,
+      log: () => {},
+      emit: (event) => events.push(event.type),
+      shown: new Set(),
+    });
+    const hear = (text: string, final: boolean) =>
+      path.hear({
+        line: {
+          segment_id: "seg_1",
+          speaker: { user_id: "usr_ana", label: "usr_ana" },
+          text,
+          language: "en",
+          at: new Date().toISOString(),
+          final,
+        },
+        source: "mic",
+        words: [],
+        ago: () => undefined,
+      });
+    hear("I need to adiar my", false);
+    expect(events).toEqual(["card.shown"]);
+    expect(model.calls).toEqual([]);
+    hear("I need to adiar my meeting", false);
+    hear(SWITCH, true);
+    hear(SWITCH, true);
+    await eventually(() => expect(events).toEqual(["card.shown", "suggestion.shown"]));
+    expect(model.calls.map((call) => call.task)).toEqual(["suggest"]);
+    path.close();
+    expect(events.at(-1)).toBe("card.cleared");
   });
 });
 

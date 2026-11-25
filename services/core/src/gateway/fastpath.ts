@@ -178,6 +178,8 @@ export class FastPath {
       waiting?.speaker === update.speaker_label && waiting.language === update.language
         ? waiting
         : undefined;
+    // Carried text goes into the very next sentence or not at all.
+    if (waiting?.stale) this.pending.delete(source);
     if (old) {
       old.stale = true;
       this.pending.delete(source);
