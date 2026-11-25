@@ -73,3 +73,7 @@ Backend on Bun (after D-008):
 - Binary frames (13.1 is silent): sequence unsigned big-endian, per source per session, continuing across reconnects; duplicates and older numbers dropped; gaps concealed; one socket per session.
 - macOS system audio through `cpal` loopback, which needs macOS 14.6 (6.1 and 10.4 say 14.2+). Behind `AudioSource`, so a direct Core Audio tap can be added. **Awaiting a human.**
 - Opus decoding on the gateway: `opus-decoder` (WASM).
+
+| Date | Dependency | Version | Why |
+|---|---|---|---|
+| 2026-11-25 | `serde`; dev-only `typify`, `schemars`, `serde_json`, `syn`, `prettyplease`; build step: `generate`/`check:generated` need cargo | 1.0.229; 0.10.1, 0.8.22, 1.0.154, 2.0.119, 0.2.37 | Rust contract types from the same JSON Schema |
