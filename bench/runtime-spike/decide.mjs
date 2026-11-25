@@ -76,7 +76,8 @@ for (const [config, runs] of configs) {
 }
 console.log("Load test (median [min..max] of valid repeats)");
 for (const [config, s] of Object.entries(summary)) {
-  const cell = (v) => (v ? `${v.median.toFixed(2)} [${v.min.toFixed(2)}..${v.max.toFixed(2)}]` : "-");
+  const cell = (v) =>
+    v ? `${v.median.toFixed(2)} [${v.min.toFixed(2)}..${v.max.toFixed(2)}]` : "-";
   console.log(
     `  ${config}: n=${s.validRepeats} discarded=${s.discarded} p50=${cell(s.p50)} ms ` +
       `p95=${cell(s.p95)} ms p99=${cell(s.p99)} ms rss=${cell(s.rssMiB)} MiB cpu=${cell(s.cpuPercent)} %`,
