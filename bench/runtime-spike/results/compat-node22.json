@@ -1,0 +1,273 @@
+{
+  "runtime": "node22",
+  "version": "v22.23.5",
+  "checks": [
+    {
+      "name": "contracts",
+      "ok": true,
+      "ms": 206.75577399999997,
+      "detail": {
+        "examplesValidated": 16
+      },
+      "hard": "contracts"
+    },
+    {
+      "name": "silero-native",
+      "ok": true,
+      "ms": 279.136794,
+      "detail": {
+        "loadMs": 104.065586,
+        "p50Ms": 0.1514569999999935,
+        "p95Ms": 0.17949000000001547,
+        "inputs": ["input", "state", "sr"]
+      },
+      "hard": "onnxruntime-silero"
+    },
+    {
+      "name": "silero-wasm",
+      "ok": true,
+      "ms": 2613.0958819999996,
+      "detail": {
+        "loadMs": 779.2482689999999,
+        "p50Ms": 0.502002000000175,
+        "p95Ms": 3.801266999999825,
+        "inputs": ["input", "state", "sr"]
+      },
+      "hard": "onnxruntime-silero"
+    },
+    {
+      "name": "smartturn-native",
+      "ok": true,
+      "ms": 4607.231257,
+      "detail": {
+        "loadMs": 104.837229,
+        "p50Ms": 80.97484999999995,
+        "p95Ms": 84.29216999999971,
+        "inputs": ["input_features"]
+      },
+      "hard": "onnxruntime-smartturn"
+    },
+    {
+      "name": "smartturn-wasm",
+      "ok": true,
+      "ms": 11300.329593,
+      "detail": {
+        "loadMs": 850.6680349999999,
+        "p50Ms": 177.1796949999998,
+        "p95Ms": 198.74798400000054,
+        "inputs": ["input_features"]
+      },
+      "hard": "onnxruntime-smartturn"
+    },
+    {
+      "name": "opus-native",
+      "ok": true,
+      "ms": 178.13850199999996,
+      "detail": {
+        "samples": 16000
+      },
+      "hard": "opus"
+    },
+    {
+      "name": "opus-decoder",
+      "ok": true,
+      "ms": 245.406929,
+      "detail": {
+        "samples": 16000
+      },
+      "hard": "opus"
+    },
+    {
+      "name": "opusscript",
+      "ok": true,
+      "ms": 136.448107,
+      "detail": {
+        "samples": 16000
+      },
+      "hard": "opus"
+    },
+    {
+      "name": "pg",
+      "ok": true,
+      "ms": 201.043726,
+      "detail": {
+        "tls": "TLSv1.3",
+        "unscopedAfterTransaction": "error 22P02"
+      },
+      "hard": "postgres"
+    },
+    {
+      "name": "postgres.js",
+      "ok": true,
+      "ms": 218.32757200000003,
+      "detail": {
+        "tls": "TLSv1.3",
+        "unscopedAfterTransaction": "error 22P02"
+      },
+      "hard": "postgres"
+    },
+    {
+      "name": "iovalkey",
+      "ok": true,
+      "ms": 195.62017400000002,
+      "detail": {
+        "streams": "xgroup, blocking xreadgroup, xpending, xautoclaim, xack"
+      },
+      "hard": "valkey"
+    },
+    {
+      "name": "valkey-glide",
+      "ok": true,
+      "ms": 295.482782,
+      "detail": {
+        "streams": "xgroup, blocking xreadgroup, xpending, xautoclaim, xack"
+      },
+      "hard": "valkey"
+    },
+    {
+      "name": "aws-s3",
+      "ok": true,
+      "ms": 186.615814,
+      "detail": {
+        "status": 200
+      },
+      "hard": "aws-s3"
+    },
+    {
+      "name": "aws-secrets-manager",
+      "ok": true,
+      "ms": 110.977309,
+      "detail": {},
+      "hard": "aws-secrets-manager"
+    },
+    {
+      "name": "aws-sesv2",
+      "ok": true,
+      "ms": 126.43498399999999,
+      "detail": {},
+      "hard": "aws-sesv2"
+    },
+    {
+      "name": "aws-bedrock-runtime",
+      "ok": true,
+      "ms": 117.869977,
+      "detail": {
+        "http": 2
+      },
+      "hard": "aws-bedrock-runtime"
+    },
+    {
+      "name": "sdk-anthropic",
+      "ok": true,
+      "ms": 173.68645299999997,
+      "detail": {
+        "pkg": "@anthropic-ai/sdk"
+      },
+      "hard": "sdk-anthropic"
+    },
+    {
+      "name": "sdk-openai",
+      "ok": true,
+      "ms": 104.89072,
+      "detail": {
+        "pkg": "openai"
+      },
+      "hard": "sdk-openai"
+    },
+    {
+      "name": "sdk-genai",
+      "ok": true,
+      "ms": 122.69486299999998,
+      "detail": {
+        "pkg": "@google/genai"
+      },
+      "hard": "sdk-genai"
+    },
+    {
+      "name": "sdk-deepgram",
+      "ok": true,
+      "ms": 160.75942500000002,
+      "detail": {
+        "pkg": "@deepgram/sdk"
+      },
+      "hard": "sdk-deepgram"
+    },
+    {
+      "name": "sdk-soniox",
+      "ok": true,
+      "ms": 4.112245999999999,
+      "detail": {
+        "pkg": "@soniox/node"
+      },
+      "hard": "sdk-soniox"
+    },
+    {
+      "name": "sdk-gladia",
+      "ok": true,
+      "ms": 11.014471,
+      "detail": {
+        "pkg": "@gladiaio/sdk"
+      },
+      "hard": "sdk-gladia"
+    },
+    {
+      "name": "sdk-elevenlabs",
+      "ok": true,
+      "ms": 1987.9866889999998,
+      "detail": {
+        "pkg": "@elevenlabs/elevenlabs-js"
+      },
+      "hard": "sdk-elevenlabs"
+    },
+    {
+      "name": "sdk-assemblyai",
+      "ok": true,
+      "ms": 31.713561999999982,
+      "detail": {
+        "pkg": "assemblyai"
+      },
+      "hard": "sdk-assemblyai"
+    },
+    {
+      "name": "sdk-cartesia",
+      "ok": true,
+      "ms": 64.907862,
+      "detail": {
+        "pkg": "@cartesia/cartesia-js"
+      },
+      "hard": "sdk-cartesia"
+    },
+    {
+      "name": "sdk-azure-speech",
+      "ok": true,
+      "ms": 109.815998,
+      "detail": {
+        "pkg": "microsoft-cognitiveservices-speech-sdk"
+      },
+      "hard": "sdk-azure-speech"
+    },
+    {
+      "name": "sdk-google-tts",
+      "ok": true,
+      "ms": 235.85938900000002,
+      "detail": {
+        "pkg": "@google-cloud/text-to-speech"
+      },
+      "hard": "sdk-google-tts"
+    },
+    {
+      "name": "fastify",
+      "ok": true,
+      "ms": 183.85102199999997,
+      "detail": {},
+      "hard": null
+    },
+    {
+      "name": "hono",
+      "ok": true,
+      "ms": 58.135311999999985,
+      "detail": {},
+      "hard": null
+    }
+  ]
+}

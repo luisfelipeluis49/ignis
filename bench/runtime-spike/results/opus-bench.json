@@ -1,0 +1,81 @@
+[
+  {
+    "runtime": "node22",
+    "impl": "native",
+    "ok": true,
+    "usPerFrame": 11.205327100000003,
+    "trials": [
+      11.161683560000002, 11.198257699999996, 11.205327100000003, 11.209305840000008,
+      11.389116919999998
+    ],
+    "rss200DecodersMiB": 21.49609375
+  },
+  {
+    "runtime": "node22",
+    "impl": "opus-decoder",
+    "ok": true,
+    "usPerFrame": 18.30375782,
+    "trials": [18.2473126, 18.25578708, 18.30375782, 18.311975999999998, 18.68926065999999],
+    "rss200DecodersMiB": 22.80859375
+  },
+  {
+    "runtime": "node22",
+    "impl": "opusscript",
+    "ok": false,
+    "error": "TypeError: Cannot perform %TypedArray%.prototype.set on a detached ArrayBuffer"
+  },
+  {
+    "runtime": "deno",
+    "impl": "native",
+    "ok": true,
+    "usPerFrame": 11.225931179999998,
+    "trials": [
+      11.12168716, 11.204580080000007, 11.225931179999998, 11.229921940000004, 11.277532799999998
+    ],
+    "rss200DecodersMiB": 22.08984375
+  },
+  {
+    "runtime": "deno",
+    "impl": "opus-decoder",
+    "ok": true,
+    "usPerFrame": 18.649710459999987,
+    "trials": [
+      18.547150240000008, 18.612633779999996, 18.649710459999987, 18.650645640000004,
+      18.687861399999992
+    ],
+    "rss200DecodersMiB": 37.91015625
+  },
+  {
+    "runtime": "deno",
+    "impl": "opusscript",
+    "ok": false,
+    "error": "TypeError: Cannot perform %TypedArray%.prototype.set on a detached or out-of-bounds ArrayBuffer"
+  },
+  {
+    "runtime": "node24",
+    "impl": "native",
+    "ok": true,
+    "usPerFrame": 11.255651719999996,
+    "trials": [
+      11.173622600000002, 11.242811160000002, 11.255651719999996, 11.279097959999998,
+      11.289529139999996
+    ],
+    "rss200DecodersMiB": 20.6875
+  },
+  {
+    "runtime": "node24",
+    "impl": "opus-decoder",
+    "ok": true,
+    "usPerFrame": 18.242055639999997,
+    "trials": [
+      18.19970394, 18.20761736, 18.242055639999997, 18.336223760000003, 18.348280220000007
+    ],
+    "rss200DecodersMiB": 30.375
+  },
+  {
+    "runtime": "node24",
+    "impl": "opusscript",
+    "ok": false,
+    "error": "TypeError: Cannot perform %TypedArray%.prototype.set on a detached ArrayBuffer"
+  }
+]

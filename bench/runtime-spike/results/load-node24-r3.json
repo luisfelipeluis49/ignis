@@ -1,0 +1,40 @@
+{
+  "config": "node24",
+  "opus": "native",
+  "valid": true,
+  "invalidBecause": [],
+  "streams": 200,
+  "durationS": 300,
+  "windowStart": 1795575125662,
+  "windowEnd": 1795575425662,
+  "latencyMs": {
+    "n": 299999,
+    "p50": 0.4228019999573007,
+    "p95": 0.8014599999878556,
+    "p99": 4.163132999994559,
+    "max": 29.12207899999339
+  },
+  "sendLatenessMs": {
+    "n": 2999990,
+    "p50": 0.8566400000127032,
+    "p95": 1.578959999998915,
+    "p99": 1.8796730000176467,
+    "max": 36.741975000011735
+  },
+  "framesSent": 3299090,
+  "framesDecoded": 3299090,
+  "serverErrors": 0,
+  "lostEvents": 0,
+  "invalidEvents": 0,
+  "disconnects": 0,
+  "loadgenCpuPercent": 27.977732333333332,
+  "rssMiB": {
+    "median": 150.15625,
+    "min": 134.17578125,
+    "max": 153.9765625
+  },
+  "serverCpuPercent": 49.6219677792493,
+  "hostLoad1": 3.36,
+  "serverState": "false true",
+  "startedAt": "2026-11-25T02:52:05.662Z"
+}

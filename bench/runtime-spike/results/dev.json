@@ -1,0 +1,87 @@
+{
+  "typecheckMs": {
+    "node22 tsc --noEmit": {
+      "medianMs": 485,
+      "ok": true
+    },
+    "node24 tsc --noEmit": {
+      "medianMs": 478,
+      "ok": true
+    },
+    "deno check": {
+      "medianMs": 1205,
+      "ok": true
+    }
+  },
+  "tests": {
+    "node22 node:test": {
+      "medianMs": 214,
+      "ok": true
+    },
+    "node22 vitest": {
+      "medianMs": 515,
+      "ok": true
+    },
+    "node24 node:test": {
+      "medianMs": 213,
+      "ok": true
+    },
+    "node24 vitest": {
+      "medianMs": 487,
+      "ok": true
+    },
+    "deno test": {
+      "medianMs": 1153,
+      "ok": true
+    },
+    "deno vitest": {
+      "medianMs": 688,
+      "ok": true
+    }
+  },
+  "images": {
+    "node:22-slim": {
+      "inspectBytes": 227058766,
+      "listed": "227MB"
+    },
+    "node:24-slim": {
+      "inspectBytes": 230392369,
+      "listed": "230MB"
+    },
+    "denoland/deno:2.9.8": {
+      "inspectBytes": 174909675,
+      "listed": "175MB"
+    },
+    "t2spike-node22": {
+      "inspectBytes": 898698796,
+      "listed": "899MB"
+    },
+    "t2spike-node24": {
+      "inspectBytes": 902599727,
+      "listed": "903MB"
+    },
+    "t2spike-deno": {
+      "inspectBytes": 847117033,
+      "listed": "847MB"
+    },
+    "nodeModules": "827"
+  },
+  "coldStartMs": {
+    "node22": {
+      "dockerRunToHealth": 862.3647150000033,
+      "containerStartToListening": 605
+    },
+    "deno-ws": {
+      "dockerRunToHealth": 882.4138139999995,
+      "containerStartToListening": 635
+    },
+    "deno-serve": {
+      "dockerRunToHealth": 855.2926790000056,
+      "containerStartToListening": 605
+    },
+    "node24": {
+      "dockerRunToHealth": 827.6316400000069,
+      "containerStartToListening": 586
+    }
+  }
+}
