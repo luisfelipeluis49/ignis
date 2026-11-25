@@ -9,8 +9,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M0 Skeleton | built (not yet seen working) |
 | M1 It hears | built (not yet seen working) |
 | M2 It keeps the switch | built (no engine chosen) |
-| M3 It helps | building |
-| M4 It remembers | planned |
+| M3 It helps | built (not yet seen working) |
+| M4 It remembers | building |
 | M5 It practises | planned |
 | M6 It knows the company | planned |
 | M7 The room | planned |
@@ -48,6 +48,14 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 - **Never run:** any live vendor; live spend US$0.
 - **A human must:** record at least 3 hours and 300 switch points (10 or more recordings, both directions) with word times, languages and plausible translations; get written consent from everyone audible naming all five vendors, retention and how to withdraw; keep audio and labels out of the repository; provide the five keys; run a one-recording smoke test per engine with a small `--max-usd`; then the full run (estimated at about US$14 for five engines; the second ElevenLabs model adds to it, and the build cap is US$20) and record the engine as a decision.
 - **Open:** strict or accent-insensitive recall decides? (the report withholds a recommendation when they disagree).
+
+## M3 It helps
+
+- **Built:** gate and quiet rules (`services/core/src/intelligence/`), model adapters for Anthropic, Google and OpenAI (`src/models/`), fast path wiring, desktop cards with feedback buttons, text benchmark and bake-off runner (`bench/text/`), frozen fixtures.
+- **Demo:** `scripts/demo-m3.sh` (scripted judge; both demo sentences, the other six cases, 10 minutes of ordinary talk). `scripts/bench.sh text`.
+- **Measured with a scripted judge only:** visible cases 209/209 (the rules were written seeing these); held-out 83/91, precision 93%, recall 85%, 1 card on 44 silent cases. The judge answers are scripted, so these measure the gate and rules, not product accuracy. **No live model has run**: judge quality, latency and the real card rate are unknown.
+- **A human must:** choose the judge by bake-off (keys, zero-retention or paid terms confirmed, subprocessors listed); write the 200 real moments for the benchmark (16.2); review the word lists, false friends and asking patterns; then try the two demo sentences and 10 minutes of ordinary talk in a real call (this also needs the M2 recogniser choice, since an engine that translates "adiar" away makes the hint impossible).
+- **Open:** a switched word at the very end of a sentence waits for the final (no pause data from the client reaches the gate), slower than 16.3's target; stale judge calls are discarded but not aborted; no `candidates` cards; held-out failures listed in the benchmark report.
 
 ## Open questions
 
