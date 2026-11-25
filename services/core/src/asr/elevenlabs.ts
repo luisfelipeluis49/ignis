@@ -131,8 +131,9 @@ export class ElevenLabsAsr extends SocketAsr {
     query.set("audio_format", "pcm_16000");
     query.set("include_timestamps", "true");
     query.set("include_language_detection", "true");
-    query.set("commit_strategy", "vad");
-    query.set("vad_silence_threshold_secs", "0.5");
+    // The default, said here: a sentence ends when `flush` commits it. A client sends only
+    // speech, so the server's own silence detection would rarely hear a sentence end.
+    query.set("commit_strategy", "manual");
     if (this.model === "scribe_v3_live") query.set("multilang_mode", "true");
     if (this.zeroRetention) query.set("enable_logging", "false");
     let chars = 0;

@@ -508,7 +508,7 @@ describe("elevenlabs adapter", () => {
       audio_format: "pcm_16000",
       include_timestamps: "true",
       include_language_detection: "true",
-      commit_strategy: "vad",
+      commit_strategy: "manual",
     });
     expect(url.searchParams.getAll("keyterms")).toEqual(["Ignis", SENTINEL]);
     for (const absent of ["language_code", "multilang_mode", "enable_logging"])
@@ -518,6 +518,7 @@ describe("elevenlabs adapter", () => {
     const many = Array.from({ length: 60 }, (_, i) => `term${i}`);
     await open(new ElevenLabsAsr(live), many);
     const query = (await server.nth(1)).url.searchParams;
+    expect(query.has("vad_silence_threshold_secs")).toBe(false);
     expect(query.get("multilang_mode")).toBe("true");
     expect(query.get("enable_logging")).toBe("false");
     expect(query.getAll("keyterms")).toHaveLength(50);
