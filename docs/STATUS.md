@@ -27,4 +27,4 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 ## Open questions
 
-1. **Node 22 LTS end of life.** `AGENTS.md` 10.1 names Node.js 22 LTS. To be verified: its support ends around April 2027, while Node 24 is the newer LTS line. M0 is built on the spec's choice until a human answers.
+1. **Node 22 LTS end of life.** `AGENTS.md` 10.1 names Node.js 22 LTS. Its end of life is 2027-04-30; Node 24 LTS is supported until 2028-04-30 (source: github.com/nodejs/Release, checked 2026-11-24). M0 is built on the spec's choice until a human answers.
