@@ -7,6 +7,10 @@ fn main() {
         "stop_session",
         "get_status",
         "send_feedback",
+        "get_words",
+        "get_reports",
+        "get_report",
+        "get_digest",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

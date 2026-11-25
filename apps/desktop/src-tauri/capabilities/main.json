@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "All the panel may do: listen to the shell's events and call its six commands.",
+  "description": "All the panel may do: listen to the shell's events and call its ten commands.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -11,6 +11,10 @@
     "allow-start-session",
     "allow-stop-session",
     "allow-get-status",
-    "allow-send-feedback"
+    "allow-send-feedback",
+    "allow-get-words",
+    "allow-get-reports",
+    "allow-get-report",
+    "allow-get-digest"
   ]
 }

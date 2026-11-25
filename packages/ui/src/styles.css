@@ -242,3 +242,37 @@ button.primary {
   margin-right: 6px;
   font-weight: 600;
 }
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.views [aria-current="page"] {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.row.between {
+  justify-content: space-between;
+}
+
+.review,
+.report,
+.report section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.review ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}

@@ -9,15 +9,18 @@ use std::thread;
 
 use ignis_capture::platform::{output_choice, CallApp, CallEvent, CaptureError, SourceKind};
 use ignis_capture::{
-    check_server_url, ConnectionState, Event, SessionConfig, StartError, StopCause, StopReason,
-    Token, Warning,
+    check_server_url, ConnectionState, Event, FetchError, SessionConfig, StartError, StopCause,
+    StopReason, Token, Warning,
 };
-use ignis_contracts::{AudioSource, ErrorBody, ServerEvent};
+use ignis_contracts::{
+    AudioSource, Digest, ErrorBody, Report, ReportsPage, ServerEvent, WordsPage,
+};
+use serde::de::DeserializeOwned;
 
 use crate::engine::{Attempt, Engine, Running};
 use crate::ui::{
-    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, FeedbackRequest, ShellStatus,
-    SignInRequest, StartRequest, UiEvent,
+    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, FeedbackRequest,
+    ReportRequest, ReportsRequest, ShellStatus, SignInRequest, StartRequest, UiEvent, WordsRequest,
 };
 use crate::vault::{Credentials, Vault};
 
@@ -328,6 +331,80 @@ impl Controller {
             Some(running) if running.feedback(request.intervention_id, request.verdict) => Ok(()),
             _ => Err(error("not_ready")),
         }
+    }
+
+    /// The person's own words, newest first (13.5, D-012). Held nowhere here.
+    pub fn words(&self, request: WordsRequest) -> Result<WordsPage, ErrorBody> {
+        let state = request
+            .state
+            .and_then(|state| serde_json::to_value(state).ok());
+        let mut query = Vec::new();
+        if let Some(state) = state.as_ref().and_then(|value| value.as_str()) {
+            query.push(("state", state));
+        }
+        if let Some(cursor) = &request.cursor {
+            query.push(("cursor", cursor.as_str()));
+        }
+        self.read(&["me", "words"], &query)
+    }
+
+    pub fn reports(&self, request: ReportsRequest) -> Result<ReportsPage, ErrorBody> {
+        let query: Vec<_> = request
+            .cursor
+            .iter()
+            .map(|cursor| ("cursor", cursor.as_str()))
+            .collect();
+        self.read(&["me", "reports"], &query)
+    }
+
+    pub fn report(&self, request: ReportRequest) -> Result<Report, ErrorBody> {
+        let id = request.report_id.as_str();
+        // An id is one path segment; `.` and `..` would name another path.
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+        if id.is_empty() || !id.chars().all(plain) {
+            return Err(error("not_found"));
+        }
+        self.read(&["me", "reports", id], &[])
+    }
+
+    /// This week's digest.
+    pub fn digest(&self) -> Result<Digest, ErrorBody> {
+        self.read(&["me", "digest"], &[])
+    }
+
+    fn signed_in_as(&self) -> Option<Credentials> {
+        self.with_credentials().credentials.clone().flatten()
+    }
+
+    /// A read with the token, which stays on this side. A reply that arrives after a sign-out, or
+    /// after another sign-in, is not handed on.
+    fn read<T: DeserializeOwned>(
+        &self,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<T, ErrorBody> {
+        let Some(asked) = self.signed_in_as() else {
+            return Err(error("unauthorized"));
+        };
+        let reply = self
+            .engine
+            .fetch(&asked.server_url, &asked.token, segments, query);
+        if self
+            .signed_in_as()
+            .is_none_or(|now| now.token != asked.token)
+        {
+            return Err(error("unauthorized"));
+        }
+        let body = reply.map_err(|failure| {
+            error(match failure {
+                FetchError::Unauthorized => "unauthorized",
+                FetchError::Forbidden => "forbidden",
+                FetchError::NotFound => "not_found",
+                FetchError::Unreachable => "server_unreachable",
+                FetchError::Rejected => "internal",
+            })
+        })?;
+        serde_json::from_slice(&body).map_err(|_| error("internal"))
     }
 
     /// Safe at any time. Returns once every device is released and nothing more will be sent.

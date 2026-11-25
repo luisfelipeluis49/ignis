@@ -1,13 +1,17 @@
 // A shell that captures nothing, for tests and for running the UI in a browser.
+import type { Digest, LearningEvent, Report, ReportsPage, WordsPage } from "@ignis/contracts";
 import type {
   BridgeEvent,
   BridgeListener,
   FeedbackRequest,
   IgnisBridge,
+  ReportRequest,
+  ReportsRequest,
   ShellStatus,
   SignInRequest,
   StartRequest,
   Unsubscribe,
+  WordsRequest,
 } from "./bridge.ts";
 import { IDLE_CAPTURE } from "./bridge.ts";
 
@@ -18,7 +22,80 @@ export type FakeCall =
   | { command: "stop" }
   | { command: "feedback"; request: FeedbackRequest };
 
+export type FakeFetch =
+  | { command: "words"; request: WordsRequest }
+  | { command: "reports"; request: ReportsRequest }
+  | { command: "report"; request: ReportRequest }
+  | { command: "digest" };
+
+/** What the fake server holds for the person. Tests may change it at any time. */
+export interface FakeData {
+  words: LearningEvent[];
+  reports: Report[];
+  digest: Digest;
+}
+
+const NO_DATA: FakeData = {
+  words: [],
+  reports: [],
+  digest: { week: "2026-W48", meetings: 0, words_needed: [], moved: [], encouragement: "" },
+};
+
+const DEMO_DATA: FakeData = {
+  words: [
+    {
+      learning_event_id: "le_demo",
+      user_id: "usr_demo",
+      language: "en",
+      expression: "postpone",
+      meaning: "adiar",
+      first_signal: "code_switch",
+      learning_state: "DISCOVERED",
+      state_history: [{ learning_state: "DISCOVERED", at: "2026-11-24T16:00:04.700Z" }],
+      moments: 1,
+    },
+  ],
+  reports: [
+    {
+      report_id: "rep_demo",
+      session_id: "ses_demo",
+      created_at: "2026-11-24T17:00:00.000Z",
+      body: {
+        my_sentences: [
+          {
+            segment_id: "seg_demo",
+            text: "I finish the slides yesterday.",
+            better: "I finished the slides yesterday.",
+            topic: "verb_tense",
+          },
+        ],
+        mistakes: [
+          {
+            kind: "grammar",
+            topic: "verb_tense",
+            said: "I finish the slides yesterday.",
+            better: "I finished the slides yesterday.",
+            why: 'Com "yesterday" o verbo vai para o passado: finished.',
+            count: 1,
+          },
+        ],
+        words_needed: [{ expression: "postpone", meaning: "adiar", times: 1 }],
+        went_well: ["Você explicou o bloqueio com clareza."],
+        focus_next: "Passado dos verbos regulares.",
+      },
+    },
+  ],
+  digest: {
+    week: "2026-W48",
+    meetings: 1,
+    words_needed: [{ expression: "postpone", meaning: "adiar", times: 1 }],
+    moved: [{ expression: "postpone", language: "en", from: null, to: "DISCOVERED" }],
+    encouragement: 'Você pediu "postpone" esta semana.',
+  },
+};
+
 export interface FakeBridgeOptions {
+  data?: Partial<FakeData>;
   status?: Partial<ShellStatus>;
   /** Plays a sample call and sample sentences, for looking at the UI by hand. */
   demo?: boolean;
@@ -31,6 +108,9 @@ const DEMO_LINES = [
 
 export class FakeBridge implements IgnisBridge {
   readonly calls: FakeCall[] = [];
+  /** Reads, apart from the commands in `calls`. */
+  readonly fetches: FakeFetch[] = [];
+  readonly data: FakeData;
   private readonly listeners = new Set<BridgeListener>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly demo: boolean;
@@ -39,6 +119,7 @@ export class FakeBridge implements IgnisBridge {
 
   constructor(options: FakeBridgeOptions = {}) {
     this.demo = options.demo ?? false;
+    this.data = { ...(this.demo ? DEMO_DATA : NO_DATA), ...options.data };
     this.state = {
       signed_in: false,
       server_url: null,
@@ -112,6 +193,36 @@ export class FakeBridge implements IgnisBridge {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  async words(request: WordsRequest): Promise<WordsPage> {
+    this.fetches.push({ command: "words", request });
+    const items = this.data.words.filter(
+      (word) => !request.state || word.learning_state === request.state,
+    );
+    return { items, next_cursor: null };
+  }
+
+  async reports(request: ReportsRequest): Promise<ReportsPage> {
+    this.fetches.push({ command: "reports", request });
+    const items = this.data.reports.map(({ report_id, session_id, created_at }) => ({
+      report_id,
+      session_id,
+      created_at,
+    }));
+    return { items, next_cursor: null };
+  }
+
+  async report(request: ReportRequest): Promise<Report> {
+    this.fetches.push({ command: "report", request });
+    const found = this.data.reports.find((report) => report.report_id === request.report_id);
+    if (!found) throw { code: "not_found", message: "" };
+    return found;
+  }
+
+  async digest(): Promise<Digest> {
+    this.fetches.push({ command: "digest" });
+    return this.data.digest;
   }
 
   private demoCard(): void {

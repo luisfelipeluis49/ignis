@@ -7,7 +7,8 @@ use std::sync::Arc;
 use ignis_capture::contracts::FeedbackVerdict;
 use ignis_capture::platform::{default_output_device_id, AudioSource, SourceKind};
 use ignis_capture::{
-    desktop_sources, Event, SessionConfig, SessionHandle, StartError, StopReason, Stopper,
+    desktop_sources, Event, FetchError, SessionConfig, SessionHandle, StartError, StopReason,
+    Stopper, Token,
 };
 
 /// A started session.
@@ -38,6 +39,15 @@ pub trait Attempt: Send + Sync {
 pub trait Engine: Send + Sync {
     fn attempt(&self) -> Arc<dyn Attempt>;
     fn default_output_device(&self) -> Option<String>;
+
+    /// One read of the person's own data (13.5). Blocks.
+    fn fetch(
+        &self,
+        server_url: &str,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Vec<u8>, FetchError>;
 }
 
 /// The real devices of this machine.
@@ -50,6 +60,16 @@ impl Engine for Desktop {
 
     fn default_output_device(&self) -> Option<String> {
         default_output_device_id()
+    }
+
+    fn fetch(
+        &self,
+        server_url: &str,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Vec<u8>, FetchError> {
+        ignis_capture::fetch(server_url, Token::new(token), segments, query)
     }
 }
 

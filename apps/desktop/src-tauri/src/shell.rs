@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ignis_capture::platform::{default_call_detector, CallWatcher};
 use ignis_capture::StopReason;
-use ignis_contracts::ErrorBody;
+use ignis_contracts::{Digest, ErrorBody, Report, ReportsPage, WordsPage};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -18,7 +18,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
 use crate::controller::{Controller, Sink};
 use crate::engine::Desktop;
 use crate::ui::{
-    error, names, CapturePhase, FeedbackRequest, ShellStatus, SignInRequest, StartRequest, UiEvent,
+    error, names, CapturePhase, FeedbackRequest, ReportRequest, ReportsRequest, ShellStatus,
+    SignInRequest, StartRequest, UiEvent, WordsRequest,
 };
 use crate::vault::Keychain;
 
@@ -68,6 +69,35 @@ async fn send_feedback(
     request: FeedbackRequest,
 ) -> Result<(), ErrorBody> {
     blocking(controller, move |c| c.feedback(request)).await?
+}
+
+#[tauri::command]
+async fn get_words(
+    controller: State<'_, Shared>,
+    request: WordsRequest,
+) -> Result<WordsPage, ErrorBody> {
+    blocking(controller, move |c| c.words(request)).await?
+}
+
+#[tauri::command]
+async fn get_reports(
+    controller: State<'_, Shared>,
+    request: ReportsRequest,
+) -> Result<ReportsPage, ErrorBody> {
+    blocking(controller, move |c| c.reports(request)).await?
+}
+
+#[tauri::command]
+async fn get_report(
+    controller: State<'_, Shared>,
+    request: ReportRequest,
+) -> Result<Report, ErrorBody> {
+    blocking(controller, move |c| c.report(request)).await?
+}
+
+#[tauri::command]
+async fn get_digest(controller: State<'_, Shared>) -> Result<Digest, ErrorBody> {
+    blocking(controller, |c| c.digest()).await?
 }
 
 #[tauri::command]
@@ -215,7 +245,11 @@ pub fn run() {
             start_session,
             stop_session,
             get_status,
-            send_feedback
+            send_feedback,
+            get_words,
+            get_reports,
+            get_report,
+            get_digest
         ])
         .setup(move |app| {
             let (queue, events) = channel();
