@@ -1,0 +1,152 @@
+// A ModelPort over one vendor and, optionally, a second one (AGENTS.md 10.3). The fallback is
+// asked when the first is slow (the same text then goes to both vendors) or fails; the first
+// valid answer wins and the other request is aborted. `deadlineMs` is a time budget from the
+// call, not an instant: after it the answer is null.
+import type { Card } from "@ignis/contracts";
+import { BaseModel, type CardOptions } from "./base.ts";
+import { createModelLog, type ModelLog } from "./log.ts";
+import type { Completion, Provider, Reply } from "./provider.ts";
+import {
+  explainCompletion,
+  judgeCompletion,
+  type Parsed,
+  parseExplain,
+  parseJudge,
+  parseSuggest,
+  suggestCompletion,
+} from "./tasks.ts";
+import type { ExplainRequest, JudgeRequest, JudgeResult, SuggestRequest } from "./types.ts";
+
+export interface HedgedOptions extends CardOptions {
+  primary: Provider;
+  fallback?: Provider | null;
+  log?: ModelLog;
+  /** How long the primary has before the fallback is also asked; at most half the deadline. */
+  hedgeAfterMs?: number;
+  /** `suggest` has no deadline in the port. */
+  suggestTimeoutMs?: number;
+}
+
+// The judge's p95 target (16.3). Not measured: the bake-off sets it.
+const HEDGE_AFTER_MS = 900;
+const SUGGEST_TIMEOUT_MS = 5000;
+
+export class HedgedModel extends BaseModel {
+  readonly #primary: Provider;
+  readonly #fallback: Provider | null;
+  readonly #log: ModelLog;
+  readonly #hedgeAfterMs: number;
+  readonly #suggestTimeoutMs: number;
+
+  constructor(options: HedgedOptions) {
+    super(options);
+    this.#primary = options.primary;
+    this.#fallback = options.fallback ?? null;
+    this.#log = options.log ?? createModelLog();
+    this.#hedgeAfterMs = options.hedgeAfterMs ?? HEDGE_AFTER_MS;
+    this.#suggestTimeoutMs = options.suggestTimeoutMs ?? SUGGEST_TIMEOUT_MS;
+  }
+
+  async judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null> {
+    const request = judgeCompletion(req);
+    const answer = await this.#race(request, parseJudge, deadlineMs, req.segment_id);
+    return answer?.value ?? null;
+  }
+
+  async explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null> {
+    const request = explainCompletion(req);
+    const answer = await this.#race(request, parseExplain, deadlineMs, req.segment_id);
+    return answer && this.card(req, answer.value);
+  }
+
+  async suggest(req: SuggestRequest): Promise<string | null> {
+    const request = suggestCompletion(req);
+    const budget = this.#suggestTimeoutMs;
+    const answer = await this.#race(request, parseSuggest, budget, req.segment_id);
+    return answer?.value ?? null;
+  }
+
+  #race<T>(
+    request: Completion,
+    parse: (text: string) => Parsed<T>,
+    deadlineMs: number,
+    segmentId: string,
+  ): Promise<Parsed<T>> {
+    const { task } = request;
+    const started = performance.now();
+    const since = (at: number) => Math.round(performance.now() - at);
+    if (!(deadlineMs > 0)) {
+      this.#log("model_result", { task, segment_id: segmentId, outcome: "timeout", ms: 0 });
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      const running = new Set<AbortController>();
+      let unused = this.#fallback;
+      let done = false;
+
+      const finish = (answer: Parsed<T>, outcome: string, winner?: Provider) => {
+        if (done) return;
+        done = true;
+        clearTimeout(deadline);
+        clearTimeout(hedge);
+        // The reason becomes the outcome of the call that is cut short.
+        for (const controller of running)
+          controller.abort(outcome === "timeout" ? "timeout" : "lost");
+        this.#log("model_result", {
+          task,
+          segment_id: segmentId,
+          outcome,
+          ms: since(started),
+          vendor: winner?.vendor,
+          model: winner?.model,
+        });
+        resolve(answer);
+      };
+
+      const attempt = async (provider: Provider, role: "primary" | "fallback") => {
+        const controller = new AbortController();
+        running.add(controller);
+        const at = performance.now();
+        let reply: Reply | null = null;
+        try {
+          reply = await provider.complete(request, controller.signal);
+        } catch {
+          // Aborted, or a fault of ours; the error is not logged, as it could quote the text.
+        }
+        running.delete(controller);
+        const answer = reply?.ok ? parse(reply.text) : null;
+        let outcome = "ok";
+        if (!answer) {
+          if (controller.signal.aborted) outcome = String(controller.signal.reason);
+          else if (!reply) outcome = "error";
+          else outcome = reply.ok ? "invalid_output" : reply.failure;
+        }
+        this.#log("model_call", {
+          task,
+          segment_id: segmentId,
+          vendor: provider.vendor,
+          model: provider.model,
+          role,
+          outcome,
+          status: reply?.status,
+          ms: since(at),
+          ...reply?.usage,
+        });
+        if (done) return;
+        if (answer) finish(answer, "ok", provider);
+        else if (unused) askFallback();
+        else if (running.size === 0) finish(null, "failed");
+      };
+
+      const askFallback = () => {
+        const provider = unused;
+        unused = null;
+        if (provider && !done) void attempt(provider, "fallback");
+      };
+
+      const deadline = setTimeout(() => finish(null, "timeout"), deadlineMs);
+      const hedge = setTimeout(askFallback, Math.min(this.#hedgeAfterMs, deadlineMs / 2));
+      void attempt(this.#primary, "primary");
+    });
+  }
+}
