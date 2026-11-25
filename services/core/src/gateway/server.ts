@@ -1,20 +1,20 @@
-// HTTP API and socket upgrade (AGENTS.md 13.1, 13.5). Fastify's own logger stays off: it would
-// log raw URLs and error messages, which can quote what a client sent.
+// HTTP API and socket upgrade (AGENTS.md 13.1, 13.5) on Bun.serve. Nothing here may let Bun print
+// a request or an error: development mode is off and every failure is logged by code only.
 import { STATUS_CODES } from "node:http";
-import type { Duplex } from "node:stream";
 import { type DevSayRequest, type ErrorBody, validateDevSayRequest } from "@ignis/contracts";
-import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import { WebSocketServer } from "ws";
 import type { AsrAdapter } from "../asr/types.ts";
-import { bearer, type Identity } from "../auth.ts";
+import { bearer } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { Dependencies } from "../storage/ready.ts";
-import { Sessions } from "./sessions.ts";
+import { type Connection, type Session, Sessions } from "./sessions.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
+/** Bun's own limit answers without our error body, so it is only the backstop. */
+const HARD_BODY_BYTES = 1024 * 1024;
 /** A 20 ms Opus packet and a client message are both far smaller than this. */
 const MAX_SOCKET_MESSAGE_BYTES = 8 * 1024;
+const HTTP_IDLE_SECONDS = 72;
 
 export interface GatewayOptions {
   env: IgnisEnv;
@@ -22,6 +22,11 @@ export interface GatewayOptions {
   dependencies: Pick<Dependencies, "check">;
   asr: AsrAdapter;
   log: Log;
+}
+
+interface SocketData {
+  session: Session;
+  connection?: Connection;
 }
 
 const BAD_REQUEST: ErrorBody = { code: "bad_request", message: "the request is not valid" };
@@ -39,145 +44,248 @@ const errorBody = (status: number): ErrorBody => ERRORS[status] ?? BAD_REQUEST;
 
 const HOST_HEADER = /^([A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(:\d{1,5})?$/;
 
-function refuse(socket: Duplex, status: number): void {
-  const body = JSON.stringify(errorBody(status));
-  socket.end(
-    `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Type: application/json\r\n` +
-      `Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
-  );
+const fail = (status: number) => Response.json(errorBody(status), { status });
+const empty = (status: number) => new Response(null, { status });
+
+const refuse = (status: number) =>
+  Response.json(errorBody(status), {
+    status,
+    statusText: STATUS_CODES[status] ?? "",
+    headers: { connection: "close" },
+  });
+
+/** `req.url` is only a path when the Host header cannot form a URL, so it is split by hand. */
+function target(url: string): { path: string; query: URLSearchParams } {
+  const rest = url.startsWith("/") ? url : url.replace(/^[a-z]+:\/\/[^/]*/i, "");
+  const mark = rest.indexOf("?");
+  return {
+    path: mark < 0 ? rest : rest.slice(0, mark),
+    query: new URLSearchParams(mark < 0 ? "" : rest.slice(mark + 1)),
+  };
+}
+
+/** The parsed JSON body (undefined when empty), or the status that refuses it. */
+async function readBody(request: Request): Promise<{ body: unknown } | { status: number }> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return { status: 413 };
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > MAX_BODY_BYTES) return { status: 413 };
+  const type = request.headers.get("content-type");
+  const json = type?.split(";")[0]?.trim().toLowerCase() === "application/json";
+  if (!json) return type === null && !bytes.byteLength ? { body: undefined } : { status: 415 };
+  // An empty body is allowed even when the client declares JSON.
+  if (!bytes.byteLength) return { body: undefined };
+  try {
+    return { body: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    // The parser's message quotes the input: it is discarded.
+    return { status: 400 };
+  }
+}
+
+interface Route {
+  method: "GET" | "POST";
+  /** The pattern is what gets logged, never the path a client sent. */
+  pattern: string;
+  handle(request: Request, id: string, body: unknown): Response | Promise<Response>;
+}
+
+function match(routes: Route[], method: string, path: string): { route: Route; id: string } | null {
+  const wanted = method === "HEAD" ? "GET" : method;
+  const parts = path.split("/");
+  for (const route of routes) {
+    if (route.method !== wanted) continue;
+    const pattern = route.pattern.split("/");
+    if (pattern.length !== parts.length) continue;
+    let id = "";
+    const fits = pattern.every((piece, i) => {
+      if (piece !== ":id") return piece === parts[i];
+      id = parts[i] ?? "";
+      return true;
+    });
+    if (fits) return { route, id };
+  }
+  return null;
 }
 
 export function createGateway(options: GatewayOptions) {
   const { env, signingKey, dependencies, log } = options;
   const sessions = new Sessions(options.asr, log);
-  const app = Fastify({ logger: false, bodyLimit: MAX_BODY_BYTES, forceCloseConnections: true });
 
-  const fail = (reply: FastifyReply, status: number) => reply.code(status).send(errorBody(status));
-
-  // An empty body is allowed even when the client declares JSON.
-  app.removeAllContentTypeParsers();
-  app.addContentTypeParser("application/json", { parseAs: "string" }, (_request, body, done) => {
-    if (body === "") return done(null, undefined);
-    try {
-      done(null, JSON.parse(body as string));
-    } catch {
-      // The parser's message quotes the input: it is replaced.
-      done(Object.assign(new Error("invalid JSON"), { statusCode: 400 }), undefined);
-    }
-  });
-
-  app.setErrorHandler((error, request, reply) => {
-    const given = (error as { statusCode?: number }).statusCode ?? 500;
-    const status = given >= 400 && given < 500 ? given : 500;
-    log("http_error", {
-      status,
-      code: errorCode(error),
-      route: request.routeOptions.url ?? "unknown",
-    });
-    return fail(reply, status);
-  });
-  app.setNotFoundHandler((_request, reply) => fail(reply, 404));
-  app.addHook("onResponse", async (request, reply) => {
-    const route = request.routeOptions.url;
-    // Health checks arrive every few seconds.
-    if (route === "/v1/health" && reply.statusCode === 200) return;
-    log("http", {
-      method: request.method,
-      route: route ?? "unknown",
-      status: reply.statusCode,
-      ms: Math.round(reply.elapsedTime),
-    });
-  });
+  const identify = (request: Request) =>
+    bearer(request.headers.get("authorization") ?? undefined, signingKey);
 
   // 13.5 defines no body for health, ready, stop or say: none is invented.
-  app.get("/v1/health", async (_request, reply) => reply.code(200).send());
-  app.get("/v1/ready", async (_request, reply) => {
-    try {
-      await dependencies.check();
-    } catch (error) {
-      log("not_ready", { code: errorCode(error) });
-      return fail(reply, 503);
-    }
-    return reply.code(200).send();
-  });
-
-  const identify = (request: FastifyRequest, reply: FastifyReply): Identity | null => {
-    const identity = bearer(request.headers.authorization, signingKey);
-    if (!identity) fail(reply, 401);
-    return identity;
-  };
-
-  app.post("/v1/sessions", async (request, reply) => {
-    const identity = identify(request, reply);
-    if (!identity) return reply;
-    // The body is empty: mode and profile come in session.start.
-    if (request.body !== undefined && JSON.stringify(request.body) !== "{}")
-      return fail(reply, 422);
-    const host = request.headers.host ?? "";
-    if (!HOST_HEADER.test(host)) return fail(reply, 400);
-    const session = sessions.create(identity);
-    log("session_created", {
-      session_id: session.id,
-      user_id: identity.user_id,
-      company_id: identity.company_id,
-    });
-    // Outside dev, TLS ends at the load balancer.
-    const scheme = env === "dev" ? "ws" : "wss";
-    const stream_url = `${scheme}://${host}/v1/stream?session=${session.id}`;
-    return reply.code(200).send({ session_id: session.id, stream_url });
-  });
-
-  app.post<{ Params: { id: string } }>("/v1/sessions/:id/stop", async (request, reply) => {
-    const identity = identify(request, reply);
-    if (!identity) return reply;
-    const session = sessions.find(request.params.id, identity);
-    if (typeof session === "number") return fail(reply, session);
-    sessions.stop(session);
-    log("session_stopped", { session_id: session.id });
-    return reply.code(204).send();
-  });
+  const routes: Route[] = [
+    { method: "GET", pattern: "/v1/health", handle: () => empty(200) },
+    {
+      method: "GET",
+      pattern: "/v1/ready",
+      handle: async () => {
+        try {
+          await dependencies.check();
+        } catch (error) {
+          log("not_ready", { code: errorCode(error) });
+          return fail(503);
+        }
+        return empty(200);
+      },
+    },
+    {
+      method: "POST",
+      pattern: "/v1/sessions",
+      handle: (request, _id, body) => {
+        const identity = identify(request);
+        if (!identity) return fail(401);
+        // The body is empty: mode and profile come in session.start.
+        if (body !== undefined && JSON.stringify(body) !== "{}") return fail(422);
+        const host = request.headers.get("host") ?? "";
+        if (!HOST_HEADER.test(host)) return fail(400);
+        const session = sessions.create(identity);
+        log("session_created", {
+          session_id: session.id,
+          user_id: identity.user_id,
+          company_id: identity.company_id,
+        });
+        // Outside dev, TLS ends at the load balancer.
+        const scheme = env === "dev" ? "ws" : "wss";
+        const stream_url = `${scheme}://${host}/v1/stream?session=${session.id}`;
+        return Response.json({ session_id: session.id, stream_url });
+      },
+    },
+    {
+      method: "POST",
+      pattern: "/v1/sessions/:id/stop",
+      handle: (request, id) => {
+        const identity = identify(request);
+        if (!identity) return fail(401);
+        const session = sessions.find(id, identity);
+        if (typeof session === "number") return fail(session);
+        sessions.stop(session);
+        log("session_stopped", { session_id: session.id });
+        return empty(204);
+      },
+    },
+  ];
 
   if (env === "dev") {
-    app.post<{ Params: { id: string } }>("/v1/dev/sessions/:id/say", async (request, reply) => {
-      const identity = identify(request, reply);
-      if (!identity) return reply;
-      const session = sessions.find(request.params.id, identity);
-      if (typeof session === "number") return fail(reply, session);
-      if (!validateDevSayRequest(request.body)) return fail(reply, 422);
-      const { text, speaker_user_id, source } = request.body as DevSayRequest;
-      const stream = session.connection?.fakeStream(source);
-      if (!stream) return fail(reply, 409);
-      // A line goes to its speaker's own socket only. Someone else's sentence has no socket here.
-      if (speaker_user_id === session.userId) stream.inject(text);
-      return reply.code(204).send();
+    routes.push({
+      method: "POST",
+      pattern: "/v1/dev/sessions/:id/say",
+      handle: (request, id, body) => {
+        const identity = identify(request);
+        if (!identity) return fail(401);
+        const session = sessions.find(id, identity);
+        if (typeof session === "number") return fail(session);
+        if (!validateDevSayRequest(body)) return fail(422);
+        const { text, speaker_user_id, source } = body as DevSayRequest;
+        const stream = session.connection?.fakeStream(source);
+        if (!stream) return fail(409);
+        // A line goes to its speaker's own socket only. A colleague's sentence on the microphone
+        // has no socket here. System audio is other people: whatever the request names as the
+        // speaker, it is not attributed (8.5) and reaches the session owner, who heard it.
+        if (source === "system" || speaker_user_id === session.userId) stream.inject(text);
+        return empty(204);
+      },
     });
   }
 
-  const wss = new WebSocketServer({
-    noServer: true,
-    perMessageDeflate: false,
-    maxPayload: MAX_SOCKET_MESSAGE_BYTES,
-  });
+  async function respond(request: Request, path: string): Promise<Response> {
+    const started = performance.now();
+    const found = match(routes, request.method, path);
+    const route = found?.route.pattern;
+    let response: Response;
+    try {
+      if (!found) response = fail(404);
+      else {
+        const read = request.method === "POST" ? await readBody(request) : { body: undefined };
+        if ("status" in read) {
+          log("http_error", {
+            status: read.status,
+            code: "bad_body",
+            route: route ?? "unknown",
+          });
+          response = fail(read.status);
+        } else {
+          response = await found.route.handle(request, safeDecode(found.id), read.body);
+        }
+      }
+    } catch (error) {
+      log("http_error", { status: 500, code: errorCode(error), route: route ?? "unknown" });
+      response = fail(500);
+    }
+    // Health checks arrive every few seconds.
+    if (route !== "/v1/health" || response.status !== 200) {
+      log("http", {
+        method: request.method,
+        route: route ?? "unknown",
+        status: response.status,
+        ms: Math.round(performance.now() - started),
+      });
+    }
+    return response;
+  }
 
-  app.server.on("upgrade", (request, socket, head) => {
-    socket.on("error", () => socket.destroy());
-    const url = URL.parse(request.url ?? "", "http://gateway");
-    if (url?.pathname !== "/v1/stream") return refuse(socket, 404);
-    const identity = bearer(request.headers.authorization, signingKey);
-    if (!identity) return refuse(socket, 401);
-    const session = sessions.find(url.searchParams.get("session") ?? "", identity);
-    if (typeof session === "number") return refuse(socket, session);
-    if (session.stopped) return refuse(socket, 409);
-    wss.handleUpgrade(request, socket, head, (ws) => {
-      // Listeners are attached synchronously: nothing the client sends is queued.
-      sessions.attach(session, ws);
-      log("socket_opened", { session_id: session.id });
+  function serve(hostname: string, port: number) {
+    return Bun.serve<SocketData>({
+      hostname,
+      port,
+      development: false,
+      idleTimeout: HTTP_IDLE_SECONDS,
+      maxRequestBodySize: HARD_BODY_BYTES,
+      fetch(request, server) {
+        const { path, query } = target(request.url);
+        if (!request.headers.has("upgrade")) return respond(request, path);
+        if (path !== "/v1/stream") return refuse(404);
+        const identity = identify(request);
+        if (!identity) return refuse(401);
+        const session = sessions.find(query.get("session") ?? "", identity);
+        if (typeof session === "number") return refuse(session);
+        if (session.stopped) return refuse(409);
+        return server.upgrade(request, { data: { session } }) ? undefined : refuse(400);
+      },
+      // Bun's default would print the error, with its message and source lines.
+      error(error) {
+        log("http_error", { status: 500, code: errorCode(error), route: "unknown" });
+        return fail(500);
+      },
+      websocket: {
+        perMessageDeflate: false,
+        // A larger message closes the socket (the client sees 1009).
+        maxPayloadLength: MAX_SOCKET_MESSAGE_BYTES,
+        open(socket) {
+          socket.data.connection = sessions.attach(socket.data.session, socket);
+          log("socket_opened", { session_id: socket.data.session.id });
+        },
+        message(socket, data) {
+          socket.data.connection?.receive(data);
+        },
+        close(socket, code) {
+          socket.data.connection?.closed(code);
+        },
+      },
     });
-  });
+  }
 
-  app.addHook("preClose", async () => {
-    for (const client of wss.clients) client.terminate();
-  });
+  let server: ReturnType<typeof serve> | undefined;
 
-  return { app, sessions };
+  return {
+    sessions,
+    /** Returns the port, which differs from the one asked for when that was 0. */
+    listen(hostname: string, port: number): number {
+      server = serve(hostname, port);
+      return server.port as number;
+    },
+    /** Closes every socket and connection at once. */
+    async close(): Promise<void> {
+      await server?.stop(true);
+    },
+  };
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }

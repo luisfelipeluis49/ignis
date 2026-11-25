@@ -12,7 +12,6 @@ import {
   validateServerEvent,
   validateSessionCreated,
 } from "@ignis/contracts";
-import WebSocket from "ws";
 import { signToken } from "../auth.ts";
 import { loadSigningKey } from "../config.ts";
 
@@ -72,9 +71,12 @@ step = "opening the socket";
 const socket = new WebSocket(stream_url, { headers: { authorization } });
 const send = (message: ClientMessage) => socket.send(JSON.stringify(message));
 
-socket.on("error", () => fail("the socket failed"));
-socket.on("close", () => fail(`the socket closed while ${step}`));
-socket.on("open", () => {
+let done = false;
+socket.addEventListener("error", () => fail("the socket failed"));
+socket.addEventListener("close", () => {
+  if (!done) fail(`the socket closed while ${step}`);
+});
+socket.addEventListener("open", () => {
   step = "waiting for session.state";
   send({
     type: "session.start",
@@ -87,8 +89,8 @@ socket.on("open", () => {
 });
 
 let injected = false;
-socket.on("message", async (data) => {
-  const event: unknown = JSON.parse(data.toString());
+socket.addEventListener("message", async ({ data }) => {
+  const event: unknown = JSON.parse(String(data));
   if (!validateServerEvent(event)) fail("the server sent an event that breaks the contract");
   const received = event as ServerEvent;
   if (received.type === "error") fail(`error event: ${received.payload.code}`);
@@ -101,9 +103,9 @@ socket.on("message", async (data) => {
       source,
     });
   }
-  if (received.type === "transcript.line") {
+  if (received.type === "transcript.line" && !done) {
+    done = true;
     console.log(JSON.stringify(received));
-    socket.removeAllListeners("close");
     send({ type: "session.stop", reason: "user" });
     await post(`/sessions/${encodeURIComponent(session_id)}/stop`);
     socket.close();

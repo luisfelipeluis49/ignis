@@ -14,7 +14,6 @@ import {
   validateClientMessage,
   validateServerEvent,
 } from "@ignis/contracts";
-import type { RawData, WebSocket } from "ws";
 import { FakeAsrStream } from "../asr/fake.ts";
 import type { AsrAdapter, AsrStream } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
@@ -23,8 +22,18 @@ import { errorCode, type Log } from "../log.ts";
 const LANGUAGE_PAIR = "en__pt-BR";
 const KEYTERMS = ["Ignis"];
 const CLOSE_REPLACED = 4001;
+const SOCKET_OPEN = 1;
+/** System audio carries other people, who are never identified by voice (8.5). */
+const OTHER_SPEAKER = { user_id: null, label: "Other speaker 1" };
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "")}`;
+
+/** What a connection needs of its socket. */
+export interface Socket {
+  readonly readyState: number;
+  send(data: string): unknown;
+  close(code?: number, reason?: string): void;
+}
 
 interface Capture {
   mode: SessionMode;
@@ -61,27 +70,34 @@ export class Connection {
   private starting = false;
   private readonly reported = new Set<string>();
   private readonly session: Session;
-  private readonly socket: WebSocket;
+  private readonly socket: Socket;
   private readonly context: Context;
 
-  constructor(session: Session, socket: WebSocket, context: Context) {
+  constructor(session: Session, socket: Socket, context: Context) {
     this.session = session;
     this.socket = socket;
     this.context = context;
-    socket.on("message", (data: RawData, isBinary: boolean) => {
-      if (session.connection !== this) return;
-      if (isBinary) this.frame(data as Buffer);
-      else void this.message(data.toString());
-    });
-    socket.on("close", () => {
-      this.endCapture();
-      if (session.connection === this) session.connection = null;
-      context.log("socket_closed", { session_id: session.id });
-    });
-    // ws closes the socket itself after a protocol error.
-    socket.on("error", (error) =>
-      context.log("socket_error", { session_id: session.id, code: errorCode(error) }),
-    );
+  }
+
+  /** A message from the socket: text is a client message, binary is an audio frame. */
+  receive(data: string | Buffer): void {
+    if (this.session.connection !== this) return;
+    // Nothing thrown here may reach Bun, which would print it.
+    const failed = (error: unknown) =>
+      this.context.log("socket_error", { session_id: this.session.id, code: errorCode(error) });
+    try {
+      if (typeof data === "string") this.message(data).catch(failed);
+      else this.frame(data);
+    } catch (error) {
+      failed(error);
+    }
+  }
+
+  /** The socket is gone, whoever closed it. Only the numeric close code is logged. */
+  closed(code: number): void {
+    this.endCapture();
+    if (this.session.connection === this) this.session.connection = null;
+    this.context.log("socket_closed", { session_id: this.session.id, code: String(code) });
   }
 
   get active(): boolean {
@@ -117,7 +133,7 @@ export class Connection {
   }
 
   private emit(event: Pick<ServerEvent, "type" | "payload">): void {
-    if (this.socket.readyState !== this.socket.OPEN) return;
+    if (this.socket.readyState !== SOCKET_OPEN) return;
     const envelope = {
       v: PROTOCOL_VERSION,
       event_id: newId("evt"),
@@ -206,7 +222,7 @@ export class Connection {
     this.starting = false;
     this.capture = { mode, profile, streams };
     this.reported.clear();
-    for (const stream of streams.values()) void this.transcribe(stream, generation);
+    for (const [source, stream] of streams) void this.transcribe(source, stream, generation);
     this.context.log("session_started", { session_id: this.session.id, count: streams.size });
     this.sendState("active", this.capture);
   }
@@ -226,9 +242,15 @@ export class Connection {
     });
   }
 
-  // transcript.line goes to the speaker's own socket only (13.2): every stream of this
-  // connection belongs to the session's user.
-  private async transcribe(stream: AsrStream, generation: number): Promise<void> {
+  // transcript.line goes to the session owner's socket only (13.2). A microphone is its owner
+  // (8.5). System audio is other people: their sentences are unattributed and not kept (8.4).
+  private async transcribe(
+    source: AudioSource,
+    stream: AsrStream,
+    generation: number,
+  ): Promise<void> {
+    const { userId } = this.session;
+    const speaker = source === "system" ? OTHER_SPEAKER : { user_id: userId, label: userId };
     try {
       for await (const result of stream.results()) {
         if (generation !== this.generation) return;
@@ -240,7 +262,7 @@ export class Connection {
           type: "transcript.line",
           payload: {
             segment_id: newId("seg"),
-            speaker: { user_id: this.session.userId, label: this.session.userId },
+            speaker,
             text: result.text,
             language: result.language,
             at: new Date().toISOString(),
@@ -284,9 +306,10 @@ export class Sessions {
   }
 
   /** One socket per session: a new one replaces the old one, which stops capturing. */
-  attach(session: Session, socket: WebSocket): void {
+  attach(session: Session, socket: Socket): Connection {
     session.connection?.replace();
     session.connection = new Connection(session, socket, this.context);
+    return session.connection;
   }
 
   stop(session: Session): void {

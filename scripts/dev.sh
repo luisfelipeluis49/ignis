@@ -20,13 +20,17 @@ export IGNIS_PG_PORT="${IGNIS_PG_PORT:-5432}"
 export IGNIS_VALKEY_PORT="${IGNIS_VALKEY_PORT:-6379}"
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-ignis}"
 
+# Node and corepack only run pnpm: the backend runs on the Bun that this installs.
 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install
+bun="$root/services/core/node_modules/.bin/bun"
+# No crash reports or telemetry from Bun.
+export DO_NOT_TRACK=1
 
 # Dev-only secrets: generated once, readable by this user only, never committed.
 umask 077
 mkdir -p "$state"
 if [[ ! -s "$state/signing-key" ]]; then
-  node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' >"$state/signing-key"
+  "$bun" --no-env-file -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' >"$state/signing-key"
 fi
 
 docker compose -f infra/compose.yaml up -d --wait
@@ -58,7 +62,7 @@ trap stop EXIT
 trap 'exit 0' INT TERM
 
 for service in gateway workers practice; do
-  node --experimental-strip-types "services/core/src/$service/main.ts" &
+  "$bun" --no-env-file --no-install "services/core/src/$service/main.ts" &
   pids+=($!)
 done
 

@@ -4,29 +4,25 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "bun": "1.4.5"
   },
   "scripts": {
-    "start": "node --experimental-strip-types src/gateway/main.ts",
-    "start:workers": "node --experimental-strip-types src/workers/main.ts",
-    "start:practice": "node --experimental-strip-types src/practice/main.ts",
-    "dev-token": "node --experimental-strip-types src/dev/token.ts",
+    "start": "bun --no-env-file --no-install src/gateway/main.ts",
+    "start:workers": "bun --no-env-file --no-install src/workers/main.ts",
+    "start:practice": "bun --no-env-file --no-install src/practice/main.ts",
+    "dev-token": "bun --no-env-file --no-install src/dev/token.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "bun --no-env-file --no-install test"
   },
   "dependencies": {
     "@ignis/contracts": "workspace:*",
-    "fastify": "5.12.8",
     "iovalkey": "0.4.0",
-    "pg": "8.23.1",
-    "ws": "8.23.0"
+    "pg": "8.23.1"
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
+    "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",
-    "@types/ws": "8.18.2",
-    "typescript": "7.0.2",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "bun": "1.4.5",
+    "typescript": "7.0.2"
   }
 }
