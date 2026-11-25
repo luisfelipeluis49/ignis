@@ -21,6 +21,11 @@ resource "aws_secretsmanager_secret" "session_signing_key" {
   description = "Key that signs session tokens"
 }
 
+resource "aws_secretsmanager_secret" "deepgram_api_key" {
+  name        = "${local.name}/DEEPGRAM_API_KEY"
+  description = "API key of the speech recogniser (Deepgram)"
+}
+
 # Used by ECS to pull the image, write logs and inject secrets.
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-execution"
@@ -44,6 +49,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
       Resource = [
         aws_secretsmanager_secret.database_url.arn,
         aws_secretsmanager_secret.session_signing_key.arn,
+        aws_secretsmanager_secret.deepgram_api_key.arn,
       ]
     }]
   })

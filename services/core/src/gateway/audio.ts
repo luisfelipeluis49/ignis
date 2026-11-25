@@ -2,13 +2,14 @@
 // buffers only until the recogniser has it.
 import { FRAME_DURATION_MS, FRAME_SAMPLE_RATE_HZ } from "@ignis/contracts";
 import { OpusDecoder } from "opus-decoder";
+import { withoutLibopusLines } from "../libopus.ts";
 
 const FRAME_SAMPLES = (FRAME_SAMPLE_RATE_HZ * FRAME_DURATION_MS) / 1000;
 /** A longer gap is not worth inventing. */
 export const MAX_CONCEALED_FRAMES = 5;
 /** libopus conceals a loss when given no packet. */
 const LOST = new Uint8Array(0);
-/** The library prints every corrupt packet, so a source that only sends those is tried rarely. */
+/** A source that only sends corrupt packets is tried rarely. */
 const FAILURES_BEFORE_BACKOFF = 10;
 const BACKOFF_FRAMES = 50;
 
@@ -52,10 +53,10 @@ export class SourceDecoder {
     const pcm: Uint8Array[] = [];
     // The library answers a loss with 120 ms: one frame of it stands for one missing frame.
     for (let i = 0; i < concealed; i++) {
-      const lost = this.decoder.decodeFrame(LOST).channelData[0];
+      const lost = this.decodeFrame(LOST).channelData[0];
       if (lost) pcm.push(pcm16(lost.subarray(0, FRAME_SAMPLES)));
     }
-    const decoded = this.decoder.decodeFrame(packet);
+    const decoded = this.decodeFrame(packet);
     const channel = decoded.channelData[0];
     if (decoded.errors.length || !channel?.length) {
       this.failures++;
@@ -65,6 +66,10 @@ export class SourceDecoder {
     this.previous = sequence;
     pcm.push(pcm16(channel));
     return { pcm, concealed };
+  }
+
+  private decodeFrame(packet: Uint8Array) {
+    return withoutLibopusLines(() => this.decoder.decodeFrame(packet));
   }
 
   free(): void {
