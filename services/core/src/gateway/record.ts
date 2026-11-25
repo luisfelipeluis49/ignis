@@ -89,7 +89,13 @@ export class SessionRecord {
   intervention(intervention: Intervention): void {
     if (this.finished) return;
     this.interventions.push(intervention);
-    this.publish({ ...this.base(), type: "intervention", intervention });
+    // Without the card's quoted words, which may be a colleague's: nothing stores them (8.4).
+    const { card } = intervention;
+    this.publish({
+      ...this.base(),
+      type: "intervention",
+      intervention: { ...intervention, card: card && { ...card, said: null, example: null } },
+    });
     // A suggestion repeats its hint's fields and teaches nothing by itself.
     if (intervention.card) this.hinted(intervention.segment_id);
   }
@@ -144,7 +150,8 @@ export class SessionRecord {
       mode: "meeting",
       ...DEV_LANGUAGES,
       proposals,
-      heard: heardBy(interventions),
+      // The user's own sentences only.
+      heard: heardBy(interventions).filter(([segment]) => own.has(segment)),
       sentences: [...own.values()],
       words_needed: [...needed.values()],
     });

@@ -148,3 +148,19 @@ describe("readiness", () => {
     },
   );
 });
+
+describe("token ids (D-011)", () => {
+  const key = "test-only-signing-key-0123456789abcdef";
+  const sign = (company_id: string, user_id: string) =>
+    signToken({ company_id, user_id, role: "member" }, key);
+
+  it("refuses ids that are not UUIDs", () => {
+    expect(verifyToken(sign("cmp_dev", identity.user_id), key)).toBeNull();
+    expect(verifyToken(sign(identity.company_id, "usr_ana"), key)).toBeNull();
+  });
+
+  it("reads a UUID in any case as lower case", () => {
+    const token = sign(identity.company_id.toUpperCase(), identity.user_id.toUpperCase());
+    expect(verifyToken(token, key)).toEqual(identity);
+  });
+});
