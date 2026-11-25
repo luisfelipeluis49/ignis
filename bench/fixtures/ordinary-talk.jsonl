@@ -1,0 +1,179 @@
+{"n": 1, "at_ms": 1500, "speaker": "colleague", "source": "system", "text": "Morning, Rafael. Can you hear me okay?", "language": "en"}
+{"n": 2, "at_ms": 4158, "speaker": "learner", "source": "mic", "text": "Yes, loud and clear. Good morning, Megan.", "language": "en"}
+{"n": 3, "at_ms": 7056, "speaker": "colleague", "source": "system", "text": "Great. How was your weekend?", "language": "en"}
+{"n": 4, "at_ms": 9655, "speaker": "learner", "source": "mic", "text": "Really good, thanks. We went to Florianópolis to see my cousins.", "language": "en"}
+{"n": 5, "at_ms": 13513, "speaker": "colleague", "source": "system", "text": "Oh nice, I've seen pictures. The beaches look amazing.", "language": "en"}
+{"n": 6, "at_ms": 17071, "speaker": "learner", "source": "mic", "text": "They are. Praia do Campeche was almost empty on Sunday.", "language": "en"}
+{"n": 7, "at_ms": 20539, "speaker": "colleague", "source": "system", "text": "I'm jealous. It rained in Denver the whole time.", "language": "en"}
+{"n": 8, "at_ms": 23977, "speaker": "learner", "source": "mic", "text": "Before we start, I'm using Ignis, a private language assistant. It doesn't record audio.", "language": "en"}
+{"n": 9, "at_ms": 29006, "speaker": "colleague", "source": "system", "text": "Sure, no problem. Thanks for telling me.", "language": "en"}
+{"n": 10, "at_ms": 31784, "speaker": "learner", "source": "mic", "text": "Cool. So, the agenda is the release, the bug list and the client call.", "language": "en"}
+{"n": 11, "at_ms": 36692, "speaker": "colleague", "source": "system", "text": "Sounds good. Let's start with the release.", "language": "en"}
+{"n": 12, "at_ms": 39350, "speaker": "learner", "source": "mic", "text": "The deploy went out on Friday evening without any rollback.", "language": "en"}
+{"n": 13, "at_ms": 43058, "speaker": "colleague", "source": "system", "text": "That's great. Any alerts over the weekend?", "language": "en"}
+{"n": 14, "at_ms": 46197, "speaker": "learner", "source": "mic", "text": "Only one, and it was a false alarm from the staging monitor.", "language": "en"}
+{"n": 15, "at_ms": 50325, "speaker": "colleague", "source": "system", "text": "Okay. Where are we in the sprint?", "language": "en"}
+{"n": 16, "at_ms": 53343, "speaker": "learner", "source": "mic", "text": "We are on day six of the sprint, and eleven tickets are done.", "language": "en"}
+{"n": 17, "at_ms": 57621, "speaker": "colleague", "source": "system", "text": "And the other ones?", "language": "en"}
+{"n": 18, "at_ms": 59709, "speaker": "learner", "source": "mic", "text": "Three are in review and two are still in the backlog.", "language": "en"}
+{"n": 19, "at_ms": 63928, "speaker": "colleague", "source": "system", "text": "Did the PR for the login screen get merged?", "language": "en"}
+{"n": 20, "at_ms": 67246, "speaker": "learner", "source": "mic", "text": "Yes, Thiago approved the PR this morning, so it is merged.", "language": "en"}
+{"n": 21, "at_ms": 71344, "speaker": "learner", "source": "mic", "text": "We also talked about it in the daily, before the reunião with design.", "language": "en"}
+{"n": 22, "at_ms": 75622, "speaker": "colleague", "source": "system", "text": "Was that the long reunião you mentioned last week?", "language": "en"}
+{"n": 23, "at_ms": 79060, "speaker": "learner", "source": "mic", "text": "No, this reunião was short, maybe fifteen minutes.", "language": "en"}
+{"n": 24, "at_ms": 82469, "speaker": "colleague", "source": "system", "text": "Good. I like short meetings.", "language": "en"}
+{"n": 25, "at_ms": 84707, "speaker": "learner", "source": "mic", "text": "Me too. After the standup I did a quick hotfix on the date picker.", "language": "en"}
+{"n": 26, "at_ms": 89615, "speaker": "colleague", "source": "system", "text": "Is the hotfix already in production?", "language": "en"}
+{"n": 27, "at_ms": 92003, "speaker": "learner", "source": "mic", "text": "Not yet, it goes with the next deploy on Wednesday.", "language": "en"}
+{"n": 28, "at_ms": 95711, "speaker": "colleague", "source": "system", "text": "Who is on call this week?", "language": "en"}
+{"n": 29, "at_ms": 98580, "speaker": "learner", "source": "mic", "text": "Camila is on call until Thursday, then João Pedro takes over.", "language": "en"}
+{"n": 30, "at_ms": 102438, "speaker": "colleague", "source": "system", "text": "Is João Pedro the one who moved to Curitiba?", "language": "en"}
+{"n": 31, "at_ms": 105996, "speaker": "learner", "source": "mic", "text": "Yes, he moved to Curitiba in September. He says it's cold.", "language": "en"}
+{"n": 32, "at_ms": 109734, "speaker": "colleague", "source": "system", "text": "And the Northwind account, who is handling that?", "language": "en"}
+{"n": 33, "at_ms": 112902, "speaker": "learner", "source": "mic", "text": "Larissa is handling Northwind, with some help from Priya.", "language": "en"}
+{"n": 34, "at_ms": 116581, "speaker": "colleague", "source": "system", "text": "Does Priya still work on the Atlas dashboard?", "language": "en"}
+{"n": 35, "at_ms": 119629, "speaker": "learner", "source": "mic", "text": "She does. Atlas is almost ready for the Brightline team.", "language": "en"}
+{"n": 36, "at_ms": 123457, "speaker": "colleague", "source": "system", "text": "Brightline asked about Atlas twice last week.", "language": "en"}
+{"n": 37, "at_ms": 126115, "speaker": "learner", "source": "mic", "text": "I saw that. Larissa sent them a short update on Friday.", "language": "en"}
+{"n": 38, "at_ms": 130093, "speaker": "colleague", "source": "system", "text": "Perfect. Did Sam from Austin reply about the API keys?", "language": "en"}
+{"n": 39, "at_ms": 134042, "speaker": "learner", "source": "mic", "text": "Sam replied last night. The new keys are in the vault.", "language": "en"}
+{"n": 40, "at_ms": 137900, "speaker": "colleague", "source": "system", "text": "Awesome.", "language": "en"}
+{"n": 41, "at_ms": 139298, "speaker": "learner", "source": "mic", "text": "For the export feature we need to, uh, postpone it to the next sprint.", "language": "en"}
+{"n": 42, "at_ms": 143846, "speaker": "colleague", "source": "system", "text": "That's fine. What's the reason?", "language": "en"}
+{"n": 43, "at_ms": 146204, "speaker": "learner", "source": "mic", "text": "The reason is, um, the file format changed on the client side.", "language": "en"}
+{"n": 44, "at_ms": 150693, "speaker": "learner", "source": "mic", "text": "So we have to, tipo, rewrite the parser, but only a small part.", "language": "en"}
+{"n": 45, "at_ms": 155091, "speaker": "colleague", "source": "system", "text": "How small are we talking?", "language": "en"}
+{"n": 46, "at_ms": 157569, "speaker": "learner", "source": "mic", "text": "I think it's, é, two days of work, maybe three.", "language": "en"}
+{"n": 47, "at_ms": 161037, "speaker": "colleague", "source": "system", "text": "Okay, three days is manageable.", "language": "en"}
+{"n": 48, "at_ms": 163396, "speaker": "learner", "source": "mic", "text": "And then Camila can, hmm, test it with the real files.", "language": "en"}
+{"n": 49, "at_ms": 167614, "speaker": "colleague", "source": "system", "text": "Do we have the real files?", "language": "en"}
+{"n": 50, "at_ms": 170122, "speaker": "learner", "source": "mic", "text": "Yes, they sent us, uh, around forty examples last month.", "language": "en"}
+{"n": 51, "at_ms": 173950, "speaker": "colleague", "source": "system", "text": "Um, let me check my notes. Right, forty-two.", "language": "en"}
+{"n": 52, "at_ms": 176878, "speaker": "learner", "source": "mic", "text": "Exactly, forty-two. Some of them are, like, really big.", "language": "en"}
+{"n": 53, "at_ms": 180317, "speaker": "colleague", "source": "system", "text": "How big is, you know, really big?", "language": "en"}
+{"n": 54, "at_ms": 183455, "speaker": "learner", "source": "mic", "text": "The biggest one is, ah, almost two hundred megabytes.", "language": "en"}
+{"n": 55, "at_ms": 186773, "speaker": "colleague", "source": "system", "text": "Wow. Okay, we should keep an eye on memory then.", "language": "en"}
+{"n": 56, "at_ms": 190601, "speaker": "learner", "source": "mic", "text": "I talked to the vendor, no, the supplier, about the invoice.", "language": "en"}
+{"n": 57, "at_ms": 194339, "speaker": "colleague", "source": "system", "text": "And what did they say?", "language": "en"}
+{"n": 58, "at_ms": 196698, "speaker": "learner", "source": "mic", "text": "They can give us a refund, sorry, a credit, on the next invoice.", "language": "en"}
+{"n": 59, "at_ms": 201456, "speaker": "colleague", "source": "system", "text": "A credit works for me.", "language": "en"}
+{"n": 60, "at_ms": 203694, "speaker": "learner", "source": "mic", "text": "The meeting with them is on Tuesday, I mean Thursday, at ten.", "language": "en"}
+{"n": 61, "at_ms": 208062, "speaker": "colleague", "source": "system", "text": "Thursday at ten, got it.", "language": "en"}
+{"n": 62, "at_ms": 210180, "speaker": "learner", "source": "mic", "text": "We need to increase the, the timeout, yes, the timeout on the upload.", "language": "en"}
+{"n": 63, "at_ms": 214699, "speaker": "colleague", "source": "system", "text": "What is it set to now?", "language": "en"}
+{"n": 64, "at_ms": 217567, "speaker": "learner", "source": "mic", "text": "It's thirty minutes. No, wait, thirty seconds.", "language": "en"}
+{"n": 65, "at_ms": 220345, "speaker": "colleague", "source": "system", "text": "Thirty seconds is very short for those files.", "language": "en"}
+{"n": 66, "at_ms": 223633, "speaker": "learner", "source": "mic", "text": "Right. I will change it to five minutes and add a retry, a retry button.", "language": "en"}
+{"n": 67, "at_ms": 228451, "speaker": "colleague", "source": "system", "text": "Good idea.", "language": "en"}
+{"n": 68, "at_ms": 230000, "speaker": "learner", "source": "mic", "text": "The logs show a leak, a memory leak, in the worker that reads the files.", "language": "en"}
+{"n": 69, "at_ms": 235298, "speaker": "colleague", "source": "system", "text": "Is that new?", "language": "en"}
+{"n": 70, "at_ms": 236996, "speaker": "learner", "source": "mic", "text": "It started two releases ago, or actually three, I checked the history.", "language": "en"}
+{"n": 71, "at_ms": 241364, "speaker": "colleague", "source": "system", "text": "When did you finish the load test?", "language": "en"}
+{"n": 72, "at_ms": 244022, "speaker": "learner", "source": "mic", "text": "I finish it yesterday in the afternoon.", "language": "en"}
+{"n": 73, "at_ms": 246921, "speaker": "colleague", "source": "system", "text": "How did it go?", "language": "en"}
+{"n": 74, "at_ms": 249249, "speaker": "learner", "source": "mic", "text": "It go well. The server handled five hundred users without problem.", "language": "en"}
+{"n": 75, "at_ms": 253107, "speaker": "colleague", "source": "system", "text": "Nice. Any slow endpoints?", "language": "en"}
+{"n": 76, "at_ms": 255315, "speaker": "learner", "source": "mic", "text": "Only one endpoint are slow, the search one.", "language": "en"}
+{"n": 77, "at_ms": 258243, "speaker": "colleague", "source": "system", "text": "Did you open a ticket?", "language": "en"}
+{"n": 78, "at_ms": 260602, "speaker": "learner", "source": "mic", "text": "Yes, I open a ticket and I put the graphs there.", "language": "en"}
+{"n": 79, "at_ms": 264820, "speaker": "colleague", "source": "system", "text": "Who should take it?", "language": "en"}
+{"n": 80, "at_ms": 266788, "speaker": "learner", "source": "mic", "text": "I think Thiago, because he have more experience with the database.", "language": "en"}
+{"n": 81, "at_ms": 270886, "speaker": "colleague", "source": "system", "text": "Agreed. Can you send me the graphs too?", "language": "en"}
+{"n": 82, "at_ms": 273814, "speaker": "learner", "source": "mic", "text": "Sure, I send you after this call.", "language": "en"}
+{"n": 83, "at_ms": 276713, "speaker": "colleague", "source": "system", "text": "Thanks. Anything else on performance?", "language": "en"}
+{"n": 84, "at_ms": 279311, "speaker": "learner", "source": "mic", "text": "Just that the informations on the dashboard are updating more fast now.", "language": "en"}
+{"n": 85, "at_ms": 283439, "speaker": "colleague", "source": "system", "text": "That's a nice improvement.", "language": "en"}
+{"n": 86, "at_ms": 285647, "speaker": "learner", "source": "mic", "text": "Só um segundo, o interfone está tocando.", "language": "pt-BR"}
+{"n": 87, "at_ms": 288305, "speaker": "learner", "source": "mic", "text": "Sorry, Megan, someone was at the door.", "language": "en"}
+{"n": 88, "at_ms": 291204, "speaker": "colleague", "source": "system", "text": "No worries, take your time.", "language": "en"}
+{"n": 89, "at_ms": 293802, "speaker": "learner", "source": "mic", "text": "Pronto, já voltei.", "language": "pt-BR"}
+{"n": 90, "at_ms": 295500, "speaker": "learner", "source": "mic", "text": "Okay, I'm back. It was a delivery.", "language": "en"}
+{"n": 91, "at_ms": 298518, "speaker": "colleague", "source": "system", "text": "Anything good?", "language": "en"}
+{"n": 92, "at_ms": 299826, "speaker": "learner", "source": "mic", "text": "Just a new keyboard. The old one had a broken key.", "language": "en"}
+{"n": 93, "at_ms": 303805, "speaker": "learner", "source": "mic", "text": "Mãe, estou em reunião, já falo com você.", "language": "pt-BR"}
+{"n": 94, "at_ms": 307213, "speaker": "learner", "source": "mic", "text": "Sorry again, my mom is visiting this week.", "language": "en"}
+{"n": 95, "at_ms": 310261, "speaker": "colleague", "source": "system", "text": "Ha, say hi to her for me.", "language": "en"}
+{"n": 96, "at_ms": 313279, "speaker": "learner", "source": "mic", "text": "I will. Ela mandou um oi também.", "language": "pt-BR"}
+{"n": 97, "at_ms": 315937, "speaker": "colleague", "source": "system", "text": "That's sweet. Okay, the client call.", "language": "en"}
+{"n": 98, "at_ms": 318566, "speaker": "learner", "source": "mic", "text": "Deixa eu abrir o documento aqui.", "language": "pt-BR"}
+{"n": 99, "at_ms": 321434, "speaker": "learner", "source": "mic", "text": "Yes, I have the document open now.", "language": "en"}
+{"n": 100, "at_ms": 324212, "speaker": "colleague", "source": "system", "text": "Wait, did you have lunch already? It's late there, right?", "language": "en"}
+{"n": 101, "at_ms": 328040, "speaker": "learner", "source": "mic", "text": "Not yet. My mom is making feijoada today.", "language": "en"}
+{"n": 102, "at_ms": 330968, "speaker": "colleague", "source": "system", "text": "Is that the bean stew?", "language": "en"}
+{"n": 103, "at_ms": 333327, "speaker": "learner", "source": "mic", "text": "Yes, black beans with pork, served with rice and farofa.", "language": "en"}
+{"n": 104, "at_ms": 337275, "speaker": "colleague", "source": "system", "text": "You told me about pão de queijo last time. I found a place that sells it.", "language": "en"}
+{"n": 105, "at_ms": 342483, "speaker": "learner", "source": "mic", "text": "Really? In Denver? Was the pão de queijo good?", "language": "en"}
+{"n": 106, "at_ms": 346041, "speaker": "colleague", "source": "system", "text": "It was great. I also tried a brigadeiro.", "language": "en"}
+{"n": 107, "at_ms": 348969, "speaker": "learner", "source": "mic", "text": "Brigadeiro is dangerous, you can't eat only one.", "language": "en"}
+{"n": 108, "at_ms": 352138, "speaker": "colleague", "source": "system", "text": "I ate four. Do you order lunch on apps there?", "language": "en"}
+{"n": 109, "at_ms": 356086, "speaker": "learner", "source": "mic", "text": "Sometimes on iFood, mostly on Fridays.", "language": "en"}
+{"n": 110, "at_ms": 358594, "speaker": "learner", "source": "mic", "text": "I pay with my Nubank card, and the company reimburses through Itaú.", "language": "en"}
+{"n": 111, "at_ms": 362962, "speaker": "colleague", "source": "system", "text": "My sister brought me Havaianas from her trip.", "language": "en"}
+{"n": 112, "at_ms": 365890, "speaker": "learner", "source": "mic", "text": "Havaianas are the official uniform of my home office.", "language": "en"}
+{"n": 113, "at_ms": 369329, "speaker": "colleague", "source": "system", "text": "Ha, good to know. I'll turn my camera off next time you stand up.", "language": "en"}
+{"n": 114, "at_ms": 374357, "speaker": "colleague", "source": "system", "text": "How is the team feeling about the deadline?", "language": "en"}
+{"n": 115, "at_ms": 377405, "speaker": "learner", "source": "mic", "text": "Camila always says devagar se vai ao longe, and then she ships first.", "language": "en"}
+{"n": 116, "at_ms": 382043, "speaker": "colleague", "source": "system", "text": "I like her already.", "language": "en"}
+{"n": 117, "at_ms": 383891, "speaker": "learner", "source": "mic", "text": "And Thiago wrote agora vai in the channel after the third attempt.", "language": "en"}
+{"n": 118, "at_ms": 388140, "speaker": "colleague", "source": "system", "text": "Did it actually go?", "language": "en"}
+{"n": 119, "at_ms": 390468, "speaker": "learner", "source": "mic", "text": "It did. The pipeline was green on the third attempt.", "language": "en"}
+{"n": 120, "at_ms": 394056, "speaker": "learner", "source": "mic", "text": "The sticker on his laptop says keep calm and blame the cache.", "language": "en"}
+{"n": 121, "at_ms": 398424, "speaker": "colleague", "source": "system", "text": "That's very accurate.", "language": "en"}
+{"n": 122, "at_ms": 400002, "speaker": "learner", "source": "mic", "text": "Larissa named the retro board o que deu certo, and we kept the name.", "language": "en"}
+{"n": 123, "at_ms": 404791, "speaker": "colleague", "source": "system", "text": "Fine by me, as long as the notes are in English.", "language": "en"}
+{"n": 124, "at_ms": 409009, "speaker": "colleague", "source": "system", "text": "Brightline wants two more reports by Friday.", "language": "en"}
+{"n": 125, "at_ms": 411787, "speaker": "learner", "source": "mic", "text": "Honestly, we need to learn how to say no to some of these requests.", "language": "en"}
+{"n": 126, "at_ms": 416695, "speaker": "colleague", "source": "system", "text": "True. I can push back on the second one.", "language": "en"}
+{"n": 127, "at_ms": 419893, "speaker": "learner", "source": "mic", "text": "That would help. I never know how to say it without sounding angry, so I write a draft first.", "language": "en"}
+{"n": 128, "at_ms": 426032, "speaker": "colleague", "source": "system", "text": "Drafts are smart. I can read it if you like.", "language": "en"}
+{"n": 129, "at_ms": 429980, "speaker": "learner", "source": "mic", "text": "Thanks. The new onboarding guide explains how to say what you need in a ticket.", "language": "en"}
+{"n": 130, "at_ms": 434918, "speaker": "colleague", "source": "system", "text": "Did Ben write that guide?", "language": "en"}
+{"n": 131, "at_ms": 437396, "speaker": "learner", "source": "mic", "text": "Yes, Ben wrote it, and he asked me what's the best order for the sections.", "language": "en"}
+{"n": 132, "at_ms": 442214, "speaker": "colleague", "source": "system", "text": "And what did you tell him?", "language": "en"}
+{"n": 133, "at_ms": 444843, "speaker": "learner", "source": "mic", "text": "I told him setup first, then the examples.", "language": "en"}
+{"n": 134, "at_ms": 448251, "speaker": "colleague", "source": "system", "text": "In the interview, the candidate asked what's the word limit for the take-home essay.", "language": "en"}
+{"n": 135, "at_ms": 452919, "speaker": "learner", "source": "mic", "text": "She did. She also asked good questions about the codebase.", "language": "en"}
+{"n": 136, "at_ms": 456747, "speaker": "colleague", "source": "system", "text": "Did we promise Brightline the export for this month?", "language": "en"}
+{"n": 137, "at_ms": 459946, "speaker": "learner", "source": "mic", "text": "No, we actually said next month, and it's in the email.", "language": "en"}
+{"n": 138, "at_ms": 463924, "speaker": "colleague", "source": "system", "text": "Good. I will attend their call on Monday.", "language": "en"}
+{"n": 139, "at_ms": 467332, "speaker": "learner", "source": "mic", "text": "I can join too, if it's after nine my time.", "language": "en"}
+{"n": 140, "at_ms": 470920, "speaker": "colleague", "source": "system", "text": "It is. Can you assist Priya with the demo environment?", "language": "en"}
+{"n": 141, "at_ms": 474748, "speaker": "learner", "source": "mic", "text": "Yes, I can help her tomorrow morning.", "language": "en"}
+{"n": 142, "at_ms": 477407, "speaker": "colleague", "source": "system", "text": "She said the old test data looked fake.", "language": "en"}
+{"n": 143, "at_ms": 480575, "speaker": "learner", "source": "mic", "text": "That is a fair complaint. Realistic data makes a better demo.", "language": "en"}
+{"n": 144, "at_ms": 484793, "speaker": "colleague", "source": "system", "text": "Did you realize the dates were all from 2019?", "language": "en"}
+{"n": 145, "at_ms": 488111, "speaker": "learner", "source": "mic", "text": "I realized that on Friday and fixed them.", "language": "en"}
+{"n": 146, "at_ms": 491399, "speaker": "colleague", "source": "system", "text": "Eventually we should automate that.", "language": "en"}
+{"n": 147, "at_ms": 493518, "speaker": "learner", "source": "mic", "text": "Yes, later. For now a script is enough.", "language": "en"}
+{"n": 148, "at_ms": 496686, "speaker": "colleague", "source": "system", "text": "I pretended not to see the old logo.", "language": "en"}
+{"n": 149, "at_ms": 500094, "speaker": "learner", "source": "mic", "text": "I removed it, so it's gone for good.", "language": "en"}
+{"n": 150, "at_ms": 503142, "speaker": "colleague", "source": "system", "text": "Before we go on, I should mention something. My dad went into the hospital last night.", "language": "en"}
+{"n": 151, "at_ms": 508590, "speaker": "learner", "source": "mic", "text": "Oh, Megan, I'm very sorry to hear that. Is he okay?", "language": "en"}
+{"n": 152, "at_ms": 512329, "speaker": "colleague", "source": "system", "text": "He's stable. It was his heart. They're running more tests today.", "language": "en"}
+{"n": 153, "at_ms": 516307, "speaker": "learner", "source": "mic", "text": "Nossa, sinto muito.", "language": "pt-BR"}
+{"n": 154, "at_ms": 518365, "speaker": "learner", "source": "mic", "text": "Do you want to stop here? We can do the rest another day.", "language": "en"}
+{"n": 155, "at_ms": 522763, "speaker": "colleague", "source": "system", "text": "No, it helps to keep busy. But I may leave early.", "language": "en"}
+{"n": 156, "at_ms": 526861, "speaker": "learner", "source": "mic", "text": "Of course. I can take the client call for you, no problem at all.", "language": "en"}
+{"n": 157, "at_ms": 531410, "speaker": "colleague", "source": "system", "text": "Thank you. That means a lot.", "language": "en"}
+{"n": 158, "at_ms": 534038, "speaker": "learner", "source": "mic", "text": "Family comes first. Send me your notes only if you feel like it.", "language": "en"}
+{"n": 159, "at_ms": 538796, "speaker": "colleague", "source": "system", "text": "I will. Okay, let's finish the list.", "language": "en"}
+{"n": 160, "at_ms": 541574, "speaker": "learner", "source": "mic", "text": "Okay. So I take the client call on Monday and Priya joins me.", "language": "en"}
+{"n": 161, "at_ms": 546212, "speaker": "colleague", "source": "system", "text": "Yes. Please keep it to thirty minutes.", "language": "en"}
+{"n": 162, "at_ms": 548871, "speaker": "learner", "source": "mic", "text": "I will. I'm going to prepare three slides only.", "language": "en"}
+{"n": 163, "at_ms": 552309, "speaker": "colleague", "source": "system", "text": "What goes on the slides?", "language": "en"}
+{"n": 164, "at_ms": 554907, "speaker": "learner", "source": "mic", "text": "The release status, the export timeline and the open risks.", "language": "en"}
+{"n": 165, "at_ms": 558495, "speaker": "colleague", "source": "system", "text": "What are the open risks again?", "language": "en"}
+{"n": 166, "at_ms": 561243, "speaker": "learner", "source": "mic", "text": "The big files, the search endpoint and the memory leak.", "language": "en"}
+{"n": 167, "at_ms": 564712, "speaker": "colleague", "source": "system", "text": "And owners?", "language": "en"}
+{"n": 168, "at_ms": 566260, "speaker": "learner", "source": "mic", "text": "Camila has the files, Thiago has the search, and I have the leak.", "language": "en"}
+{"n": 169, "at_ms": 571018, "speaker": "colleague", "source": "system", "text": "Great. When is the next sprint planning?", "language": "en"}
+{"n": 170, "at_ms": 573796, "speaker": "learner", "source": "mic", "text": "The sprint planning is next Wednesday, right after the deploy.", "language": "en"}
+{"n": 171, "at_ms": 577624, "speaker": "colleague", "source": "system", "text": "Can we move it by an hour?", "language": "en"}
+{"n": 172, "at_ms": 580283, "speaker": "learner", "source": "mic", "text": "Sure, I will move the invite and tell to the team.", "language": "en"}
+{"n": 173, "at_ms": 584261, "speaker": "colleague", "source": "system", "text": "Appreciated. Anything you need from me?", "language": "en"}
+{"n": 174, "at_ms": 587129, "speaker": "learner", "source": "mic", "text": "Only the budget approval for the extra test server.", "language": "en"}
+{"n": 175, "at_ms": 590447, "speaker": "colleague", "source": "system", "text": "I'll approve it today.", "language": "en"}
+{"n": 176, "at_ms": 592655, "speaker": "learner", "source": "mic", "text": "Perfect, thank you.", "language": "en"}
+{"n": 177, "at_ms": 594234, "speaker": "colleague", "source": "system", "text": "Thanks, Rafael. Talk soon.", "language": "en"}
+{"n": 178, "at_ms": 596322, "speaker": "learner", "source": "mic", "text": "Talk soon, Megan. I hope your dad gets better.", "language": "en"}
+{"n": 179, "at_ms": 600000, "speaker": "learner", "source": "mic", "text": "Tchau, um abraço.", "language": "pt-BR"}
