@@ -101,3 +101,4 @@ M3 desktop cards (provisional): card lifetime is `expires_at` minus the envelope
 | 2026-11-25 | Package `@ignis/bench-fixtures` (dev only; run by CI) | — | frozen, synthetic M3 fixtures with a held-out split |
 
 M3 models: `IGNIS_JUDGE_MODEL=fake:<file>` selects a scripted fake (dev); live model tests need the key plus `IGNIS_LIVE_<VENDOR>_MODEL`; no new dependency (plain fetch). Gate defaults: confidence threshold 0.5; serious talk is held by a small cue list.
+| 2026-11-25 | Package `@ignis/bench-text` (dev only, pinned bun/types/typescript); CI text benchmark; `scripts/bench.sh` defaults to `text`; baseline prompt `bench/text/prompts/baseline.v1.md`; audio spend ledger shared | — | M3 text benchmark and bake-off runner. Adapters do not stream, so latency is to the complete answer |
