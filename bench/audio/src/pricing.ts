@@ -23,7 +23,7 @@ export const PRICES: Record<string, Price> = {
     keytermsUsdPerHour: 0,
     mark: "[S]",
     source: "https://soniox.com/speech-to-text/portuguese",
-    note: "US$0.10-0.18/hour, vendor claim",
+    note: "US$0.10-0.18/hour, vendor claim; billed for open-stream time, silence included",
   },
   gladia: {
     usdPerHour: 0.75,
@@ -44,7 +44,7 @@ export const PRICES: Record<string, Price> = {
     keytermsUsdPerHour: 0,
     mark: "[S]",
     source: "AGENTS.md 10.2 (no price page listed there)",
-    note: "from US$0.30/hour: a floor, the real price may be higher",
+    note: "from US$0.30/hour, a floor; billed for open-stream time, silence included",
   },
   fake: {
     usdPerHour: 0,
@@ -55,16 +55,26 @@ export const PRICES: Record<string, Price> = {
   },
 };
 
-// `optOut` is true only once a human has verified that the adapter sends a flag that stops the
-// vendor keeping the audio. None is verified yet.
+// What the adapters in services/core/src/asr state about retention (vendor docs, 2026-11-25,
+// nothing run live). `optOut` is true only where the adapter, as the benchmark creates it, sends a
+// flag that stops the vendor keeping the audio: none does, so every live engine must be accepted.
 export const RETENTION: Record<string, { optOut: boolean; note: string }> = {
   deepgram: {
     optOut: false,
-    note: "model-training opt-out only (mip_opt_out), not zero retention",
+    note: "mip_opt_out keeps audio out of model training; it is not zero retention",
   },
-  soniox: { optOut: false, note: "no opt-out verified" },
-  gladia: { optOut: false, note: "no opt-out verified" },
-  elevenlabs: { optOut: false, note: "no opt-out verified" },
-  assemblyai: { optOut: false, note: "no opt-out verified" },
+  soniox: { optOut: false, note: "says real-time streams are not stored; there is no flag" },
+  gladia: {
+    optOut: false,
+    note: "no flag; paid plans keep data 3 weeks; each session gets a best-effort DELETE",
+  },
+  elevenlabs: {
+    optOut: false,
+    note: "retained by default; enable_logging=false is Enterprise only and off unless IGNIS_ELEVENLABS_ZERO_RETENTION=true",
+  },
+  assemblyai: {
+    optOut: false,
+    note: "no flag; zero retention needs a model-training opt-out in the dashboard",
+  },
   fake: { optOut: true, note: "no audio leaves the machine" },
 };

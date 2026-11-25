@@ -234,6 +234,7 @@ export function scoreFile(labels: Labels, run: FileRun, words: Lexicon): FileSco
     if (sent !== undefined && at !== undefined && at >= sent) finalMs.push(at - sent);
   });
 
+  // From the text, not the words: some engines' partials carry no words (ElevenLabs).
   const heard = run.results.map((r) => ({ atMs: r.atMs, tokens: tokens(r.text) }));
   const partialMs: number[] = [];
   for (const p of switches) {
