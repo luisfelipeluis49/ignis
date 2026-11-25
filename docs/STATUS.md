@@ -10,7 +10,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M1 It hears | built (not yet seen working) |
 | M2 It keeps the switch | built (no engine chosen) |
 | M3 It helps | built (not yet seen working) |
-| M4 It remembers | building |
+| M4 It remembers | building (rules, report writing, storage merged; slow path, API and screens next) |
 | M5 It practises | planned |
 | M6 It knows the company | planned |
 | M7 The room | planned |
