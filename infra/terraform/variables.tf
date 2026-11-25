@@ -23,9 +23,13 @@ variable "image_tag" {
 }
 
 variable "service_commands" {
-  description = "Container command per service (gateway, workers, practice). A missing entry keeps the image default."
+  description = "Container command per service (gateway, workers, practice), run from the image's working directory. A missing entry keeps the image default."
   type        = map(list(string))
-  default     = {}
+  default = {
+    gateway  = ["bun", "--no-env-file", "--no-install", "src/gateway/main.ts"]
+    workers  = ["bun", "--no-env-file", "--no-install", "src/workers/main.ts"]
+    practice = ["bun", "--no-env-file", "--no-install", "src/practice/main.ts"]
+  }
 }
 
 variable "container_port" {

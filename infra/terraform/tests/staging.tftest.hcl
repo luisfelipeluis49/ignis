@@ -31,6 +31,14 @@ run "staging_defaults" {
   }
 
   assert {
+    condition = alltrue([
+      for service in ["gateway", "workers", "practice"] :
+      var.service_commands[service] == tolist(["bun", "--no-env-file", "--no-install", "src/${service}/main.ts"])
+    ])
+    error_message = "Each service must start its own entry point."
+  }
+
+  assert {
     condition     = one(aws_lb_target_group.gateway.health_check).path == "/v1/health"
     error_message = "Health check path must be /v1/health."
   }
@@ -76,7 +84,7 @@ run "with_certificate_and_commands" {
 
   variables {
     certificate_arn  = "arn:aws:acm:sa-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
-    service_commands = { workers = ["node", "workers.js"] }
+    service_commands = { workers = ["bun", "--no-env-file", "--no-install", "src/workers/main.ts"] }
   }
 
   assert {
