@@ -401,7 +401,7 @@ describe("cards (F3, F6, F7)", () => {
     // Newest first.
     expect(cards()[0]?.textContent).toContain("umbrella");
     expect(cards()[0]?.textContent).toContain("capa de chuva");
-    expect(cards()[1]?.textContent).toContain("Your answer");
+    expect(cards()[1]?.textContent).toContain("Answer");
   });
 
   it("removes each at its own time, whatever this clock says, and sends nothing", async () => {

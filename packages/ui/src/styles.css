@@ -133,8 +133,7 @@ button.primary {
 .top {
   position: sticky;
   top: 0;
-  max-height: 100vh;
-  overflow-y: auto;
+  z-index: 1;
   background: var(--bg);
 }
 
@@ -149,13 +148,17 @@ button.primary {
   padding: 8px 0;
 }
 
+/* The cards scroll on their own: the badge and Stop never leave the view. */
 .cards {
+  max-height: 50vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .hint-card {
+  flex-shrink: 0;
   border-color: var(--accent);
   gap: 4px;
   overflow-wrap: anywhere;

@@ -57,7 +57,7 @@
   "demo": "Demo in the browser: no audio is captured or sent.",
   "cardsLabel": "Hints",
   "cardWordHint": "Word hint",
-  "cardAnswer": "Your answer",
+  "cardAnswer": "Answer",
   "cardCandidates": "You may be looking for",
   "cardExample": "Example",
   "cardSuggestion": "The whole sentence",
