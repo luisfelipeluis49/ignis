@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { FakeAsr } from "../src/asr/fake.ts";
+import { signToken, verifyToken } from "../src/auth.ts";
+import { loadGatewayConfig } from "../src/config.ts";
+import { createLog } from "../src/log.ts";
+import { FakeModel } from "../src/models/fake.ts";
+import { connectDependencies } from "../src/storage/ready.ts";
+import { KEY } from "./helpers.ts";
+
+const identity = { company_id: "cmp_dev", user_id: "usr_ana", role: "member" } as const;
+
+describe("tokens", () => {
+  it("round-trips an identity", () => {
+    expect(verifyToken(signToken(identity, KEY), KEY)).toEqual(identity);
+  });
+  it("rejects another key, a changed body, an expired token and noise", () => {
+    const good = signToken(identity, KEY);
+    const forged = Buffer.from(JSON.stringify({ ...identity, role: "admin", exp: 9e9 }));
+    expect(verifyToken(good, `${KEY}x`)).toBeNull();
+    expect(verifyToken(`${forged.toString("base64url")}.${good.split(".")[1]}`, KEY)).toBeNull();
+    expect(verifyToken(signToken(identity, KEY, -1), KEY)).toBeNull();
+    expect(verifyToken("nonsense", KEY)).toBeNull();
+  });
+});
+
+describe("config", () => {
+  const env = {
+    IGNIS_ENV: "dev",
+    DATABASE_URL: "postgresql://x",
+    REDIS_URL: "redis://x",
+    SESSION_SIGNING_KEY: KEY,
+  };
+  it("defaults to port 8080", () => {
+    expect(loadGatewayConfig(env).port).toBe(8080);
+  });
+  it("names the variable that is wrong", () => {
+    expect(() => loadGatewayConfig({ ...env, IGNIS_ENV: undefined })).toThrow("IGNIS_ENV");
+    expect(() => loadGatewayConfig({ ...env, SESSION_SIGNING_KEY: "short" })).toThrow(
+      "SESSION_SIGNING_KEY must be at least 32 characters",
+    );
+    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "deepgram" })).toThrow("fake");
+  });
+});
+
+describe("log", () => {
+  it("writes only the allowed fields", () => {
+    const lines: string[] = [];
+    createLog((line) => lines.push(line))("event", { chars: 3, text: "secret" } as never);
+    expect(lines.join()).toContain('"chars":3');
+    expect(lines.join()).not.toContain("secret");
+  });
+});
+
+describe("fakes", () => {
+  it("fake ASR yields an injected final result and ends on close", async () => {
+    const stream = await new FakeAsr().open("en__pt-BR", []);
+    const results = stream.results()[Symbol.asyncIterator]();
+    stream.inject("hello there");
+    expect((await results.next()).value).toMatchObject({ kind: "final", text: "hello there" });
+    const end = results.next();
+    await stream.close();
+    expect((await end).done).toBe(true);
+  });
+  it("fake model never intervenes", async () => {
+    expect((await new FakeModel().judge({}, 100)).intervene).toBe(false);
+  });
+});
+
+describe("readiness", () => {
+  it("fails quickly when Postgres and Valkey are not there", async () => {
+    const dependencies = connectDependencies(
+      "postgresql://u:p@127.0.0.1:1/db",
+      "redis://127.0.0.1:1",
+      createLog(() => {}),
+    );
+    await expect(dependencies.check()).rejects.toThrow();
+    await dependencies.close();
+  });
+
+  // Runs only where the services exist (CI, or a developer with them up).
+  it.skipIf(!process.env.DATABASE_URL || !process.env.REDIS_URL)(
+    "succeeds against real Postgres and Valkey",
+    async () => {
+      const dependencies = connectDependencies(
+        process.env.DATABASE_URL as string,
+        process.env.REDIS_URL as string,
+        createLog(() => {}),
+      );
+      await expect.poll(() => dependencies.check().then(() => true)).toBe(true);
+      await dependencies.close();
+    },
+  );
+});

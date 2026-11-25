@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Starts Postgres and Valkey (infra/compose.yaml) and the backend with fakes. No keys needed.
+# Runs in the foreground; Ctrl-C stops the backend (the containers stay up: see reset.sh).
+# Optional: PORT (8080), IGNIS_PG_PORT (5432), IGNIS_VALKEY_PORT (6379),
+# COMPOSE_PROJECT_NAME (ignis). No web app in M0.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+state="$root/scripts/.dev"
+cd "$root"
+
+for tool in node corepack docker; do
+  command -v "$tool" >/dev/null || { echo "dev: $tool is required" >&2; exit 1; }
+done
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 13) ? 0 : 1)' ||
+  { echo "dev: Node.js 22.13 or newer is required" >&2; exit 1; }
+
+export PORT="${PORT:-8080}"
+export IGNIS_PG_PORT="${IGNIS_PG_PORT:-5432}"
+export IGNIS_VALKEY_PORT="${IGNIS_VALKEY_PORT:-6379}"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-ignis}"
+
+COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install
+
+# Dev-only secrets: generated once, readable by this user only, never committed.
+umask 077
+mkdir -p "$state"
+if [[ ! -s "$state/signing-key" ]]; then
+  node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' >"$state/signing-key"
+fi
+
+docker compose -f infra/compose.yaml up -d --wait
+
+export IGNIS_ENV=dev
+export HOST=127.0.0.1
+export DATABASE_URL="postgresql://ignis:ignis_dev_only@127.0.0.1:$IGNIS_PG_PORT/ignis"
+export REDIS_URL="redis://127.0.0.1:$IGNIS_VALKEY_PORT"
+export IGNIS_ASR_ENGINE=fake
+export IGNIS_TTS_ENGINE=fake
+SESSION_SIGNING_KEY="$(<"$state/signing-key")"
+export SESSION_SIGNING_KEY
+
+# Read by say.sh and reset.sh.
+cat >"$state/env" <<ENV
+IGNIS_ENV=dev
+IGNIS_API_URL=http://127.0.0.1:$PORT
+SESSION_SIGNING_KEY=$SESSION_SIGNING_KEY
+COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME
+ENV
+
+pids=()
+stop() {
+  trap - EXIT
+  if ((${#pids[@]})); then kill "${pids[@]}" 2>/dev/null || true; fi
+  wait || true
+}
+trap stop EXIT
+trap 'exit 0' INT TERM
+
+for service in gateway workers practice; do
+  node --experimental-strip-types "services/core/src/$service/main.ts" &
+  pids+=($!)
+done
+
+echo "dev: backend starting on http://127.0.0.1:$PORT (then: scripts/say.sh \"hello\")"
+# If any service dies, stop them all.
+wait -n || true
+echo "dev: a service stopped" >&2
+exit 1
