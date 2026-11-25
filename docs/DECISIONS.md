@@ -71,7 +71,7 @@ Backend on Bun (after D-008):
 ## Provisional, M1 (not decisions)
 
 - Binary frames (13.1 is silent): sequence unsigned big-endian, per source per session, continuing across reconnects; duplicates and older numbers dropped; gaps concealed; one socket per session.
-- macOS system audio through `cpal` loopback, which needs macOS 14.6 (6.1 and 10.4 say 14.2+). Behind `AudioSource`, so a direct Core Audio tap can be added. **Awaiting a human.**
+- macOS system audio is our own Core Audio process tap (10.4, minimum 14.2); `cpal` loopback was dropped because it cannot capture from devices that also have inputs, such as most headsets. Never linked or run.
 - Opus decoding on the gateway: `opus-decoder` (WASM).
 
 | Date | Dependency | Version | Why |
@@ -83,3 +83,12 @@ Backend on Bun (after D-008):
 
 Provisional, M1 capture: `session.stop.reason` values sent are `call_ended`, `app_closing`, `error` besides `user`; `vad.at_ms` counts from capture start.
 | 2026-11-25 | Desktop shell: `tauri`, `tauri-build`, `@tauri-apps/cli`, `keyring`, `url`; check-image packages for webkit2gtk-4.1, appindicator, rsvg, ssl, xdo, dbus, xvfb | 2.12.7, 2.7.6, 2.12.6, 4.2.0, 2.5.9 | Tauri 2 app. App identifier `com.ignis.desktop` is a placeholder |
+- Deepgram `endpointing=100` is hard-coded and may cut sentences at short pauses; decide in M2.
+- Mic transcript lines use the user id as `label` until display names exist (M6).
+- ASR default: `fake` is allowed only when `IGNIS_ENV=dev`; staging uses `deepgram`.
+
+| Date | Dependency | Version | Why |
+|---|---|---|---|
+| 2026-11-25 | `objc2`, `objc2-core-audio`, `objc2-core-audio-types`, `objc2-core-foundation`, `objc2-foundation` | 0.6.2, 0.3.2 | macOS process tap |
+| 2026-11-25 | CI runners `macos-15`, `windows-2025`; Rust 1.92; Homebrew `meson`, `ninja`; jobs `desktop-linux`, `desktop-macos`, `desktop-windows` | — | never run |
+| 2026-11-25 | Load result, Bun: 200 mic streams, 1 CPU / 2 GB, 5 min, fake recogniser: latency p50 0.41, p95 0.73, p99 4.46 ms; memory median 313, peak 572 MiB; no drops (`bench/gateway-load/results/`). Satisfies the `AGENTS.md` 10.1 M1 load check; it is not a comparison with Node or Deno | — | D-008, D-006 conditions 4 and 5 |

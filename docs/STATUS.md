@@ -7,7 +7,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | Milestone | State |
 |---|---|
 | M0 Skeleton | built (not yet seen working) |
-| M1 It hears | building |
+| M1 It hears | built (not yet seen working) |
 | M2 It keeps the switch | planned |
 | M3 It helps | planned |
 | M4 It remembers | planned |
@@ -26,6 +26,20 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 - **Not proven:** Bun under load, Opus decode and `onnxruntime` on Bun.
 - **Debt for M1, before staging takes traffic:** sessions are held in gateway memory while ECS plans two or more tasks (needs stickiness or Valkey-backed sessions); dev tokens last 12 hours and cannot be revoked; no device token yet; Bun's idle WebSocket behaviour during long silences is unmeasured.
 - **Provisional defaults and behaviour:** see `docs/DECISIONS.md`.
+
+## M1 It hears
+
+- **Built:** Rust contract types and frame codec; gateway audio path with Opus decode and a Deepgram adapter; capture library (mic, system audio, echo cancellation except on Windows, Silero VAD, Opus, socket); desktop UI (`packages/ui`, `apps/desktop/src`); Tauri shell; `scripts/e2e.sh`.
+- **Demo:** `scripts/e2e.sh` (fake recogniser, generated audio). App: `scripts/dev.sh`, then `corepack pnpm --filter @ignis/desktop tauri dev` and paste a development token (`corepack pnpm --filter core run dev-token --user usr_ana`).
+- **Compiled and tested:** Linux only. macOS: platform crate type-checked, nothing linked or run. Windows: platform crate type-checked, capture and shell never compiled.
+- **Never run:** Deepgram (no key; live spend US$0), any CI job, any real audio device, the keychain on macOS/Windows, call detection, the 1.5 s F2 latency target.
+- **A human must:**
+  1. Push, and get `desktop-macos` and `desktop-windows` CI jobs green (first real compile).
+  2. Set `DEEPGRAM_API_KEY` and `IGNIS_ASR_ENGINE=deepgram`; confirm Deepgram retention terms first (`mip_opt_out` is not zero retention).
+  3. On macOS (14.2–14.5 and current) and Windows, in a real Zoom call: both sides' sentences in the panel within 1.5 s; nothing sent before start or after stop.
+  4. On a Mac with a headset: other side heard, mic not duplicated, call audible; first-start permission prompt; denied state shows a warning; no leftover audio device after stop, quit or `kill -9`; switching output mid-call.
+  5. Set the real app identifier before signing (`com.ignis.desktop` is a placeholder).
+- **Known gaps:** no echo cancellation on Windows (the app warns; without headphones, others' voices can be shown as the user's own); no single-instance guard; placeholder icons and English-only tray; load test used single-stream sessions only.
 
 ## Open questions
 
