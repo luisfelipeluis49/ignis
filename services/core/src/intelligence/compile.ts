@@ -33,6 +33,8 @@ export interface Compiled {
   filled_pauses: Map<Language, string[][]>;
   dangling: Map<Language, Set<string>>;
   quote_markers: Map<Language, Set<string>>;
+  /** Of every language of the pack: a name keeps its own wherever it is said. */
+  name_connectors: Set<string>;
   articles: Set<string>;
   not_understood: Map<Language, Pattern[]>;
   circumlocutions: Map<Language, Pattern[]>;
@@ -54,6 +56,7 @@ export function compile(pack: ContextPack): Compiled {
     filled_pauses: new Map(),
     dangling: new Map(),
     quote_markers: new Map(),
+    name_connectors: new Set(),
     articles: new Set(),
     not_understood: new Map(),
     circumlocutions: new Map(),
@@ -91,6 +94,7 @@ export function compile(pack: ContextPack): Compiled {
         add(phrase, { type: "in_language", language: wanted as Language });
     for (const article of data.articles) compiled.articles.add(article);
     compiled.dangling.set(language, new Set(data.dangling));
+    for (const word of data.name_connectors) compiled.name_connectors.add(word);
     compiled.quote_markers.set(language, new Set(data.quote_markers));
     compiled.not_understood.set(language, data.not_understood.map(compilePattern));
     compiled.circumlocutions.set(language, data.circumlocutions.map(compilePattern));

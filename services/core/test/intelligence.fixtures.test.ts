@@ -198,6 +198,17 @@ describe.each(files)("fixtures %s", (file) => {
   }
 });
 
+const NO: JudgeResult = {
+  intervene: false,
+  signal: null,
+  owner: null,
+  expression: null,
+  meaning: null,
+  language: null,
+  plain: null,
+  confidence: 0,
+};
+
 describe("ordinary talk", () => {
   it("shows at most one card in ten minutes when the judge says no", () => {
     const people: Participant[] = [
@@ -254,7 +265,11 @@ describe("ordinary talk", () => {
         interpreter_on: false,
       };
       interventions.push(
-        ...decide({ ...update, meeting_id: null, gate: result, trigger_at: row.at_ms }, null, ctx),
+        ...decide(
+          { ...update, meeting_id: null, gate: result, trigger_at: row.at_ms },
+          result.action === "ESCALATE" ? NO : null,
+          ctx,
+        ),
       );
       history.push({
         segment_id: update.segment_id,

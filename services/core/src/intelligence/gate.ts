@@ -18,7 +18,6 @@ import type {
 const LONG_PAUSE_MS = 1200;
 /** On a partial, silence after the last word long enough to call it finished. */
 const SETTLED_MS = 500;
-const NAME_CONNECTORS = new Set(["de", "do", "da", "dos", "das", "of"]);
 
 interface Analysis {
   update: TranscriptUpdate;
@@ -98,14 +97,15 @@ function inForeignRun(analysis: Analysis, start: number, end: number): boolean {
 
 const capitalised = (token: Token | undefined): boolean => /^\p{Lu}/u.test(token?.surface ?? "");
 
-function isProperNoun({ tokens }: Analysis, start: number): boolean {
+function isProperNoun({ tokens, compiled }: Analysis, start: number): boolean {
   if (!capitalised(tokens[start])) return false;
   const previous = tokens[start - 1];
   if (previous && !/[.?!:]/.test(previous.after)) return true;
   // "Praia do Campeche" at the start of a sentence.
   const next = tokens[start + 1];
   return (
-    capitalised(next) || (NAME_CONNECTORS.has(next?.norm ?? "") && capitalised(tokens[start + 2]))
+    capitalised(next) ||
+    (compiled.name_connectors.has(next?.norm ?? "") && capitalised(tokens[start + 2]))
   );
 }
 

@@ -30,6 +30,8 @@ export interface LanguageData {
   not_understood: string[];
   /** Talking around a word (7.1 case 6). Patterns. */
   circumlocutions: string[];
+  /** Links the parts of a name: "Praia do Campeche". */
+  name_connectors: string[];
   /** Before an other-language word: it is being quoted or named (7.2 deliberate switch). */
   quote_markers: string[];
   /** Personal or serious talk: nothing unasked is shown (7.2). Patterns. */
@@ -120,6 +122,7 @@ const EN: LanguageData = {
     "(the|a) kind of (thing|paper|file|tool)",
     "(thing|place|paper|file|day|date) ... (when|where) (you|we|they)",
   ],
+  name_connectors: ["of"],
   quote_markers: ["says", "said", "wrote", "writes", "called", "named", "labelled", "labeled"],
   serious: [
     "passed away",
@@ -224,6 +227,7 @@ const PT_BR: LanguageData = {
     "(o|um) tipo de (papel|arquivo|ferramenta|coisa)",
     "(dia|data|lugar|papel|arquivo) (em que|onde)",
   ],
+  name_connectors: ["de", "do", "da", "dos", "das"],
   quote_markers: ["diz", "disse", "fala", "falou", "escreveu", "chamou", "chama"],
   serious: [
     "faleceu",
