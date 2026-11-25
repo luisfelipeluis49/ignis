@@ -33,9 +33,9 @@ use objc2_core_audio::{
     kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
     kAudioObjectUnknown, kAudioProcessPropertyBundleID, kAudioProcessPropertyDevices,
     kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyPID,
-    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, AudioDeviceCreateIOProcID,
-    AudioDeviceDestroyIOProcID, AudioDeviceIOProcID, AudioDeviceStart, AudioDeviceStop,
-    AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap,
+    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyUID,
+    AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID, AudioDeviceIOProcID, AudioDeviceStart,
+    AudioDeviceStop, AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap,
     AudioHardwareDestroyAggregateDevice, AudioHardwareDestroyProcessTap,
     AudioObjectGetPropertyData, AudioObjectID, AudioObjectPropertyAddress, CATapDescription,
     CATapMuteBehavior,
@@ -220,7 +220,7 @@ impl TapOps for CoreAudio {
         let excluded = NSArray::from_retained_slice(&own);
         // SAFETY: plain initialisers and setters of CATapDescription with objects that live
         // across the calls.
-        let (description, uid) = unsafe {
+        let description = unsafe {
             let description = match &self.device {
                 Some((_, uid)) => CATapDescription::initExcludingProcesses_andDeviceUID_withStream(
                     CATapDescription::alloc(),
@@ -238,13 +238,19 @@ impl TapOps for CoreAudio {
             description.setPrivate(true);
             // The person keeps hearing the call.
             description.setMuteBehavior(CATapMuteBehavior::Unmuted);
-            let uid = description.UUID().UUIDString().to_string();
-            (description, uid)
+            description
         };
         let mut tap = kAudioObjectUnknown;
         // SAFETY: the description and the out pointer live across the call.
         let status = unsafe { AudioHardwareCreateProcessTap(Some(&description), &mut tap) };
         check(status, "create the process tap")?;
+        // As the created tap reports it (Apple's sample), not as the description says.
+        let Some(uid) = string(tap, kAudioTapPropertyUID) else {
+            // The chain does not know of a tap whose creation failed: destroy it here.
+            // SAFETY: the id just returned by the create call.
+            unsafe { AudioHardwareDestroyProcessTap(tap) };
+            return Err(CaptureError::Backend("the tap has no UID".into()));
+        };
         self.tap = tap;
         self.tap_uid = uid;
         Ok(())
