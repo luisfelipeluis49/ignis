@@ -19,11 +19,17 @@ If a port is taken, set `IGNIS_PG_PORT` or `IGNIS_VALKEY_PORT` and change the UR
 Migrations (`dev.sh` runs them) take the owner's URL; the backend uses the application's:
 
 ```sh
-DATABASE_URL=<owner URL> IGNIS_ENV=dev scripts/migrate.sh --dev-login   # without the flag outside dev
+DATABASE_URL=<owner URL> IGNIS_ENV=dev scripts/migrate.sh --dev-login
 DATABASE_URL=postgresql://ignis_app_dev:ignis_app_dev_only@127.0.0.1:5432/ignis   # the backend
 ```
 
-Outside dev, make the backend's login by hand: `CREATE ROLE <name> LOGIN ... IN ROLE ignis_app`.
+Outside dev, `--app-login` makes the backend's login (`IN ROLE ignis_app`) from the user and
+password in the backend's own URL; running it again sets the password again:
+
+```sh
+DATABASE_URL=<owner URL> APP_DATABASE_URL=<backend URL> scripts/migrate.sh --app-login
+```
+
 Storage refuses to work as an owner, superuser or BYPASSRLS role. The storage tests need the
 superuser URL: they make and drop their own database.
 
@@ -47,21 +53,56 @@ Before the first apply, a human must:
 1. Confirm the region (`sa-east-1` is provisional) and choose where the state is kept.
 2. Get a certificate and set `certificate_arn`. `wss://` needs TLS. Without a certificate the load
    balancer accepts nothing unless `http_ingress_cidrs` lists specific addresses.
-3. Set the values of the secrets `ignis-staging/DATABASE_URL`,
+3. Set the values of the secrets `ignis-staging/DATABASE_URL` (see "Database migration"),
    `ignis-staging/SESSION_SIGNING_KEY` and `ignis-staging/DEEPGRAM_API_KEY` (the gateway uses
    Deepgram in staging). Terraform creates them empty, and tasks cannot start without values.
    Before real audio is sent, confirm Deepgram's data retention terms and list it as a
    subprocessor (`AGENTS.md` 8.4).
-4. Set `judge_model` to `<vendor>:<model>` (`anthropic`, `google` or `openai`). There is no
-   default (D-001), and a plan with tasks and no model fails. Apply with it, then set the value of
-   the one secret Terraform creates for that vendor, empty: `ignis-staging/ANTHROPIC_API_KEY`,
-   `ignis-staging/GEMINI_API_KEY` or `ignis-staging/OPENAI_API_KEY`. The judge receives what
-   people said, so before any real data:
+4. Set `judge_model` (gateway) and `report_model` (workers) to `<vendor>:<model>` (`anthropic`,
+   `google` or `openai`). There are no defaults (D-001), and a plan with tasks and either one
+   missing fails. Apply with them, then set the value of each secret Terraform creates, empty, for
+   their vendors (one when both share a vendor): `ignis-staging/ANTHROPIC_API_KEY`,
+   `ignis-staging/GEMINI_API_KEY` or `ignis-staging/OPENAI_API_KEY`. Both models receive what
+   people said, so before any real data, for each vendor:
    - confirm the vendor is set to zero or minimal data retention (`AGENTS.md` 8.4);
    - for Gemini, use the paid tier;
    - list the vendor in the subprocessor list.
-5. Once an image exists: push it to ECR and set `image_tag`, `service_commands` and
-   `desired_count`.
+5. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
+   run the database migration below, then set `desired_count` (and `service_commands` if needed).
+
+### Database migration
+
+The database is private, so migrations run as a one-off ECS task (`ignis-staging-migrate`). It
+runs what `scripts/migrate.sh --app-login` runs (the image has no `scripts/`):
+`src/storage/migrate.ts --app-login`. It connects as the RDS master user, with the user name and
+password taken from the secret RDS manages (so rotation does not matter), applies the migrations
+and makes the backend's login. Only its own execution role can read that secret.
+
+First set `ignis-staging/DATABASE_URL` to the backend's URL. Choose a user name that is not the
+master's and a random password (for example `openssl rand -hex 32`); the host is the
+`database_address` output:
+
+```
+postgresql://ignis_backend:<password>@<database_address>:5432/ignis?sslmode=verify-full&sslrootcert=/etc/ssl/rds-global-bundle.pem
+```
+
+Then, before the services start and again after every image that adds a migration:
+
+```sh
+cd infra/terraform
+cluster=$(terraform output -raw ecs_cluster_name)
+subnets=$(terraform output -json private_subnet_ids | jq -r 'join(",")')
+group=$(terraform output -raw workers_security_group_id)
+task=$(aws ecs run-task --cluster "$cluster" --launch-type FARGATE \
+  --task-definition "$(terraform output -raw migrate_task_definition)" \
+  --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$group],assignPublicIp=DISABLED}" \
+  --query 'tasks[0].taskArn' --output text)
+aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
+aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].containers[0].exitCode'
+```
+
+The exit code must be `0`. The log group `/ecs/ignis-staging/migrate` names the migrations applied,
+or an error code.
 
 What is deliberately absent:
 
@@ -71,9 +112,11 @@ What is deliberately absent:
 
 Known limits:
 
-- `DATABASE_URL` is a hand-set secret. RDS manages the master password in its own secret and
-  rotates it, so a URL copied from it goes stale. The backend needs its own database role before
-  it stores data; that role must not own the tables, or row-level security is bypassed.
+- `DATABASE_URL` is a hand-set secret: the backend's own login, never the master's (which owns
+  the database and rotates). Its password does not rotate by itself: change the secret, run the
+  migration task, restart the services.
+- The migration task, TLS to RDS with its certificate bundle, and the commands above have not run
+  against AWS.
 - `REDIS_URL` is `rediss://` (TLS) in staging. The cache has no password; its security group
   admits only the three services.
 - Only `gateway` is behind the load balancer. How clients reach `practice` is not decided.

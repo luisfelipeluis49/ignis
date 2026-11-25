@@ -22,3 +22,20 @@ output "cache_address" {
 output "exports_bucket" {
   value = aws_s3_bucket.exports.bucket
 }
+
+# For `aws ecs run-task` of the migration (infra/README.md).
+output "ecs_cluster_name" {
+  value = aws_ecs_cluster.this.name
+}
+
+output "migrate_task_definition" {
+  value = aws_ecs_task_definition.migrate.arn
+}
+
+output "private_subnet_ids" {
+  value = aws_subnet.private[*].id
+}
+
+output "workers_security_group_id" {
+  value = aws_security_group.service["workers"].id
+}

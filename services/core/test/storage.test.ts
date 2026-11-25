@@ -16,6 +16,8 @@ import {
 } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
 
+const MIGRATE = new URL("../src/storage/migrate.ts", import.meta.url).pathname;
+
 const adminUrl = process.env.DATABASE_URL;
 const enabled = Boolean(adminUrl) || process.env.CI === "true";
 
@@ -162,7 +164,10 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
   beforeAll(async () => {
     expect(Boolean(adminUrl), "DATABASE_URL must be set in CI").toBe(true);
     await query(adminUrl as string, `CREATE DATABASE ${database}`);
-    expect(await migrate(urlFor(database))).toEqual(["0001_personal_data.sql"]);
+    expect(await migrate(urlFor(database))).toEqual([
+      "0001_personal_data.sql",
+      "0002_intervention_retention.sql",
+    ]);
     await query(
       adminUrl as string,
       `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
@@ -341,19 +346,60 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     );
   });
 
-  it("records a card with no owner that nobody can read", async () => {
+  it("never stores a card with no target", async () => {
     const s = newUuid();
     const unowned = intervention({ session_id: s, target_user_id: null, shown: false });
-    await storage.forUser(ana).saveIntervention(unowned);
-    await storage.forUser(ana).saveIntervention(unowned);
-    for (const scope of [ana, ben, admin])
-      expect(await storage.forUser(scope).interventions(s)).toEqual([]);
-    const rows = await query(
+    expect(await storage.forUser(ana).saveIntervention(unowned)).toBe("not_stored");
+    const count = "SELECT 1 FROM interventions WHERE session_id = $1";
+    expect((await query(urlFor(database), count, [s])).rowCount).toBe(0);
+    // The database refuses it too.
+    await expect(
+      asApp(
+        { company, user: ana.user_id },
+        `INSERT INTO interventions (company_id, id, session_id, segment_id, kind, tier, latency_ms,
+           shown, created_at, expires_at)
+         VALUES ('${company}', '${newUuid()}', '${s}', '${newUuid()}', 'word_hint', 1, 1, false,
+           now(), now())`,
+      ),
+    ).rejects.toMatchObject({ code: expect.stringMatching(/^(23502|42501)$/) });
+  });
+
+  it("keeps interventions as long as sentences, then purges them and their feedback", async () => {
+    const s = newUuid();
+    const repo = storage.forUser(ana);
+    const at = (days: number) =>
+      intervention({ session_id: s, created_at: new Date(NOW - days * DAY).toISOString() });
+    const old = at(31);
+    const recent = at(29);
+    expect(await repo.saveIntervention(old)).toBe("stored");
+    await repo.saveIntervention(recent);
+    // Expired: not readable and no new feedback, even before the purge.
+    expect((await repo.interventions(s)).map((i) => i.intervention_id)).toEqual([
+      recent.intervention_id,
+    ]);
+    expect(await repo.saveFeedback(old.intervention_id, "wrong")).toBe(false);
+    await asApp(
+      { company, user: ana.user_id },
+      `INSERT INTO feedback (company_id, id, user_id, intervention_id, verdict)
+       VALUES ('${company}', '${newUuid()}', '${ana.user_id}', '${old.intervention_id}', 'wrong')`,
+    );
+
+    const short = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 7 });
+    await short.forUser(ana).saveIntervention(at(8));
+    const none = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 0 });
+    expect(await none.forUser(ana).saveIntervention(at(0))).toBe("not_stored");
+    await short.close();
+    await none.close();
+
+    expect(await storage.purgeExpired()).toEqual({ utterances: 0, reports: 0, interventions: 2 });
+    const left = await query(
       urlFor(database),
-      "SELECT 1 FROM interventions WHERE session_id = $1",
+      "SELECT id FROM interventions WHERE session_id = $1",
       [s],
     );
-    expect(rows.rowCount).toBe(1);
+    expect(left.rows).toEqual([{ id: recent.intervention_id }]);
+    const verdicts = await query(urlFor(database), "SELECT intervention_id FROM feedback");
+    expect(verdicts.rows).toEqual([{ intervention_id: card.intervention_id }]);
   });
 
   it("learns idempotently by segment and never moves a state down", async () => {
@@ -414,8 +460,8 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     await short.close();
     await none.close();
 
-    expect(await storage.purgeExpired()).toEqual({ utterances: 2, reports: 1 });
-    expect(await storage.purgeExpired()).toEqual({ utterances: 0, reports: 0 });
+    expect(await storage.purgeExpired()).toEqual({ utterances: 2, reports: 1, interventions: 0 });
+    expect(await storage.purgeExpired()).toEqual({ utterances: 0, reports: 0, interventions: 0 });
     const left = await query(urlFor(database), "SELECT id FROM utterances ORDER BY ended_at");
     expect(left.rows).toHaveLength(3);
     expect(left.rows.map((r) => r.id)).toContain(recent.segment_id);
@@ -426,5 +472,73 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
 
   it("migrates once", async () => {
     expect(await migrate(urlFor(database))).toEqual([]);
+  });
+
+  it("removes stored cards with no target when it upgrades", async () => {
+    const old = `${database}_up`;
+    await query(adminUrl as string, `CREATE DATABASE ${old}`);
+    try {
+      await migrate(urlFor(old), { until: "0001_personal_data.sql" });
+      for (const target of [null, ana.user_id])
+        await query(
+          urlFor(old),
+          `INSERT INTO interventions (company_id, id, session_id, segment_id, kind, target_user_id,
+             tier, latency_ms, shown, created_at)
+           VALUES ($1, $2, $3, $4, 'word_hint', $5, 1, 1, false, now())`,
+          [company, newUuid(), session, newUuid(), target],
+        );
+      expect(await migrate(urlFor(old))).toEqual(["0002_intervention_retention.sql"]);
+      const rows = await query(
+        urlFor(old),
+        `SELECT target_user_id, expires_at - created_at = interval '30 days' AS month
+           FROM interventions`,
+      );
+      expect(rows.rows).toEqual([{ target_user_id: ana.user_id, month: true }]);
+    } finally {
+      await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
+    }
+  });
+
+  // As on RDS: the owner is no superuser, and its URL has no credentials (PGUSER, PGPASSWORD).
+  it("migrates as a CREATEROLE database owner and makes the backend's login", async () => {
+    const admin = adminUrl as string;
+    const master = `ignis_test_master_${suffix}`;
+    const app = `ignis_test_login_${suffix}`;
+    const fresh = `${database}_rds`;
+    // Roles are shared by the server, so they exist already: RDS's master would have made them.
+    await query(admin, `CREATE ROLE ${master} LOGIN CREATEROLE PASSWORD '${PASSWORD}'`);
+    await query(admin, `GRANT ignis_owner, ignis_app TO ${master} WITH ADMIN TRUE, SET FALSE`);
+    await query(admin, `CREATE DATABASE ${fresh} OWNER ${master}`);
+    try {
+      const bare = new URL(urlFor(fresh));
+      bare.username = "";
+      bare.password = "";
+      const appUrl = new URL(urlFor(fresh));
+      appUrl.username = app;
+      appUrl.password = "p'w %40 word";
+      const run = (backendUrl: URL | string) =>
+        Bun.spawnSync([process.execPath, "--no-env-file", "--no-install", MIGRATE, "--app-login"], {
+          env: {
+            DATABASE_URL: bare.toString(),
+            PGUSER: master,
+            PGPASSWORD: PASSWORD,
+            APP_DATABASE_URL: backendUrl.toString(),
+          },
+        }).exitCode;
+      expect(run(appUrl)).toBe(0);
+      expect(run(appUrl)).toBe(0);
+      const backend = openStorage({ databaseUrl: appUrl.toString(), retentionDays: 30 });
+      expect(await backend.forUser(ana).cards()).toEqual([]);
+      await backend.close();
+      // Never the owner's own role.
+      const own = new URL(appUrl);
+      own.username = master;
+      expect(run(own)).toBe(1);
+      expect(run("postgresql://nopassword@localhost/x")).toBe(2);
+    } finally {
+      await query(admin, `DROP DATABASE IF EXISTS ${fresh} WITH (FORCE)`);
+      await query(admin, `DROP ROLE IF EXISTS ${app}`);
+      await query(admin, `DROP ROLE IF EXISTS ${master}`);
+    }
   });
 });
