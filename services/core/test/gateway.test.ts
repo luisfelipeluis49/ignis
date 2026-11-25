@@ -480,5 +480,9 @@ describe("privacy", () => {
         /node:fs|["']fs(\/promises)?["']|console\.|\bBun\.(write|file|stdout|stderr)\b|from ["']bun["']/,
       );
     }
+    // The one exception on that path: it filters console.error and prints nothing of its own.
+    const filter = readFileSync(new URL("libopus.ts", src), "utf8");
+    expect(filter).not.toMatch(/node:fs|["']fs(\/promises)?["']|\bBun\.|console\.(?!error\b)/);
+    expect(filter).not.toMatch(/console\.error\(/);
   });
 });
