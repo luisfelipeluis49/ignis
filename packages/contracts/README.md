@@ -76,8 +76,12 @@ Provisional, because `AGENTS.md` 13.1 does not say:
 - audio down (`0x10`) uses the same five-byte header.
 
 Both codecs reject an unknown source byte, and a frame of five bytes or fewer (no Opus packet).
-Counting sequences (per source per session, continuing across reconnects) is the work of the
-sender and the receiver, not of the codec.
+Rules for the two ends of the socket, which the codec does not enforce:
+
+- the sequence counts per source per session, and continues across a reconnect;
+- the server drops duplicates and older numbers;
+- a gap in the sequence triggers Opus loss concealment;
+- one socket per session carries all sources.
 
 ## Notes
 
