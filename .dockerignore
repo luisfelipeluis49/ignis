@@ -1,0 +1,16 @@
+# Allowlist: only what infra/docker/Dockerfile copies reaches the build context, so
+# .env files, scripts/.dev (the dev signing key) and local state cannot enter the image.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/contracts/package.json
+!packages/contracts/src
+!packages/contracts/schema
+!services/core/package.json
+!services/core/src
+
+**/node_modules
+**/.env
+**/.env.*

@@ -1,0 +1,114 @@
+# Checks only: nothing is published or deployed, and no secrets or cloud credentials are used.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  check:
+    name: Lint, types, tests, contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The same images as infra/compose.yaml. Service containers take no command, so
+    # compose's Valkey flags do not apply here; the runner is thrown away anyway.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          # Throwaway credentials of a throwaway database. Not secrets.
+          POSTGRES_USER: ignis
+          POSTGRES_PASSWORD: ignis_dev_only
+          POSTGRES_DB: ignis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ignis -d ignis"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      valkey:
+        image: valkey/valkey:8.1
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping | grep -q PONG"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm lint
+      - run: corepack pnpm typecheck
+      - name: Contract drift
+        run: corepack pnpm --filter @ignis/contracts run check:generated
+      - name: Tests
+        # With these set, the test against real Postgres and Valkey is not skipped.
+        env:
+          DATABASE_URL: postgresql://ignis:ignis_dev_only@127.0.0.1:5432/ignis
+          REDIS_URL: redis://127.0.0.1:6379
+        run: corepack pnpm test
+
+  dev-scripts:
+    name: dev.sh and say.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # No service containers: dev.sh starts its own through compose, on the same ports.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Start the backend and say hello
+        run: |
+          log="$RUNNER_TEMP/dev.log"
+          scripts/dev.sh >"$log" 2>&1 &
+          dev=$!
+          finish() {
+            kill "$dev" 2>/dev/null || true
+            wait "$dev" || true
+            cat "$log"
+          }
+          trap finish EXIT
+          # Wait for the gateway to be ready; give up at once if dev.sh has stopped.
+          for _ in $(seq 180); do
+            curl -fs http://127.0.0.1:8080/v1/ready && break
+            kill -0 "$dev"
+            sleep 1
+          done
+          scripts/say.sh "hello"
+      - name: Clear dev data
+        if: always()
+        run: scripts/reset.sh
+
+  infra:
+    name: Terraform and image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Terraform fmt, validate and mocked tests
+        run: infra/terraform/check.sh
+      - name: Build the image
+        run: docker build -f infra/docker/Dockerfile -t ignis-core:ci .
