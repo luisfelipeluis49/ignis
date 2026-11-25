@@ -10,6 +10,7 @@ import { errorCode, type Log } from "../log.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
 import type { Dependencies } from "../storage/ready.ts";
+import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import {
   type Connection,
@@ -221,7 +222,8 @@ export function createGateway(options: GatewayOptions) {
         // A line goes to its speaker's own socket only. A colleague's sentence on the microphone
         // has no socket here. System audio is other people: whatever the request names as the
         // speaker, it is not attributed (8.5) and reaches the session owner, who heard it.
-        if (source === "system" || speaker_user_id === session.userId) stream.inject(text);
+        if (source === "system" || speaker_user_id === session.userId)
+          stream.inject(text, devLanguage(text));
         return empty(204);
       },
     });

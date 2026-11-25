@@ -1,0 +1,100 @@
+[
+  {
+    "text": "I need to adiar my meeting tomorrow.",
+    "suggest": { "answer": "I need to postpone my meeting tomorrow." }
+  },
+  {
+    "text": "I forgot my guarda-chuva at the office.",
+    "suggest": { "answer": "I forgot my umbrella at the office." }
+  },
+  {
+    "text": "How do you say... the thing for the rain?",
+    "judge": {
+      "answer": {
+        "intervene": true,
+        "signal": "says_unknown",
+        "owner": "speaker",
+        "expression": "umbrella",
+        "meaning": "guarda-chuva",
+        "language": "en",
+        "confidence": 0.95
+      },
+      "delay_ms": 300
+    }
+  },
+  {
+    "text": "It's raining and I forgot my... um...",
+    "judge": {
+      "answer": {
+        "intervene": true,
+        "signal": "trails_off",
+        "owner": "speaker",
+        "expression": "umbrella",
+        "meaning": "guarda-chuva",
+        "language": "en",
+        "confidence": 0.95
+      },
+      "delay_ms": 300
+    }
+  },
+  {
+    "text": "The paper they give you when you pay.",
+    "judge": {
+      "answer": {
+        "intervene": true,
+        "signal": "talks_around",
+        "owner": "speaker",
+        "expression": "receipt",
+        "meaning": "recibo",
+        "language": "en",
+        "confidence": 0.95
+      },
+      "delay_ms": 300
+    }
+  },
+  {
+    "text": "We should... we need to... make it later.",
+    "judge": {
+      "answer": {
+        "intervene": true,
+        "signal": "restarts",
+        "owner": "speaker",
+        "expression": "postpone",
+        "meaning": "adiar",
+        "language": "en",
+        "confidence": 0.95
+      },
+      "delay_ms": 300
+    }
+  },
+  {
+    "text": "I need to attend the client now.",
+    "judge": {
+      "answer": {
+        "intervene": true,
+        "signal": "false_friend",
+        "owner": "speaker",
+        "expression": "help",
+        "meaning": "atender",
+        "language": "en",
+        "confidence": 0.95
+      },
+      "delay_ms": 300
+    }
+  },
+  {
+    "text": "Sorry, what do you mean?",
+    "judge": {
+      "answer": {
+        "intervene": true,
+        "signal": "not_understood",
+        "owner": "speaker",
+        "expression": "budget",
+        "meaning": "orçamento",
+        "language": "en",
+        "confidence": 0.95
+      },
+      "delay_ms": 300
+    }
+  }
+]
