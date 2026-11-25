@@ -8,8 +8,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 |---|---|
 | M0 Skeleton | built (not yet seen working) |
 | M1 It hears | built (not yet seen working) |
-| M2 It keeps the switch | planned |
-| M3 It helps | planned |
+| M2 It keeps the switch | built (no engine chosen) |
+| M3 It helps | building |
 | M4 It remembers | planned |
 | M5 It practises | planned |
 | M6 It knows the company | planned |
@@ -40,6 +40,14 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
   4. On a Mac with a headset: other side heard, mic not duplicated, call audible; first-start permission prompt; denied state shows a warning; no leftover audio device after stop, quit or `kill -9`; switching output mid-call.
   5. Set the real app identifier before signing (`com.ignis.desktop` is a placeholder).
 - **Known gaps:** no echo cancellation on Windows (the app warns; without headphones, others' voices can be shown as the user's own); no single-instance guard; placeholder icons and English-only tray; load test used single-stream sessions only.
+
+## M2 It keeps the switch
+
+- **Built:** adapters for Deepgram, Soniox, Gladia, ElevenLabs and AssemblyAI (`services/core/src/asr/`); audio benchmark `bench/audio/` (corpus format in `bench/audio/CORPUS.md`), switch-point recall report.
+- **Demo:** `scripts/bench.sh audio` (synthetic sample, fake engine, no keys).
+- **Never run:** any live vendor; live spend US$0.
+- **A human must:** record at least 3 hours and 300 switch points (10 or more recordings, both directions) with word times, languages and plausible translations; get written consent from everyone audible naming all five vendors, retention and how to withdraw; keep audio and labels out of the repository; provide the five keys; run a one-recording smoke test per engine with a small `--max-usd`; then the full run (estimated about US$14 to 17, above what a first limit should be) and record the engine as a decision.
+- **Open:** strict or accent-insensitive recall decides? (the report withholds a recommendation when they disagree).
 
 ## Open questions
 
