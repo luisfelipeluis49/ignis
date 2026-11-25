@@ -1,0 +1,7 @@
+// The behaviour rules (AGENTS.md 7). Pure: nothing here does I/O.
+export { DEV_USED_AS_IS } from "./data/dev_glossary.ts";
+export { decide } from "./decide.ts";
+export { gate } from "./gate.ts";
+export { buildPack, DEFAULT_SETTINGS, type PackInput } from "./pack.ts";
+export { keepSuggestion, wantsSuggestion } from "./suggestion.ts";
+export type * from "./types.ts";
