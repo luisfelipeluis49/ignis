@@ -1,25 +1,19 @@
 // Model port (AGENTS.md 13.6, 10.3). One adapter per vendor and a fake.
-import type { Card, ReportBody, Signal } from "@ignis/contracts";
+import type { Card, ReportBody } from "@ignis/contracts";
+import type {
+  ExplainRequest,
+  JudgeRequest,
+  JudgeResult,
+  SuggestRequest,
+} from "../intelligence/types.ts";
 
-// The spec does not define the request fields; M3 to M5 define them with their prompts.
-export type JudgeRequest = Readonly<Record<string, unknown>>;
-export type ExplainRequest = Readonly<Record<string, unknown>>;
-export type SuggestRequest = Readonly<Record<string, unknown>>;
+// Defined with the intelligence layer, which imports nothing from here (13.6).
+export type { ExplainRequest, JudgeRequest, JudgeResult, SuggestRequest };
+
+// The spec does not define these request fields; M4, M5 and M7 define them with their prompts.
 export type TranslateRequest = Readonly<Record<string, unknown>>;
 export type ReportRequest = Readonly<Record<string, unknown>>;
 export type PracticeRequest = Readonly<Record<string, unknown>>;
-
-/** The judge's structured output (7.2). */
-export interface JudgeResult {
-  intervene: boolean;
-  signal: Signal | null;
-  owner: "speaker" | "listeners" | null;
-  expression: string | null;
-  meaning: string | null;
-  language: string | null;
-  plain: string | null;
-  confidence: number;
-}
 
 export interface ModelPort {
   judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null>;

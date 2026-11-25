@@ -2,7 +2,6 @@
 import type { Card, ReportBody } from "@ignis/contracts";
 import type {
   ExplainRequest,
-  JudgeRequest,
   JudgeResult,
   ModelPort,
   PracticeRequest,
@@ -12,7 +11,7 @@ import type {
 } from "./types.ts";
 
 export class FakeModel implements ModelPort {
-  async judge(_req: JudgeRequest, _deadlineMs: number): Promise<JudgeResult> {
+  async judge(_req: unknown, _deadlineMs: number): Promise<JudgeResult> {
     return {
       intervene: false,
       signal: null,
