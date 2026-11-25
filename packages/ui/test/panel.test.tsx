@@ -1,0 +1,303 @@
+import type { TranscriptLinePayload } from "@ignis/contracts";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CaptureState } from "../src/bridge.ts";
+import { FakeBridge, type FakeBridgeOptions } from "../src/fake-bridge.ts";
+import type { UiLanguage } from "../src/i18n/index.ts";
+import { Panel } from "../src/Panel.tsx";
+
+const ACTIVE: CaptureState = { phase: "active", sources: ["mic", "system"], warnings: [] };
+const IDLE: CaptureState = { phase: "idle", sources: [], warnings: [] };
+const SIGNED_IN = { signed_in: true, server_url: "https://api.example.test" };
+
+const line = (
+  segment_id: string,
+  text: string,
+  final: boolean,
+  user_id: string | null = "usr_ana",
+): TranscriptLinePayload => ({
+  segment_id,
+  speaker: { user_id, label: user_id ? "Ana" : "Other speaker 1" },
+  text,
+  language: "en",
+  at: "2026-11-24T16:00:00.000Z",
+  final,
+});
+
+let host: HTMLDivElement;
+let root: Root;
+const stored = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(stored);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  // Nothing the panel does may write to browser storage.
+  expect(stored).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function show(options: FakeBridgeOptions = {}, language: UiLanguage = "en") {
+  const bridge = new FakeBridge(options);
+  await act(async () => root.render(<Panel bridge={bridge} language={language} />));
+  return bridge;
+}
+
+const find = <T extends Element>(selector: string) => host.querySelector<T>(selector);
+const get = <T extends Element = HTMLElement>(selector: string): T => {
+  const element = find<T>(selector);
+  if (!element) throw new Error(`nothing matches ${selector}`);
+  return element;
+};
+const click = (selector: string) => act(async () => get<HTMLElement>(selector).click());
+const emit = (bridge: FakeBridge, event: Parameters<FakeBridge["emit"]>[0]) =>
+  act(async () => bridge.emit(event));
+const badge = () => find('[data-testid="badge"]');
+const marked = () => get<HTMLInputElement>('input[name="cross_language"]').checked;
+const commands = (bridge: FakeBridge) => bridge.calls.map((call) => call.command);
+const type = (selector: string, value: string) =>
+  act(async () => {
+    const input = get<HTMLInputElement>(selector);
+    // React tracks the value: the native setter makes it see a change.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+describe("sign-in (D-009)", () => {
+  it("passes the server address and the pasted token to the shell", async () => {
+    const bridge = await show();
+    expect(get<HTMLInputElement>('input[name="token"]').type).toBe("password");
+    await type('input[name="server"]', " http://localhost:8080 ");
+    await type('input[name="token"]', " abc.def ");
+    await click('button[type="submit"]');
+    expect(bridge.calls).toEqual([
+      { command: "signIn", request: { server_url: "http://localhost:8080", token: "abc.def" } },
+    ]);
+    expect(find('input[name="token"]')).toBeNull();
+    expect(host.innerHTML).not.toContain("abc.def");
+  });
+
+  it("refuses an address that is not http or https, and an empty token", async () => {
+    const bridge = await show();
+    await type('input[name="server"]', "file:///tmp");
+    await click('button[type="submit"]');
+    expect(host.textContent).toContain("starts with http://");
+    await type('input[name="server"]', "https://api.example.test");
+    await click('button[type="submit"]');
+    expect(host.textContent).toContain("Paste your token.");
+    expect(bridge.calls).toEqual([]);
+  });
+
+  it("shows a refused token in the person's language, not the server's message", async () => {
+    const bridge = await show({}, "pt-BR");
+    vi.spyOn(bridge, "signIn").mockRejectedValue({ code: "unauthorized", message: "server text" });
+    await type('input[name="server"]', "https://api.example.test");
+    await type('input[name="token"]', "x");
+    await click('button[type="submit"]');
+    expect(get('[role="alert"]').textContent).toContain("O token não foi aceito");
+    expect(host.textContent).not.toContain("server text");
+    expect(find('input[name="token"]')).not.toBeNull();
+  });
+});
+
+describe("start and stop (F1)", () => {
+  it("never starts by itself, also when a call is detected and marked", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await emit(bridge, { type: "call_detected", call: { app: "Zoom" } });
+    expect(host.textContent).toContain("Zoom is using your microphone");
+    expect(get<HTMLButtonElement>('[data-action="start"]').disabled).toBe(true);
+    await click('input[name="cross_language"]');
+    expect(bridge.calls).toEqual([]);
+    expect(badge()).toBeNull();
+
+    await click('[data-action="start"]');
+    expect(bridge.calls).toEqual([
+      { command: "start", request: { cross_language: true, sources: ["mic", "system"] } },
+    ]);
+    expect(badge()?.textContent).toBe("Ignis on");
+  });
+
+  it("starts by hand, with the microphone alone when system audio is unticked", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await click('input[name="system_audio"]');
+    await click('[data-action="start"]');
+    expect(bridge.calls).toEqual([
+      { command: "start", request: { cross_language: false, sources: ["mic"] } },
+    ]);
+  });
+
+  it("calls start once for a double click", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    let release = () => {};
+    const start = vi.spyOn(bridge, "start").mockReturnValue(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    await act(async () => {
+      get<HTMLElement>('[data-action="start"]').click();
+      get<HTMLElement>('[data-action="start"]').click();
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+  });
+
+  it("takes the badge from the shell, not from the click", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    vi.spyOn(bridge, "start").mockRejectedValue({ code: "microphone_denied", message: "" });
+    await click('[data-action="start"]');
+    expect(badge()).toBeNull();
+    expect(get('[role="alert"]').textContent).toContain("Microphone access was refused");
+  });
+
+  it("keeps the badge through every capturing phase, errors and warnings", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    for (const phase of ["starting", "active", "stopping"] as const) {
+      await emit(bridge, { type: "capture", capture: { ...ACTIVE, phase } });
+      expect(badge()).not.toBeNull();
+    }
+    await emit(bridge, { type: "capture", capture: { ...ACTIVE, warnings: ["reconnecting"] } });
+    await emit(bridge, { type: "error", error: { code: "asr_unavailable", message: "" } });
+    expect(badge()).not.toBeNull();
+    expect(host.textContent).toContain("Reconnecting");
+    await emit(bridge, { type: "capture", capture: IDLE });
+    expect(badge()).toBeNull();
+  });
+
+  it("shows the badge on a reload during a session, even when signed out", async () => {
+    await show({ status: { signed_in: false, capture: ACTIVE } });
+    expect(badge()).not.toBeNull();
+    expect(find('[data-action="stop"]')).not.toBeNull();
+  });
+
+  it("can stop while starting, and keeps the badge when stop fails", async () => {
+    const bridge = await show({
+      status: { ...SIGNED_IN, capture: { ...ACTIVE, phase: "starting" } },
+    });
+    const stop = vi.spyOn(bridge, "stop").mockRejectedValueOnce({ code: "device_error" });
+    await click('[data-action="stop"]');
+    expect(badge()).not.toBeNull();
+    await click('[data-action="stop"]');
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(badge()).toBeNull();
+  });
+
+  it("leaves stopping on call end to the shell and says why it stopped", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await emit(bridge, { type: "call_detected", call: { app: null } });
+    await emit(bridge, { type: "capture", capture: ACTIVE });
+    await emit(bridge, { type: "capture", capture: IDLE });
+    await emit(bridge, { type: "call_ended" });
+    expect(commands(bridge)).toEqual([]);
+    expect(host.textContent).toContain("The call ended, so Ignis was stopped.");
+  });
+
+  it("says nothing about stopping when Ignis was never on during the call", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await emit(bridge, { type: "call_detected", call: { app: null } });
+    await emit(bridge, { type: "call_ended" });
+    expect(host.textContent).not.toContain("so Ignis was stopped");
+  });
+
+  it("does not claim the call end stopped Ignis after the person had stopped it", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await emit(bridge, { type: "call_detected", call: { app: null } });
+    await click('input[name="cross_language"]');
+    await click('[data-action="start"]');
+    await click('[data-action="stop"]');
+    await emit(bridge, { type: "call_ended" });
+    expect(host.textContent).not.toContain("so Ignis was stopped");
+  });
+
+  it("drops the offer on Not now, and does not carry a mark to the next meeting", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await click('input[name="cross_language"]');
+    await click('[data-action="start"]');
+    await click('[data-action="stop"]');
+    expect(marked()).toBe(false);
+
+    await click('input[name="cross_language"]');
+    await emit(bridge, { type: "call_detected", call: { app: null } });
+    expect(marked()).toBe(false);
+    await click('[data-action="not-now"]');
+    expect(find('[data-action="not-now"]')).toBeNull();
+    expect(commands(bridge)).toEqual(["start", "stop"]);
+  });
+});
+
+describe("chat notice", () => {
+  it("is one line in the person's language and English, and copies", async () => {
+    const written: string[] = [];
+    vi.stubGlobal("navigator", {
+      languages: ["pt-BR"],
+      clipboard: { writeText: async (text: string) => void written.push(text) },
+    });
+    const bridge = await show({ status: SIGNED_IN }, "pt-BR");
+    await emit(bridge, { type: "capture", capture: ACTIVE });
+    const text = get('[data-testid="notice"]').textContent ?? "";
+    expect(text).toContain("Estou usando o Ignis");
+    expect(text).toContain("I'm using Ignis, a private AI language assistant");
+    expect(text).not.toContain("\n");
+    await click('[data-action="copy"]');
+    expect(written).toEqual([text]);
+    expect(host.textContent).toContain("Copiado");
+  });
+
+  it("appears once in English, and says how to copy by hand when the clipboard refuses", async () => {
+    vi.stubGlobal("navigator", { languages: ["en"] });
+    await show({ status: { ...SIGNED_IN, capture: ACTIVE } });
+    expect(get('[data-testid="notice"]').textContent?.match(/using Ignis/g)).toHaveLength(1);
+    await click('[data-action="copy"]');
+    expect(host.textContent).toContain("Select the text and copy it.");
+  });
+});
+
+describe("private transcript (F2)", () => {
+  it("is off by default, replaces partials and is cleared at stop", async () => {
+    const bridge = await show({ status: { ...SIGNED_IN, capture: ACTIVE } });
+    await emit(bridge, { type: "line", line: line("seg_1", "I need to", false) });
+    expect(host.textContent).not.toContain("I need to");
+
+    await click('[data-action="transcript"]');
+    await emit(bridge, { type: "line", line: line("seg_1", "I need to adiar it.", true) });
+    await emit(bridge, { type: "line", line: line("seg_1", "stale partial", false) });
+    await emit(bridge, { type: "line", line: line("seg_2", "Sure.", true, null) });
+    const rows = [...host.querySelectorAll(".line")].map((row) => row.textContent);
+    expect(rows).toEqual(["YouI need to adiar it.", "Other speaker 1Sure."]);
+
+    await emit(bridge, { type: "capture", capture: IDLE });
+    await emit(bridge, { type: "line", line: line("seg_3", "late line", true) });
+    await emit(bridge, { type: "capture", capture: ACTIVE });
+    await click('[data-action="transcript"]');
+    expect(host.querySelectorAll(".line")).toHaveLength(0);
+  });
+
+  it("offers sign-out only when idle", async () => {
+    const bridge = await show({ status: { ...SIGNED_IN, capture: ACTIVE } });
+    expect(find('[data-action="sign-out"]')).toBeNull();
+    await emit(bridge, { type: "capture", capture: IDLE });
+    await click('[data-action="sign-out"]');
+    expect(commands(bridge)).toEqual(["signOut"]);
+    expect(find('input[name="token"]')).not.toBeNull();
+  });
+});
+
+describe("loading", () => {
+  it("offers to try again when the shell does not answer", async () => {
+    const bridge = new FakeBridge({ status: SIGNED_IN });
+    vi.spyOn(bridge, "status").mockRejectedValueOnce(new Error("no shell"));
+    await act(async () => root.render(<Panel bridge={bridge} language="en" />));
+    expect(find('input[name="token"]')).toBeNull();
+    await click('[role="alert"] button');
+    expect(find('[data-action="start"]')).not.toBeNull();
+  });
+});
