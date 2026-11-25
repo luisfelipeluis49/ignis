@@ -1,6 +1,6 @@
 // Totals per engine, the decision rule of AGENTS.md 10.2 and the report. The report holds
 // engine names, counts, rates and timings: never transcript text, labelled words or keyterms.
-import { VENDORS } from "./corpus.ts";
+import { ENGINES, vendorOf } from "./engines.ts";
 import { type Count, type Direction, emptyDirection, type FileScore, OUTCOMES } from "./metrics.ts";
 import { PRICES, RETENTION } from "./pricing.ts";
 import { bootstrap, bootstrapPercentile, type Interval, percentile, ratio } from "./stats.ts";
@@ -14,6 +14,8 @@ export const TARGET_RECALL = 0.9;
 // recall by writing everything in one language must not win.
 export const MIN_NEIGHBOUR_ACCURACY = 0.8;
 export const MAX_FALSE_SWITCH_RATE = 0.05;
+/** Above this, too much of an engine's latency (and recall) is the product of our own timeout. */
+export const MAX_ABANDON_RATE = 0.05;
 
 export interface EngineRun {
   engine: string;
@@ -34,7 +36,9 @@ export interface Summary {
   /** Latency to final, ms. */
   p50: Interval | null;
   p95: Interval | null;
-  directions: Map<string, Direction & { strict: Interval | null }>;
+  directions: Map<string, Direction & { strict: Interval | null; lenient: Interval | null }>;
+  /** Share of finals the adapter made itself. */
+  abandonRate: number | null;
   /** Why the counter-metrics reject the engine; empty if they do not. */
   gate: string[];
   usdPerHour: number | null;
@@ -85,7 +89,11 @@ export function summarise(run: EngineRun): Summary {
       pooled.neighbours = sum([pooled.neighbours, part.neighbours]);
       pooled.falseSwitches = sum([pooled.falseSwitches, part.falseSwitches]);
     }
-    directions.set(key, { ...pooled, strict: bootstrap(perFile(strictCount, key)) });
+    directions.set(key, {
+      ...pooled,
+      strict: bootstrap(perFile(strictCount, key)),
+      lenient: bootstrap(perFile(lenientCount, key)),
+    });
     const neighbours = ratio([pooled.neighbours]);
     const falseSwitches = ratio([pooled.falseSwitches]);
     if (neighbours !== null && neighbours < MIN_NEIGHBOUR_ACCURACY)
@@ -93,7 +101,7 @@ export function summarise(run: EngineRun): Summary {
     if (falseSwitches !== null && falseSwitches > MAX_FALSE_SWITCH_RATE)
       gate.push(`${key}: false switches ${percent(falseSwitches)}`);
   }
-  const price = PRICES[run.engine];
+  const price = PRICES[vendorOf(run.engine)];
   const latencies = run.scores.map((f) => f.finalMs);
   return {
     engine: run.engine,
@@ -104,16 +112,20 @@ export function summarise(run: EngineRun): Summary {
     p50: bootstrapPercentile(latencies, 50),
     p95: bootstrapPercentile(latencies, 95),
     directions,
+    abandonRate: ratio(run.scores.map((f) => f.abandoned)),
     gate,
     usdPerHour: price ? price.usdPerHour + (run.keyterms ? price.keytermsUsdPerHour : 0) : null,
   };
 }
 
-/** Gate passers first, then by strict switch-point recall, latency to final (p50, p95), price. */
-export function order(summaries: Summary[]): Summary[] {
+/** Strict recall counts a word written as itself; lenient also forgives accents and word breaks. */
+export type RecallKind = "strict" | "lenient";
+
+/** Gate passers first, then by switch-point recall, latency to final (p50, p95), price. */
+export function order(summaries: Summary[], recall: RecallKind = "strict"): Summary[] {
   const key = (s: Summary) => [
-    s.run.failures.length || s.gate.length || !s.strict ? 1 : 0,
-    -(s.strict?.value ?? 0),
+    s.run.failures.length || s.gate.length || !s[recall] ? 1 : 0,
+    -(s[recall]?.value ?? 0),
     s.p50?.value ?? Number.MAX_VALUE,
     s.p95?.value ?? Number.MAX_VALUE,
     s.usdPerHour ?? Number.MAX_VALUE,
@@ -144,35 +156,14 @@ function notSlower(list: Summary[], of: (s: Summary) => Interval | null): Summar
   return list.filter((s) => (of(s)?.low ?? Number.MAX_VALUE) <= quickest.high);
 }
 
-/**
- * The rule of AGENTS.md 10.2: switch-point recall, then latency to final, then price. Engines
- * whose recall intervals overlap the leader's are told apart by latency: first those whose p50
- * interval lies wholly above the quickest's drop out, then the same for p95. Latency does not
- * separate those left, and only among them does price decide.
- *
- * `summaries` holds one entry per engine: the run the decision is made on.
- */
-export function recommend(summaries: Summary[], corpus: CorpusFacts): Recommendation {
-  const withheld: string[] = [];
-  if (corpus.synthetic) withheld.push("the data are synthetic");
-  if (summaries.some((s) => s.engine === "fake")) withheld.push("a fake engine took part");
-  if (corpus.switchPoints < MIN_SWITCH_POINTS)
-    withheld.push(`${corpus.switchPoints} switch points, ${MIN_SWITCH_POINTS} needed`);
-  if (corpus.hours < MIN_HOURS)
-    withheld.push(`${corpus.hours.toFixed(2)} hours of audio, ${MIN_HOURS} needed`);
-  if (corpus.recordings < MIN_RECORDINGS)
-    withheld.push(`${corpus.recordings} recordings, ${MIN_RECORDINGS} needed for the intervals`);
-  if (summaries.length < 2) withheld.push("fewer than two engines were run");
-  for (const s of summaries)
-    if (s.run.failures.length)
-      withheld.push(`${s.engine} failed on ${s.run.failures.length} recording(s): run it again`);
-  if (withheld.length) return { engine: null, reasons: withheld };
-
-  const eligible = order(summaries).filter((s) => !s.gate.length && s.strict);
+/** The rule of AGENTS.md 10.2 applied with one kind of recall. */
+function pick(summaries: Summary[], kind: RecallKind): Recommendation {
+  const eligible = order(summaries, kind).filter((s) => !s.gate.length && s[kind]);
   const leader = eligible[0];
-  if (!leader?.strict) return { engine: null, reasons: ["no engine passes the counter-metrics"] };
-  const floor = leader.strict.low;
-  const recallTied = eligible.filter((s) => (s.strict as Interval).high >= floor);
+  if (!leader) return { engine: null, reasons: ["no engine passes the counter-metrics"] };
+  const recall = (s: Summary) => s[kind] as Interval;
+  const floor = recall(leader).low;
+  const recallTied = eligible.filter((s) => recall(s).high >= floor);
   const tied = notSlower(
     notSlower(recallTied, (s) => s.p50),
     (s) => s.p95,
@@ -189,9 +180,50 @@ export function recommend(summaries: Summary[], corpus: CorpusFacts): Recommenda
       : tied.length === 1
         ? [`${overlap}, so latency to final decides`]
         : [overlap, `latency to final does not separate ${names(tied)}, so price decides`];
-  if ((winner.strict as Interval).value < TARGET_RECALL)
+  if (recall(winner).value < TARGET_RECALL)
     reasons.push(`it is below the ${percent(TARGET_RECALL)} target of AGENTS.md 10.2`);
   return { engine: winner.engine, reasons };
+}
+
+/**
+ * The rule of AGENTS.md 10.2: switch-point recall, then latency to final, then price. Engines
+ * whose recall intervals overlap the leader's are told apart by latency: first those whose p50
+ * interval lies wholly above the quickest's drop out, then the same for p95. Latency does not
+ * separate those left, and only among them does price decide. The rule is applied with strict and
+ * with lenient recall: if they pick different engines, a human must choose.
+ *
+ * `summaries` holds one entry per engine: the run the decision is made on.
+ */
+export function recommend(summaries: Summary[], corpus: CorpusFacts): Recommendation {
+  const withheld: string[] = [];
+  if (corpus.synthetic) withheld.push("the data are synthetic");
+  if (summaries.some((s) => s.engine === "fake")) withheld.push("a fake engine took part");
+  if (corpus.switchPoints < MIN_SWITCH_POINTS)
+    withheld.push(`${corpus.switchPoints} switch points, ${MIN_SWITCH_POINTS} needed`);
+  if (corpus.hours < MIN_HOURS)
+    withheld.push(`${corpus.hours.toFixed(2)} hours of audio, ${MIN_HOURS} needed`);
+  if (corpus.recordings < MIN_RECORDINGS)
+    withheld.push(`${corpus.recordings} recordings, ${MIN_RECORDINGS} needed for the intervals`);
+  if (summaries.length < 2) withheld.push("fewer than two engines were run");
+  for (const s of summaries) {
+    if (s.run.failures.length)
+      withheld.push(`${s.engine} failed on ${s.run.failures.length} recording(s): run it again`);
+    if ((s.abandonRate ?? 0) > MAX_ABANDON_RATE)
+      withheld.push(
+        `${s.engine}: ${percent(s.abandonRate)} of its finals were abandoned (our timeout or a lost connection), over ${percent(MAX_ABANDON_RATE)}`,
+      );
+  }
+  if (withheld.length) return { engine: null, reasons: withheld };
+
+  const strict = pick(summaries, "strict");
+  const lenient = pick(summaries, "lenient");
+  if (strict.engine === lenient.engine) return strict;
+  return {
+    engine: null,
+    reasons: [
+      `strict recall picks ${strict.engine ?? "none"} and lenient (accent-insensitive) recall picks ${lenient.engine ?? "none"}: a human must choose`,
+    ],
+  };
 }
 
 export interface ReportInput {
@@ -200,11 +232,13 @@ export interface ReportInput {
   runs: EngineRun[];
   /** Latency means something only at real-time pace. */
   realTime: boolean;
+  /** The timings every live engine was given. */
+  timeouts: { finalizeIdleMs: number; abandonMs: number };
   location: string;
 }
 
 export function renderReport(input: ReportInput): string {
-  const { date, corpus, runs, realTime, location } = input;
+  const { date, corpus, runs, realTime, location, timeouts } = input;
   const all = runs.map(summarise);
   // The product sends keyterms, so the decision is made on the runs that did.
   const decided = all.some((s) => s.keyterms);
@@ -218,7 +252,7 @@ export function renderReport(input: ReportInput): string {
     if (!realTime) return "not measured";
     return i ? `${ms(i.value)} (${ms(i.low)} to ${ms(i.high)})` : "-";
   };
-  const missing = VENDORS.filter((v) => !runs.some((r) => r.engine === v));
+  const missing = ENGINES.filter((e) => !runs.some((r) => r.engine === e));
   const failed = all.filter((s) => s.run.failures.length);
 
   const out: string[] = [`# Audio benchmark, ${date}`, ""];
@@ -244,11 +278,12 @@ export function renderReport(input: ReportInput): string {
     `- ${corpus.recordings} recordings, ${corpus.hours.toFixed(2)} h, ${corpus.speakers} speakers, ${corpus.utterances} utterances, ${corpus.switchPoints} switch points, ${corpus.keyterms} keyterms`,
     `- Pace: ${realTime ? "real time, 20 ms chunks" : "accelerated, so no latency"}; only labelled speech is sent, with 300 ms before and 800 ms after`,
     `- Network location: ${location}`,
+    `- Every live engine: asked to finish after ${timeouts.finalizeIdleMs} ms without audio; a final not given ${timeouts.abandonMs} ms later is abandoned (what was heard ends the sentence) and left out of latency`,
     `- Not run: ${missing.length ? missing.join(", ") : "none"}`,
     "",
     "## Engines, in the order of the decision rule",
     "",
-    "Counter-metric gate, then strict switch-point recall, latency to final (p50, then p95) and price; intervals are 95% bootstrap over recordings. For the recommendation: where recall intervals overlap, latency decides; an engine is slower only if its interval lies wholly above the quickest's; where neither p50 nor p95 separates engines, price decides.",
+    "Counter-metric gate, then strict switch-point recall, latency to final (p50, then p95) and price (the recommendation also applies the rule with lenient recall, which ignores accents and word breaks, and is withheld if the two pick differently); intervals are 95% bootstrap over recordings. For the recommendation: where recall intervals overlap, latency decides; an engine is slower only if its interval lies wholly above the quickest's; where neither p50 nor p95 separates engines, price decides.",
     "",
     table(
       [
@@ -267,7 +302,9 @@ export function renderReport(input: ReportInput): string {
         interval(s.lenient),
         toFinal(s.p50),
         toFinal(s.p95),
-        s.usdPerHour === null ? "unknown" : `${s.usdPerHour.toFixed(3)} ${PRICES[s.engine]?.mark}`,
+        s.usdPerHour === null
+          ? "unknown"
+          : `${s.usdPerHour.toFixed(3)} ${PRICES[vendorOf(s.engine)]?.mark}`,
         s.run.failures.length
           ? "incomplete"
           : s.gate.length
@@ -280,12 +317,21 @@ export function renderReport(input: ReportInput): string {
     "## By direction",
     "",
     table(
-      ["engine", "switch", "recall strict", ...OUTCOMES, "neighbours ±2", "false switches"],
+      [
+        "engine",
+        "switch",
+        "recall strict",
+        "recall lenient",
+        ...OUTCOMES,
+        "neighbours ±2",
+        "false switches",
+      ],
       ordered.flatMap((s) =>
         [...s.directions].map(([key, d]) => [
           name(s),
           key,
           interval(d.strict),
+          interval(d.lenient),
           ...OUTCOMES.map((o) => String(d.outcomes[o])),
           `${percent(ratio([d.neighbours]))} of ${d.neighbours.total}`,
           `${percent(ratio([d.falseSwitches]))} of ${d.falseSwitches.total}`,
@@ -299,6 +345,7 @@ export function renderReport(input: ReportInput): string {
       [
         "engine",
         "finals measured",
+        "finals abandoned",
         "switch word first seen p50 ms",
         "p95 ms",
         "switch words seen",
@@ -312,6 +359,7 @@ export function renderReport(input: ReportInput): string {
         return [
           name(s),
           `${count((f) => f.finalMs.length)} of ${count((f) => f.utterances)}`,
+          `${count((f) => f.abandoned.hit)} of ${count((f) => f.abandoned.total)} (${percent(s.abandonRate)})`,
           latency(partial, 50),
           latency(partial, 95),
           `${partial.length} of ${count((f) => f.switchWords)}`,
@@ -334,12 +382,12 @@ export function renderReport(input: ReportInput): string {
     "",
     table(
       ["engine", "price", "mark", "source", "retention"],
-      [...new Set(runs.map((r) => r.engine))].map((engine) => [
-        engine,
-        PRICES[engine]?.note ?? "unknown",
-        PRICES[engine]?.mark ?? "-",
-        PRICES[engine]?.source ?? "-",
-        RETENTION[engine]?.note ?? "unknown",
+      [...new Set(runs.map((r) => vendorOf(r.engine)))].map((vendor) => [
+        vendor,
+        PRICES[vendor]?.note ?? "unknown",
+        PRICES[vendor]?.mark ?? "-",
+        PRICES[vendor]?.source ?? "-",
+        RETENTION[vendor]?.note ?? "unknown",
       ]),
     ),
     "",

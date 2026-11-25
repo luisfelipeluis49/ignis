@@ -207,12 +207,26 @@ describe("deepgram adapter", () => {
     connection.send(results([word("hello", 0)], { is_final: true }));
     await eventually(() => expect(connection.text).toEqual(['{"type":"Finalize"}']));
     await eventually(() => expect(seen.results.at(-1)?.kind).toBe("final"));
+    expect(seen.results.at(-1)?.abandoned).toBe(true);
 
     // An answer marked from_finalize closes it at once.
     await stream.send(chunk());
     connection.send(results([word("again", 1)], { is_final: true, from_finalize: true }));
     await eventually(() => expect(seen.results).toHaveLength(3));
     expect(seen.results.at(-1)).toMatchObject({ kind: "final", text: "again" });
+    expect(seen.results.at(-1)?.abandoned).toBeUndefined();
+  });
+
+  it("waits as long as told for the final before abandoning the sentence", async () => {
+    const server = fakeDeepgram();
+    const stream = await open(server.url, { finalizeIdleMs: 20, abandonMs: 60_000 });
+    const seen = collect(stream);
+    const connection = await nth(server.connections, 0);
+    await stream.send(chunk());
+    connection.send(results([word("hello", 0)]));
+    await eventually(() => expect(connection.text).toEqual(['{"type":"Finalize"}']));
+    await Bun.sleep(80);
+    expect(seen.results.map((r) => r.kind)).toEqual(["partial"]);
   });
 
   it("reconnects, closing the sentence and keeping the audio's clock", async () => {

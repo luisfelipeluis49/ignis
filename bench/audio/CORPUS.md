@@ -67,9 +67,15 @@ Without a folder the synthetic sample (`sample/` plus generated tones) runs with
 Live engines read their key from the environment (no `.env` file is read). A live run takes real
 time: for each engine, twice the length of the corpus (without and with keyterms).
 
-Spend: the estimate is added to `bench/audio/.spend.json` before anything connects, and the total
-may not pass `--max-usd` (default US$1, never above US$20). The file belongs to this checkout.
+ElevenLabs is two entries, `elevenlabs:scribe_v2_realtime` and `elevenlabs:scribe_v3_live`
+(`elevenlabs` and `all` run both; `IGNIS_ELEVENLABS_MODEL` is ignored here). Every live engine
+gets the same timings: asked to finish after 500 ms without audio, abandoned 2000 ms later.
+
+Spend: the estimate is added to `~/.ignis/bench-audio-spend.json` (or the file named by
+`IGNIS_BENCH_LEDGER`) before anything connects, and the total may not pass `--max-usd` (default
+US$1, never above US$20). The file is outside the checkout, so all worktrees share one total.
 
 The report goes to `bench/reports/<date>-audio.md` and holds no transcript text. No engine is
 recommended on synthetic data, below 300 switch points, 3 hours or 10 recordings, with fewer than
-two engines, or if any recording failed.
+two engines, if any recording failed, if more than 5% of an engine's finals were abandoned, or if
+strict and lenient (accent-insensitive) recall pick different engines.

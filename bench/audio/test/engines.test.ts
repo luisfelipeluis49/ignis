@@ -3,7 +3,7 @@
 import { describe, expect, it } from "bun:test";
 import { ASR_ENGINES, ASR_KEY_VARIABLES } from "../../../services/core/src/asr/engines.ts";
 import { VENDORS } from "../src/corpus.ts";
-import { liveAdapter } from "../src/engines.ts";
+import { ENGINES, liveAdapter, vendorOf } from "../src/engines.ts";
 import { PRICES, RETENTION } from "../src/pricing.ts";
 
 describe("backend engines", () => {
@@ -16,11 +16,16 @@ describe("backend engines", () => {
   });
 
   it("are created by name, with only that engine's key", async () => {
-    for (const vendor of VENDORS) {
-      const variable = ASR_KEY_VARIABLES[vendor];
-      const adapter = await liveAdapter(vendor, { [variable]: "not-a-key" });
+    expect(ENGINES).toContain("elevenlabs:scribe_v2_realtime");
+    expect(ENGINES).toContain("elevenlabs:scribe_v3_live");
+    for (const engine of ENGINES) {
+      const variable = ASR_KEY_VARIABLES[vendorOf(engine) as keyof typeof ASR_KEY_VARIABLES];
+      // A model set in the environment does not override the entry's.
+      const env = { [variable]: "not-a-key", IGNIS_ELEVENLABS_MODEL: "not-a-model" };
+      if (!engine.includes(":")) delete (env as Record<string, string>).IGNIS_ELEVENLABS_MODEL;
+      const adapter = await liveAdapter(engine, env);
       expect(typeof adapter.open).toBe("function");
-      await expect(liveAdapter(vendor, {})).rejects.toThrow(`${variable} is not set`);
+      await expect(liveAdapter(engine, {})).rejects.toThrow(`${variable} is not set`);
     }
   });
 });

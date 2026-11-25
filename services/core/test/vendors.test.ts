@@ -303,7 +303,11 @@ describe("soniox adapter", () => {
     for (let i = 0; i < 10; i++) await stream.send(chunk());
     connection.send({ tokens: [token("unanswered", 0)] });
     await until(2, seen);
-    expect(seen.results[1]).toMatchObject({ kind: "final", text: "unanswered" });
+    expect(seen.results[1]).toMatchObject({
+      kind: "final",
+      text: "unanswered",
+      abandoned: true,
+    });
     connection.send({
       tokens: [token("unanswered", 0, { is_final: true }), { text: "<fin>", is_final: true }],
     });
@@ -694,6 +698,24 @@ describe("assemblyai adapter", () => {
     expect(seen.results[1]?.words).toEqual([
       { text: "I", confidence: 0.9, startMs: 0, endMs: 100, speaker: 1 },
       { text: "adiar.", confidence: 0.9, startMs: 200, endMs: 300 },
+    ]);
+  });
+
+  it("takes an unformatted end of turn as the final, and only once", async () => {
+    const server = vendor();
+    // Far too long to be what ends the sentence here.
+    const stream = await open(new AssemblyAiAsr(base(server.ws, undefined, { abandonMs: 60_000 })));
+    const seen = collect(stream);
+    const connection = await server.nth(0);
+    const words = [word("so", 0), word("adiar", 200)];
+    connection.send(turn(0, words));
+    connection.send(turn(0, words, { ...ending("so adiar"), turn_is_formatted: false }));
+    connection.send(turn(0, words, ending("So, adiar.")));
+    await until(2, seen);
+    await Bun.sleep(30);
+    expect(seen.results.map((r) => [r.kind, r.text, r.abandoned])).toEqual([
+      ["partial", "so adiar", undefined],
+      ["final", "so adiar", undefined],
     ]);
   });
 

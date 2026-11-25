@@ -2,7 +2,21 @@
 // live run asks for it, so the harness and its tests do not depend on it. The path is held in a
 // variable so that type-checking does not depend on the file either.
 import type { AsrAdapter } from "../../../services/core/src/asr/types.ts";
+import { VENDORS } from "./corpus.ts";
 import { BenchError } from "./errors.ts";
+
+// The same for every engine, so that none is measured with a more patient timeout than another.
+export const TIMEOUTS = { finalizeIdleMs: 500, abandonMs: 2000 };
+
+/** ElevenLabs is two entries, one per model, named "elevenlabs:<model>". */
+export const ELEVENLABS_ENTRIES = ["elevenlabs:scribe_v2_realtime", "elevenlabs:scribe_v3_live"];
+
+/** What a live run can compare. */
+export const ENGINES: string[] = VENDORS.flatMap((v) =>
+  v === "elevenlabs" ? ELEVENLABS_ENTRIES : [v],
+);
+
+export const vendorOf = (engine: string) => engine.split(":")[0] as string;
 
 type CoreAsr = typeof import("../../../services/core/src/asr/index.ts");
 
@@ -19,8 +33,11 @@ export async function liveAdapter(
   } catch {
     throw new BenchError("services/core/src/asr/index.ts cannot be loaded: no live engines");
   }
-  if (!core.ASR_ENGINES.some((known) => known === engine))
+  const [vendor, model] = [vendorOf(engine), engine.split(":")[1]];
+  if (!core.ASR_ENGINES.some((known) => known === vendor))
     throw new BenchError(`the backend has no engine named ${engine}`);
   // The adapters' own log (fixed codes only). No diarisation: speakers come from the labels.
-  return core.createAsrAdapter(engine, env, { diarize: false });
+  // The entry names the model: a setting in the environment does not change it.
+  const settings = model ? { ...env, IGNIS_ELEVENLABS_MODEL: model } : env;
+  return core.createAsrAdapter(vendor, settings, { diarize: false, ...TIMEOUTS });
 }

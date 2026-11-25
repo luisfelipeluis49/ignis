@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { AsrAdapter } from "../../../services/core/src/asr/types.ts";
-import { loadCorpus, type Recording, VENDORS } from "./corpus.ts";
-import { liveAdapter } from "./engines.ts";
+import { loadCorpus, type Recording } from "./corpus.ts";
+import { ELEVENLABS_ENTRIES, ENGINES, liveAdapter, TIMEOUTS, vendorOf } from "./engines.ts";
 import { BenchError } from "./errors.ts";
 import { scriptedFake } from "./fake.ts";
 import { lexicon, scoreFile } from "./metrics.ts";
@@ -15,12 +15,13 @@ import { RETENTION } from "./pricing.ts";
 import { type CorpusFacts, type EngineRun, renderReport } from "./report.ts";
 import { type Clock, realClock, runRecording, virtualClock } from "./runner.ts";
 import { writeSample } from "./sample.ts";
-import { DEFAULT_LIMIT_USD, estimateUsd, reserve } from "./spend.ts";
+import { DEFAULT_LIMIT_USD, estimateUsd, ledgerPath, reserve } from "./spend.ts";
 import { BYTES_PER_MS } from "./wav.ts";
 
 export const USAGE = `usage: scripts/bench.sh audio [folder] [options]
   folder                    corpus of <id>.wav and <id>.labels.json (default: synthetic sample)
-  --engine a,b | all        fake (default), ${VENDORS.join(", ")}
+  --engine a,b | all        fake (default), ${ENGINES.join(", ")}
+                            (elevenlabs means both of its models)
   --location TEXT           where the run is made from; required for live engines
   --max-usd N               limit over all live runs so far (default ${DEFAULT_LIMIT_USD})
   --accept-retention a,b    engines without a retention opt-out that may receive the audio
@@ -80,10 +81,11 @@ function parse(argv: string[]) {
 export async function bench(argv: string[], options: BenchOptions = {}): Promise<string | null> {
   const { env = process.env, print = console.log } = options;
   const { values, positionals } = parse(argv);
+  const named = values.engine === "all" ? ENGINES : list(values.engine ?? "fake");
   const engines = [
-    ...new Set(values.engine === "all" ? VENDORS : list(values.engine ?? "fake")),
-  ] as string[];
-  const known = ["fake", ...VENDORS] as string[];
+    ...new Set(named.flatMap((e) => (e === "elevenlabs" ? ELEVENLABS_ENTRIES : [e]))),
+  ];
+  const known = ["fake", ...ENGINES];
   if (positionals.length > 1 || !engines.length || engines.some((e) => !known.includes(e)))
     throw new BenchError(USAGE);
 
@@ -107,8 +109,11 @@ export async function bench(argv: string[], options: BenchOptions = {}): Promise
     if (live.length) {
       if (!values.location) throw new BenchError("--location is required for a live run");
       const accepted =
-        values["accept-retention"] === "all" ? live : list(values["accept-retention"]);
-      const exposed = live.filter((e) => !RETENTION[e]?.optOut);
+        values["accept-retention"] === "all"
+          ? live.map(vendorOf)
+          : list(values["accept-retention"]).map(vendorOf);
+      // Retention is the vendor's, whichever of its models is run.
+      const exposed = [...new Set(live.map(vendorOf))].filter((e) => !RETENTION[e]?.optOut);
       for (const e of exposed) print(`retention: ${e}: ${RETENTION[e]?.note ?? "unknown"}`);
       const refused = exposed.filter((e) => !accepted.includes(e));
       if (refused.length)
@@ -122,7 +127,7 @@ export async function bench(argv: string[], options: BenchOptions = {}): Promise
       const estimate = estimateUsd(live, connected, keytermRuns);
       print(`estimated cost of this run: US$${estimate.toFixed(2)}`);
       const limit = values["max-usd"] === undefined ? DEFAULT_LIMIT_USD : Number(values["max-usd"]);
-      const spent = reserve(estimate, live, limit, options.ledger);
+      const spent = reserve(estimate, live, limit, options.ledger ?? ledgerPath(env));
       print(`running total with this run: US$${spent.after.toFixed(2)} of US$${limit.toFixed(2)}`);
     }
 
@@ -161,6 +166,7 @@ export async function bench(argv: string[], options: BenchOptions = {}): Promise
       // The fake runs on a clock that jumps: its timings are the script's.
       realTime: live.length === engines.length,
       location: values.location ?? "not stated (no live engine)",
+      timeouts: TIMEOUTS,
     });
     const out = values.out ?? fileURLToPath(new URL("../../reports", import.meta.url));
     mkdirSync(out, { recursive: true });

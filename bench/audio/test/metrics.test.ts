@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { align } from "../src/align.ts";
 import type { Outcome } from "../src/metrics.ts";
+import { lexicon, scoreFile } from "../src/metrics.ts";
 import { bootstrap, percentile } from "../src/stats.ts";
 import { tokens } from "../src/text.ts";
 import { labels, type Sentence, score } from "./helpers.ts";
@@ -135,5 +136,38 @@ describe("intervals", () => {
     expect(interval?.high).toBeGreaterThan(0.65);
     expect(bootstrap(uneven)).toEqual(interval);
     expect(bootstrap([{ hit: 0, total: 0 }])).toBeNull();
+  });
+});
+
+describe("latency to final", () => {
+  const l = labels([
+    ["en", "I need to adiar", { adiar: ["postpone"] }],
+    ["en", "my meeting tomorrow"],
+  ]);
+  /** Every chunk is sent when it ends in the file; finals arrive at the given times. */
+  const timed = (...finals: { text: string; atMs: number; abandoned?: boolean }[]) => {
+    const sentAt = new Map(Array.from({ length: 1000 }, (_, f) => [f, (f + 1) * 20]));
+    const results = finals.map((f) => ({ kind: "final" as const, ...f }));
+    return scoreFile(l, { connectMs: 0, sentAt, results }, lexicon([l]));
+  };
+  const endMs = (sentence: number) =>
+    Math.round((l.utterances[sentence]?.words.at(-1)?.end as number) * 1000);
+
+  it("skips a sentence whose last word was dropped", () => {
+    const result = timed(
+      { text: "I need to", atMs: 9000 },
+      { text: "my meeting tomorrow", atMs: 9500 },
+    );
+    expect(result.finalMs).toHaveLength(1);
+    expect(Math.abs((result.finalMs[0] as number) - (9500 - endMs(1)))).toBeLessThan(40);
+  });
+
+  it("leaves abandoned finals out, and counts them", () => {
+    const result = timed(
+      { text: "I need to adiar", atMs: 9000, abandoned: true },
+      { text: "my meeting tomorrow", atMs: 9500 },
+    );
+    expect(result.finalMs).toHaveLength(1);
+    expect(result.abandoned).toEqual({ hit: 1, total: 2 });
   });
 });

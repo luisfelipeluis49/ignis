@@ -17,6 +17,10 @@ export interface CreateAsrOptions {
   log?: Log;
   /** Tell speakers apart, where the engine can (not Gladia or ElevenLabs). */
   diarize?: boolean;
+  /** Quiet time before the engine is asked to finish a sentence. */
+  finalizeIdleMs?: number;
+  /** How long to wait for that final. The benchmark gives every engine the same. */
+  abandonMs?: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -32,7 +36,7 @@ function oneOf<T extends string>(env: Env, name: string, allowed: readonly T[]):
 export function createAsrAdapter(
   engine: string,
   env: Env,
-  { log = createLog(), diarize = false }: CreateAsrOptions = {},
+  { log = createLog(), diarize = false, finalizeIdleMs, abandonMs }: CreateAsrOptions = {},
 ): AsrAdapter {
   const known = ASR_ENGINES.find((entry) => entry === engine);
   if (!known) throw new ConfigError(`IGNIS_ASR_ENGINE must be one of ${ASR_ENGINES.join(", ")}`);
@@ -40,7 +44,14 @@ export function createAsrAdapter(
   const variable = ASR_KEY_VARIABLES[known];
   const apiKey = env[variable];
   if (!apiKey) throw new ConfigError(`${variable} is not set`);
-  const options = { apiKey, log, diarize };
+  // A key is left out rather than undefined, which would overwrite the adapter's default.
+  const options = {
+    apiKey,
+    log,
+    diarize,
+    ...(finalizeIdleMs === undefined ? {} : { finalizeIdleMs }),
+    ...(abandonMs === undefined ? {} : { abandonMs }),
+  };
   switch (known) {
     case "deepgram":
       return new DeepgramAsr(options);
