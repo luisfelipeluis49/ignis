@@ -25,7 +25,8 @@ services:
   valkey:
     image: valkey/valkey:8.1
     # No persistence: live session state is never written to disk (AGENTS.md 8.4).
-    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "noeviction"]
+    command:
+      ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "noeviction"]
     ports:
       - "127.0.0.1:${IGNIS_VALKEY_PORT:-6379}:6379"
     tmpfs:
