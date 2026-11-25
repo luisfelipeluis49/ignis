@@ -4,3 +4,5 @@ packages:
   - "services/*"
   - "bench/*"
   - "scripts"
+allowBuilds:
+  bun: true

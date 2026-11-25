@@ -1,8 +1,6 @@
 // An in-process gateway on a free port, with captured logs and a stand-in for Postgres and Valkey.
-import { once } from "node:events";
-import type { AddressInfo } from "node:net";
+import { connect } from "node:net";
 import { type ClientMessage, type ServerEvent, validateServerEvent } from "@ignis/contracts";
-import WebSocket from "ws";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import type { IgnisEnv } from "../src/config.ts";
@@ -16,16 +14,14 @@ export const token = (user = "usr_ana", company = "cmp_dev") =>
 
 export async function startGateway(env: IgnisEnv = "dev", check = async () => {}) {
   const logs: string[] = [];
-  const { app, sessions } = createGateway({
+  const gateway = createGateway({
     env,
     signingKey: KEY,
     dependencies: { check },
     asr: new FakeAsr(),
     log: createLog((line) => logs.push(line)),
   });
-  await app.listen({ host: "127.0.0.1", port: 0 });
-  const { port } = app.server.address() as AddressInfo;
-  const base = `http://127.0.0.1:${port}`;
+  const base = `http://127.0.0.1:${gateway.listen("127.0.0.1", 0)}`;
 
   const post = (path: string, auth: string | null, body?: string) =>
     fetch(`${base}${path}`, {
@@ -43,10 +39,31 @@ export async function startGateway(env: IgnisEnv = "dev", check = async () => {}
       stream_url: string;
     };
 
-  return { app, sessions, logs, base, post, createSession, close: () => app.close() };
+  return {
+    sessions: gateway.sessions,
+    logs,
+    base,
+    post,
+    createSession,
+    close: () => gateway.close(),
+  };
 }
 
 export type Gateway = Awaited<ReturnType<typeof startGateway>>;
+
+/** Retries an assertion until it passes, for state that changes after an event. */
+export async function eventually(assert: () => unknown, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      await assert();
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await Bun.sleep(20);
+    }
+  }
+}
 
 type Sources = ("mic" | "system")[];
 
@@ -64,13 +81,18 @@ export const STOP: ClientMessage = { type: "session.stop", reason: "user" };
 export class Client {
   readonly events: ServerEvent[] = [];
   readonly socket: WebSocket;
+  /** The close code, once closed. */
+  readonly closed: Promise<number>;
   private waiting: (() => void)[] = [];
   private seen = new Set<ServerEvent>();
 
   private constructor(url: string, auth: string) {
     this.socket = new WebSocket(url, { headers: { authorization: `Bearer ${auth}` } });
-    this.socket.on("message", (data) => {
-      const event: unknown = JSON.parse(data.toString());
+    this.closed = new Promise((resolve) => {
+      this.socket.addEventListener("close", ({ code }) => resolve(code));
+    });
+    this.socket.addEventListener("message", ({ data }) => {
+      const event: unknown = JSON.parse(String(data));
       if (!validateServerEvent(event)) throw new Error("event breaks the contract");
       this.events.push(event as ServerEvent);
       for (const wake of this.waiting.splice(0)) wake();
@@ -79,7 +101,10 @@ export class Client {
 
   static async open(url: string, auth: string): Promise<Client> {
     const client = new Client(url, auth);
-    await once(client.socket, "open");
+    await new Promise<void>((resolve, reject) => {
+      client.socket.addEventListener("open", () => resolve());
+      client.socket.addEventListener("error", () => reject(new Error("the socket failed")));
+    });
     return client;
   }
 
@@ -100,8 +125,11 @@ export class Client {
 
   /** Resolves once the server has processed everything sent before this call. */
   async settled(): Promise<void> {
+    const pong = new Promise<void>((resolve) => {
+      this.socket.addEventListener("pong", () => resolve(), { once: true });
+    });
     this.socket.ping();
-    await once(this.socket, "pong");
+    await pong;
   }
 
   async start(sources?: Sources) {
@@ -113,17 +141,34 @@ export class Client {
 export const frame = (source = 0x01, payload = "opus-bytes") =>
   Buffer.concat([Buffer.from([source, 0, 0, 0, 1]), Buffer.from(payload)]);
 
-/** The status with which the server refused an upgrade. */
+/**
+ * The status with which the server refused an upgrade. Written on a raw socket: the WebSocket
+ * client does not tell the status of a refusal.
+ */
 export function refused(url: string, auth: string | null): Promise<number> {
+  const { hostname, port, pathname, search } = new URL(url);
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url, {
-      headers: auth ? { authorization: `Bearer ${auth}` } : {},
+    const socket = connect(Number(port), hostname, () => {
+      socket.write(
+        [
+          `GET ${pathname}${search} HTTP/1.1`,
+          `Host: ${hostname}:${port}`,
+          "Connection: Upgrade",
+          "Upgrade: websocket",
+          "Sec-WebSocket-Version: 13",
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+          ...(auth ? [`Authorization: Bearer ${auth}`] : []),
+          "",
+          "",
+        ].join("\r\n"),
+      );
     });
-    socket.on("unexpected-response", (request, response) => {
-      resolve(response.statusCode ?? 0);
-      request.destroy();
+    socket.once("data", (data) => {
+      socket.destroy();
+      const status = Number(String(data).split(" ")[1]);
+      if (status === 101) reject(new Error("the upgrade was accepted"));
+      else resolve(status);
     });
-    socket.on("open", () => reject(new Error("the upgrade was accepted")));
-    socket.on("error", () => {});
+    socket.on("error", reject);
   });
 }

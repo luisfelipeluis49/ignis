@@ -1,7 +1,7 @@
 // Shared process behaviour of the three entry points.
 import { errorCode, type Log } from "./log.ts";
 
-/** Crashes are logged by code only: Node's default printer would print messages and stacks. */
+/** Crashes are logged by code only: the default printer would print messages and stacks. */
 export function guardProcess(log: Log, service: string): void {
   const fatal = (error: unknown) => {
     log("fatal", { service, code: errorCode(error) });

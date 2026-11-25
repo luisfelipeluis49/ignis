@@ -1,11 +1,14 @@
 // Integration over a real socket.
-import { once } from "node:events";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { connect } from "node:net";
+import { fileURLToPath } from "node:url";
 import {
   Client,
+  eventually,
   frame,
   type Gateway,
+  KEY,
   refused,
   START,
   STOP,
@@ -94,7 +97,7 @@ describe("stream", () => {
     const state = await client.start();
     expect(state.payload).toMatchObject({ status: "active", mode: "meeting", profile: "team" });
 
-    expect((await say(session.session_id, ana, "usr_ana", "hello", "system")).status).toBe(204);
+    expect((await say(session.session_id, ana)).status).toBe(204);
     const line = await client.next("transcript.line");
     expect(line.payload).toMatchObject({
       text: "hello",
@@ -142,6 +145,21 @@ describe("stream", () => {
     expect(lines.map((event) => event.payload)).toMatchObject([{ text: "only for ana" }]);
   });
 
+  it("does not attribute system audio to the session user, and keeps it nowhere", async () => {
+    const { session, client } = await open();
+    await client.start();
+    // Whoever the request names as the speaker.
+    for (const speaker of ["usr_ana", "usr_ben"]) {
+      const text = `zqxother ${speaker}`;
+      expect((await say(session.session_id, ana, speaker, text, "system")).status).toBe(204);
+      expect((await client.next("transcript.line")).payload).toMatchObject({
+        text,
+        speaker: { user_id: null, label: "Other speaker 1" },
+      });
+    }
+    expect(gateway.logs.join("")).not.toContain("zqxother");
+  });
+
   it("accepts frames only between start and stop, from declared sources", async () => {
     const { client } = await open();
     const { frames } = gateway.sessions;
@@ -172,8 +190,8 @@ describe("stream", () => {
     const { session, client } = await open();
     await client.start();
     client.socket.close();
-    await once(client.socket, "close");
-    await expect.poll(async () => (await say(session.session_id, ana)).status).toBe(409);
+    await client.closed;
+    await eventually(async () => expect((await say(session.session_id, ana)).status).toBe(409));
     const again = await Client.open(session.stream_url, ana);
     again.socket.send(frame());
     expect((await again.next("error")).payload.code).toBe("not_active");
@@ -183,8 +201,7 @@ describe("stream", () => {
     const { client } = await open();
     await client.start();
     client.socket.send(Buffer.alloc(64 * 1024, 1));
-    const [code] = await once(client.socket, "close");
-    expect(code).toBe(1009);
+    expect(await client.closed).toBe(1009);
   });
 });
 
@@ -200,6 +217,11 @@ describe("privacy", () => {
     };
     process.stdout.write = capture as typeof process.stdout.write;
     process.stderr.write = capture as typeof process.stderr.write;
+    // Bun's console does not go through process.stdout.write.
+    const methods = ["log", "info", "warn", "error", "debug", "trace"] as const;
+    const consoles = methods.map((name) => console[name]);
+    for (const name of methods)
+      console[name] = (...args: unknown[]) => void capture(args.join(" "));
     try {
       const { session, client } = await open();
       const id = session.session_id;
@@ -233,6 +255,9 @@ describe("privacy", () => {
       expect(JSON.stringify(errors)).not.toContain(SENTINEL);
     } finally {
       [process.stdout.write, process.stderr.write] = originals;
+      methods.forEach((name, i) => {
+        console[name] = consoles[i] as typeof console.log;
+      });
     }
     const all = [...gateway.logs, ...written].join("");
     expect(gateway.logs.length).toBeGreaterThan(10);
@@ -242,6 +267,67 @@ describe("privacy", () => {
     expect(all).not.toContain(ana);
   });
 
+  // Bun can print from native code, which no capture inside the process sees: this runs the real
+  // entry point and reads everything it writes.
+  it("prints no user text from the running gateway, which starts and stops", async () => {
+    const child = Bun.spawn(
+      [process.execPath, "--no-env-file", "--no-install", "src/gateway/main.ts"],
+      {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: {
+          PATH: process.env.PATH ?? "",
+          IGNIS_ENV: "dev",
+          HOST: "127.0.0.1",
+          PORT: "0",
+          DATABASE_URL: `postgresql://u:${SENTINEL}@127.0.0.1:1/db`,
+          REDIS_URL: "redis://127.0.0.1:1",
+          SESSION_SIGNING_KEY: KEY,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const errors = new Response(child.stderr).text();
+    const reader = child.stdout.getReader();
+    let output = "";
+    const readUntil = async (found: () => boolean) => {
+      while (!found()) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        output += new TextDecoder().decode(value);
+      }
+    };
+    await readUntil(() => /"listening".*\n/.test(output));
+    const port = Number(/"port":(\d+)/.exec(output)?.[1]);
+    const base = `http://127.0.0.1:${port}`;
+
+    const headers = { authorization: `Bearer ${ana}`, "content-type": "application/json" };
+    const post = (path: string, body: string) =>
+      fetch(`${base}${path}`, { method: "POST", headers, body });
+    expect((await fetch(`${base}/v1/ready`)).status).toBe(503);
+    expect((await post("/v1/sessions", `{"a": "${SENTINEL}`)).status).toBe(400);
+    expect((await post("/v1/sessions", SENTINEL.repeat(2000))).status).toBe(413);
+    expect((await post("/v1/sessions", SENTINEL.repeat(100_000))).status).toBe(413);
+    const created = (await (await post("/v1/sessions", "")).json()) as { stream_url: string };
+    const client = await Client.open(created.stream_url, ana);
+    await client.start();
+    client.send(SENTINEL);
+    await client.next("error");
+    client.socket.send(Buffer.from(SENTINEL.repeat(2000)));
+    expect(await client.closed).toBe(1009);
+    const raw = connect(port, "127.0.0.1", () =>
+      raw.write(`GET /${SENTINEL} HTTP/1.1\r\nHost: ${SENTINEL} x\r\nConnection: close\r\n\r\n`),
+    );
+    await new Promise((resolve) => raw.on("data", () => {}).on("close", resolve));
+
+    child.kill("SIGTERM");
+    await readUntil(() => false);
+    expect(await child.exited).toBe(0);
+    const all = output + (await errors);
+    expect(all).toContain('"stopped"');
+    expect(all).not.toContain(SENTINEL);
+  });
+
   it("gives the audio path no way to write to disk or the console", () => {
     const src = new URL("../src/", import.meta.url);
     const files = ["gateway", "asr"].flatMap((dir) =>
@@ -249,7 +335,9 @@ describe("privacy", () => {
     );
     expect(files.length).toBeGreaterThan(3);
     for (const file of files) {
-      expect(readFileSync(file, "utf8")).not.toMatch(/node:fs|["']fs(\/promises)?["']|console\./);
+      expect(readFileSync(file, "utf8")).not.toMatch(
+        /node:fs|["']fs(\/promises)?["']|console\.|\bBun\.(write|file|stdout|stderr)\b|from ["']bun["']/,
+      );
     }
   });
 });

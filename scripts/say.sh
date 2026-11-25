@@ -16,4 +16,8 @@ if [[ -z "${SESSION_SIGNING_KEY:-}" ]]; then
   [[ -z "$api_url" ]] || export IGNIS_API_URL="$api_url"
 fi
 
-exec node --experimental-strip-types "$root/services/core/src/dev/say.ts" "$@"
+# The Bun pinned in services/core (installed by dev.sh); one on PATH only if that is absent.
+bun="$root/services/core/node_modules/.bin/bun"
+[[ -x "$bun" ]] || bun=bun
+
+exec "$bun" --no-env-file --no-install "$root/services/core/src/dev/say.ts" "$@"

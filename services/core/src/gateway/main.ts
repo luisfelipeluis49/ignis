@@ -22,13 +22,12 @@ function config() {
 
 const { env, host, port, databaseUrl, redisUrl, signingKey } = config();
 const dependencies = connectDependencies(databaseUrl, redisUrl, log);
-const { app } = createGateway({ env, signingKey, dependencies, asr: new FakeAsr(), log });
+const gateway = createGateway({ env, signingKey, dependencies, asr: new FakeAsr(), log });
 
-await app.listen({ host, port });
-log("listening", { service: "gateway", port });
+log("listening", { service: "gateway", port: gateway.listen(host, port) });
 
 onShutdown(async () => {
-  await app.close();
+  await gateway.close();
   await dependencies.close();
   log("stopped", { service: "gateway" });
 });
