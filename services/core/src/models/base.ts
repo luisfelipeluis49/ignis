@@ -45,7 +45,9 @@ export abstract class BaseModel implements ModelPort {
       signal: req.glossary_meaning === null ? "idiom" : "term",
       targets: [],
       expression: req.expression,
-      meaning: answer.meaning,
+      // The company's meaning wins over the model's (7.6). The contract has no field that says
+      // which of the two this is.
+      meaning: req.glossary_meaning ?? answer.meaning,
       language: req.sentence.language,
       plain: answer.plain,
       example: null,

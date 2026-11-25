@@ -9,7 +9,7 @@
 //                   "delay_ms": 400 },
 //      "suggest": { "answer": "We need to postpone it." },
 //      "explain": { "answer": { "meaning": "...", "plain": "..." } } }]
-// By default an answer later than the deadline is null, as with a real model. With "late": true
+// `delay_ms` counts from the call. By default an answer later than the deadline is null, as with a real model. With "late": true
 // it is returned anyway after its delay, so the caller can record a `late_drop` with its content.
 import { readFileSync } from "node:fs";
 import type { Card } from "@ignis/contracts";
@@ -57,6 +57,9 @@ export class ScriptedModel extends BaseModel {
   constructor(script: readonly ScriptEntry[] = [], options: ScriptedOptions = {}) {
     super(options);
     this.#entries = new Map(script.map((entry) => [key(entry.text), entry]));
+    // One entry would silently replace another: use one model per case when texts repeat.
+    if (this.#entries.size !== script.length)
+      throw new Error("a model script has two entries with the same text");
     this.#sleep = options.sleep ?? wait;
   }
 

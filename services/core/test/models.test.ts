@@ -183,9 +183,11 @@ const VENDORS: Vendor[] = [
       expect(headers.get("x-goog-api-key")).toBe(KEY);
       expect(body.store).toBe(false);
       expect(body.systemInstruction.parts).toHaveLength(2);
-      const { responseFormat, thinkingConfig } = body.generationConfig;
-      expect(responseFormat.text.mimeType).toBe("APPLICATION_JSON");
-      expect(responseFormat.text.schema.propertyOrdering[0]).toBe("intervene");
+      const { responseMimeType, responseJsonSchema, thinkingConfig } = body.generationConfig;
+      expect(responseMimeType).toBe("application/json");
+      const { propertyOrdering, ...schema } = responseJsonSchema;
+      expect(schema).toEqual(SCHEMAS.judge);
+      expect(propertyOrdering[0]).toBe("intervene");
       expect(thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
     },
   },
@@ -443,6 +445,29 @@ describe("requests", () => {
   });
 });
 
+describe("explanations and finish reasons", () => {
+  const [, google] = VENDORS as [Vendor, Vendor, Vendor];
+
+  it("keeps the company's meaning over the model's", async () => {
+    const answer = JSON.stringify({ meaning: "the model's", plain: "later" });
+    const server = imitation(() => Response.json(google.ok(answer)));
+    const request = { ...EXPLAIN, glossary_meaning: "the company's" };
+    const card = await model(google, server.baseUrl).explain(request, 2000);
+    expect(card).toMatchObject({ signal: "term", meaning: "the company's", plain: "later" });
+  });
+
+  it.each([
+    ["SAFETY", "refused"],
+    ["OTHER", "invalid_output"],
+    ["MALFORMED_RESPONSE", "invalid_output"],
+  ])("reads Gemini's %s as %s", async (finishReason, outcome) => {
+    const server = imitation(() => Response.json({ candidates: [{ finishReason }] }));
+    const lines: string[] = [];
+    await model(google, server.baseUrl, {}, lines).judge(JUDGE, 2000);
+    expect(entries(lines)[0].outcome).toBe(outcome);
+  });
+});
+
 describe("scripted fake", () => {
   const text = "We should… we need to… make it later.";
   const request = (said: string) => ({
@@ -459,6 +484,12 @@ describe("scripted fake", () => {
     expect(await subject.judge(request("hello"), 100)).toMatchObject({ intervene: false });
     expect(await subject.suggest(SUGGEST)).toBeNull();
     expect(subject.calls.map((call) => call.task)).toEqual(["judge", "judge", "suggest"]);
+  });
+
+  it("refuses two entries for the same sentence", () => {
+    expect(() => new ScriptedModel([{ text: "Hello there." }, { text: "hello, there" }])).toThrow(
+      "same text",
+    );
   });
 
   it("is late like a model, or late with its answer", async () => {

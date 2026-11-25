@@ -1,7 +1,8 @@
 // Gemini API, `models.generateContent`, plain fetch. Google's guides now call this API legacy
 // beside the Interactions API, which keeps state by default.
 // https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta (the request and
-// response fields; `responseFormat` is the one it does not mark deprecated)
+// response fields). The schema goes in `responseJsonSchema`: its description is the one that
+// lists `anyOf` and `propertyOrdering`, although it also marks it deprecated for `responseFormat`.
 // https://ai.google.dev/gemini-api/docs/thinking
 // Caching is implicit and has no request field.
 import {
@@ -21,6 +22,8 @@ import {
 // thinking setting, because an unsupported one is an error.
 const MINIMAL = /^gemini-(3\.6-flash|3\.5-flash-lite|3\.1-flash-lite|3-flash-preview)$/;
 const LOW = /^gemini-(4-(carbon|argon|neon|hydrogen)|3\.8-flash|3\.1-pro-preview)$/;
+
+const REFUSALS = new Set(["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "RECITATION"]);
 
 export class GoogleProvider implements Provider {
   readonly vendor = "google";
@@ -53,7 +56,8 @@ export class GoogleProvider implements Provider {
         contents: [{ role: "user", parts: [{ text: request.input }] }],
         generationConfig: {
           maxOutputTokens: MAX_OUTPUT_TOKENS,
-          responseFormat: { text: { mimeType: "APPLICATION_JSON", schema } },
+          responseMimeType: "application/json",
+          responseJsonSchema: schema,
           ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}),
         },
       },
@@ -77,7 +81,7 @@ export class GoogleProvider implements Provider {
     const finish = candidate?.finishReason;
     if (finish === "MAX_TOKENS") return { ok: false, failure: "truncated", usage, status };
     if (finish !== "STOP") {
-      const failure = typeof finish === "string" ? "refused" : "invalid_output";
+      const failure = REFUSALS.has(String(finish)) ? "refused" : "invalid_output";
       return { ok: false, failure, usage, status };
     }
     const text = list(record(candidate?.content).parts)
