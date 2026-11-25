@@ -270,6 +270,13 @@ describe("generateReport", () => {
     expect(model.calls).toHaveLength(0);
   });
 
+  it("does not call the model with nothing in the language being learned", async () => {
+    const model = new ScriptedModel(entries);
+    const own = ["seg_1", "seg_2", "seg_3"].map((id) => sentence(id, OWN, {}, "pt-BR"));
+    expect(await generateReport(request(own), { model, enabled: true })).toBeNull();
+    expect(model.calls).toHaveLength(0);
+  });
+
   it("gives no report when the model has no answer or fails", async () => {
     const options = { enabled: true };
     expect(await generateReport(request(), { ...options, model: new ScriptedModel() })).toBeNull();

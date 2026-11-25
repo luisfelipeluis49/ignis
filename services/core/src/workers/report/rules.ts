@@ -98,8 +98,14 @@ function wordsNeeded(words: readonly ReportWordNeeded[]): ReportWordNeeded[] {
   return [...merged.values()];
 }
 
-export const longEnough = (request: ReportRequest): boolean =>
-  request.sentences.filter((sentence) => tokens(sentence.text).length).length >= MIN_SENTENCES;
+/**
+ * Three sentences or more, and at least one in the language being learned: with none there is
+ * nothing to look at, and "no mistakes" would stand for "nobody looked".
+ */
+export function longEnough({ sentences, learning_language }: ReportRequest): boolean {
+  const said = sentences.filter((sentence) => tokens(sentence.text).length);
+  return said.length >= MIN_SENTENCES && said.some((s) => s.language === learning_language);
+}
 
 /**
  * Null means no report: the model did not answer, or the person said too little. A report with no
