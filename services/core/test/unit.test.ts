@@ -38,7 +38,12 @@ describe("config", () => {
     expect(() => loadGatewayConfig({ ...env, SESSION_SIGNING_KEY: "short" })).toThrow(
       "SESSION_SIGNING_KEY must be at least 32 characters",
     );
-    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "soniox" })).toThrow("deepgram");
+    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "whisper" })).toThrow(
+      "IGNIS_ASR_ENGINE",
+    );
+    expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "soniox" })).toThrow(
+      "SONIOX_API_KEY",
+    );
     expect(() => loadGatewayConfig({ ...env, IGNIS_ASR_ENGINE: "deepgram" })).toThrow(
       "DEEPGRAM_API_KEY",
     );
@@ -58,6 +63,15 @@ describe("config", () => {
       apiKey: "k",
     });
   });
+  it.each(["soniox", "gladia", "elevenlabs", "assemblyai"] as const)(
+    "takes %s in dev only, while no engine is chosen",
+    (engine) => {
+      const keys = { [`${engine.toUpperCase()}_API_KEY`]: "k" };
+      const chosen = { ...env, ...keys, IGNIS_ASR_ENGINE: engine };
+      expect(loadGatewayConfig(chosen).asr).toEqual({ engine, apiKey: "k" });
+      expect(() => loadGatewayConfig({ ...chosen, IGNIS_ENV: "prod" })).toThrow("deepgram");
+    },
+  );
   it("reads the recogniser and the session limits", () => {
     expect(loadGatewayConfig(env)).toMatchObject({
       asr: { engine: "fake" },
