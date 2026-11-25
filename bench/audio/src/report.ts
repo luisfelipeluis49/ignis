@@ -3,7 +3,7 @@
 import { VENDORS } from "./corpus.ts";
 import { type Count, type Direction, emptyDirection, type FileScore, OUTCOMES } from "./metrics.ts";
 import { PRICES, RETENTION } from "./pricing.ts";
-import { bootstrap, type Interval, percentile, ratio } from "./stats.ts";
+import { bootstrap, bootstrapPercentile, type Interval, percentile, ratio } from "./stats.ts";
 
 export const MIN_SWITCH_POINTS = 300;
 export const MIN_HOURS = 3;
@@ -31,6 +31,9 @@ export interface Summary {
   run: EngineRun;
   strict: Interval | null;
   lenient: Interval | null;
+  /** Latency to final, ms. */
+  p50: Interval | null;
+  p95: Interval | null;
   directions: Map<string, Direction & { strict: Interval | null }>;
   /** Why the counter-metrics reject the engine; empty if they do not. */
   gate: string[];
@@ -91,26 +94,28 @@ export function summarise(run: EngineRun): Summary {
       gate.push(`${key}: false switches ${percent(falseSwitches)}`);
   }
   const price = PRICES[run.engine];
+  const latencies = run.scores.map((f) => f.finalMs);
   return {
     engine: run.engine,
     keyterms: run.keyterms,
     run,
     strict: bootstrap(perFile(strictCount)),
     lenient: bootstrap(perFile(lenientCount)),
+    p50: bootstrapPercentile(latencies, 50),
+    p95: bootstrapPercentile(latencies, 95),
     directions,
     gate,
     usdPerHour: price ? price.usdPerHour + (run.keyterms ? price.keytermsUsdPerHour : 0) : null,
   };
 }
 
-const finals = (s: Summary) => s.run.scores.flatMap((f) => f.finalMs);
-
-/** Gate passers first, then by strict switch-point recall, latency to final, price. */
+/** Gate passers first, then by strict switch-point recall, latency to final (p50, p95), price. */
 export function order(summaries: Summary[]): Summary[] {
   const key = (s: Summary) => [
     s.run.failures.length || s.gate.length || !s.strict ? 1 : 0,
     -(s.strict?.value ?? 0),
-    percentile(finals(s), 50) ?? Number.MAX_VALUE,
+    s.p50?.value ?? Number.MAX_VALUE,
+    s.p95?.value ?? Number.MAX_VALUE,
     s.usdPerHour ?? Number.MAX_VALUE,
   ];
   return [...summaries].sort((a, b) => {
@@ -126,7 +131,27 @@ export interface Recommendation {
   reasons: string[];
 }
 
-/** `summaries` holds one entry per engine: the run the decision is made on. */
+/**
+ * Those not clearly slower than the quickest: their interval starts no later than its interval
+ * ends. An engine without a measurement loses to any that has one.
+ */
+function notSlower(list: Summary[], of: (s: Summary) => Interval | null): Summary[] {
+  const quickest = list
+    .map(of)
+    .filter((i) => i !== null)
+    .sort((a, b) => a.value - b.value || a.high - b.high)[0];
+  if (!quickest) return list;
+  return list.filter((s) => (of(s)?.low ?? Number.MAX_VALUE) <= quickest.high);
+}
+
+/**
+ * The rule of AGENTS.md 10.2: switch-point recall, then latency to final, then price. Engines
+ * whose recall intervals overlap the leader's are told apart by latency: first those whose p50
+ * interval lies wholly above the quickest's drop out, then the same for p95. Latency does not
+ * separate those left, and only among them does price decide.
+ *
+ * `summaries` holds one entry per engine: the run the decision is made on.
+ */
 export function recommend(summaries: Summary[], corpus: CorpusFacts): Recommendation {
   const withheld: string[] = [];
   if (corpus.synthetic) withheld.push("the data are synthetic");
@@ -147,15 +172,23 @@ export function recommend(summaries: Summary[], corpus: CorpusFacts): Recommenda
   const leader = eligible[0];
   if (!leader?.strict) return { engine: null, reasons: ["no engine passes the counter-metrics"] };
   const floor = leader.strict.low;
-  const tied = eligible.filter((s) => (s.strict as Interval).high >= floor);
+  const recallTied = eligible.filter((s) => (s.strict as Interval).high >= floor);
+  const tied = notSlower(
+    notSlower(recallTied, (s) => s.p50),
+    (s) => s.p95,
+  );
   // A stable sort: equal prices keep the order by recall and latency.
   const winner = [...tied].sort(
     (a, b) => (a.usdPerHour ?? Number.MAX_VALUE) - (b.usdPerHour ?? Number.MAX_VALUE),
   )[0] as Summary;
+  const names = (list: Summary[]) => list.map((s) => s.engine).join(", ");
+  const overlap = `recall intervals overlap for ${names(recallTied)}`;
   const reasons =
-    tied.length > 1
-      ? [`intervals overlap for ${tied.map((s) => s.engine).join(", ")}, so price decides`]
-      : ["highest switch-point recall, its interval apart from the others"];
+    recallTied.length === 1
+      ? ["highest switch-point recall, its interval apart from the others"]
+      : tied.length === 1
+        ? [`${overlap}, so latency to final decides`]
+        : [overlap, `latency to final does not separate ${names(tied)}, so price decides`];
   if ((winner.strict as Interval).value < TARGET_RECALL)
     reasons.push(`it is below the ${percent(TARGET_RECALL)} target of AGENTS.md 10.2`);
   return { engine: winner.engine, reasons };
@@ -181,6 +214,10 @@ export function renderReport(input: ReportInput): string {
   const name = (s: Summary) => `${s.engine}${s.keyterms ? " + keyterms" : ""}`;
   const latency = (values: number[], p: number) =>
     realTime ? ms(percentile(values, p)) : "not measured";
+  const toFinal = (i: Interval | null) => {
+    if (!realTime) return "not measured";
+    return i ? `${ms(i.value)} (${ms(i.low)} to ${ms(i.high)})` : "-";
+  };
   const missing = VENDORS.filter((v) => !runs.some((r) => r.engine === v));
   const failed = all.filter((s) => s.run.failures.length);
 
@@ -211,7 +248,7 @@ export function renderReport(input: ReportInput): string {
     "",
     "## Engines, in the order of the decision rule",
     "",
-    "Counter-metric gate, then strict switch-point recall (95% bootstrap interval over recordings), latency, price. Where intervals overlap, price decides the recommendation.",
+    "Counter-metric gate, then strict switch-point recall, latency to final (p50, then p95) and price; intervals are 95% bootstrap over recordings. For the recommendation: where recall intervals overlap, latency decides; an engine is slower only if its interval lies wholly above the quickest's; where neither p50 nor p95 separates engines, price decides.",
     "",
     table(
       [
@@ -228,8 +265,8 @@ export function renderReport(input: ReportInput): string {
         name(s),
         interval(s.strict),
         interval(s.lenient),
-        latency(finals(s), 50),
-        latency(finals(s), 95),
+        toFinal(s.p50),
+        toFinal(s.p95),
         s.usdPerHour === null ? "unknown" : `${s.usdPerHour.toFixed(3)} ${PRICES[s.engine]?.mark}`,
         s.run.failures.length
           ? "incomplete"

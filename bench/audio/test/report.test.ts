@@ -16,7 +16,12 @@ const enough: CorpusFacts = {
 };
 
 /** An engine that keeps `kept(file)` of the 30 switch words in each of 12 recordings. */
-function engine(name: string, kept: (file: number) => number, neighbours = 100): EngineRun {
+function engine(
+  name: string,
+  kept: (file: number) => number,
+  neighbours = 100,
+  latency: (file: number) => number[] = () => [500],
+): EngineRun {
   return {
     engine: name,
     keyterms: false,
@@ -41,7 +46,7 @@ function engine(name: string, kept: (file: number) => number, neighbours = 100):
         ],
       ]),
       wordErrors: { hit: 0, total: 100 },
-      finalMs: [500],
+      finalMs: latency(file),
       utterances: 1,
       partialMs: [],
       switchWords: 30,
@@ -58,13 +63,45 @@ describe("decision rule", () => {
     expect(result.engine).toBe("deepgram");
   });
 
-  it("lets price decide when the intervals overlap", () => {
+  const close = (f: number) => (f % 2 ? 30 : 26);
+  const alsoClose = (f: number) => (f % 3 ? 29 : 25);
+  const around = (ms: number) => (f: number) => [ms + (f % 3) * 20];
+
+  it("lets latency decide when the recall intervals overlap, whatever the price", () => {
     const result = decide([
-      engine("deepgram", (f) => (f % 2 ? 30 : 26)),
-      engine("soniox", (f) => (f % 3 ? 29 : 25)),
+      engine("deepgram", close, 100, around(400)),
+      engine("soniox", alsoClose, 100, around(900)),
+    ]);
+    expect(result.engine).toBe("deepgram");
+    expect(result.reasons[0]).toContain("latency to final decides");
+  });
+
+  it("separates by p95 when p50 does not", () => {
+    const tail = (ms: number) => () => [500, 500, 500, 500, ms];
+    const result = decide([
+      engine("deepgram", close, 100, tail(700)),
+      engine("soniox", alsoClose, 100, tail(3000)),
+    ]);
+    expect(result.engine).toBe("deepgram");
+  });
+
+  it("lets price decide only when latency is indistinguishable too", () => {
+    // The same latencies, falling on different recordings.
+    const shifted = (f: number) => [500 + ((f + 1) % 3) * 20];
+    const result = decide([
+      engine("deepgram", close, 100, around(500)),
+      engine("soniox", alsoClose, 100, shifted),
     ]);
     expect(result.engine).toBe("soniox");
-    expect(result.reasons[0]).toContain("price decides");
+    expect(result.reasons[1]).toContain("price decides");
+  });
+
+  it("does not let latency overturn a clear recall lead", () => {
+    const result = decide([
+      engine("deepgram", () => 29, 100, around(900)),
+      engine("soniox", () => 20, 100, around(300)),
+    ]);
+    expect(result.engine).toBe("deepgram");
   });
 
   it("says when the winner is below the target", () => {

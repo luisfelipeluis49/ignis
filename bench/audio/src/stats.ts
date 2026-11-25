@@ -33,6 +33,31 @@ export function ratio(counts: Count[]): number | null {
   return total ? counts.reduce((sum, c) => sum + c.hit, 0) / total : null;
 }
 
+/** The 95 % interval of a percentile of pooled values; `clusters` holds the values per recording. */
+export function bootstrapPercentile(
+  clusters: number[][],
+  p: number,
+  resamples = 2000,
+  seed = 1,
+): Interval | null {
+  const value = percentile(clusters.flat(), p);
+  if (value === null) return null;
+  const next = random(seed);
+  const samples: number[] = [];
+  for (let r = 0; r < resamples; r++) {
+    const picked = clusters.flatMap(
+      () => clusters[Math.floor(next() * clusters.length)] as number[],
+    );
+    const sample = percentile(picked, p);
+    if (sample !== null) samples.push(sample);
+  }
+  return {
+    value,
+    low: percentile(samples, 2.5) ?? value,
+    high: percentile(samples, 97.5) ?? value,
+  };
+}
+
 /** The 95 % percentile interval of a pooled ratio; `clusters` holds one count per recording. */
 export function bootstrap(clusters: Count[], resamples = 2000, seed = 1): Interval | null {
   const value = ratio(clusters);
