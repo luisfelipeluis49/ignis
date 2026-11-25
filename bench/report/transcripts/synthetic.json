@@ -1,0 +1,71 @@
+{
+  "synthetic": true,
+  "note": "SYNTHETIC. Written by hand to exercise the runner; nobody said these. The bake-off of AGENTS.md 10.3 needs 50 real, consented machine transcripts, graded by a teacher.",
+  "transcripts": [
+    {
+      "id": "syn-01",
+      "learning_language": "en",
+      "native_language": "pt-BR",
+      "sentences": [
+        { "text": "Um, yesterday I finish the migration script." },
+        { "text": "I have a doubt about the deploy window." },
+        { "text": "We can maybe move it to Friday." },
+        { "text": "Deixa eu pensar um pouco.", "language": "pt-BR" },
+        { "text": "The client asked for more informations." }
+      ],
+      "words_needed": [{ "expression": "postpone", "meaning": "adiar", "times": 1 }]
+    },
+    {
+      "id": "syn-02",
+      "learning_language": "en",
+      "native_language": "pt-BR",
+      "sentences": [
+        { "text": "I pretend to travel in July so I will be out." },
+        { "text": "Actually the numbers from last quarter are on the dashboard." },
+        { "text": "She don't have access to the staging environment." },
+        { "text": "The pipeline failed tree times this morning.", "unsure": { "tree": 0.31 } },
+        { "text": "Sounds good, let's sync after lunch." }
+      ],
+      "words_needed": []
+    },
+    {
+      "id": "syn-03",
+      "learning_language": "en",
+      "native_language": "pt-BR",
+      "sentences": [
+        { "text": "The release went out on Tuesday without problems." },
+        { "text": "Monitoring looks fine and there are no open incidents." },
+        { "text": "I will share the notes with the whole team today." }
+      ],
+      "words_needed": []
+    },
+    {
+      "id": "syn-04",
+      "learning_language": "en",
+      "native_language": "pt-BR",
+      "sentences": [
+        { "text": "We are discussing about the pricing since two weeks." },
+        { "text": "I need to, we need to, we should make it later." },
+        { "text": "If they will accept, we send the contract." },
+        { "text": "He explained me the problem very well." }
+      ],
+      "words_needed": [
+        { "expression": "receipt", "meaning": "recibo", "times": 2 },
+        { "expression": "deadline", "meaning": "prazo", "times": 1 }
+      ]
+    },
+    {
+      "id": "syn-05",
+      "learning_language": "pt-BR",
+      "native_language": "en",
+      "sentences": [
+        { "text": "Eu fez a revisão do código ontem." },
+        { "text": "A gente precisa de mais um dia para testar." },
+        { "text": "O problema é na banco de dados." },
+        { "text": "Let me check the ticket.", "language": "en" },
+        { "text": "Amanhã eu vou mandar o relatório." }
+      ],
+      "words_needed": [{ "expression": "prazo", "meaning": "deadline", "times": 1 }]
+    }
+  ]
+}

@@ -47,7 +47,7 @@ export class AnthropicProvider implements Provider {
       { "x-api-key": this.#apiKey, "anthropic-version": "2026-10-21" },
       {
         model: this.model,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: request.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
         system,
         messages: [{ role: "user", content: request.input }],
         output_config: {

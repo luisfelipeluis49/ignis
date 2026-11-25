@@ -44,7 +44,7 @@ export class OpenAiProvider implements Provider {
         store: false,
         instructions,
         input: request.input,
-        max_output_tokens: MAX_OUTPUT_TOKENS,
+        max_output_tokens: request.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
         prompt_cache_key: `ignis-${request.task}-${digest}`,
         text: {
           format: {

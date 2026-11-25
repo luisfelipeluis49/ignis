@@ -2,7 +2,7 @@
 // asked when the first is slow (the same text then goes to both vendors) or fails; the first
 // valid answer wins and the other request is aborted. `deadlineMs` is a time budget from the
 // call, not an instant: after it the answer is null.
-import type { Card } from "@ignis/contracts";
+import type { Card, ReportBody } from "@ignis/contracts";
 import { BaseModel, type CardOptions } from "./base.ts";
 import { createModelLog, type ModelLog } from "./log.ts";
 import type { Completion, Provider, Reply } from "./provider.ts";
@@ -12,10 +12,18 @@ import {
   type Parsed,
   parseExplain,
   parseJudge,
+  parseReport,
   parseSuggest,
+  reportCompletion,
   suggestCompletion,
 } from "./tasks.ts";
-import type { ExplainRequest, JudgeRequest, JudgeResult, SuggestRequest } from "./types.ts";
+import type {
+  ExplainRequest,
+  JudgeRequest,
+  JudgeResult,
+  ReportRequest,
+  SuggestRequest,
+} from "./types.ts";
 
 export interface HedgedOptions extends CardOptions {
   primary: Provider;
@@ -25,11 +33,14 @@ export interface HedgedOptions extends CardOptions {
   hedgeAfterMs?: number;
   /** `suggest` has no deadline in the port. */
   suggestTimeoutMs?: number;
+  /** Nor has `report`, which runs in the background after the stop. */
+  reportTimeoutMs?: number;
 }
 
 // The judge's p95 target (16.3). Not measured: the bake-off sets it.
 const HEDGE_AFTER_MS = 900;
 const SUGGEST_TIMEOUT_MS = 5000;
+const REPORT_TIMEOUT_MS = 60_000;
 
 export class HedgedModel extends BaseModel {
   readonly #primary: Provider;
@@ -37,6 +48,7 @@ export class HedgedModel extends BaseModel {
   readonly #log: ModelLog;
   readonly #hedgeAfterMs: number;
   readonly #suggestTimeoutMs: number;
+  readonly #reportTimeoutMs: number;
 
   constructor(options: HedgedOptions) {
     super(options);
@@ -45,24 +57,42 @@ export class HedgedModel extends BaseModel {
     this.#log = options.log ?? createModelLog();
     this.#hedgeAfterMs = options.hedgeAfterMs ?? HEDGE_AFTER_MS;
     this.#suggestTimeoutMs = options.suggestTimeoutMs ?? SUGGEST_TIMEOUT_MS;
+    this.#reportTimeoutMs = options.reportTimeoutMs ?? REPORT_TIMEOUT_MS;
   }
 
   async judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null> {
     const request = judgeCompletion(req);
-    const answer = await this.#race(request, parseJudge, deadlineMs, req.segment_id);
+    const answer = await this.#race(request, parseJudge, deadlineMs, {
+      segment_id: req.segment_id,
+    });
     return answer?.value ?? null;
   }
 
   async explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null> {
     const request = explainCompletion(req);
-    const answer = await this.#race(request, parseExplain, deadlineMs, req.segment_id);
+    const answer = await this.#race(request, parseExplain, deadlineMs, {
+      segment_id: req.segment_id,
+    });
     return answer && this.card(req, answer.value);
   }
 
   async suggest(req: SuggestRequest): Promise<string | null> {
     const request = suggestCompletion(req);
     const budget = this.#suggestTimeoutMs;
-    const answer = await this.#race(request, parseSuggest, budget, req.segment_id);
+    const answer = await this.#race(request, parseSuggest, budget, { segment_id: req.segment_id });
+    return answer?.value ?? null;
+  }
+
+  async report(req: ReportRequest): Promise<ReportBody | null> {
+    const budget = this.#reportTimeoutMs;
+    // Nobody is waiting: a second vendor is asked only if the first fails, never because it is slow.
+    const answer = await this.#race(
+      reportCompletion(req),
+      (text) => parseReport(text, req),
+      budget,
+      { session_id: req.session_id },
+      budget,
+    );
     return answer?.value ?? null;
   }
 
@@ -70,13 +100,14 @@ export class HedgedModel extends BaseModel {
     request: Completion,
     parse: (text: string) => Parsed<T>,
     deadlineMs: number,
-    segmentId: string,
+    ids: { segment_id?: string; session_id?: string },
+    hedgeAfterMs = Math.min(this.#hedgeAfterMs, deadlineMs / 2),
   ): Promise<Parsed<T>> {
     const { task } = request;
     const started = performance.now();
     const since = (at: number) => Math.round(performance.now() - at);
     if (!(deadlineMs > 0)) {
-      this.#log("model_result", { task, segment_id: segmentId, outcome: "timeout", ms: 0 });
+      this.#log("model_result", { task, ...ids, outcome: "timeout", ms: 0 });
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {
@@ -94,7 +125,7 @@ export class HedgedModel extends BaseModel {
           controller.abort(outcome === "timeout" ? "timeout" : "lost");
         this.#log("model_result", {
           task,
-          segment_id: segmentId,
+          ...ids,
           outcome,
           ms: since(started),
           vendor: winner?.vendor,
@@ -123,7 +154,7 @@ export class HedgedModel extends BaseModel {
         }
         this.#log("model_call", {
           task,
-          segment_id: segmentId,
+          ...ids,
           vendor: provider.vendor,
           model: provider.model,
           role,
@@ -145,7 +176,7 @@ export class HedgedModel extends BaseModel {
       };
 
       const deadline = setTimeout(() => finish(null, "timeout"), deadlineMs);
-      const hedge = setTimeout(askFallback, Math.min(this.#hedgeAfterMs, deadlineMs / 2));
+      const hedge = setTimeout(askFallback, hedgeAfterMs);
       void attempt(this.#primary, "primary");
     });
   }
