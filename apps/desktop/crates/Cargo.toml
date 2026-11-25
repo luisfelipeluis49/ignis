@@ -1,0 +1,13 @@
+# The desktop capture library (milestone M1, T3). Two crates:
+# - platform: audio sources (cpal) and call detection, per OS. Pure Rust on Windows and macOS, so
+#   `cargo check` covers them from Linux without the Microsoft or Apple SDK.
+# - capture: the pipeline (resample, echo cancellation, VAD, Opus) and the socket client.
+[workspace]
+resolver = "2"
+members = ["platform", "capture"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false

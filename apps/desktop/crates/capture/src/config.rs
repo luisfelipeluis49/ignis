@@ -1,0 +1,85 @@
+use std::fmt;
+use std::time::Duration;
+
+use ignis_contracts::{ClientInfo, MeetingHint, Profile};
+
+/// A bearer token. Never printed, never written anywhere by this library.
+#[derive(Clone)]
+pub struct Token(String);
+
+impl Token {
+    pub fn new(token: impl Into<String>) -> Self {
+        Self(token.into().trim().to_owned())
+    }
+
+    pub(crate) fn secret(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Token(..)")
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Timing {
+    /// For each HTTP request and for the socket handshake.
+    pub request: Duration,
+    /// For `session.state` after `session.start`.
+    pub start_ack: Duration,
+    pub ping: Duration,
+    /// A socket that has delivered nothing for this long is dead.
+    pub silence: Duration,
+    pub first_retry: Duration,
+    pub max_retry: Duration,
+    /// After this long without a socket the session ends. The server forgets it at 5 minutes.
+    pub reconnect_window: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            request: Duration::from_secs(10),
+            start_ack: Duration::from_secs(10),
+            ping: Duration::from_secs(20),
+            silence: Duration::from_secs(50),
+            first_retry: Duration::from_millis(500),
+            max_retry: Duration::from_secs(8),
+            reconnect_window: Duration::from_secs(4 * 60),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SessionConfig {
+    /// `https://host[:port]`; `http://` is accepted for this machine only. `/v1` is appended.
+    pub server_url: String,
+    pub token: Token,
+    pub profile: Profile,
+    pub meeting_hint: MeetingHint,
+    pub client: ClientInfo,
+    pub timing: Timing,
+}
+
+impl SessionConfig {
+    /// A desktop meeting in the team profile, with no calendar event.
+    pub fn new(server_url: impl Into<String>, token: Token, app_version: &str) -> Self {
+        Self {
+            server_url: server_url.into(),
+            token,
+            profile: Profile::Team,
+            meeting_hint: MeetingHint {
+                calendar_event_id: None,
+                join_code: None,
+            },
+            client: ClientInfo {
+                kind: "desktop".into(),
+                os: std::env::consts::OS.into(),
+                version: app_version.into(),
+            },
+            timing: Timing::default(),
+        }
+    }
+}
