@@ -21,7 +21,8 @@
         "minHeight": 240,
         "alwaysOnTop": true,
         "visibleOnAllWorkspaces": true,
-        "maximizable": false
+        "maximizable": false,
+        "acceptFirstMouse": true
       }
     ],
     "security": {

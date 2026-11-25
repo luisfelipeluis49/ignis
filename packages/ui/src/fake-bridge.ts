@@ -2,6 +2,7 @@
 import type {
   BridgeEvent,
   BridgeListener,
+  FeedbackRequest,
   IgnisBridge,
   ShellStatus,
   SignInRequest,
@@ -14,7 +15,8 @@ export type FakeCall =
   | { command: "signIn"; request: SignInRequest }
   | { command: "signOut" }
   | { command: "start"; request: StartRequest }
-  | { command: "stop" };
+  | { command: "stop" }
+  | { command: "feedback"; request: FeedbackRequest };
 
 export interface FakeBridgeOptions {
   status?: Partial<ShellStatus>;
@@ -74,6 +76,7 @@ export class FakeBridge implements IgnisBridge {
     this.emit({ type: "capture", capture: { phase: "active", sources, warnings: [] } });
     if (!this.demo) return;
     this.sessions += 1;
+    this.later(1500, () => this.demoCard());
     DEMO_LINES.forEach((line, index) => {
       this.later(1000 * (index + 1), () =>
         this.emit({
@@ -96,6 +99,10 @@ export class FakeBridge implements IgnisBridge {
     this.end();
   }
 
+  async feedback(request: FeedbackRequest): Promise<void> {
+    this.calls.push({ command: "feedback", request });
+  }
+
   async status(): Promise<ShellStatus> {
     return this.state;
   }
@@ -105,6 +112,53 @@ export class FakeBridge implements IgnisBridge {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  private demoCard(): void {
+    const at = new Date();
+    const expires_at = new Date(at.getTime() + 8000).toISOString();
+    const envelope = { v: "1.0", session_id: "ses_demo", at: at.toISOString() } as const;
+    const intervention_id = `int_demo_${this.sessions}`;
+    this.emit({
+      type: "card",
+      event: {
+        ...envelope,
+        event_id: "evt_demo_card",
+        seq: 1,
+        type: "card.shown",
+        payload: {
+          intervention_id,
+          kind: "word_hint",
+          signal: "code_switch",
+          targets: ["usr_demo"],
+          expression: "postpone",
+          meaning: "adiar",
+          language: "en",
+          plain: null,
+          example: null,
+          said: "adiar",
+          candidates: null,
+          tier: 1,
+          expires_at,
+        },
+      },
+    });
+    this.emit({
+      type: "suggestion",
+      event: {
+        ...envelope,
+        event_id: "evt_demo_suggestion",
+        seq: 2,
+        type: "suggestion.shown",
+        payload: {
+          intervention_id: `${intervention_id}_s`,
+          for_intervention_id: intervention_id,
+          text: "I need to postpone my meeting tomorrow.",
+          language: "en",
+          expires_at,
+        },
+      },
+    });
   }
 
   private end(): void {

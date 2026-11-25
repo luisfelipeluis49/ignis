@@ -1,6 +1,7 @@
-// The small panel: sign-in, start and stop, the badge, the chat notice and the transcript.
+// The small panel: sign-in, start and stop, the badge, cards, the chat notice and the transcript.
 import { useEffect, useState } from "react";
 import type { IgnisBridge } from "./bridge.ts";
+import { Cards } from "./components/Cards.tsx";
 import { ChatNotice } from "./components/ChatNotice.tsx";
 import { OnBadge } from "./components/OnBadge.tsx";
 import { SignIn } from "./components/SignIn.tsx";
@@ -50,12 +51,22 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
       {props.demo && <p className="warning">{t.demo}</p>}
 
       {/* Outside every other condition: whenever something is captured, it shows. */}
-      <OnBadge
-        messages={t}
-        capture={state.capture}
-        stopping={pending.has("stop") || state.capture.phase === "stopping"}
-        onStop={panel.stop}
-      />
+      <div className="top">
+        <OnBadge
+          messages={t}
+          capture={state.capture}
+          stopping={pending.has("stop") || state.capture.phase === "stopping"}
+          onStop={panel.stop}
+        />
+        {!idle && (
+          <Cards
+            messages={t}
+            cards={state.cards}
+            suggestions={state.suggestions}
+            onAnswer={panel.feedback}
+          />
+        )}
+      </div>
 
       {state.error && (
         <div className="error" role="alert">

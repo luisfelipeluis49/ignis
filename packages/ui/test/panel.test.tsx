@@ -1,4 +1,9 @@
-import type { TranscriptLinePayload } from "@ignis/contracts";
+import type {
+  Card,
+  CardShownEvent,
+  SuggestionShownEvent,
+  TranscriptLinePayload,
+} from "@ignis/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -310,5 +315,172 @@ describe("loading", () => {
     expect(find('input[name="token"]')).toBeNull();
     await click('[role="alert"] button');
     expect(find('[data-action="start"]')).not.toBeNull();
+  });
+});
+
+describe("cards (F3, F6, F7)", () => {
+  const SENT = "2026-11-24T16:00:00.000Z";
+  const IN_8S = "2026-11-24T16:00:08.000Z";
+  const envelope = { v: "1.0", event_id: "evt_1", session_id: "ses_1", at: SENT } as const;
+
+  const card = (id: string, over: Partial<Card> = {}): CardShownEvent => ({
+    ...envelope,
+    seq: 1,
+    type: "card.shown",
+    payload: {
+      intervention_id: id,
+      kind: "word_hint",
+      signal: "code_switch",
+      targets: ["usr_ana"],
+      expression: "postpone",
+      meaning: "adiar",
+      language: "en",
+      plain: null,
+      example: null,
+      said: "adiar",
+      candidates: null,
+      tier: 1,
+      expires_at: IN_8S,
+      ...over,
+    },
+  });
+  const suggestion = (forId: string, expires_at = IN_8S): SuggestionShownEvent => ({
+    ...envelope,
+    seq: 2,
+    type: "suggestion.shown",
+    payload: {
+      intervention_id: `${forId}_s`,
+      for_intervention_id: forId,
+      text: "I need to postpone my meeting.",
+      language: "en",
+      expires_at,
+    },
+  });
+  const cards = () => [...host.querySelectorAll('[data-testid="card"]')];
+  const verdicts = (bridge: FakeBridge) =>
+    bridge.calls.flatMap((call) => (call.command === "feedback" ? [call.request] : []));
+  const showCard = (bridge: FakeBridge, id = "int_1", over: Partial<Card> = {}) =>
+    emit(bridge, { type: "card", event: card(id, over) });
+
+  async function listening() {
+    const bridge = await show({ status: SIGNED_IN });
+    await emit(bridge, { type: "capture", capture: ACTIVE });
+    return bridge;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows a hint and its sentence with the transcript off, without taking the focus", async () => {
+    const bridge = await listening();
+    const focused = document.activeElement;
+    await showCard(bridge);
+    await emit(bridge, { type: "suggestion", event: suggestion("int_1") });
+    expect(get('[data-action="transcript"]').getAttribute("aria-expanded")).toBe("false");
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.textContent).toContain("postpone");
+    expect(cards()[0]?.textContent).toContain("adiar");
+    expect(cards()[0]?.textContent).toContain("I need to postpone my meeting.");
+    expect(get(".expression").getAttribute("lang")).toBe("en");
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it("shows an asked answer, and the candidates when there is no single word", async () => {
+    const bridge = await listening();
+    await showCard(bridge, "int_1", { kind: "asked_answer" });
+    await showCard(bridge, "int_2", {
+      signal: "trails_off",
+      expression: null,
+      meaning: null,
+      candidates: [
+        { expression: "umbrella", meaning: "guarda-chuva" },
+        { expression: "raincoat", meaning: "capa de chuva" },
+      ],
+    });
+    // Newest first.
+    expect(cards()[0]?.textContent).toContain("umbrella");
+    expect(cards()[0]?.textContent).toContain("capa de chuva");
+    expect(cards()[1]?.textContent).toContain("Answer");
+  });
+
+  it("removes each at its own time, whatever this clock says, and sends nothing", async () => {
+    vi.useFakeTimers();
+    // This machine's clock is years away from the server's.
+    vi.setSystemTime(new Date("2031-01-01T00:00:00.000Z"));
+    const bridge = await listening();
+    await showCard(bridge);
+    await emit(bridge, {
+      type: "suggestion",
+      event: suggestion("int_1", "2026-11-24T16:00:10.000Z"),
+    });
+    await act(async () => vi.advanceTimersByTime(7999));
+    expect(find(".expression")).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(find(".expression")).toBeNull();
+    expect(cards()).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(cards()).toHaveLength(0);
+    expect(verdicts(bridge)).toEqual([]);
+  });
+
+  it("never shows a card that arrives already over", async () => {
+    const bridge = await listening();
+    await showCard(bridge, "int_1", { expires_at: SENT });
+    expect(cards()).toHaveLength(0);
+  });
+
+  it.each(["helpful", "wrong", "dismissed"] as const)(
+    "sends %s once and removes the card",
+    async (verdict) => {
+      const bridge = await listening();
+      await showCard(bridge);
+      await click(`[data-verdict="${verdict}"]`);
+      expect(verdicts(bridge)).toEqual([{ intervention_id: "int_1", verdict }]);
+      expect(cards()).toHaveLength(0);
+      // Neither a late sentence nor a repeated card brings it back.
+      await emit(bridge, { type: "suggestion", event: suggestion("int_1") });
+      await showCard(bridge);
+      expect(cards()).toHaveLength(0);
+    },
+  );
+
+  it("answers each card on its own", async () => {
+    const bridge = await listening();
+    await showCard(bridge, "int_1");
+    await showCard(bridge, "int_2");
+    await click('[data-verdict="helpful"]');
+    await click('[data-verdict="wrong"]');
+    expect(verdicts(bridge).map((v) => v.intervention_id)).toEqual(["int_2", "int_1"]);
+  });
+
+  it("removes on card.cleared, with the sentence", async () => {
+    const bridge = await listening();
+    await showCard(bridge);
+    await emit(bridge, { type: "suggestion", event: suggestion("int_1") });
+    await emit(bridge, { type: "card_cleared", cleared: { intervention_id: "int_1" } });
+    expect(cards()).toHaveLength(0);
+    expect(verdicts(bridge)).toEqual([]);
+  });
+
+  it("removes on stop and shows none afterwards", async () => {
+    const bridge = await listening();
+    await showCard(bridge);
+    await emit(bridge, { type: "capture", capture: { ...ACTIVE, phase: "stopping" } });
+    expect(cards()).toHaveLength(0);
+    await showCard(bridge, "int_2");
+    expect(cards()).toHaveLength(0);
+    await emit(bridge, { type: "capture", capture: IDLE });
+    await showCard(bridge, "int_3");
+    await emit(bridge, { type: "capture", capture: ACTIVE });
+    expect(cards()).toHaveLength(0);
+    expect(verdicts(bridge)).toEqual([]);
+  });
+
+  it("has no screen yet for listener cards", async () => {
+    const bridge = await listening();
+    await showCard(bridge, "int_1", { kind: "listener_explain" });
+    await showCard(bridge, "int_2", { kind: "misread_alert" });
+    expect(cards()).toHaveLength(0);
   });
 });

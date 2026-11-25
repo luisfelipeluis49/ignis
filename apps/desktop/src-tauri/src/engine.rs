@@ -4,6 +4,7 @@
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
+use ignis_capture::contracts::FeedbackVerdict;
 use ignis_capture::platform::{default_output_device_id, AudioSource, SourceKind};
 use ignis_capture::{
     desktop_sources, Event, SessionConfig, SessionHandle, StartError, StopReason, Stopper,
@@ -13,6 +14,9 @@ use ignis_capture::{
 pub trait Running: Send + Sync {
     /// Releases the devices, tells the server and returns once nothing more will be sent.
     fn stop(&self, reason: StopReason);
+
+    /// Sends the person's verdict on a card. False when it cannot be sent any more.
+    fn feedback(&self, intervention_id: String, verdict: FeedbackVerdict) -> bool;
 }
 
 pub type Started = (Arc<dyn Running>, Receiver<Event>);
@@ -72,5 +76,9 @@ impl Attempt for Stopper {
 impl Running for SessionHandle {
     fn stop(&self, reason: StopReason) {
         SessionHandle::stop(self, reason);
+    }
+
+    fn feedback(&self, intervention_id: String, verdict: FeedbackVerdict) -> bool {
+        SessionHandle::feedback(self, intervention_id, verdict)
     }
 }

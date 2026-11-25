@@ -1,7 +1,10 @@
 //! The shapes of `packages/ui/src/bridge.ts`, between the webview and this shell. Field names are
 //! the bridge's. Not wire contracts, except the payloads taken from `ignis-contracts`.
 
-use ignis_contracts::{AudioSource, ErrorBody, TranscriptLinePayload};
+use ignis_contracts::{
+    AudioSource, CardClearedPayload, CardShownEvent, ErrorBody, FeedbackVerdict,
+    SuggestionShownEvent, TranscriptLinePayload,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -57,8 +60,19 @@ pub struct StartRequest {
     pub sources: Vec<AudioSource>,
 }
 
-/// No `Debug`: a line holds what was said.
+/// `card.feedback` (13.1) as the webview gives it.
+#[derive(Deserialize)]
+pub struct FeedbackRequest {
+    pub intervention_id: String,
+    pub verdict: FeedbackVerdict,
+}
+
+/// No `Debug`: a line or a card holds what was said.
 pub enum UiEvent {
+    /// The whole event: the webview needs `at` beside `expires_at`.
+    Card(Box<CardShownEvent>),
+    CardCleared(CardClearedPayload),
+    Suggestion(Box<SuggestionShownEvent>),
     Capture(CaptureState),
     Line(Box<TranscriptLinePayload>),
     Error(ErrorBody),
@@ -76,6 +90,9 @@ pub mod names {
     pub const CALL_DETECTED: &str = "ignis://call-detected";
     pub const CALL_ENDED: &str = "ignis://call-ended";
     pub const STOPPED_BY_PERSON: &str = "ignis://stopped-by-person";
+    pub const CARD: &str = "ignis://card-shown";
+    pub const CARD_CLEARED: &str = "ignis://card-cleared";
+    pub const SUGGESTION: &str = "ignis://suggestion-shown";
 }
 
 /// A failure as the webview gets it. The message stays empty: the UI has its own text per code.

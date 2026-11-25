@@ -1,10 +1,22 @@
 // What the panel knows, as a pure reducer. Held in memory only: nothing is written anywhere.
-import type { ErrorBody, TranscriptLinePayload } from "@ignis/contracts";
+import type {
+  Card,
+  ErrorBody,
+  SuggestionShownPayload,
+  TranscriptLinePayload,
+} from "@ignis/contracts";
 import type { BridgeEvent, CaptureState, DetectedCall, ShellStatus } from "./bridge.ts";
 import { IDLE_CAPTURE } from "./bridge.ts";
 
 /** A working view, not a record: older lines drop off. */
 export const MAX_LINES = 200;
+
+/** The panel is small: the oldest card makes room. */
+export const MAX_CARDS = 3;
+const MAX_GONE = 100;
+
+/** `until` is when it leaves the screen, on this machine's clock. */
+export type Timed<T> = T & { until: number };
 
 export interface PanelState {
   /** Null until the shell has answered `status`. */
@@ -20,6 +32,11 @@ export interface PanelState {
   /** The person stopped it themselves, so a later call end stopped nothing. */
   stoppedByPerson: boolean;
   lines: TranscriptLinePayload[];
+  /** Newest first. */
+  cards: Timed<{ card: Card }>[];
+  suggestions: Timed<{ suggestion: SuggestionShownPayload }>[];
+  /** Cleared or answered: neither it nor its suggestion comes back. */
+  gone: string[];
   error: ErrorBody | null;
 }
 
@@ -33,11 +50,21 @@ export const INITIAL_STATE: PanelState = {
   onDuringCall: false,
   stoppedByPerson: false,
   lines: [],
+  cards: [],
+  suggestions: [],
+  gone: [],
   error: null,
 };
 
+/** A card event with the local time it arrived. */
+type Arrived<E> = E extends { type: "card" | "suggestion" } ? E & { now: number } : E;
+
 export type PanelAction =
-  | BridgeEvent
+  | Arrived<BridgeEvent>
+  /** The person's verdict was given. */
+  | { type: "card_answered"; id: string }
+  /** Time passed: what has reached its end leaves. Nothing is sent for it. */
+  | { type: "expire"; now: number }
   /** `skip` names what an event already told us, newer than this snapshot. */
   | { type: "status"; status: ShellStatus; skip: { capture: boolean; call: boolean } }
   | { type: "signed_in"; serverUrl: string }
@@ -46,11 +73,66 @@ export type PanelAction =
   | { type: "failed"; error: ErrorBody }
   | { type: "clear_error" };
 
+const NO_CARDS = { cards: [], suggestions: [], gone: [] } satisfies Partial<PanelState>;
+
+/**
+ * When to remove it, on this clock. The time to live is `expires_at` minus the envelope's `at`,
+ * so that a wrong clock on this machine does not hide or prolong a card. Null if already over.
+ */
+function deadline(sent: string, expires: string, now: number): number | null {
+  const ttl = Date.parse(expires) - Date.parse(sent);
+  return ttl > 0 ? now + ttl : null;
+}
+
+const hearing = (state: PanelState) =>
+  state.capture.phase === "starting" || state.capture.phase === "active";
+
+function withCard(state: PanelState, action: Extract<PanelAction, { type: "card" }>): PanelState {
+  const { payload: card, at } = action.event;
+  // Listener help and misreading alerts have no screen yet.
+  if (card.kind !== "word_hint" && card.kind !== "asked_answer") return state;
+  if (!hearing(state) || state.gone.includes(card.intervention_id)) return state;
+  const until = deadline(at, card.expires_at, action.now);
+  if (until === null) return state;
+  const others = state.cards.filter((c) => c.card.intervention_id !== card.intervention_id);
+  return { ...state, cards: [{ card, until }, ...others].slice(0, MAX_CARDS) };
+}
+
+function withSuggestion(
+  state: PanelState,
+  action: Extract<PanelAction, { type: "suggestion" }>,
+): PanelState {
+  const { payload: suggestion, at } = action.event;
+  const { intervention_id, for_intervention_id } = suggestion;
+  if (!hearing(state)) return state;
+  if (state.gone.includes(intervention_id) || state.gone.includes(for_intervention_id)) {
+    return state;
+  }
+  const until = deadline(at, suggestion.expires_at, action.now);
+  if (until === null) return state;
+  const others = state.suggestions.filter((s) => s.suggestion.intervention_id !== intervention_id);
+  return { ...state, suggestions: [{ suggestion, until }, ...others].slice(0, MAX_CARDS) };
+}
+
+/** Removes a card with its suggestion, or a suggestion alone. */
+function without(state: PanelState, id: string): PanelState {
+  return {
+    ...state,
+    cards: state.cards.filter((c) => c.card.intervention_id !== id),
+    suggestions: state.suggestions.filter(
+      (s) => s.suggestion.intervention_id !== id && s.suggestion.for_intervention_id !== id,
+    ),
+    gone: [...state.gone, id].slice(-MAX_GONE),
+  };
+}
+
 function withCapture(state: PanelState, capture: CaptureState): PanelState {
   const starts = state.capture.phase === "idle" && capture.phase !== "idle";
   const stops = capture.phase === "idle";
   return {
     ...state,
+    // Cards go as soon as a stop begins.
+    ...(starts || stops || capture.phase === "stopping" ? NO_CARDS : {}),
     capture,
     // Sentences live only during their session (8.4).
     lines: starts || stops ? [] : state.lines,
@@ -83,6 +165,20 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return withCapture(state, action.capture);
     case "line":
       return withLine(state, action.line);
+    case "card":
+      return withCard(state, action);
+    case "suggestion":
+      return withSuggestion(state, action);
+    case "card_cleared":
+      return without(state, action.cleared.intervention_id);
+    case "card_answered":
+      return without(state, action.id);
+    case "expire":
+      return {
+        ...state,
+        cards: state.cards.filter((c) => c.until > action.now),
+        suggestions: state.suggestions.filter((s) => s.until > action.now),
+      };
     case "error":
     case "failed":
       return { ...state, error: action.error };
@@ -106,9 +202,9 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
     case "signed_in":
       return { ...state, signedIn: true, serverUrl: action.serverUrl, error: null };
     case "signed_out":
-      return { ...state, signedIn: false, serverUrl: null, lines: [], error: null };
+      return { ...state, ...NO_CARDS, signedIn: false, serverUrl: null, lines: [], error: null };
     case "stopped_by_person":
-      return { ...state, stoppedByPerson: true, endedWithCall: false };
+      return { ...state, ...NO_CARDS, stoppedByPerson: true, endedWithCall: false };
     case "dismiss_offer":
       return { ...state, offerDismissed: true };
     case "clear_error":

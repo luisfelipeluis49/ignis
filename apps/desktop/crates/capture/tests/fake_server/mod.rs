@@ -214,6 +214,15 @@ fn line(seq: u64) -> Message {
     )
 }
 
+fn card() -> Value {
+    json!({
+        "intervention_id": "int_1", "kind": "word_hint", "signal": "code_switch",
+        "targets": ["usr_ana"], "expression": "postpone", "meaning": "adiar", "language": "en",
+        "plain": null, "example": null, "said": "adiar", "candidates": null, "tier": 1,
+        "expires_at": "2026-11-25T10:00:08.000Z",
+    })
+}
+
 async fn socket(
     stream: TcpStream,
     number: usize,
@@ -273,6 +282,7 @@ async fn socket(
                 let repeated = line(next());
                 let _ = socket.send(repeated.clone()).await;
                 let _ = socket.send(repeated).await;
+                let _ = socket.send(event(next(), "card.shown", card())).await;
                 continue;
             }
         };

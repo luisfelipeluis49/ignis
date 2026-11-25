@@ -35,12 +35,14 @@ describe("Tauri bridge", () => {
     await tauriBridge.start({ cross_language: true, sources: ["mic"] });
     await tauriBridge.stop();
     await tauriBridge.status();
+    await tauriBridge.feedback({ intervention_id: "int_1", verdict: "wrong" });
     await tauriBridge.signOut();
     expect(tauri.invoked).toEqual([
       ["sign_in", { request: { server_url: "https://x.test", token: "t" } }],
       ["start_session", { request: { cross_language: true, sources: ["mic"] } }],
       ["stop_session"],
       ["get_status"],
+      ["send_feedback", { request: { intervention_id: "int_1", verdict: "wrong" } }],
       ["sign_out"],
     ]);
   });
@@ -52,10 +54,16 @@ describe("Tauri bridge", () => {
     tauri.handlers.get("ignis://call-detected")?.({ payload: { app: "Zoom" } });
     tauri.handlers.get("ignis://call-ended")?.({ payload: null });
     tauri.handlers.get("ignis://stopped-by-person")?.({ payload: null });
+    tauri.handlers.get("ignis://card-shown")?.({ payload: { seq: 1 } });
+    tauri.handlers.get("ignis://card-cleared")?.({ payload: { intervention_id: "int_1" } });
+    tauri.handlers.get("ignis://suggestion-shown")?.({ payload: { seq: 2 } });
     expect(events).toEqual([
       { type: "call_detected", call: { app: "Zoom" } },
       { type: "call_ended" },
       { type: "stopped_by_person" },
+      { type: "card", event: { seq: 1 } },
+      { type: "card_cleared", cleared: { intervention_id: "int_1" } },
+      { type: "suggestion", event: { seq: 2 } },
     ]);
     unsubscribe();
     expect(tauri.handlers.size).toBe(0);

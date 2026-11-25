@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use ignis_capture_platform::SourceKind;
 use ignis_contracts::{
-    encode_frame, FrameSource, ServerEvent, SessionStartMessage, VadMessage, VadMessageType,
+    encode_frame, CardFeedbackMessage, FrameSource, ServerEvent, SessionStartMessage, VadMessage,
+    VadMessageType,
 };
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
 use tokio::time::{interval, sleep, Instant, MissedTickBehavior};
@@ -65,6 +66,7 @@ pub(crate) struct Driver {
     pub(crate) events: Sender<Event>,
     pub(crate) outputs: Receiver<Output>,
     pub(crate) commands: UnboundedReceiver<StopReason>,
+    pub(crate) feedback: UnboundedReceiver<CardFeedbackMessage>,
     pub(crate) capture: Arc<Capture>,
 }
 
@@ -155,6 +157,13 @@ impl Driver {
                     }
                     Err(failure) => Err(failure),
                 },
+                Some(verdict) = self.feedback.recv() => {
+                    if self.capture.is_stopped() {
+                        Ok(())
+                    } else {
+                        streaming.send_feedback(verdict).await
+                    }
+                }
                 Some(output) = self.outputs.recv() => {
                     // Checked again: nothing is sent once a stop has begun.
                     if self.capture.is_stopped() {
@@ -221,6 +230,7 @@ impl Driver {
             events,
             outputs,
             commands,
+            feedback,
             ..
         } = self;
         let attempts = async {
@@ -253,6 +263,8 @@ impl Driver {
                 command = commands.recv() => {
                     return Err(StopCause::Requested(command.unwrap_or(StopReason::User)));
                 }
+                // Not kept for the next socket.
+                Some(_) = feedback.recv() => {}
                 Some(output) = outputs.recv() => match output {
                     Output::Packet { .. } => {}
                     Output::Vad { kind, speaking, at_ms } => {
