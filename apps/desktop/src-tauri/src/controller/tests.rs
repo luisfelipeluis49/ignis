@@ -141,6 +141,10 @@ enum Plan {
 
 #[derive(Default)]
 struct Script {
+    /// What the next reads answer, in order.
+    replies: Mutex<Vec<Result<Vec<u8>, FetchError>>>,
+    /// Signs out while a read is in flight.
+    sign_out_during_read: Mutex<Option<Arc<Controller>>>,
     plan: Mutex<Option<Plan>>,
     events: Mutex<Option<Sender<Event>>>,
 }
@@ -183,6 +187,24 @@ impl Engine for FakeEngine {
 
     fn default_output_device(&self) -> Option<String> {
         Some("speakers".into())
+    }
+
+    fn fetch(
+        &self,
+        server_url: &str,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Vec<u8>, FetchError> {
+        assert_eq!((server_url, token), ("https://api.example.test", TOKEN));
+        let query: Vec<_> = query.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        self.log
+            .push(format!("get {} {}", segments.join("/"), query.join("&")));
+        let signing_out = self.script.sign_out_during_read.lock().unwrap().take();
+        if let Some(controller) = signing_out {
+            controller.sign_out().unwrap();
+        }
+        self.script.replies.lock().unwrap().remove(0)
     }
 }
 
@@ -777,4 +799,79 @@ fn the_shapes_are_the_bridges() {
         serde_json::from_value(json!({ "cross_language": true, "sources": ["mic", "system"] }))
             .unwrap();
     assert_eq!(request.sources, [AudioSource::Mic, AudioSource::System]);
+}
+
+const WORDS: &str = include_str!("../../../../../packages/contracts/examples/words-page.json");
+const REPORTS: &str = include_str!("../../../../../packages/contracts/examples/reports-page.json");
+const REPORT: &str = include_str!("../../../../../packages/contracts/examples/report.json");
+const DIGEST: &str = include_str!("../../../../../packages/contracts/examples/digest.json");
+
+fn reply(rig: &Rig, body: &str) {
+    let mut replies = rig.script.replies.lock().unwrap();
+    replies.push(Ok(body.as_bytes().to_vec()));
+}
+
+fn code<T>(result: Result<T, ErrorBody>) -> String {
+    result.err().expect("a failure").code
+}
+
+#[test]
+fn own_data_is_read_with_the_token_and_passed_on_in_the_contract_shapes() {
+    let rig = Rig::new();
+    for body in [WORDS, REPORTS, REPORT, DIGEST] {
+        reply(&rig, body);
+    }
+    let words = rig.controller.words(WordsRequest {
+        state: Some(serde_json::from_value(json!("USED_INDEPENDENTLY")).unwrap()),
+        cursor: Some("cur&1".into()),
+    });
+    assert_eq!(words.unwrap().items.len(), 1);
+    let reports = rig.controller.reports(ReportsRequest::default()).unwrap();
+    assert_eq!(reports.items.len(), 1);
+    let report = rig.controller.report(ReportRequest {
+        report_id: "rep_001".into(),
+    });
+    let sent = serde_json::to_value(report.unwrap()).unwrap();
+    assert_eq!(sent, serde_json::from_str::<Value>(REPORT).unwrap());
+    assert_eq!(rig.controller.digest().unwrap().meetings, 3);
+    for expected in [
+        "get me/words state=USED_INDEPENDENTLY&cursor=cur&1",
+        "get me/reports ",
+        "get me/reports/rep_001 ",
+        "get me/digest ",
+    ] {
+        rig.log.position(expected);
+    }
+}
+
+#[test]
+fn a_failed_or_refused_read_gives_a_code_and_nothing_else() {
+    let rig = Rig::new();
+    for (failure, expected) in [
+        (FetchError::Unauthorized, "unauthorized"),
+        (FetchError::Forbidden, "forbidden"),
+        (FetchError::NotFound, "not_found"),
+        (FetchError::Unreachable, "server_unreachable"),
+        (FetchError::Rejected, "internal"),
+    ] {
+        rig.script.replies.lock().unwrap().push(Err(failure));
+        assert_eq!(code(rig.controller.digest()), expected);
+    }
+    reply(&rig, r#"{"week":1}"#);
+    assert_eq!(code(rig.controller.digest()), "internal");
+    for bad in ["", "..", ".", "a/b", "a?b=1"] {
+        let request = ReportRequest {
+            report_id: bad.into(),
+        };
+        assert_eq!(code(rig.controller.report(request)), "not_found");
+    }
+    assert_eq!(code(Rig::signed_out().controller.digest()), "unauthorized");
+}
+
+#[test]
+fn a_reply_that_arrives_after_a_sign_out_is_dropped() {
+    let rig = Rig::new();
+    reply(&rig, DIGEST);
+    *rig.script.sign_out_during_read.lock().unwrap() = Some(rig.controller.clone());
+    assert_eq!(code(rig.controller.digest()), "unauthorized");
 }

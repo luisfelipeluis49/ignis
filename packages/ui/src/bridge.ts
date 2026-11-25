@@ -7,9 +7,14 @@ import type {
   CardClearedPayload,
   CardFeedbackMessage,
   CardShownEvent,
+  Digest,
   ErrorBody,
+  LearningState,
+  Report,
+  ReportsPage,
   SuggestionShownEvent,
   TranscriptLinePayload,
+  WordsPage,
 } from "@ignis/contracts";
 
 /** `idle` means no capture device is open and nothing is sent. Every other phase shows the badge. */
@@ -67,6 +72,20 @@ export interface StartRequest {
 /** `card.feedback` (13.1) without its `type`: the shell adds it. */
 export type FeedbackRequest = Omit<CardFeedbackMessage, "type">;
 
+/** The reads of the person's own data (13.5). The shell adds the token; neither is kept. */
+export interface WordsRequest {
+  state?: LearningState;
+  cursor?: string;
+}
+
+export interface ReportsRequest {
+  cursor?: string;
+}
+
+export interface ReportRequest {
+  report_id: string;
+}
+
 export type BridgeEvent =
   // Cards come with their envelope: its `at` and `expires_at` are both on the server's clock.
   | { type: "card"; event: CardShownEvent }
@@ -113,6 +132,11 @@ export interface IgnisBridge {
   status(): Promise<ShellStatus>;
   /** Resolves once listening, so that a following `status` misses nothing. */
   subscribe(listener: BridgeListener): Promise<Unsubscribe>;
+  /** The person's own word cards, reports and this week's digest, fetched by the shell. */
+  words(request: WordsRequest): Promise<WordsPage>;
+  reports(request: ReportsRequest): Promise<ReportsPage>;
+  report(request: ReportRequest): Promise<Report>;
+  digest(): Promise<Digest>;
 }
 
 /** Error codes the UI has its own text for. Any other code shows a general message. */

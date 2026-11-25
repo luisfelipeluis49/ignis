@@ -2,7 +2,7 @@
 //! the bridge's. Not wire contracts, except the payloads taken from `ignis-contracts`.
 
 use ignis_contracts::{
-    AudioSource, CardClearedPayload, CardShownEvent, ErrorBody, FeedbackVerdict,
+    AudioSource, CardClearedPayload, CardShownEvent, ErrorBody, FeedbackVerdict, LearningState,
     SuggestionShownEvent, TranscriptLinePayload,
 };
 use serde::{Deserialize, Serialize};
@@ -65,6 +65,22 @@ pub struct StartRequest {
 pub struct FeedbackRequest {
     pub intervention_id: String,
     pub verdict: FeedbackVerdict,
+}
+
+#[derive(Default, Deserialize)]
+pub struct WordsRequest {
+    pub state: Option<LearningState>,
+    pub cursor: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct ReportsRequest {
+    pub cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct ReportRequest {
+    pub report_id: String,
 }
 
 /// No `Debug`: a line or a card holds what was said.

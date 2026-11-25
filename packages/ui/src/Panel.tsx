@@ -4,6 +4,7 @@ import type { IgnisBridge } from "./bridge.ts";
 import { Cards } from "./components/Cards.tsx";
 import { ChatNotice } from "./components/ChatNotice.tsx";
 import { OnBadge } from "./components/OnBadge.tsx";
+import { ReviewView, type View, Views } from "./components/Review.tsx";
 import { SignIn } from "./components/SignIn.tsx";
 import { StartCard } from "./components/StartCard.tsx";
 import { Transcript } from "./components/Transcript.tsx";
@@ -15,6 +16,7 @@ import {
   type UiLanguage,
 } from "./i18n/index.ts";
 import { usePanel } from "./use-panel.ts";
+import { useReview } from "./use-review.ts";
 
 export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: UiLanguage }) {
   const panel = usePanel(props.bridge);
@@ -27,6 +29,14 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
   const t = MESSAGES[language];
   const idle = state.capture.phase === "idle";
   const offer = state.offerDismissed ? null : state.call;
+  const review = useReview(props.bridge, state.signedIn === true, state.capture.phase);
+  const [view, setView] = useState<View>("home");
+  // An offer to start is never left behind another view, and neither is a meeting.
+  const offered = offer !== null;
+  useEffect(() => {
+    if (offered || !idle || state.signedIn !== true) setView("home");
+  }, [offered, idle, state.signedIn]);
+  const home = !idle || view === "home";
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -87,7 +97,12 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
       )}
 
       {/* Unmounted while capturing, and keyed by the call: a mark is for one meeting. */}
-      {state.signedIn && idle && (
+      {state.signedIn && idle && <Views messages={t} view={view} onView={setView} />}
+      {state.signedIn && !home && (
+        <ReviewView messages={t} language={language} view={view} review={review} />
+      )}
+
+      {state.signedIn && idle && home && (
         <>
           <StartCard
             key={state.call ? "call" : "manual"}

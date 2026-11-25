@@ -36,6 +36,10 @@ describe("Tauri bridge", () => {
     await tauriBridge.stop();
     await tauriBridge.status();
     await tauriBridge.feedback({ intervention_id: "int_1", verdict: "wrong" });
+    await tauriBridge.words({ state: "ASSISTED" });
+    await tauriBridge.reports({});
+    await tauriBridge.report({ report_id: "rep_1" });
+    await tauriBridge.digest();
     await tauriBridge.signOut();
     expect(tauri.invoked).toEqual([
       ["sign_in", { request: { server_url: "https://x.test", token: "t" } }],
@@ -43,6 +47,10 @@ describe("Tauri bridge", () => {
       ["stop_session"],
       ["get_status"],
       ["send_feedback", { request: { intervention_id: "int_1", verdict: "wrong" } }],
+      ["get_words", { request: { state: "ASSISTED" } }],
+      ["get_reports", { request: {} }],
+      ["get_report", { request: { report_id: "rep_1" } }],
+      ["get_digest"],
       ["sign_out"],
     ]);
   });

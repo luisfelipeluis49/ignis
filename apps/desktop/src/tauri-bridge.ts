@@ -5,9 +5,13 @@
 import type {
   CardClearedPayload,
   CardShownEvent,
+  Digest,
   ErrorBody,
+  Report,
+  ReportsPage,
   SuggestionShownEvent,
   TranscriptLinePayload,
+  WordsPage,
 } from "@ignis/contracts";
 import type {
   BridgeListener,
@@ -27,6 +31,10 @@ export const COMMANDS = {
   stop: "stop_session",
   status: "get_status",
   feedback: "send_feedback",
+  words: "get_words",
+  reports: "get_reports",
+  report: "get_report",
+  digest: "get_digest",
 } as const;
 
 export const EVENTS = {
@@ -76,4 +84,8 @@ export const tauriBridge: IgnisBridge = {
   feedback: (request) => invoke(COMMANDS.feedback, { request }),
   status: () => invoke<ShellStatus>(COMMANDS.status),
   subscribe,
+  words: (request) => invoke<WordsPage>(COMMANDS.words, { request }),
+  reports: (request) => invoke<ReportsPage>(COMMANDS.reports, { request }),
+  report: (request) => invoke<Report>(COMMANDS.report, { request }),
+  digest: () => invoke<Digest>(COMMANDS.digest),
 };

@@ -1,4 +1,4 @@
-//! The two HTTP calls (13.5) and the stream socket (13.1).
+//! The HTTP calls (13.5) and the stream socket (13.1).
 //!
 //! The socket is a type state: a [`Link`] can only send `session.start`; only the [`Streaming`]
 //! it becomes once the server answers `active` can send audio and `vad`; `stop` consumes it. So no
@@ -19,7 +19,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStream};
 
-use crate::config::Token;
+use crate::config::{Timing, Token};
 
 /// A server event is small text; audio down is not used by meetings.
 const MAX_SERVER_MESSAGE: usize = 256 * 1024;
@@ -62,6 +62,51 @@ impl Failure {
             other => Self::Retry(format!("http_{other}")),
         }
     }
+}
+
+/// A reply to a read of the person's own data is text; more than this is not one.
+const MAX_REPLY: usize = 4 * 1024 * 1024;
+
+/// Why a read failed. Carries nothing the server wrote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchError {
+    Unauthorized,
+    Forbidden,
+    NotFound,
+    /// No answer, or the server had a problem.
+    Unreachable,
+    /// An answer that cannot be used.
+    Rejected,
+}
+
+impl FetchError {
+    fn status(status: u16) -> Self {
+        match status {
+            401 => Self::Unauthorized,
+            403 => Self::Forbidden,
+            404 => Self::NotFound,
+            500.. => Self::Unreachable,
+            _ => Self::Rejected,
+        }
+    }
+}
+
+/// `GET {server}/v1/{segments}?{query}` with the bearer token (13.5): the body of a 2xx reply.
+/// Blocks; not to be called from an async context. Each segment and value is encoded, so none can
+/// reach another path or another server.
+pub fn fetch(
+    server_url: &str,
+    token: Token,
+    segments: &[&str],
+    query: &[(&str, &str)],
+) -> Result<Vec<u8>, FetchError> {
+    let api = Api::new(server_url, token, Timing::default().request)
+        .map_err(|_| FetchError::Unreachable)?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| FetchError::Rejected)?
+        .block_on(api.get(segments, query))
 }
 
 pub(crate) struct Api {
@@ -136,6 +181,40 @@ impl Api {
         } else {
             Err(Failure::status(response.status().as_u16()))
         }
+    }
+
+    async fn get(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Vec<u8>, FetchError> {
+        let mut url = reqwest::Url::parse(&self.base).map_err(|_| FetchError::Rejected)?;
+        url.path_segments_mut()
+            .map_err(|()| FetchError::Rejected)?
+            .pop_if_empty()
+            .push("v1")
+            .extend(segments);
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        let mut response = self
+            .http
+            .get(url)
+            .bearer_auth(self.token.secret())
+            .send()
+            .await
+            .map_err(|_| FetchError::Unreachable)?;
+        if !response.status().is_success() {
+            return Err(FetchError::status(response.status().as_u16()));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| FetchError::Unreachable)?
+        {
+            if body.len() + chunk.len() > MAX_REPLY {
+                return Err(FetchError::Rejected);
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
     }
 
     pub(crate) async fn create_session(&self) -> Result<SessionCreated, Failure> {
@@ -419,5 +498,45 @@ mod tests {
             check_stream_url(https, r"wss://api.example.com\@evil.test/v1").unwrap(),
             "wss://api.example.com/@evil.test/v1"
         );
+    }
+
+    #[test]
+    fn a_read_sends_the_token_and_encodes_what_it_is_given() {
+        use std::io::{BufRead, BufReader, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for reply in ["200 OK", "404 Not Found"] {
+                let (mut socket, _) = listener.accept().unwrap();
+                let lines: Vec<String> = BufReader::new(socket.try_clone().unwrap())
+                    .lines()
+                    .map(Result::unwrap)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                asked.push(lines.join("\n"));
+                write!(
+                    socket,
+                    "HTTP/1.1 {reply}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                )
+                .unwrap();
+            }
+            asked
+        });
+        let get = |segments: &[&str], query: &[(&str, &str)]| {
+            fetch(&url, Token::new("t0k"), segments, query)
+        };
+        assert_eq!(
+            get(&["me", "words"], &[("cursor", "a&b=c")]),
+            Ok(b"{}".to_vec())
+        );
+        assert_eq!(get(&["me", "a/b"], &[]), Err(FetchError::NotFound));
+        let asked = server.join().unwrap();
+        assert!(asked[0].starts_with("GET /v1/me/words?cursor=a%26b%3Dc HTTP/1.1"));
+        assert!(asked[0]
+            .to_lowercase()
+            .contains("authorization: bearer t0k"));
+        assert!(asked[1].starts_with("GET /v1/me/a%2Fb HTTP/1.1"));
     }
 }
