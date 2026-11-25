@@ -131,3 +131,5 @@ M4 storage: `scripts/migrate.sh` (run with the database owner's URL; `--dev-logi
 M4 slow path (provisional): Valkey streams `ignis:turns` and `ignis:turns:dead`, channel `ignis:notify`; entries trimmed after 24 h; dead letter after 5 deliveries; `/me` page size 50; digest `meetings` counts sessions with a word moment or a report; encouragement from templates; "Hint shown" is written live, the other states at stop; a report is not retried when the model fails; hourly retention purge.
 
 M4 screens: report retries after stop span about 2 minutes (provisional).
+
+M4 gate fixes: interventions without a target are never stored or queued; stored ones expire like own sentences (`interventions.expires_at`, target required); staging uses `APP_DATABASE_URL` for the app login and a migration step; the backend image downloads the AWS RDS certificate bundle at build.

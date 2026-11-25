@@ -10,7 +10,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M1 It hears | built (not yet seen working) |
 | M2 It keeps the switch | built (no engine chosen) |
 | M3 It helps | built (not yet seen working) |
-| M4 It remembers | building (rules, report writing, storage merged; slow path, API and screens next) |
+| M4 It remembers | built (not yet seen working) |
 | M5 It practises | planned |
 | M6 It knows the company | planned |
 | M7 The room | planned |
@@ -62,6 +62,14 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. Still asked per milestone: request and reply formats (D-022). Before M7: the device language study (D-028).
 
 **Legal review needed before any real use:** opt-in voice recognition, including the momentary analysis of non-registered voices (D-014); the always-on shared transcript, readable by attending managers (D-017); cards shown on lock screens (D-027).
+
+## M4 It remembers
+
+- **Built:** learning rules (`services/core/src/memory/`), Postgres storage with row-level security (`src/storage/`), private report writing (`src/workers/report/`), slow path on Valkey streams, `/v1/me/words`, `/me/reports`, `/me/digest`, words, report and digest screens.
+- **Demo:** `scripts/demo-m4.sh` (two cards with the right states, a report, a digest; a second user sees nothing). Migrations: `scripts/dev.sh` runs them.
+- **Never run:** a live report model; staging.
+- **A human must:** after a real meeting, see two cards with the right states and a report, and check a colleague sees none of it; choose the report model by bake-off with teacher grading on 50 consented transcripts.
+- **Known:** every user is treated as a pt-BR speaker learning English until the users table (M6), so another tester gets the wrong language; "Recalled in practice" arrives with M5; card feedback is only logged, not stored; if the gateway restarts mid-meeting, that meeting's report and stop-time state changes are lost (kept only in memory, for privacy).
 
 ## Open questions
 
