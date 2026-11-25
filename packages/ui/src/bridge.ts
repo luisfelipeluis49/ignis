@@ -62,7 +62,9 @@ export type BridgeEvent =
   /** A failure that no command is waiting for. It does not by itself mean capture stopped. */
   | { type: "error"; error: ErrorBody }
   | { type: "call_detected"; call: DetectedCall }
-  | { type: "call_ended" };
+  | { type: "call_ended" }
+  /** The person stopped it themselves, in the panel or outside it (the tray). */
+  | { type: "stopped_by_person" };
 
 export type BridgeListener = (event: BridgeEvent) => void;
 export type Unsubscribe = () => void;
@@ -74,6 +76,8 @@ export type Unsubscribe = () => void;
  *   released and nothing more will be sent.
  * - When the call ends, the shell stops capture itself and then emits `call_ended`. The UI does
  *   not call `stop` for it.
+ * - A stop the person asked for, also outside the webview, is announced with
+ *   `stopped_by_person`, before any `call_ended`.
  * - `stop` is safe to call at any time, also while `start` is still pending: nothing captures
  *   afterwards.
  * - A command that fails rejects with an `ErrorBody`.

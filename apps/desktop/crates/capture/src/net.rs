@@ -75,7 +75,7 @@ fn is_loopback(host: &str) -> bool {
 }
 
 /// The server URL without a trailing slash. The token only travels in the clear to this machine.
-pub(crate) fn check_server_url(url: &str) -> Result<String, String> {
+pub fn check_server_url(url: &str) -> Result<String, String> {
     let parsed = reqwest::Url::parse(url.trim()).map_err(|_| "not a URL".to_owned())?;
     let host = parsed.host_str().ok_or("no host in the URL")?;
     match parsed.scheme() {
@@ -87,18 +87,22 @@ pub(crate) fn check_server_url(url: &str) -> Result<String, String> {
     Ok(parsed.as_str().trim_end_matches('/').to_owned())
 }
 
-/// The stream URL must not be weaker than the server URL: the token goes with it.
-fn check_stream_url(base: &str, stream: &str) -> Result<(), Failure> {
-    let secure = stream.starts_with("wss://");
-    let loopback = reqwest::Url::parse(stream)
-        .ok()
-        .and_then(|url| url.host_str().map(is_loopback))
-        .unwrap_or(false);
-    let plain_allowed = base.starts_with("http://") && stream.starts_with("ws://") && loopback;
-    if secure || plain_allowed {
-        Ok(())
+/// The token goes with the stream URL, so it must name the host and port of the configured server
+/// (443 and 80 being the same as none) and be `wss`, or `ws` where the server URL is `http`, which
+/// is this machine only. Returns the URL as it was parsed: the one to connect to, so that the
+/// socket library cannot read another host out of the same text.
+fn check_stream_url(base: &str, stream: &str) -> Result<String, Failure> {
+    let refused = || Failure::Retry("insecure_stream_url".into());
+    let base = reqwest::Url::parse(base).map_err(|_| refused())?;
+    let stream = reqwest::Url::parse(stream).map_err(|_| refused())?;
+    let secure = stream.scheme() == "wss" || (stream.scheme() == "ws" && base.scheme() == "http");
+    let same_server = stream.host_str() == base.host_str()
+        && stream.port_or_known_default() == base.port_or_known_default();
+    let no_user = stream.username().is_empty() && stream.password().is_none();
+    if secure && same_server && no_user {
+        Ok(stream.into())
     } else {
-        Err(Failure::Retry("insecure_stream_url".into()))
+        Err(refused())
     }
 }
 
@@ -141,9 +145,9 @@ impl Api {
             .bytes()
             .await
             .map_err(|_| Failure::Retry("unreachable".into()))?;
-        let created: SessionCreated = serde_json::from_slice(&body)
+        let mut created: SessionCreated = serde_json::from_slice(&body)
             .map_err(|_| Failure::Retry("bad_session_response".into()))?;
-        check_stream_url(&self.base, &created.stream_url)?;
+        created.stream_url = check_stream_url(&self.base, &created.stream_url)?;
         Ok(created)
     }
 
@@ -367,12 +371,44 @@ mod tests {
         ] {
             assert!(check_server_url(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_token_only_goes_to_the_configured_server() {
         let https = "https://api.example.com";
-        assert!(check_stream_url(https, "wss://api.example.com/v1/stream").is_ok());
-        assert!(check_stream_url(https, "ws://api.example.com/v1/stream").is_err());
-        assert!(check_stream_url(https, "ws://127.0.0.1/v1/stream").is_err());
+        let on_port = "https://api.example.com:8443";
         let local = "http://127.0.0.1:8080";
-        assert!(check_stream_url(local, "ws://127.0.0.1:8080/v1/stream").is_ok());
-        assert!(check_stream_url(local, "ws://api.example.com/v1/stream").is_err());
+        for (base, stream) in [
+            (https, "wss://api.example.com/v1/stream?session=s"),
+            (https, "wss://API.example.com:443/v1/stream"),
+            (on_port, "wss://api.example.com:8443/v1/stream"),
+            (local, "ws://127.0.0.1:8080/v1/stream"),
+            (local, "wss://127.0.0.1:8080/v1/stream"),
+        ] {
+            assert!(check_stream_url(base, stream).is_ok(), "{base} {stream}");
+        }
+        for (base, stream) in [
+            (https, "ws://api.example.com/v1/stream"),
+            (https, "ws://127.0.0.1/v1/stream"),
+            (https, "https://api.example.com/v1/stream"),
+            (https, "wss://other.example.com/v1/stream"),
+            (https, "wss://api.example.com.evil.test/v1/stream"),
+            (https, "wss://api.example.com:8443/v1/stream"),
+            (https, "wss://api.example.com@evil.test/v1/stream"),
+            (https, "wss://user:pass@api.example.com/v1/stream"),
+            (https, "not a URL"),
+            (on_port, "wss://api.example.com/v1/stream"),
+            (local, "ws://127.0.0.1:9999/v1/stream"),
+            (local, "ws://127.0.0.1/v1/stream"),
+            (local, "ws://localhost:8080/v1/stream"),
+            (local, "ws://api.example.com:8080/v1/stream"),
+        ] {
+            assert!(check_stream_url(base, stream).is_err(), "{base} {stream}");
+        }
+        // A backslash is a slash to the checker; the socket gets the URL the checker read.
+        assert_eq!(
+            check_stream_url(https, r"wss://api.example.com\@evil.test/v1").unwrap(),
+            "wss://api.example.com/@evil.test/v1"
+        );
     }
 }

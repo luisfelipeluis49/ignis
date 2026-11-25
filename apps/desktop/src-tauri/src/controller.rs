@@ -9,7 +9,8 @@ use std::thread;
 
 use ignis_capture::platform::{output_choice, CallApp, CallEvent, CaptureError, SourceKind};
 use ignis_capture::{
-    ConnectionState, Event, SessionConfig, StartError, StopCause, StopReason, Token, Warning,
+    check_server_url, ConnectionState, Event, SessionConfig, StartError, StopCause, StopReason,
+    Token, Warning,
 };
 use ignis_contracts::{AudioSource, ErrorBody, ServerEvent};
 
@@ -76,19 +77,6 @@ fn set_warning(capture: &mut CaptureState, warning: CaptureWarning, on: bool) ->
         capture.warnings.retain(|other| *other != warning);
     }
     had != on
-}
-
-/// `https`, or `http` to this machine: the rule of the capture library, checked at sign-in so that
-/// a bad address is refused before the token is kept.
-fn acceptable_server(url: &str) -> bool {
-    let Ok(url) = url::Url::parse(url) else {
-        return false;
-    };
-    match (url.scheme(), url.host_str()) {
-        ("https", Some(_)) => true,
-        ("http", Some(host)) => matches!(host, "localhost" | "127.0.0.1" | "[::1]"),
-        _ => false,
-    }
 }
 
 /// The bridge's error codes (`KNOWN_ERROR_CODES`) for a failed start.
@@ -184,7 +172,8 @@ impl Controller {
             server_url: request.server_url.trim().to_owned(),
             token: request.token.trim().to_owned(),
         };
-        if !acceptable_server(&credentials.server_url) {
+        // The capture library's rule, so that a bad address is refused before the token is kept.
+        if check_server_url(&credentials.server_url).is_err() {
             return Err(error("server_unreachable"));
         }
         if credentials.token.is_empty() {
@@ -338,6 +327,10 @@ impl Controller {
             session.stopping = Some(reason);
             let attempt = session.attempt.clone();
             let running = session.running.clone();
+            // Under the lock, so that it is heard before any end of the call.
+            if reason == StopReason::User {
+                self.sink.emit(UiEvent::StoppedByPerson);
+            }
             state.capture.phase = CapturePhase::Stopping;
             self.emit_capture(&state);
             drop(state);

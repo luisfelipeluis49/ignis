@@ -43,7 +43,6 @@ export type PanelAction =
   | { type: "signed_in"; serverUrl: string }
   | { type: "signed_out" }
   | { type: "dismiss_offer" }
-  | { type: "stopped_by_person" }
   | { type: "failed"; error: ErrorBody }
   | { type: "clear_error" };
 
