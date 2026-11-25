@@ -145,27 +145,18 @@ async function run(config, label, { streams, warmup, duration }) {
 quiet("network", "rm", NET);
 docker("network", "create", NET);
 try {
-  if (process.argv[2] === "ramp") {
-    // Exploratory only (not part of the decision rule). One 60 s run per point.
-    for (const streams of [400, 800, 1200]) {
-      for (const config of Object.keys(CONFIGS)) {
-        await run(config, `ramp-${config}-${streams}`, { streams, warmup: 15, duration: 60 });
-      }
-    }
-  } else {
-    const duration = Number(process.env.DURATION ?? 300);
-    // Interleaved, so that drift of the host affects every configuration alike.
-    for (let repeat = 1; repeat <= 3; repeat++) {
-      for (const config of Object.keys(CONFIGS)) {
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          const label = `load-${config}-r${repeat}${attempt > 1 ? `-retry${attempt - 1}` : ""}`;
-          const record = await run(config, label, {
-            streams: 200,
-            warmup: Number(process.env.WARMUP ?? 30),
-            duration,
-          });
-          if (record.valid) break;
-        }
+  const duration = Number(process.env.DURATION ?? 300);
+  // Interleaved, so that drift of the host affects every configuration alike.
+  for (let repeat = 1; repeat <= 3; repeat++) {
+    for (const config of Object.keys(CONFIGS)) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const label = `load-${config}-r${repeat}${attempt > 1 ? `-retry${attempt - 1}` : ""}`;
+        const record = await run(config, label, {
+          streams: 200,
+          warmup: Number(process.env.WARMUP ?? 30),
+          duration,
+        });
+        if (record.valid) break;
       }
     }
   }

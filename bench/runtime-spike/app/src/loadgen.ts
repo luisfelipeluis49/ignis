@@ -121,7 +121,8 @@ await new Promise<void>((done) => {
 });
 
 await new Promise((r) => setTimeout(r, 3000));
-const stats = await (await fetch(`${URL_.replace("ws", "http")}/stats`)).json();
+const response = await fetch(`${URL_.replace("ws", "http")}/stats`);
+const stats = (await response.json()) as { frames: number; errors: number };
 const lostEvents = streams.reduce((n, s) => n + s.pending.size, 0);
 stopping = true;
 for (const s of streams) s.socket.close();

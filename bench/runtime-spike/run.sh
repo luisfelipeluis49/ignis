@@ -6,7 +6,6 @@
 #   ./run.sh compat      hard-failure checks (starts Postgres and Valkey, removes them)
 #   ./run.sh opusbench   Opus decode cost (decides the library the load test uses)
 #   ./run.sh load        3 x (node22, deno-ws, deno-serve, node24) x 5 min, about 70 min
-#   ./run.sh ramp        exploratory: more streams, 60 s each; does not decide
 #   ./run.sh dev         type-check, test runners, image size, cold start
 #   node decide.mjs      tables and verdict
 #
@@ -18,7 +17,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 NET=t2spike-net
 
 cleanup_services() {
-  docker rm -f t2spike-pg t2spike-valkey >/dev/null 2>&1 || true
+  docker rm -f -v t2spike-pg t2spike-valkey >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
 
@@ -102,11 +101,10 @@ case "${1:-}" in
     node "$HERE/host/compat.mjs" "${@:2}"
     ;;
   opusbench) node "$HERE/host/opusbench.mjs" ;;
-  load) node "$HERE/host/load.mjs" "${@:2}" ;;
-  ramp) node "$HERE/host/load.mjs" ramp ;;
+  load) node "$HERE/host/load.mjs" ;;
   dev) node "$HERE/host/dev.mjs" ;;
   *)
-    sed -n '2,16p' "$0"
+    sed -n '2,15p' "$0"
     exit 1
     ;;
 esac

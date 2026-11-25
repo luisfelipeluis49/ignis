@@ -1,0 +1,40 @@
+{
+  "config": "deno-ws",
+  "opus": "native",
+  "valid": true,
+  "invalidBecause": [],
+  "streams": 200,
+  "durationS": 300,
+  "windowStart": 1795571739943,
+  "windowEnd": 1795572039943,
+  "latencyMs": {
+    "n": 299999,
+    "p50": 0.4868629999982659,
+    "p95": 0.750261999986833,
+    "p99": 0.8420959999784827,
+    "max": 29.632455999962986
+  },
+  "sendLatenessMs": {
+    "n": 2999990,
+    "p50": 0.9080820000090171,
+    "p95": 1.679444000008516,
+    "p99": 1.806443000008585,
+    "max": 37.08017500001006
+  },
+  "framesSent": 3299090,
+  "framesDecoded": 3299090,
+  "serverErrors": 0,
+  "lostEvents": 0,
+  "invalidEvents": 0,
+  "disconnects": 0,
+  "loadgenCpuPercent": 26.654969333333334,
+  "rssMiB": {
+    "median": 114.8203125,
+    "min": 113.3046875,
+    "max": 115.41796875
+  },
+  "serverCpuPercent": 48.76118952626815,
+  "hostLoad1": 1.11,
+  "serverState": "false true",
+  "startedAt": "2026-11-25T01:55:39.943Z"
+}
