@@ -55,3 +55,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 10. *(Closed by D-010.)*
 11. *(Closed by D-009.)*
 12. **macOS tap, still to do before real use:** it records everything playing, not only the call app (as Windows loopback does; 10.4 accepts this); Ignis's own sound played through the webview would be captured (matters before F6 "in my ear" and M5); switching output device mid-call can silence it without a warning; on a real Mac check that the audio indicator does not light before the session is accepted, and that system audio does not shut itself off because excluding Ignis's own process failed. On Windows a missing chosen output device still falls back to the default silently.
+13. **Recogniser findings that affect the M2 choice (from vendor docs, 2026-11-25; nothing run live):**
+    - ElevenLabs: `AGENTS.md` 10.2 names Scribe v2 Realtime, which documents no mid-sentence code-switching; `scribe_v3_live` does. Which should be benchmarked?
+    - Gladia switches language per utterance only; paid plans keep data 3 weeks, with no opt-out flag (conflicts with 8.4 "zero or minimal retention").
+    - AssemblyAI needs a dashboard opt-out for zero retention; ElevenLabs zero retention is Enterprise only; Soniox says it does not store streams; Deepgram `mip_opt_out` is not zero retention.
+    - Soniox and AssemblyAI bill for open-stream time, so per-audio-hour prices understate them.
