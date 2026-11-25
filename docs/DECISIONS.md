@@ -10,8 +10,9 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-004 | 2026-11-24 | **Amazon RDS for PostgreSQL**, not Supabase: leaving Supabase later means unwinding its sign-in, storage and functions; RDS is plain Postgres | 10.10 |
 | D-005 | 2026-11-24 | The 18-month plan in `AGENTS.md` 5.9 (base case ≈ US$575k ARR) is the team's working target | 5.9 |
 | D-006 | 2026-11-25 | **The backend runs on Node.js 22 LTS** (spike inconclusive between Node and Deno, so the default). Libraries: `ws`, Fastify, Ajv, `pg`, `iovalkey`, `@discordjs/opus` (fallback `opus-decoder`), `onnxruntime-node`, Vitest. Conditions below | 10.1, `bench/runtime-spike/REPORT.md` |
+| D-007 | 2026-11-25 | **The backend runs on Deno 2**, replacing the runtime in D-006. Decided by Luís after seeing the spike: for Deno's other qualities (TypeScript with no build step, built-in test, lint and format tools, permission sandbox), not speed; the spike found the two tied. Server: `Deno.serve`. Clients and `packages/contracts` stay on the pnpm workspace | 10.1, D-006 |
 
-**D-006 conditions** (from the Advisor review):
+**D-006 conditions** (from the Advisor review). Under D-007, condition 1 no longer applies (Node 22 is not the backend runtime) and condition 4 changes: `@discordjs/opus` has no prebuild under Deno's ABI name, so M1 uses `opus-decoder` (WASM) unless a source build is justified. Conditions 2, 3 and 5 stand.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
 2. Smart Turn takes about 81 ms per call: in `practice` it runs off the main thread (M5).
 3. Row-level security (M6): every query runs inside a transaction with `set_config(..., true)`, never session-level on pooled connections. An unset company raises error 22P02 (fails closed) unless the policy uses `nullif(...)`.
