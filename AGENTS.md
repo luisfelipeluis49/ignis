@@ -2,7 +2,7 @@
 
 This is the root `AGENTS.md` of the Ignis repository. It is written so that a coding agent (or a new teammate) can read it once and build Ignis from an empty repository: the business it serves, the product, the rules the product follows, the architecture, the contracts, the order of work and how to know each step is done. It needs no other document.
 
-- **Version:** 1.1, 2026-11-24 (1.0 the same day; 1.1 records the team's decisions D-001 to D-005, Section 20.1: model vendor by bake-off, TypeScript backend, AWS, Amazon RDS, the 18-month plan; and adds Ignis's voice (7.11), full unit costs with practice and hosting (5.3), the 18-month plan (5.9) and the founders' roles (5.10)). Facts about the market, competitors, vendors and law were checked on the web on that date; each carries a source in Section 22 and a confidence mark: **[V]** verified on a primary or several consistent sources, **[S]** single or vendor source, **[A]** our own assumption or estimate. Re-check every [S] and [A] before it goes into a contract, a price list or an investor slide.
+- **Version:** 1.2, 2026-11-25 (1.2 moves the backend runtime to Bun, D-008. Earlier: 1.1, 2026-11-24; 1.0 the same day; 1.1 records the team's decisions D-001 to D-005, Section 20.1: model vendor by bake-off, TypeScript backend, AWS, Amazon RDS, the 18-month plan; and adds Ignis's voice (7.11), full unit costs with practice and hosting (5.3), the 18-month plan (5.9) and the founders' roles (5.10)). Facts about the market, competitors, vendors and law were checked on the web on that date; each carries a source in Section 22 and a confidence mark: **[V]** verified on a primary or several consistent sources, **[S]** single or vendor source, **[A]** our own assumption or estimate. Re-check every [S] and [A] before it goes into a contract, a price list or an investor slide.
 - **Lineage:** Ignis grew out of a hackathon prototype (November 2026: a Raspberry Pi table device plus a web app, English ↔ Brazilian Portuguese). What that prototype proved and where it failed is in Section 19. Nothing in this repository depends on its code.
 - **One rule above all:** the contracts in Section 13 are shared between the backend, the clients and the device. Do not rename, add or remove a field, event, endpoint or enum value on your own. Propose it to a human, and record the decision in `docs/DECISIONS.md`.
 
@@ -588,7 +588,7 @@ Vendors (speech recognition, model providers) must be configured for zero or min
                  └──────────────┬────────────────────┘
                                 │ WSS /v1/stream  (binary audio frames + JSON events)
           ┌─────────────────────▼───────────────────────────────────────────┐
-FAST PATH │ ingest gateway (TypeScript on Node or Deno, D-002; one task per  │
+FAST PATH │ ingest gateway (TypeScript on Bun, D-008; one task per           │
           │ stream)                                                          │
           │   → ASR adapter (streaming, code-switching, keyterms)            │
           │   → tier-1 gate (Aho–Corasick + cues, in-process, ≤ 50 ms)       │
@@ -639,7 +639,7 @@ Each decision says what, why, the verified facts behind it and the fallback. Cha
 
 | Part | Choice |
 |---|---|
-| Backend fast and slow path | **TypeScript** (D-002) on **Node.js 22 LTS or Deno 2**: the runtime is chosen by the M0 spike below. HTTP/WebSocket framework, validation library and Postgres driver are chosen with the runtime and recorded in `docs/DECISIONS.md`. Contract types are generated from `packages/contracts` JSON Schema and shared with every client |
+| Backend fast and slow path | **TypeScript** (D-002) on **Bun** (D-008). HTTP and WebSocket are served by `Bun.serve`; validation library and Postgres driver are recorded in `docs/DECISIONS.md`. Contract types are generated from `packages/contracts` JSON Schema and shared with every client |
 | Clients | TypeScript, React 19, Vite; one UI package used by desktop, mobile and web |
 | Desktop and mobile shell | **Tauri 2**: Rust core, OS webviews; small installer and footprint next to a video call; one codebase for macOS, Windows, iOS, Android |
 | Native audio | Rust crates inside the Tauri core (10.4) |
@@ -653,16 +653,14 @@ Electron was rejected: 100+ MB installer and a second Chromium next to the call,
 
 **Why TypeScript for the backend (D-002).** The workload is network-bound (audio in, vendor calls out, events back), so compute is ≈ US$1.5 of a seat's monthly cost (5.3) and no language saves much; what TypeScript buys is one language and one set of contract types across backend, desktop UI, mobile UI and web, and first-class SDKs from every speech and model vendor. Rust stays in the desktop core for audio capture. Go was the alternative for the ingest gateway if memory per connection ever becomes the bottleneck; not before it is measured.
 
-**Node or Deno: decided by a spike in M0** (one or two days, both runtimes, same code):
+**Why Bun (D-008, 2026-11-25).** The team expects Bun to be faster and more reliable, especially with WebSockets [A: the team's assessment; not measured in the M0 spike]. It replaces the choice between Node.js and Deno: the M0 spike compared those two, found them tied on event latency and memory (`bench/runtime-spike/REPORT.md`), and did not measure Bun. Still to be proven on Bun, with a fallback decided if one fails:
 
-| Check | Why it matters |
-|---|---|
-| 200 simulated audio streams over WebSocket on one 1 vCPU / 2 GB container: memory, p95 event latency | The fast path's density and cost |
-| `onnxruntime` (Silero VAD, Smart Turn) runs in-process | Practice turn-taking (10.5); Deno's support for Node native add-ons is the main risk |
-| AWS SDK v3, the Postgres driver with row-level-security session settings, the Valkey client, each speech and model vendor's SDK | Everything in 10.2–10.10 must work unmodified |
-| Test runner, type-checking speed, container image size, cold start | Day-to-day speed and deployment |
-
-Default if the spike is inconclusive: **Node.js 22 LTS** (widest vendor support). Deno's advantages to weigh: TypeScript with no build step, built-in test runner, linter and formatter, and a permission sandbox.
+| Check | Why it matters | Due |
+|---|---|---|
+| 200 simulated audio streams over WebSocket on one 1 vCPU / 2 GB container: memory, p95 and p99 event latency | The fast path's density and cost, and the reason for the choice | M1 |
+| In-process Opus decode | Clients send Opus (13.1); recognisers take PCM (13.6) | M1 |
+| AWS SDK v3, the Postgres driver with row-level-security session settings, the Valkey client, each speech and model vendor's SDK | Everything in 10.2–10.10 must work unmodified | as each is first used |
+| `onnxruntime` (Silero VAD, Smart Turn) runs in-process | Practice turn-taking (10.5) | M5 |
 
 ### 10.2 Speech recognition (decided by benchmark, M2)
 
@@ -1041,7 +1039,7 @@ Every milestone is a demo that works end to end. A milestone is done only when i
 
 | | Goal | Build | Seen working when |
 |---|---|---|---|
-| **M0 Skeleton** | Everything talks | Monorepo, contracts package with generated TS types, the Node-or-Deno spike (10.1) and the backend on the chosen runtime with `/health`, Terraform for a staging environment on AWS, socket that echoes events, Postgres + Redis via compose, CI running tests, fake ASR and fake model | `scripts/dev.sh` starts all; `scripts/say.sh "hello"` produces a `transcript.line` on a test client |
+| **M0 Skeleton** | Everything talks | Monorepo, contracts package with generated TS types, the runtime spike (10.1) and the backend on Bun with `/health`, Terraform for a staging environment on AWS, socket that echoes events, Postgres + Redis via compose, CI running tests, fake ASR and fake model | `scripts/dev.sh` starts all; `scripts/say.sh "hello"` produces a `transcript.line` on a test client |
 | **M1 It hears** | Desktop capture to transcript | Tauri app: sign-in, mic + system audio (macOS tap, Windows loopback), VAD, Opus, socket; Deepgram adapter; F1 start/stop/badge; F2 private transcript | A real Zoom call on macOS and Windows: both sides' sentences appear in the panel within 1.5 s; nothing is sent before start or after stop |
 | **M2 It keeps the switch** | Choose the recogniser | Audio benchmark (16.2) with recorded code-switched meetings; adapters for the five engines; switch-point recall report | A decision entry naming the engine, with the numbers |
 | **M3 It helps** | Live hints | Gate (7.1 cases 1, 3, 4, false friends), judge (model chosen by bake-off, 10.3; cases 2, 5–9), quiet rules, deadlines, stale-turn cancellation, F3, F6, F7; card UI; feedback buttons; text benchmark | The two demo sentences ("I need to adiar my meeting tomorrow", "I forgot my guarda-chuva at the office") show **postpone** and **umbrella** in a real call; ordinary talk for 10 minutes shows ≤ 1 card |
@@ -1114,7 +1112,7 @@ scripts/dev.sh                     start Postgres, Redis, the backend and the we
 scripts/say.sh "<sentence>" [--as usr_ana] [--source mic|system]   inject a final transcript into a dev session
 scripts/bench.sh [text|audio]      run the benchmark
 scripts/reset.sh                   clear dev data
-pnpm --filter core test           backend and intelligence tests (or `deno task test` if Deno is chosen)
+pnpm --filter core test           backend and intelligence tests (`bun test`)
 pnpm test                          UI tests
 pnpm --filter desktop tauri dev    desktop app against the local backend
 ```
@@ -1147,10 +1145,12 @@ The prototype was a Raspberry Pi 5 device with a consumer speakerphone and a 3.5
 | Id | Decision | Where |
 |---|---|---|
 | D-001 | **No model vendor is fixed.** Each model task (judge, report, practice partner, offline labelling) is chosen by a bake-off on our own data when its milestone builds it; vendors may differ per task | 10.3 |
-| D-002 | **The backend is TypeScript**, on Node.js or Deno, chosen by a spike in M0 | 10.1 |
+| D-002 | **The backend is TypeScript** (its runtime is D-008) | 10.1 |
 | D-003 | **AWS** is the cloud | 10.10 |
 | D-004 | **Amazon RDS for PostgreSQL**, not Supabase: leaving Supabase later means unwinding its sign-in, storage and functions; RDS is plain Postgres | 10.10 |
 | D-005 | The 18-month plan in 5.9 (base case ≈ US$575k ARR) is the team's working target | 5.9 |
+
+Later decisions are recorded in `docs/DECISIONS.md`. Of them, **D-008** (2026-11-25) changes this file: the backend runs on Bun (10.1).
 
 Decisions already built into this file and not reopened: no media server (9.2); own audio capture with Recall.ai only as fallback (10.4); Tauri for desktop and mobile (10.1); Postgres before a graph database (10.7); speech recogniser chosen by benchmark (10.2); B2B only; no AR glasses.
 
@@ -1159,7 +1159,7 @@ Decisions already built into this file and not reopened: no media server (9.2); 
 1. **Speech recognition engine** (M2): by the benchmark rule in 10.2.
 2. **Speech synthesis engine** (M5): by the listening test in 7.11.
 3. **Model per task** (M3, M4, M5): by the bake-offs in 10.3 (D-001).
-4. **Node or Deno** (M0): by the spike in 10.1.
+4. *(Closed by D-008: Bun.)*
 5. **First AWS region:** São Paulo (`sa-east-1`) is proposed if the first buyers are Brazilian companies; `us-east-1` if nearshore firms' US clients want US data. Ask in the discovery interviews.
 6. **Price points** (5.2) after the first three pilots, and the **fair-use rule for listener help** (5.3).
 7. **BRL or USD pricing** for Brazilian companies (5.2).
@@ -1183,7 +1183,7 @@ Decisions already built into this file and not reopened: no media server (9.2); 
 - The judge model's time to first token under our prompt, for every candidate (M3 measures it).
 - Core Audio taps and WASAPI loopback reliability across the call apps and OS versions we support (M1 measures it).
 - XVF3800 direction-of-arrival accuracy for seat tracking at a 6–10 person table (M7).
-- Deno's support for `onnxruntime` and the vendor SDKs (the M0 spike checks it).
+- Bun's behaviour under our load, and its support for Opus decoding, `onnxruntime` and the vendor SDKs (10.1).
 - Whether AWS startup credits pay for third-party models on Bedrock.
 - Every [A] in Sections 3, 5 and 10.10.
 
