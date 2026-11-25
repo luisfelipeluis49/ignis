@@ -32,6 +32,23 @@ variable "service_commands" {
   }
 }
 
+# No model is chosen (D-001), so there is no model here either: null means unset.
+variable "judge_model" {
+  description = "The gateway's judge model as <vendor>:<model>, vendor anthropic, google or openai (IGNIS_JUDGE_MODEL). Needed before any task runs."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.judge_model != null || var.desired_count == 0
+    error_message = "judge_model is not set and the gateway would have tasks: set it to <vendor>:<model> (there is no default model, D-001), or keep desired_count = 0."
+  }
+
+  validation {
+    condition     = var.judge_model == null || can(regex("^(anthropic|google|openai):[A-Za-z0-9][A-Za-z0-9._-]*$", var.judge_model))
+    error_message = "judge_model must be <vendor>:<model>, vendor anthropic, google or openai."
+  }
+}
+
 variable "container_port" {
   description = "Port the gateway listens on inside its container."
   type        = number

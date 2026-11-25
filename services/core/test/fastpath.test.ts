@@ -120,15 +120,17 @@ describe("fast path", () => {
   });
 
   it("never delays a gate card for a slow judge, whose card is dropped late", async () => {
+    const asks = "Sorry, what do you mean?";
     // The slow answer comes after its deadline all the same, so that decide() sees it.
-    await start([{ text: AROUND, judge: judged("receipt", 700, true) }], {
-      hint_deadline_ms: 300,
-    });
+    const slow = judged("budget", 700, true);
+    slow.answer.signal = "not_understood";
+    await start([{ text: asks, judge: slow }], { hint_deadline_ms: 300 });
     const ana = await join();
-    await ana.say(AROUND);
+    await ana.say("We need to make the money thing of the project go lower.");
     // On the other source, so that the call is not made stale.
+    await ana.say(asks, "system");
     const began = performance.now();
-    await ana.say(SWITCH, "system");
+    await ana.say(SWITCH);
     const card = await ana.client.next("card.shown");
     expect(performance.now() - began).toBeLessThan(250);
     expect(card.payload).toMatchObject({ expression: "postpone", tier: 1 });
@@ -185,11 +187,78 @@ describe("fast path", () => {
   it("gives the judge only sentences a card could belong to", async () => {
     const model = await start();
     const ana = await join();
-    // Other people stumbling, and the user speaking their own language.
+    // Other people stumbling, with no learner heard before them, and the user's own language.
     await ana.say(AROUND, "system");
     await ana.say(RESTART, "system");
     await ana.say("Sorry, what do you mean?", "system");
+    await ana.say("Pronto, já voltei.");
     expect(model.calls).toEqual([]);
+  });
+
+  it.each([
+    ["a code switch", SWITCH],
+    ["a false friend", "I pretend to travel in July."],
+    ["a question to Ignis", "Ignis, what's the word for fila?"],
+    ["a question to anyone", "How do you say guarda-chuva?"],
+    ["a trailing off", "It's raining and I forgot my... um..."],
+    ["a circumlocution", AROUND],
+    ["a restart", RESTART],
+  ])("takes %s in system audio as nobody's word", async (_name, text) => {
+    // A model that would answer, were it asked.
+    const model = await start([{ text, judge: judged("receipt"), suggest: { answer: SWITCHED } }]);
+    const ana = await join();
+    // The learner has just spoken, so that only the source keeps this from being judged.
+    await ana.say("Good morning, we can begin.");
+    const calls = model.calls.length;
+    await ana.say(text, "system");
+    await ana.client.settled();
+    expect(model.calls).toHaveLength(calls);
+    expect(ana.of("card.shown")).toEqual([]);
+    expect(logged().filter((e) => e.event === "intervention")).toEqual([]);
+  });
+
+  it("judges a not-understood in system audio even when it also trails off", async () => {
+    const asks = "Um, what do you mean...";
+    const answer = judged("budget");
+    answer.answer.signal = "not_understood";
+    await start([{ text: asks, judge: answer }]);
+    const ana = await join();
+    await ana.say("We need to make the money thing of the project go lower.");
+    await ana.say(asks, "system");
+    const card = await ana.client.next("card.shown");
+    expect(card.payload).toMatchObject({ signal: "not_understood", expression: "budget" });
+  });
+
+  it("shows nothing for system audio when the judge names another signal", async () => {
+    const asks = "Sorry, what do you mean?";
+    const model = await start([{ text: asks, judge: judged("receipt") }]);
+    const ana = await join();
+    await ana.say("We need to make the money thing of the project go lower.");
+    const calls = model.calls.length;
+    await ana.say(asks, "system");
+    await eventually(() =>
+      expect(logged().some((e) => e.stage === "judge" && e.source === "system")).toBe(true),
+    );
+    expect(model.calls).toHaveLength(calls + 1);
+    expect(ana.of("card.shown")).toEqual([]);
+  });
+
+  it("does not fold later system audio into a not-understood call", async () => {
+    const asks = "Sorry, what do you mean?";
+    const answer = judged("budget", 200);
+    answer.answer.signal = "not_understood";
+    const model = await start([{ text: asks, judge: answer }]);
+    const ana = await join();
+    await ana.say("We need to make the money thing of the project go lower.");
+    const calls = model.calls.length;
+    await ana.say(asks, "system");
+    await ana.say(AROUND, "system");
+    const card = await ana.client.next("card.shown");
+    expect(card.payload).toMatchObject({ expression: "budget" });
+    const sent = model.calls
+      .slice(calls)
+      .flatMap((call) => (call.task === "judge" ? [call.request.sentence.text] : []));
+    expect(sent).toEqual([asks]);
   });
 
   it("forgets the learner once the talk has left the judge's window", async () => {
@@ -287,6 +356,46 @@ describe("partials", () => {
     expect(model.calls.map((call) => call.task)).toEqual(["suggest"]);
     path.close();
     expect(events.at(-1)).toBe("card.cleared");
+  });
+});
+
+describe("system audio partials", () => {
+  it("fire no gate card, on the partial or the final", async () => {
+    gateway = await startGateway();
+    const model = new ScriptedModel([{ text: SWITCH, suggest: { answer: SWITCHED } }]);
+    const events: string[] = [];
+    const path = new FastPath({
+      sessionId: "ses_1",
+      userId: "usr_ana",
+      profile: "team",
+      pack: devPack("cmp_dev", "ses_1", "usr_ana"),
+      model,
+      settings: DEFAULT_SETTINGS,
+      log: () => {},
+      emit: (event) => events.push(event.type),
+      shown: new Set(),
+    });
+    for (const [text, final] of [
+      ["I need to adiar my", false],
+      [SWITCH, true],
+    ] as const)
+      path.hear({
+        line: {
+          segment_id: "seg_1",
+          speaker: { user_id: null, label: "Other speaker 1" },
+          text,
+          language: "en",
+          at: new Date().toISOString(),
+          final,
+        },
+        source: "system",
+        words: [],
+        ago: () => undefined,
+      });
+    await Bun.sleep(20);
+    expect(events).toEqual([]);
+    expect(model.calls).toEqual([]);
+    path.close();
   });
 });
 

@@ -26,6 +26,24 @@ resource "aws_secretsmanager_secret" "deepgram_api_key" {
   description = "API key of the speech recogniser (Deepgram)"
 }
 
+# The key of the named judge model's vendor, and of no other. No model named: no secret.
+locals {
+  # The names of AGENTS.md 14.
+  judge_key_names = {
+    anthropic = "ANTHROPIC_API_KEY"
+    google    = "GEMINI_API_KEY"
+    openai    = "OPENAI_API_KEY"
+  }
+  judge_keys = toset([for vendor, key in local.judge_key_names : key if startswith(coalesce(var.judge_model, "unset"), "${vendor}:")])
+}
+
+resource "aws_secretsmanager_secret" "judge_api_key" {
+  for_each = local.judge_keys
+
+  name        = "${local.name}/${each.key}"
+  description = "API key of the judge model's vendor"
+}
+
 # Used by ECS to pull the image, write logs and inject secrets.
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-execution"
@@ -46,11 +64,14 @@ resource "aws_iam_role_policy" "execution_secrets" {
     Statement = [{
       Effect = "Allow"
       Action = "secretsmanager:GetSecretValue"
-      Resource = [
-        aws_secretsmanager_secret.database_url.arn,
-        aws_secretsmanager_secret.session_signing_key.arn,
-        aws_secretsmanager_secret.deepgram_api_key.arn,
-      ]
+      Resource = concat(
+        [
+          aws_secretsmanager_secret.database_url.arn,
+          aws_secretsmanager_secret.session_signing_key.arn,
+          aws_secretsmanager_secret.deepgram_api_key.arn,
+        ],
+        [for secret in aws_secretsmanager_secret.judge_api_key : secret.arn],
+      )
     }]
   })
 }
