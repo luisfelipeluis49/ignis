@@ -1,0 +1,26 @@
+{
+  "week": "2026-W47",
+  "meetings": 3,
+  "words_needed": [
+    {
+      "expression": "postpone",
+      "meaning": "adiar",
+      "times": 2
+    }
+  ],
+  "moved": [
+    {
+      "expression": "umbrella",
+      "language": "en",
+      "from": "DISCOVERED",
+      "to": "ASSISTED"
+    },
+    {
+      "expression": "postpone",
+      "language": "en",
+      "from": null,
+      "to": "DISCOVERED"
+    }
+  ],
+  "encouragement": "Você usou \"umbrella\" com ajuda esta semana."
+}

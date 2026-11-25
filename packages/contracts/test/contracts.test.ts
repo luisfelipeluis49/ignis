@@ -35,6 +35,10 @@ const cases: Case[] = [
   ["session-created", contracts.validateSessionCreated],
   ["dev-say-request", contracts.validateDevSayRequest],
   ["frame-header", contracts.validateFrameHeader],
+  ["words-page", contracts.validateWordsPage],
+  ["reports-page", contracts.validateReportsPage],
+  ["report", contracts.validateReport],
+  ["digest", contracts.validateDigest],
 ];
 
 function validatorFor(name: string): contracts.Validator<unknown> {
@@ -136,6 +140,11 @@ describe("enums", () => {
     ["report-body", ["mistakes", 0, "topic"]],
     ["dev-say-request", ["source"]],
     ["frame-header", ["source"]],
+    ["words-page", ["items", 0, "learning_state"]],
+    ["report", ["body", "mistakes", 0, "kind"]],
+    ["digest", ["moved", 0, "language"]],
+    ["digest", ["moved", 0, "from"]],
+    ["digest", ["moved", 0, "to"]],
   ];
 
   it.each(enumCases)("%s rejects an unknown value at %j", (name, path) => {
@@ -150,6 +159,21 @@ describe("enums", () => {
   it("rejects a payload that belongs to another event", () => {
     const bad = { ...example("events/card.cleared"), type: "card.shown" };
     expect(contracts.validateServerEvent(bad)).toBe(false);
+  });
+
+  it("takes a week such as 2026-W47 only", () => {
+    for (const week of ["2026-47", "2026-W00", "2026-W54", "26-W47"]) {
+      expect(contracts.validateDigest({ ...example("digest"), week }), week).toBe(false);
+    }
+  });
+
+  it("allows null for from but not for to", () => {
+    const nulled = (key: string) =>
+      edit(example("digest"), ["moved", 0], (o) => {
+        o[key] = null;
+      });
+    expect(contracts.validateDigest(nulled("from"))).toBe(true);
+    expect(contracts.validateDigest(nulled("to"))).toBe(false);
   });
 
   it("rejects a timestamp that is not a date-time", () => {

@@ -312,6 +312,62 @@ export interface DevSayRequest {
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "WordsPage".
+ */
+export interface WordsPage {
+  items: LearningEvent[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportSummary".
+ */
+export interface ReportSummary {
+  report_id: string;
+  session_id: string;
+  created_at: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportsPage".
+ */
+export interface ReportsPage {
+  items: ReportSummary[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Report".
+ */
+export interface Report {
+  report_id: string;
+  session_id: string;
+  created_at: string;
+  body: ReportBody;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DigestMove".
+ */
+export interface DigestMove {
+  expression: string;
+  language: Language;
+  from: LearningState | null;
+  to: LearningState;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Digest".
+ */
+export interface Digest {
+  week: string;
+  meetings: number;
+  words_needed: ReportWordNeeded[];
+  moved: DigestMove[];
+  encouragement: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Participant".
  */
 export interface Participant {

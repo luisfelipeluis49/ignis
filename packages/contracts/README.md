@@ -62,7 +62,8 @@ if let ServerEvent::TranscriptLineEvent(event) = serde_json::from_str(text)? {
   `type` (and an event's `v`) is a one-value enum, for example `VadMessageType::Vad`.
 - A message that matches no variant fails with a general "did not match any variant" error. Do not
   log a parse error's text: it can quote what the sender wrote.
-- Timestamps are `String`: the crate does not check the `date-time` format.
+- Timestamps are `String`: the crate does not check the `date-time` format. Nor does it check
+  the pattern of `Digest.week`.
 - The crate depends only on `serde`; the generator's libraries are development dependencies.
 
 ## Audio frames

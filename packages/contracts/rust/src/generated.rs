@@ -550,6 +550,26 @@ pub struct DevSayRequest {
     pub speaker_user_id: ::std::string::String,
     pub text: ::std::string::String,
 }
+///`Digest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Digest {
+    pub encouragement: ::std::string::String,
+    pub meetings: i64,
+    pub moved: ::std::vec::Vec<DigestMove>,
+    pub week: ::std::string::String,
+    pub words_needed: ::std::vec::Vec<ReportWordNeeded>,
+}
+///`DigestMove`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DigestMove {
+    pub expression: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub from: ::std::option::Option<LearningState>,
+    pub language: Language,
+    pub to: LearningState,
+}
 ///`DoaMessage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1385,6 +1405,15 @@ impl ::std::convert::TryFrom<::std::string::String> for Profile {
         value.parse()
     }
 }
+///`Report`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Report {
+    pub body: ReportBody,
+    pub created_at: ::std::string::String,
+    pub report_id: ::std::string::String,
+    pub session_id: ::std::string::String,
+}
 ///`ReportBody`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1537,6 +1566,14 @@ pub struct ReportSentence {
     pub text: ::std::string::String,
     pub topic: MistakeTopic,
 }
+///`ReportSummary`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReportSummary {
+    pub created_at: ::std::string::String,
+    pub report_id: ::std::string::String,
+    pub session_id: ::std::string::String,
+}
 ///`ReportWordNeeded`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1544,6 +1581,14 @@ pub struct ReportWordNeeded {
     pub expression: ::std::string::String,
     pub meaning: ::std::string::String,
     pub times: i64,
+}
+///`ReportsPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReportsPage {
+    pub items: ::std::vec::Vec<ReportSummary>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
 }
 ///`Role`
 #[derive(
@@ -2754,6 +2799,14 @@ impl ::std::convert::TryFrom<::std::string::String> for VadMessageType {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`WordsPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WordsPage {
+    pub items: ::std::vec::Vec<LearningEvent>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
 }
 /// Error types.
 pub mod error {
