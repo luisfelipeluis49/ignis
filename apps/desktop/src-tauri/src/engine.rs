@@ -1,0 +1,76 @@
+//! The capture library behind a trait, so that the controller is tested without devices or a
+//! server.
+
+use std::sync::mpsc::Receiver;
+use std::sync::Arc;
+
+use ignis_capture::platform::{default_output_device_id, AudioSource, SourceKind};
+use ignis_capture::{
+    desktop_sources, Event, SessionConfig, SessionHandle, StartError, StopReason, Stopper,
+};
+
+/// A started session.
+pub trait Running: Send + Sync {
+    /// Releases the devices, tells the server and returns once nothing more will be sent.
+    fn stop(&self, reason: StopReason);
+}
+
+pub type Started = (Arc<dyn Running>, Receiver<Event>);
+
+/// One start. `cancel` works at any time, also while `start` is pending.
+pub trait Attempt: Send + Sync {
+    /// Blocks until the session is active or has failed. Opens devices.
+    fn start(
+        &self,
+        config: SessionConfig,
+        sources: &[SourceKind],
+        output_device: Option<String>,
+    ) -> Result<Started, StartError>;
+
+    /// Releases the devices at once. Does not wait.
+    fn cancel(&self, reason: StopReason);
+}
+
+pub trait Engine: Send + Sync {
+    fn attempt(&self) -> Arc<dyn Attempt>;
+    fn default_output_device(&self) -> Option<String>;
+}
+
+/// The real devices of this machine.
+pub struct Desktop;
+
+impl Engine for Desktop {
+    fn attempt(&self) -> Arc<dyn Attempt> {
+        Arc::new(Stopper::new())
+    }
+
+    fn default_output_device(&self) -> Option<String> {
+        default_output_device_id()
+    }
+}
+
+impl Attempt for Stopper {
+    fn start(
+        &self,
+        config: SessionConfig,
+        sources: &[SourceKind],
+        output_device: Option<String>,
+    ) -> Result<Started, StartError> {
+        let devices: Vec<Box<dyn AudioSource>> = desktop_sources(output_device)
+            .into_iter()
+            .filter(|device| sources.contains(&device.kind()))
+            .collect();
+        let (handle, events) = ignis_capture::start(config, devices, self)?;
+        Ok((Arc::new(handle), events))
+    }
+
+    fn cancel(&self, reason: StopReason) {
+        self.stop(reason);
+    }
+}
+
+impl Running for SessionHandle {
+    fn stop(&self, reason: StopReason) {
+        SessionHandle::stop(self, reason);
+    }
+}

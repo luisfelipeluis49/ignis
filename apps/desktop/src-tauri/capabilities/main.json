@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "All the panel may do: listen to the shell's events and call its five commands.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-sign-in",
+    "allow-sign-out",
+    "allow-start-session",
+    "allow-stop-session",
+    "allow-get-status"
+  ]
+}

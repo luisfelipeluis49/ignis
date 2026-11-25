@@ -1,0 +1,26 @@
+# The desktop shell (milestone M1, T5): a thin Tauri layer over ../crates/capture.
+# A workspace of its own, so that the capture library and its lockfile are not touched.
+[workspace]
+
+[package]
+name = "ignis-desktop"
+description = "Ignis desktop app"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "ignis_desktop"
+
+[dependencies]
+ignis-capture = { path = "../crates/capture" }
+ignis-contracts = { path = "../../../packages/contracts/rust" }
+keyring = "4.2.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.12.7", features = ["tray-icon"] }
+url = "2"
+
+[build-dependencies]
+tauri-build = "2.7.6"

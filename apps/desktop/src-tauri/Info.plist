@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into the app's Info.plist. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Ignis listens to your microphone only after you press Start. No audio is recorded. / O Ignis ouve seu microfone só depois que você aperta Iniciar. Nenhum áudio é gravado.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Ignis listens to the other side of your call only while you have it on. No audio is recorded. / O Ignis ouve o outro lado da sua chamada só enquanto você o mantém ligado. Nenhum áudio é gravado.</string>
+</dict>
+</plist>
