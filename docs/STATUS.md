@@ -27,7 +27,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 ## Open questions
 
-1. **Node 22 LTS end of life.** `AGENTS.md` 10.1 names Node.js 22 LTS. Its end of life is 2027-04-30; Node 24 LTS is supported until 2028-04-30 (source: github.com/nodejs/Release, checked 2026-11-24). M0 is built on the spec's choice until a human answers.
+1. **Node 22 LTS end of life.** `AGENTS.md` 10.1 names Node.js 22 LTS. Its end of life is 2027-04-30; Node 24 LTS is supported until 2028-04-30 (source: github.com/nodejs/Release, checked 2026-11-24). M0 is built on the spec's choice (D-006) until a human answers. Node 24 was measured: no worse at p95, but p99 3.5 ms against 0.9 and about 32 MiB more memory, unexplained. A newer LTS line (Node 26) may exist; not verified or measured.
 2. **Sign-in has no endpoint (blocks part of M1).** 10.9 says email magic link for Team; 13.5 has no sign-in endpoint.
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
 4. **Unspecified bodies:** `/me`, `/me/words`, `/me/digest`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field.

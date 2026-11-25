@@ -9,6 +9,14 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-003 | 2026-11-24 | **AWS** is the cloud | 10.10 |
 | D-004 | 2026-11-24 | **Amazon RDS for PostgreSQL**, not Supabase: leaving Supabase later means unwinding its sign-in, storage and functions; RDS is plain Postgres | 10.10 |
 | D-005 | 2026-11-24 | The 18-month plan in `AGENTS.md` 5.9 (base case ≈ US$575k ARR) is the team's working target | 5.9 |
+| D-006 | 2026-11-25 | **The backend runs on Node.js 22 LTS** (spike inconclusive between Node and Deno, so the default). Libraries: `ws`, Fastify, Ajv, `pg`, `iovalkey`, `@discordjs/opus` (fallback `opus-decoder`), `onnxruntime-node`, Vitest. Conditions below | 10.1, `bench/runtime-spike/REPORT.md` |
+
+**D-006 conditions** (from the Advisor review):
+1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
+2. Smart Turn takes about 81 ms per call: in `practice` it runs off the main thread (M5).
+3. Row-level security (M6): every query runs inside a transaction with `set_config(..., true)`, never session-level on pooled connections. An unset company raises error 22P02 (fails closed) unless the policy uses `nullif(...)`.
+4. `@discordjs/opus` ships a prebuild only for Node 22's ABI. Another Node major, ARM or another glibc needs a source build or the WASM fallback (M1).
+5. Not measured and due in M1: TLS sockets, outbound vendor streams, more than 200 streams.
 
 ## Provisional defaults (not decisions)
 
