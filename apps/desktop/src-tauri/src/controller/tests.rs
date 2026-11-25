@@ -558,6 +558,21 @@ fn what_the_session_says_reaches_the_webview() {
 }
 
 #[test]
+fn silent_system_audio_says_how_to_allow_it_and_keeps_capturing() {
+    let rig = Rig::new();
+    rig.start_both();
+    rig.say(Event::Warning(Warning::SystemAudioSilent));
+    rig.log.wait_for("error system_audio_denied");
+    // The badge stays truthful: system audio is still being captured.
+    let capture = rig.controller.status().capture;
+    assert_eq!(capture.phase, CapturePhase::Active);
+    assert_eq!(capture.sources, [AudioSource::Mic, AudioSource::System]);
+    assert!(!capture
+        .warnings
+        .contains(&CaptureWarning::SystemAudioUnavailable));
+}
+
+#[test]
 fn a_session_that_ends_by_itself_goes_idle_and_says_why() {
     for (cause, code) in [
         (StopCause::ConnectionLost, "server_unreachable"),

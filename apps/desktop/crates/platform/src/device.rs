@@ -1,6 +1,6 @@
-//! Real devices through `cpal`: the default microphone, and the system's output captured as
-//! loopback (WASAPI on Windows; a Core Audio process tap on macOS, which cpal 0.18 supports from
-//! macOS 14.6). A device is touched only by `open`, and released when the stream is dropped.
+//! Real devices through `cpal`: the default microphone, and, on Windows, the system's output
+//! captured as WASAPI loopback (macOS has its own tap, `macos_tap.rs`). A device is touched only
+//! by `open`, and released when the stream is dropped.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, ErrorKind, FromSample, Sample, SampleFormat, SizedSample, Stream};
@@ -45,11 +45,13 @@ impl AudioSource for MicSource {
 }
 
 /// What an output device plays, which includes the far end of a call. Not available on Linux.
+#[cfg(not(target_os = "macos"))]
 pub struct SystemSource {
     device_id: Option<String>,
     stream: Option<Stream>,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl SystemSource {
     /// `device_id`: the output device the call app uses ([`crate::OutputChoice`]), or `None` for
     /// the default output device.
@@ -73,6 +75,7 @@ impl SystemSource {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 impl AudioSource for SystemSource {
     fn kind(&self) -> SourceKind {
         SourceKind::System
@@ -80,19 +83,12 @@ impl AudioSource for SystemSource {
 
     fn open(&mut self, sink: AudioSink) -> Result<(), CaptureError> {
         self.close();
-        if !cfg!(any(windows, target_os = "macos")) {
+        if !cfg!(windows) {
             return Err(CaptureError::Unsupported(
                 "system audio is captured on Windows and macOS only",
             ));
         }
         let device = self.output_device()?;
-        // cpal opens a macOS device that also has inputs as an ordinary input, not as loopback:
-        // that would send a microphone labelled as system audio.
-        if cfg!(target_os = "macos") && device.supports_input() {
-            return Err(CaptureError::Unsupported(
-                "the output device also has inputs; its audio cannot be captured as loopback",
-            ));
-        }
         let config = device.default_output_config().map_err(backend)?;
         self.stream = Some(build(&device, config, sink)?);
         Ok(())

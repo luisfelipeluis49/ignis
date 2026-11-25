@@ -37,6 +37,7 @@ pub enum Output {
         at_ms: i64,
     },
     Lost(SourceKind),
+    Silent(SourceKind),
 }
 
 type Frame = Vec<f32>;
@@ -193,6 +194,10 @@ impl Pipeline {
             } => (kind, sample_rate, samples),
             SourceMessage::Lost(kind) => {
                 out.push(Output::Lost(kind));
+                return;
+            }
+            SourceMessage::Silent(kind) => {
+                out.push(Output::Silent(kind));
                 return;
             }
         };
@@ -356,5 +361,8 @@ mod tests {
         let mut out = Vec::new();
         pipeline.process(SourceMessage::Lost(SourceKind::System), 0, &mut out);
         assert_eq!(out, [Output::Lost(SourceKind::System)]);
+        out.clear();
+        pipeline.process(SourceMessage::Silent(SourceKind::System), 0, &mut out);
+        assert_eq!(out, [Output::Silent(SourceKind::System)]);
     }
 }
