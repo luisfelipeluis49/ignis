@@ -35,6 +35,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-029 | 2026-11-25 | WorkOS for SSO and SCIM, behind a port, fake in development; no account yet | 10.9 |
 | D-030 | 2026-11-25 | Pragmatics catalogue: model drafts marked unreviewed; a named team member approves each entry; unapproved entries are never shown | 7.6, F5 |
 | D-031 | 2026-11-25 | Defaults, changeable: digest by UTC ISO week; storage disk encryption suffices for sentences; practice sentences kept 30 days; mandatory notice means the person ticks "I posted it"; Slack glossary reads admin-chosen channels; meetings grouped by calendar id and join code (fingerprint later); listener-help cap a setting, off, and non-users get nothing; the interpreter never speaks into a remote call; data export is a zip of JSON; stream error codes stay free strings | various |
+| D-032 | 2026-11-25 | M5 formats: `POST /v1/me/practice` takes `{}` and replies `{session_id, stream_url}`; event `ignis.speaking.ended {reason, interrupted}` (reason as in `ignis.speaking`); "say asked words in my ear" is a local app setting, off by default | 13.2, 13.5, 7.11 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
