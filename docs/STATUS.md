@@ -57,6 +57,12 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 - **A human must:** choose the judge by bake-off (keys, zero-retention or paid terms confirmed, subprocessors listed); write the 200 real moments for the benchmark (16.2); review the word lists, false friends and asking patterns; then try the two demo sentences and 10 minutes of ordinary talk in a real call (this also needs the M2 recogniser choice, since an engine that translates "adiar" away makes the hint impossible).
 - **Open:** a switched word at the very end of a sentence waits for the final (no pause data from the client reaches the gate), slower than 16.3's target; stale judge calls are discarded but not aborted; no `candidates` cards; held-out failures listed in the benchmark report.
 
+## Decided on 2026-11-25 before further building
+
+D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. Still asked per milestone: request and reply formats (D-022). Before M7: the device language study (D-028).
+
+**Legal review needed before any real use:** opt-in voice recognition, including the momentary analysis of non-registered voices (D-014); the always-on shared transcript, readable by attending managers (D-017); cards shown on lock screens (D-027).
+
 ## Open questions
 
 1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. Its stated reason (faster and more reliable, especially with WebSockets) is marked [A]: not measured here; the M1 load test should check it. Bun was not measured: Opus decode (M1), `onnxruntime-node` and Smart Turn (M5) are unproven on it. Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.

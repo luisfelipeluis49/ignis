@@ -1164,6 +1164,8 @@ The prototype was a Raspberry Pi 5 device with a consumer speakerphone and a 3.5
 
 Later decisions are recorded in `docs/DECISIONS.md`. Of them, **D-008** (2026-11-25) changes this file: the backend runs on Bun (10.1).
 
+**D-013 to D-018 (2026-11-25) also change this file, and win over it where they differ:** opt-in voice recognition on desktop as well as in the room (8.5); guests' own sentences kept for them (8.4); a web transcript page and, in M8, a **shared transcript** among registered, opted-in participants of a meeting (6.3 rule 3, F2, 8.2, 8.4, and the "out of scope" list in 15). Legal review is required before real use of either.
+
 Decisions already built into this file and not reopened: no media server (9.2); own audio capture with Recall.ai only as fallback (10.4); Tauri for desktop and mobile (10.1); Postgres before a graph database (10.7); speech recogniser chosen by benchmark (10.2); B2B only; no AR glasses.
 
 ### 20.2 Open
