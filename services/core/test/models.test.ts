@@ -438,7 +438,6 @@ describe("requests", () => {
   it("does not implement the later tasks", async () => {
     const subject = new ScriptedModel();
     await expect(subject.translate({}, 100)).rejects.toThrow("not implemented");
-    await expect(subject.report({})).rejects.toThrow("not implemented");
     await expect(subject.practiceTurn({}, new AbortController().signal).next()).rejects.toThrow(
       "not implemented",
     );

@@ -1,4 +1,5 @@
-// Builds the judge's ModelPort from the configuration (config.ts, loadModelConfig).
+// Builds a ModelPort from the configuration: the judge's (config.ts, loadModelConfig) or the
+// report's (report-config.ts, loadReportModelConfig).
 import type { ModelChoice, ModelConfig, ModelVendor } from "../config.ts";
 import { AnthropicProvider } from "./anthropic.ts";
 import { GoogleProvider } from "./google.ts";

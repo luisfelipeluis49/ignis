@@ -55,7 +55,7 @@ export class GoogleProvider implements Provider {
         systemInstruction: { parts },
         contents: [{ role: "user", parts: [{ text: request.input }] }],
         generationConfig: {
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
+          maxOutputTokens: request.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
           responseMimeType: "application/json",
           responseJsonSchema: schema,
           ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}),

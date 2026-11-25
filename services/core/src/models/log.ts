@@ -2,7 +2,7 @@
 // (AGENTS.md 17.6). The same line shape as ../log.ts, whose field list has no room for these.
 
 export interface ModelLogFields {
-  task?: "judge" | "explain" | "suggest";
+  task?: "judge" | "explain" | "suggest" | "report";
   vendor?: string | undefined;
   model?: string | undefined;
   role?: "primary" | "fallback";
@@ -10,6 +10,7 @@ export interface ModelLogFields {
   status?: number | undefined;
   ms?: number | undefined;
   segment_id?: string | undefined;
+  session_id?: string | undefined;
   /** The whole prompt, cached tokens included. */
   input_tokens?: number | undefined;
   output_tokens?: number | undefined;
@@ -26,6 +27,7 @@ const ALLOWED: readonly (keyof ModelLogFields)[] = [
   "status",
   "ms",
   "segment_id",
+  "session_id",
   "input_tokens",
   "output_tokens",
   "cache_read_tokens",

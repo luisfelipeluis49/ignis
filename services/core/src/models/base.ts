@@ -1,5 +1,5 @@
 // What the models of M3 share: the shape of an explanation card, and the tasks of later
-// milestones, which are not implemented (translate: M7, report: M4, practice: M5).
+// milestones, which are not implemented (translate: M7, practice: M5).
 import type { Card, ReportBody } from "@ignis/contracts";
 import type {
   ExplainRequest,
@@ -32,6 +32,7 @@ export abstract class BaseModel implements ModelPort {
   abstract judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null>;
   abstract explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null>;
   abstract suggest(req: SuggestRequest): Promise<string | null>;
+  abstract report(req: ReportRequest): Promise<ReportBody | null>;
 
   /**
    * The port returns a whole Card but is not told who it is for: `targets` is empty and the
@@ -60,9 +61,6 @@ export abstract class BaseModel implements ModelPort {
 
   async translate(_req: TranslateRequest, _deadlineMs: number): Promise<string | null> {
     throw new Error("translate is not implemented (M7)");
-  }
-  async report(_req: ReportRequest): Promise<ReportBody | null> {
-    throw new Error("report is not implemented (M4)");
   }
   // biome-ignore lint/correctness/useYield: there is nothing to yield until M5
   async *practiceTurn(_req: PracticeRequest, _signal: AbortSignal): AsyncGenerator<string> {

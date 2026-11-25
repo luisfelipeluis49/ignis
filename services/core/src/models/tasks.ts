@@ -1,12 +1,30 @@
 // What each task sends and what counts as a valid answer. The prompts are the versioned files in
 // ../intelligence/prompts/. An answer is checked here even when a vendor promised the schema.
 import { readFileSync } from "node:fs";
-import type { Language } from "@ignis/contracts";
+import type {
+  Language,
+  MistakeKind,
+  MistakeTopic,
+  ReportBody,
+  ReportMistake,
+  ReportSentence,
+} from "@ignis/contracts";
 import type { JudgeSignal } from "../intelligence/types.ts";
 import type { Completion, JsonSchema, Task } from "./provider.ts";
-import type { ExplainRequest, JudgeRequest, JudgeResult, SuggestRequest } from "./types.ts";
+import type {
+  ExplainRequest,
+  JudgeRequest,
+  JudgeResult,
+  ReportRequest,
+  SuggestRequest,
+} from "./types.ts";
 
-export const PROMPT_VERSIONS: Record<Task, number> = { judge: 1, explain: 1, suggest: 1 };
+export const PROMPT_VERSIONS: Record<Task, number> = {
+  judge: 1,
+  explain: 1,
+  suggest: 1,
+  report: 1,
+};
 
 function prompt(task: Task): string {
   const file = `../intelligence/prompts/${task}.v${PROMPT_VERSIONS[task]}.md`;
@@ -17,6 +35,7 @@ const PROMPTS: Record<Task, string> = {
   judge: prompt("judge"),
   explain: prompt("explain"),
   suggest: prompt("suggest"),
+  report: prompt("report"),
 };
 
 // Records, so that a value added to one of these types is a type error here.
@@ -40,8 +59,29 @@ const LANGUAGES = Object.keys({
 
 const OWNERS = ["speaker", "listeners"] as const;
 
+const KINDS = Object.keys({
+  grammar: 0,
+  word_choice: 0,
+  false_friend: 0,
+} satisfies Record<MistakeKind, 0>) as MistakeKind[];
+
+const TOPICS = Object.keys({
+  verb_tense: 0,
+  verb_form: 0,
+  agreement: 0,
+  articles: 0,
+  prepositions: 0,
+  pronouns: 0,
+  plurals: 0,
+  word_order: 0,
+  word_choice: 0,
+  false_friend: 0,
+  other: 0,
+} satisfies Record<MistakeTopic, 0>) as MistakeTopic[];
+
 const text = { type: "string" };
 const nullable = (schema: object) => ({ anyOf: [schema, { type: "null" }] });
+const arrayOf = (items: object) => ({ type: "array", items });
 const oneOf = (values: readonly string[]) => ({ type: "string", enum: [...values] });
 
 function object(properties: Record<string, unknown>): JsonSchema {
@@ -67,6 +107,17 @@ export const SCHEMAS: Record<Task, JsonSchema> = {
   }),
   explain: object({ meaning: text, plain: text }),
   suggest: object({ sentence: nullable(text) }),
+  report: object({
+    corrections: arrayOf(
+      object({
+        n: { type: "integer" },
+        better: text,
+        mistakes: arrayOf(object({ kind: oneOf(KINDS), topic: oneOf(TOPICS), why: text })),
+      }),
+    ),
+    went_well: arrayOf(text),
+    focus_next: text,
+  }),
 };
 
 const completion = (task: Task, input: unknown, context = ""): Completion => ({
@@ -123,6 +174,23 @@ export function suggestCompletion(req: SuggestRequest): Completion {
     meaning: req.meaning,
     text: req.text,
   });
+}
+
+/** A report is long (5.3: about 1.5k tokens out), and thinking counts against the cap. */
+export const REPORT_MAX_OUTPUT_TOKENS = 8192;
+
+/**
+ * Only the sentences in the language being learned are sent (7.7: the others are not mistakes),
+ * numbered by their place in the request. No ids of ours go to a vendor.
+ */
+export function reportCompletion(req: ReportRequest): Completion {
+  const sentences = req.sentences.flatMap(({ language, text }, index) =>
+    language === req.learning_language ? [{ n: index + 1, text }] : [],
+  );
+  const words_needed = req.words_needed.map(({ expression, meaning }) => ({ expression, meaning }));
+  const { learning_language, native_language } = req;
+  const input = { learning_language, native_language, words_needed, sentences };
+  return { ...completion("report", input), maxOutputTokens: REPORT_MAX_OUTPUT_TOKENS };
 }
 
 /** A valid answer; the wrapper tells "the answer is nothing" apart from "no valid answer". */
@@ -192,4 +260,45 @@ export function parseSuggest(raw: string): Parsed<string | null> {
   if (answer.sentence === null) return { value: null };
   const sentence = filled(answer.sentence);
   return sentence ? { value: sentence } : null;
+}
+
+const entry = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+
+/**
+ * The model's answer as a ReportBody: one mistake per sentence and mistake, not yet grouped. A
+ * correction of a sentence that was not sent is left out. Anything else that is malformed makes
+ * the whole answer invalid: leaving it out could read as "nothing wrong".
+ */
+export function parseReport(raw: string, req: ReportRequest): Parsed<ReportBody> {
+  const answer = json(raw);
+  const focus = answer?.focus_next;
+  const well = answer?.went_well;
+  const corrections = answer?.corrections;
+  if (!Array.isArray(corrections) || !Array.isArray(well) || typeof focus !== "string") return null;
+  if (!well.every((line) => typeof line === "string")) return null;
+  const my_sentences: ReportSentence[] = [];
+  const mistakes: ReportMistake[] = [];
+  for (const item of corrections) {
+    const { n, better: corrected, mistakes: found } = entry(item);
+    const better = filled(corrected);
+    if (typeof n !== "number" || !better || !Array.isArray(found)) return null;
+    const sentence = req.sentences[n - 1];
+    const own: ReportMistake[] = [];
+    for (const mistake of found) {
+      const fields = entry(mistake);
+      const kind = member(KINDS, fields.kind);
+      const topic = member(TOPICS, fields.topic);
+      const why = filled(fields.why);
+      if (!kind || !topic || !why) return null;
+      own.push({ kind, topic, said: sentence?.text ?? "", better, why, count: 1 });
+    }
+    const first = own[0];
+    if (!sentence || sentence.language !== req.learning_language || !first) continue;
+    const { segment_id, text: said } = sentence;
+    my_sentences.push({ segment_id, text: said, better, topic: first.topic });
+    mistakes.push(...own);
+  }
+  const { words_needed } = req;
+  return { value: { my_sentences, mistakes, words_needed, went_well: well, focus_next: focus } };
 }
