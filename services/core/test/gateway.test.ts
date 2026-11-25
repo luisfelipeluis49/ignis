@@ -419,6 +419,10 @@ describe("privacy", () => {
     await client.start();
     client.send(SENTINEL);
     await client.next("error");
+    // Frames whose packet is not Opus: the decoder library prints on its own.
+    client.socket.send(frame(0x01, SENTINEL));
+    client.socket.send(Buffer.from([1, 0, 0, 0, 2, 0xff, 0xff, 0xff]));
+    await client.settled();
     client.socket.send(Buffer.from(SENTINEL.repeat(2000)));
     expect(await client.closed).toBe(1009);
     const raw = connect(port, "127.0.0.1", () =>

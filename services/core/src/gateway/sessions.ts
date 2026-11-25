@@ -1,10 +1,9 @@
 // Sessions and the stream socket (AGENTS.md 13.1, 13.2). State is held in memory (debt:
-// Valkey-backed resume, 10.10). Audio frames are checked, counted and dropped: they are never
-// kept, logged or written anywhere.
-import { randomUUID } from "node:crypto";
+// Valkey-backed resume, 10.10). Audio goes from the socket to the recogniser (source.ts) and is
+// never kept, logged or written anywhere.
 import {
   type AudioSource,
-  FRAME_HEADER_BYTES,
+  decodeFrame,
   FRAME_SOURCE,
   PROTOCOL_VERSION,
   type Profile,
@@ -15,12 +14,12 @@ import {
   validateServerEvent,
 } from "@ignis/contracts";
 import { FakeAsrStream } from "../asr/fake.ts";
-import type { AsrAdapter, AsrStream } from "../asr/types.ts";
+import type { AsrAdapter } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
 import { errorCode, type Log } from "../log.ts";
+import { newId } from "./ids.ts";
+import { Source } from "./source.ts";
 
-const LANGUAGE_PAIR = "en__pt-BR";
-const KEYTERMS = ["Ignis"];
 const CLOSE_REPLACED = 4001;
 const SOCKET_OPEN = 1;
 const CLOSE_EXPIRED = 1000;
@@ -32,10 +31,14 @@ export const STOPPED_SESSION_TTL_MS = 60_000;
 /** For a session without a socket: never connected, or disconnected and not back. */
 export const UNCONNECTED_SESSION_TTL_MS = 5 * 60_000;
 export const SESSION_SWEEP_MS = 30_000;
-/** System audio carries other people, who are never identified by voice (8.5). */
-const OTHER_SPEAKER = { user_id: null, label: "Other speaker 1" };
 
-export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "")}`;
+/** AGENTS.md 14: IGNIS_SESSION_MAX_MINUTES and IGNIS_SILENCE_PAUSE_MINUTES. */
+export interface SessionLimits {
+  maxMs: number;
+  silencePauseMs: number;
+}
+
+export const DEFAULT_LIMITS: SessionLimits = { maxMs: 180 * 60_000, silencePauseMs: 10 * 60_000 };
 
 /** What a connection needs of its socket. */
 export interface Socket {
@@ -47,7 +50,9 @@ export interface Socket {
 interface Capture {
   mode: SessionMode;
   profile: Profile;
-  streams: Map<AudioSource, AsrStream>;
+  sources: Map<AudioSource, Source>;
+  /** False until every decoder and recogniser is open. */
+  ready: boolean;
 }
 
 export interface Session {
@@ -58,6 +63,10 @@ export interface Session {
   /** Since when it has had no socket; null while one is attached. */
   unconnectedSince: number | null;
   connection: Connection | null;
+  /** The first session.start, from which the session's length is counted. */
+  startedAt: number | null;
+  /** Highest frame sequence taken per source. It outlives a socket: a client resumes its count. */
+  readonly sequences: Map<AudioSource, number>;
 }
 
 /** Counts only, across all sessions. */
@@ -68,6 +77,9 @@ export interface FrameCounters {
 
 interface Context {
   asr: AsrAdapter;
+  /** For system audio, where speakers are told apart. */
+  systemAsr: AsrAdapter;
+  limits: SessionLimits;
   log: Log;
   frames: FrameCounters;
   now: () => number;
@@ -83,9 +95,6 @@ function expired(session: Session, now: number): boolean {
 export class Connection {
   private seq = 0;
   private capture: Capture | null = null;
-  /** Changes on every start and stop, so that a start still opening cannot outlive a stop. */
-  private generation = 0;
-  private starting = false;
   private readonly reported = new Set<string>();
   private readonly session: Session;
   private readonly socket: Socket;
@@ -122,13 +131,26 @@ export class Connection {
   }
 
   get active(): boolean {
-    return this.capture !== null;
+    return this.capture?.ready === true;
   }
 
   /** The fake recogniser stream of a declared source, for the dev "say" path. */
   fakeStream(source: AudioSource): FakeAsrStream | null {
-    const stream = this.capture?.streams.get(source);
+    const stream = this.capture?.ready ? this.capture.sources.get(source)?.recogniser : null;
     return stream instanceof FakeAsrStream ? stream : null;
+  }
+
+  /** Time limits, checked on every sweep. */
+  tick(): void {
+    const { limits, now, log } = this.context;
+    const { startedAt } = this.session;
+    if (this.capture && startedAt !== null && now() - startedAt >= limits.maxMs) {
+      log("session_max_length", { session_id: this.session.id });
+      this.stop();
+      return;
+    }
+    if (!this.capture?.ready) return;
+    for (const source of this.capture.sources.values()) source.pauseIfSilent(limits.silencePauseMs);
   }
 
   replace(): void {
@@ -150,12 +172,10 @@ export class Connection {
   }
 
   private endCapture(): Capture | null {
-    this.generation++;
-    this.starting = false;
     this.reported.clear();
     const capture = this.capture;
     this.capture = null;
-    for (const stream of capture?.streams.values() ?? []) void stream.close();
+    for (const source of capture?.sources.values() ?? []) source.close();
     return capture;
   }
 
@@ -186,13 +206,26 @@ export class Connection {
 
   private frame(data: Buffer): void {
     const capture = this.capture;
-    const source = data.length > FRAME_HEADER_BYTES ? data[0] : undefined;
-    const declared =
-      (source === FRAME_SOURCE.mic && capture?.streams.has("mic")) ||
-      (source === FRAME_SOURCE.system && capture?.streams.has("system"));
-    if (declared) {
-      // M0 has no Opus decoder: the packet is dropped here.
+    let frame: ReturnType<typeof decodeFrame> | undefined;
+    try {
+      frame = decodeFrame(data);
+    } catch {
+      // Counted and reported below.
+    }
+    let name: AudioSource | undefined;
+    if (frame?.source === FRAME_SOURCE.mic) name = "mic";
+    else if (frame?.source === FRAME_SOURCE.system) name = "system";
+    const source = name && capture?.sources.get(name);
+    if (frame && name && source) {
+      const last = this.session.sequences.get(name);
+      // A duplicate or an older frame is dropped.
+      if (last !== undefined && frame.sequence <= last) {
+        this.context.frames.rejected++;
+        return;
+      }
+      this.session.sequences.set(name, frame.sequence);
       this.context.frames.accepted++;
+      source.frame(frame.sequence, frame.packet);
       return;
     }
     this.context.frames.rejected++;
@@ -222,37 +255,61 @@ export class Connection {
       this.context.log("session_stopped", { session_id: this.session.id });
       return this.stop();
     }
-    // vad, doa, card.feedback and interrupt are accepted and ignored in M0.
+    if (data.type === "vad") {
+      if (data.speaking) this.capture?.sources.get(data.source)?.speech();
+      return;
+    }
+    // doa, card.feedback and interrupt are accepted and ignored in M1.
     if (data.type !== "session.start") return;
     if (this.session.stoppedAt !== null)
       return this.error("session_stopped", "the session was stopped");
-    if (this.capture || this.starting)
-      return this.error("already_started", "the session is already active");
+    if (this.capture) return this.error("already_started", "the session is already active");
+    await this.start(data.mode, data.profile, new Set(data.sources));
+  }
 
-    const { mode, profile, sources } = data;
-    const generation = ++this.generation;
-    this.starting = true;
-    const streams = new Map<AudioSource, AsrStream>();
-    const discard = () => {
-      for (const stream of streams.values()) void stream.close();
-    };
+  // The capture exists from here, so audio that follows session.start is taken at once and
+  // waits; a stop before everything is open discards it.
+  private async start(mode: SessionMode, profile: Profile, names: Set<AudioSource>): Promise<void> {
+    const { asr, systemAsr, log, now } = this.context;
+    const sources = new Map<AudioSource, Source>();
+    const capture: Capture = { mode, profile, sources, ready: false };
+    let unavailable = false;
+    for (const name of names) {
+      const source = new Source({
+        sessionId: this.session.id,
+        userId: this.session.userId,
+        source: name,
+        asr: name === "system" ? systemAsr : asr,
+        log,
+        now,
+        // transcript.line goes to the session owner's socket only (13.2, D-010).
+        line: (payload) => {
+          if (this.capture === capture) this.emit({ type: "transcript.line", payload });
+        },
+        unavailable: () => {
+          if (this.capture !== capture || unavailable) return;
+          unavailable = true;
+          this.error("asr_unavailable", "speech recognition is not available");
+        },
+      });
+      sources.set(name, source);
+    }
+    this.capture = capture;
+    this.reported.clear();
     try {
-      for (const source of new Set(sources))
-        streams.set(source, await this.context.asr.open(LANGUAGE_PAIR, KEYTERMS));
+      await Promise.all([...sources.values()].map((source) => source.open()));
     } catch (error) {
-      discard();
-      if (generation !== this.generation) return;
-      this.starting = false;
-      this.context.log("asr_open_failed", { session_id: this.session.id, code: errorCode(error) });
+      if (this.capture !== capture) return;
+      this.endCapture();
+      log("asr_open_failed", { session_id: this.session.id, code: errorCode(error) });
       return this.error("asr_unavailable", "speech recognition is not available");
     }
-    if (generation !== this.generation) return discard();
-    this.starting = false;
-    this.capture = { mode, profile, streams };
-    this.reported.clear();
-    for (const [source, stream] of streams) void this.transcribe(source, stream, generation);
-    this.context.log("session_started", { session_id: this.session.id, count: streams.size });
-    this.sendState("active", this.capture);
+    if (this.capture !== capture) return;
+    capture.ready = true;
+    this.session.startedAt ??= now();
+    log("session_started", { session_id: this.session.id, count: sources.size });
+    this.sendState("active", capture);
+    for (const source of sources.values()) source.flush();
   }
 
   private sendState(status: SessionStatus, capture: Capture): void {
@@ -269,39 +326,6 @@ export class Connection {
       },
     });
   }
-
-  // transcript.line goes to the session owner's socket only (13.2). A microphone is its owner
-  // (8.5). System audio is other people: their sentences are unattributed and not kept (8.4).
-  private async transcribe(
-    source: AudioSource,
-    stream: AsrStream,
-    generation: number,
-  ): Promise<void> {
-    const { userId } = this.session;
-    const speaker = source === "system" ? OTHER_SPEAKER : { user_id: userId, label: userId };
-    try {
-      for await (const result of stream.results()) {
-        if (generation !== this.generation) return;
-        this.context.log("transcript_line", {
-          session_id: this.session.id,
-          chars: result.text.length,
-        });
-        this.emit({
-          type: "transcript.line",
-          payload: {
-            segment_id: newId("seg"),
-            speaker,
-            text: result.text,
-            language: result.language,
-            at: new Date().toISOString(),
-            final: result.kind === "final",
-          },
-        });
-      }
-    } catch (error) {
-      this.context.log("asr_failed", { session_id: this.session.id, code: errorCode(error) });
-    }
-  }
 }
 
 export class Sessions {
@@ -309,8 +333,14 @@ export class Sessions {
   readonly frames: FrameCounters = { accepted: 0, rejected: 0 };
   private readonly context: Context;
 
-  constructor(asr: AsrAdapter, log: Log, now: () => number = Date.now) {
-    this.context = { asr, log, frames: this.frames, now };
+  constructor(
+    asr: AsrAdapter,
+    log: Log,
+    now: () => number = Date.now,
+    systemAsr: AsrAdapter = asr,
+    limits: SessionLimits = DEFAULT_LIMITS,
+  ) {
+    this.context = { asr, systemAsr, limits, log, frames: this.frames, now };
   }
 
   get size(): number {
@@ -335,6 +365,8 @@ export class Sessions {
       stoppedAt: null,
       unconnectedSince: this.context.now(),
       connection: null,
+      startedAt: null,
+      sequences: new Map(),
     };
     this.all.set(session.id, session);
     return session;
@@ -351,10 +383,13 @@ export class Sessions {
     return session.userId === identity.user_id ? session : 403;
   }
 
-  /** Evicts what has outlived its time limit. */
+  /** Evicts what has outlived its time limit, and applies the limits of live captures. */
   sweep(): void {
     const now = this.context.now();
-    for (const session of this.all.values()) if (expired(session, now)) this.evict(session);
+    for (const session of this.all.values()) {
+      if (expired(session, now)) this.evict(session);
+      else session.connection?.tick();
+    }
   }
 
   private evict(session: Session): void {
