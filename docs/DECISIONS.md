@@ -34,3 +34,6 @@ One line per new dependency, service or build step (`AGENTS.md` 17.7).
 | 2026-11-24 | ajv, ajv-formats | 8.20.0, 3.0.1 | contract validators. Needs CSP `unsafe-eval` in browser clients as built (revisit in M1: precompiled validators) |
 | 2026-11-24 | json-schema-to-typescript | 16.0.0 | generated contract types |
 | 2026-11-24 | @types/node | 22.20.5 | types |
+| 2026-11-24 | Images `pgvector/pgvector:pg17`, `valkey/valkey:8.1` | pg 17, Valkey 8.1 | local services |
+| 2026-11-24 | `hashicorp/terraform` image, provider `hashicorp/aws` | 1.17.2, 6.74.0 | validate and mocked tests only; nothing applied |
+| 2026-11-24 | Compose-only variables `IGNIS_PG_PORT`, `IGNIS_VALKEY_PORT` | — | change local host ports (not in section 14) |
