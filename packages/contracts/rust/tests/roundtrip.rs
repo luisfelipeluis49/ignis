@@ -53,6 +53,10 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("session-created", through::<SessionCreated>),
         ("dev-say-request", through::<DevSayRequest>),
         ("frame-header", through::<FrameHeader>),
+        ("words-page", through::<WordsPage>),
+        ("reports-page", through::<ReportsPage>),
+        ("report", through::<Report>),
+        ("digest", through::<Digest>),
     ]
 }
 
