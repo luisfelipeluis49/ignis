@@ -1,0 +1,265 @@
+// Rules the fixtures do not reach: timing, partials, pauses, quiet states and purity.
+import { describe, expect, it } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
+import {
+  buildPack,
+  DEFAULT_SETTINGS,
+  DEV_USED_AS_IS,
+  decide,
+  gate,
+  keepSuggestion,
+  type Participant,
+  type Sentence,
+  type SessionContext,
+  type TranscriptUpdate,
+} from "../src/intelligence/index.ts";
+
+const ana: Participant = {
+  user_id: "usr_ana",
+  display_name: "Ana",
+  native_language: "pt-BR",
+  learning_language: "en",
+  on_ignis: true,
+};
+const ben: Participant = {
+  user_id: "usr_ben",
+  display_name: "Ben",
+  native_language: "en",
+  learning_language: null,
+  on_ignis: true,
+};
+
+const pack = () =>
+  buildPack({
+    company_id: "cmp_dev",
+    session_id: "ses_1",
+    participants: [ana, ben],
+    terms: [...DEV_USED_AS_IS],
+  });
+const shared = pack();
+
+const update = (text: string, over: Partial<TranscriptUpdate> = {}): TranscriptUpdate => ({
+  segment_id: "seg_1",
+  session_id: "ses_1",
+  source: "mic",
+  user_id: "usr_ana",
+  speaker_label: "usr_ana",
+  final: true,
+  text,
+  language: "en",
+  words: [],
+  silence_ms: 0,
+  ...over,
+});
+
+const context = (over: Partial<SessionContext> = {}): SessionContext => ({
+  now: () => 1100,
+  newId: (prefix) => `${prefix}_1`,
+  session_id: "ses_1",
+  mode: "meeting",
+  profile: "team",
+  pack: shared,
+  settings: DEFAULT_SETTINGS,
+  history: [],
+  interventions: [],
+  interpreter_on: false,
+  ...over,
+});
+
+const sentence = (text: string, over: Partial<TranscriptUpdate> = {}): Sentence => {
+  const heard = update(text, over);
+  return { ...heard, meeting_id: null, gate: gate(heard, shared), trigger_at: 1000 };
+};
+
+describe("gate on partials", () => {
+  const partial = (text: string, silence_ms = 0) =>
+    gate(update(text, { final: false, silence_ms }), shared).action;
+
+  it("waits while the last word may still grow, then fires before the sentence ends", () => {
+    expect(partial("I need to adiar")).not.toBe("FIRE");
+    expect(partial("I need to adiar my")).toBe("FIRE");
+    expect(partial("I need to adiar", 700)).toBe("FIRE");
+    expect(partial("I forgot my guarda")).not.toBe("FIRE");
+  });
+
+  it("waits for the end of the asked-about words", () => {
+    expect(partial("Ignis, how do you say prazo")).toBe("ESCALATE");
+    expect(partial("Ignis, how do you say prazo?")).toBe("FIRE");
+  });
+
+  it("escalates a long pause mid-sentence", () => {
+    expect(gate(update("We will send the", { final: false, silence_ms: 1500 }), shared)).toEqual({
+      action: "ESCALATE",
+      reason: "filled_pause",
+    });
+    const words = ["We", "ship", "it"].map((text, i) => ({
+      text,
+      confidence: 1,
+      startMs: i === 2 ? 2500 : i * 300,
+      endMs: i === 2 ? 2700 : i * 300 + 250,
+    }));
+    expect(gate(update("We ship it", { words }), shared)).toEqual({
+      action: "ESCALATE",
+      reason: "long_pause",
+    });
+  });
+
+  it("matches a hyphenated word written as two", () => {
+    expect(gate(update("I forgot my guarda chuva at home."), shared).action).toBe("FIRE");
+  });
+
+  it("never hints a word the team uses as it is, nor a name", () => {
+    expect(gate(update("The reunião moved to Monday."), shared).action).not.toBe("FIRE");
+    expect(gate(update("We met at Praia Grande."), shared).action).not.toBe("FIRE");
+  });
+});
+
+describe("decide", () => {
+  it("shows a switch with the contract card", () => {
+    const [shown] = decide(sentence("I need to adiar my meeting tomorrow."), null, context());
+    expect(shown?.card).toEqual({
+      intervention_id: "int_1",
+      kind: "word_hint",
+      signal: "code_switch",
+      targets: ["usr_ana"],
+      expression: "postpone",
+      meaning: "adiar",
+      language: "en",
+      plain: null,
+      example: null,
+      said: "adiar",
+      candidates: null,
+      tier: 1,
+      expires_at: new Date(1100 + 8000).toISOString(),
+    });
+    expect(shown?.latency_ms).toBe(100);
+  });
+
+  it("gives one card per segment", () => {
+    const said = sentence("I need to adiar my meeting tomorrow.");
+    const first = decide(said, null, context());
+    expect(decide(said, null, context({ interventions: first }))).toEqual([]);
+  });
+
+  it("holds every hint in interpreter mode and says nothing in practice", () => {
+    const said = sentence("I need to adiar my meeting tomorrow.");
+    const held = decide(said, null, context({ interpreter_on: true }));
+    expect(held[0]).toMatchObject({ shown: false, dropped_reason: "interpreter", card: null });
+    expect(decide(said, null, context({ mode: "practice" }))).toEqual([]);
+  });
+
+  it("drops a late gate card", () => {
+    const [late] = decide(
+      sentence("I need to adiar my meeting tomorrow."),
+      null,
+      context({ now: () => 3001 }),
+    );
+    expect(late).toMatchObject({ shown: false, dropped_reason: "late_drop" });
+  });
+
+  it("stays quiet in serious talk unless asked", () => {
+    const history = [
+      {
+        segment_id: "seg_0",
+        source: "system" as const,
+        user_id: null,
+        speaker_label: "Other speaker 1",
+        text: "My father passed away on Monday.",
+        language: "en" as const,
+        ended_at: 0,
+      },
+    ];
+    const switched = sentence("I need to adiar my meeting.");
+    expect(decide(switched, null, context({ history }))).toEqual([]);
+    const asked = sentence("Ignis, how do you say prazo?");
+    expect(decide(asked, null, context({ history }))[0]?.shown).toBe(true);
+  });
+
+  const judged = {
+    intervene: true,
+    signal: "talks_around" as const,
+    owner: "speaker" as const,
+    expression: "umbrella",
+    meaning: "guarda-chuva",
+    language: "en" as const,
+    plain: null,
+    confidence: 0.9,
+  };
+
+  it("keeps a judged word the speaker already said, a listener card and a used-as-is word quiet", () => {
+    const found = sentence("The thing for rain, the umbrella.");
+    expect(decide(found, judged, context())).toEqual([]);
+    const said = sentence("The thing that keeps you dry.");
+    expect(decide(said, { ...judged, owner: "listeners", signal: "idiom" }, context())).toEqual([]);
+    const asIs = decide(said, { ...judged, expression: "deploy" }, context());
+    expect(asIs[0]?.dropped_reason).toBe("used_as_is");
+  });
+
+  it("makes a judged question that names a colleague a silent hint", () => {
+    const said = sentence("Ben, how do you say the thing for the rain?");
+    expect(decide(said, { ...judged, signal: "says_unknown" }, context())[0]?.card).toMatchObject({
+      kind: "word_hint",
+      signal: "asks_partner",
+    });
+  });
+});
+
+describe("suggestion", () => {
+  const original = "I need to adiar my meeting.";
+  const keep = (proposed: string | null) => keepSuggestion(proposed, original, "en", shared);
+
+  it("drops what is empty, unchanged, too long or in the other language", () => {
+    expect(keep("I need to postpone my meeting.")).toBe("I need to postpone my meeting.");
+    expect(keep(null)).toBeNull();
+    expect(keep("i need to adiar my meeting")).toBeNull();
+    expect(keep("I need to postpone my meeting until some day in the next week.")).toBeNull();
+    expect(keep("Preciso adiar a reunião.")).toBeNull();
+  });
+});
+
+describe("speed", () => {
+  it("answers each transcript update within 50 ms once the pack is compiled", () => {
+    const long =
+      "So, um, the thing that we need to talk about is the budget, and then, you know, " +
+      "we should... we need to look at the planilha before the client asks again ".repeat(12);
+    const timed = (text: string, own = shared, final = true) => {
+      const started = performance.now();
+      gate(update(text, { final }), own);
+      return performance.now() - started;
+    };
+    // The automaton is built once per pack object, on its first update: logged, not asserted.
+    const firsts = Array.from({ length: 10 }, () => timed("Hello.", pack()));
+    timed(long);
+    const times: number[] = [];
+    for (let i = 0; i < 500; i++)
+      times.push(timed(long, shared, false), timed("I need to adiar my meeting tomorrow."));
+    times.sort((a, b) => a - b);
+    const at = (q: number) => (times[Math.floor(q * (times.length - 1))] as number).toFixed(2);
+    console.log(
+      `gate ms: p50 ${at(0.5)}, p99 ${at(0.99)}, max ${at(1)}; ` +
+        `first update of a pack, worst ${Math.max(...firsts).toFixed(1)}`,
+    );
+    expect(times.at(-1)).toBeLessThan(50);
+  });
+});
+
+describe("purity", () => {
+  it("imports only the contracts and itself", () => {
+    const root = join(import.meta.dir, "../src/intelligence");
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
+      (file) => file.endsWith(".ts") && !file.startsWith("prompts"),
+    );
+    const outside = files.flatMap((file) =>
+      [...readFileSync(join(root, file), "utf8").matchAll(/(?:from|import\(|import)\s*"([^"]+)"/g)]
+        .map((match) => match[1] as string)
+        .filter(
+          (from) =>
+            from !== "@ignis/contracts" &&
+            !(from.startsWith(".") && resolve(root, dirname(file), from).startsWith(root + sep)),
+        )
+        .map((from) => `${file}: ${from}`),
+    );
+    expect(outside).toEqual([]);
+  });
+});
