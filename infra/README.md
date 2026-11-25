@@ -36,9 +36,11 @@ Before the first apply, a human must:
 1. Confirm the region (`sa-east-1` is provisional) and choose where the state is kept.
 2. Get a certificate and set `certificate_arn`. `wss://` needs TLS. Without a certificate the load
    balancer accepts nothing unless `http_ingress_cidrs` lists specific addresses.
-3. Set the values of the secrets `ignis-staging/DATABASE_URL` and
-   `ignis-staging/SESSION_SIGNING_KEY`. Terraform creates them empty, and tasks cannot start
-   without values.
+3. Set the values of the secrets `ignis-staging/DATABASE_URL`,
+   `ignis-staging/SESSION_SIGNING_KEY` and `ignis-staging/DEEPGRAM_API_KEY` (the gateway uses
+   Deepgram in staging). Terraform creates them empty, and tasks cannot start without values.
+   Before real audio is sent, confirm Deepgram's data retention terms and list it as a
+   subprocessor (`AGENTS.md` 8.4).
 4. Once an image exists: push it to ECR and set `image_tag`, `service_commands` and
    `desired_count`.
 
