@@ -1,0 +1,192 @@
+{
+  "format": "ignis-audio-labels/1",
+  "id": "synthetic-pt",
+  "synthetic": true,
+  "languagePair": "en__pt-BR",
+  "keyterms": ["Ignis"],
+  "speakers": [
+    {
+      "id": "spk-synthetic-b"
+    }
+  ],
+  "utterances": [
+    {
+      "speaker": "spk-synthetic-b",
+      "language": "pt-BR",
+      "words": [
+        {
+          "w": "Eu",
+          "start": 0.5,
+          "end": 0.8,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "esqueci",
+          "start": 0.88,
+          "end": 1.18,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "meu",
+          "start": 1.26,
+          "end": 1.56,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "umbrella",
+          "start": 1.64,
+          "end": 1.94,
+          "lang": "en",
+          "translations": ["guarda-chuva"]
+        },
+        {
+          "w": "no",
+          "start": 2.02,
+          "end": 2.32,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "escritório",
+          "start": 2.4,
+          "end": 2.7,
+          "lang": "pt-BR"
+        }
+      ]
+    },
+    {
+      "speaker": "spk-synthetic-b",
+      "language": "pt-BR",
+      "words": [
+        {
+          "w": "A",
+          "start": 4.38,
+          "end": 4.68,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "gente",
+          "start": 4.76,
+          "end": 5.06,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "precisa",
+          "start": 5.14,
+          "end": 5.44,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "fazer",
+          "start": 5.52,
+          "end": 5.82,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "o",
+          "start": 5.9,
+          "end": 6.2,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "deploy",
+          "start": 6.28,
+          "end": 6.58,
+          "lang": "en",
+          "translations": ["implantação"]
+        },
+        {
+          "w": "hoje",
+          "start": 6.66,
+          "end": 6.96,
+          "lang": "pt-BR"
+        }
+      ]
+    },
+    {
+      "speaker": "spk-synthetic-b",
+      "language": "pt-BR",
+      "words": [
+        {
+          "w": "Vamos",
+          "start": 8.64,
+          "end": 8.94,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "marcar",
+          "start": 9.02,
+          "end": 9.32,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "o",
+          "start": 9.4,
+          "end": 9.7,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "meeting",
+          "start": 9.78,
+          "end": 10.08,
+          "lang": "en",
+          "translations": ["reunião"]
+        },
+        {
+          "w": "para",
+          "start": 10.16,
+          "end": 10.46,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "sexta",
+          "start": 10.54,
+          "end": 10.84,
+          "lang": "pt-BR"
+        }
+      ]
+    },
+    {
+      "speaker": "spk-synthetic-b",
+      "language": "pt-BR",
+      "words": [
+        {
+          "w": "Me",
+          "start": 12.52,
+          "end": 12.82,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "manda",
+          "start": 12.9,
+          "end": 13.2,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "o",
+          "start": 13.28,
+          "end": 13.58,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "feedback",
+          "start": 13.66,
+          "end": 13.96,
+          "lang": "en",
+          "translations": ["retorno"]
+        },
+        {
+          "w": "quando",
+          "start": 14.04,
+          "end": 14.34,
+          "lang": "pt-BR"
+        },
+        {
+          "w": "puder",
+          "start": 14.42,
+          "end": 14.72,
+          "lang": "pt-BR"
+        }
+      ]
+    }
+  ]
+}

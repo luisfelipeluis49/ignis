@@ -1,0 +1,7 @@
+# Recordings and their labels (speech text) are never committed. See CORPUS.md.
+*.wav
+*.labels.json
+!sample/*.labels.json
+corpus/
+.spend.json
+.spend.json.tmp

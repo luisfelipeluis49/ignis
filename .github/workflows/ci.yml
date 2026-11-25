@@ -53,6 +53,8 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: corepack pnpm install --frozen-lockfile
+      - name: No committed audio or recording labels
+        run: bench/audio/check-no-audio.sh
       - run: corepack pnpm lint
       - run: corepack pnpm typecheck
       - name: Contract drift
@@ -65,6 +67,8 @@ jobs:
           DATABASE_URL: postgresql://ignis:ignis_dev_only@127.0.0.1:5432/ignis
           REDIS_URL: redis://127.0.0.1:6379
         run: corepack pnpm test
+      - name: Audio benchmark on the synthetic sample (fake engine, no keys)
+        run: scripts/bench.sh audio --out "$RUNNER_TEMP/bench"
 
   dev-scripts:
     name: dev.sh and say.sh
