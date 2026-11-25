@@ -88,7 +88,10 @@ export class SessionRecord {
 
   intervention(intervention: Intervention): void {
     if (this.finished) return;
+    // The learning rules need every card here, in memory.
     this.interventions.push(intervention);
+    // A card with no target may hold other people's words: it never leaves this process (8.4).
+    if (intervention.target_user_id === null) return;
     // Without the card's quoted words, which may be a colleague's: nothing stores them (8.4).
     const { card } = intervention;
     this.publish({
@@ -186,7 +189,7 @@ export class SessionRecord {
 
 /** The words each hint answered (13.3 `said`), by segment. */
 function heardBy(interventions: readonly Intervention[]): [string, string][] {
-  return interventions.flatMap(({ segment_id, card }) =>
-    card?.said ? [[segment_id, card.said] as [string, string]] : [],
+  return interventions.flatMap(({ segment_id, target_user_id, card }) =>
+    target_user_id !== null && card?.said ? [[segment_id, card.said] as [string, string]] : [],
   );
 }
