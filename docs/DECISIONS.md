@@ -78,3 +78,4 @@ Backend on Bun (after D-008):
 |---|---|---|---|
 | 2026-11-25 | `serde`; dev-only `typify`, `schemars`, `serde_json`, `syn`, `prettyplease`; build step: `generate`/`check:generated` need cargo | 1.0.229; 0.10.1, 0.8.22, 1.0.154, 2.0.119, 0.2.37 | Rust contract types from the same JSON Schema |
 | 2026-11-25 | `react`, `react-dom`, `@types/react`, `@types/react-dom`, `@tauri-apps/api`, `jsdom` | 19.3.1, 19.3.1, 19.3.0, 19.3.0, 2.12.5, 26.1.0 | desktop UI and its tests |
+| 2026-11-25 | `opus-decoder` (WASM; pulls `@wasm-audio-decoders/common`, `simple-yenc`, `@eshaz/web-worker`); dev-only `opusscript` | 0.7.12; 0.1.1 | gateway Opus decoding on Bun (verified to decode; load not yet measured: D-006 condition 4) |
