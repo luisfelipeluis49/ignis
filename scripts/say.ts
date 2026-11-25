@@ -21,6 +21,7 @@ import {
 } from "../packages/contracts/src/index.js";
 import { signToken } from "../services/core/src/auth.ts";
 import { loadSigningKey } from "../services/core/src/config.ts";
+import { devId } from "../services/core/src/dev/ids.ts";
 
 const USAGE =
   'usage: say.sh "<sentence>" [--as usr_ana] [--source mic|system] [--before "<sentence>"]\n' +
@@ -65,7 +66,7 @@ function parse(): { user: string; sentences: Sentence[]; quiet: boolean } {
     const valid = sentences.every((s) => s.text && AUDIO_SOURCES.includes(s.source));
     if (!sentences.length || !valid) fail(USAGE, 2);
     // A script prints cards only: its lines would be most of the output.
-    return { user: values.as, sentences, quiet: values.script !== undefined };
+    return { user: devId(values.as), sentences, quiet: values.script !== undefined };
   } catch {
     fail(USAGE, 2);
   }
@@ -76,7 +77,7 @@ const base = process.env.IGNIS_API_URL || "http://127.0.0.1:8080";
 const timeoutMs = Number(process.env.IGNIS_SAY_TIMEOUT_MS || 5000);
 const waitMs = Number(process.env.IGNIS_SAY_WAIT_MS || 2500);
 const token = signToken(
-  { company_id: "cmp_dev", user_id: user, role: "member" },
+  { company_id: devId("cmp_dev"), user_id: user, role: "member" },
   loadSigningKey(process.env),
 );
 const authorization = `Bearer ${token}`;

@@ -6,8 +6,9 @@ import { FakeAsr, type FakeAsrStream } from "../src/asr/fake.ts";
 import type { AsrAdapter } from "../src/asr/types.ts";
 import { MAX_CONCEALED_FRAMES, SourceDecoder } from "../src/gateway/audio.ts";
 import { DEFAULT_LIMITS, type SessionLimits } from "../src/gateway/sessions.ts";
+import { isUuid } from "../src/ids.ts";
 import { withoutLibopusLines } from "../src/libopus.ts";
-import { Client, eventually, START, STOP, startGateway, token } from "./helpers.ts";
+import { ANA, Client, eventually, START, STOP, startGateway, token } from "./helpers.ts";
 
 const ana = token("usr_ana");
 const ben = token("usr_ben");
@@ -145,7 +146,7 @@ describe("audio path", () => {
     expect(Math.abs(pitch(mic[0]?.pcm.slice(0, 60) ?? []) - 440)).toBeLessThan(60);
     expect(Math.abs(pitch(system[0]?.pcm.slice(0, 30) ?? []) - 1500)).toBeLessThan(150);
 
-    const own = lines().filter((line) => line.speaker.user_id === "usr_ana");
+    const own = lines().filter((line) => line.speaker.user_id === ANA);
     const others = lines().filter((line) => line.speaker.user_id === null);
     expect(others.map((line) => line.speaker.label)).toContain("Other speaker 1");
     expect(own.map((line) => line.final)).toEqual([false, false, true]);
@@ -238,7 +239,7 @@ describe("audio path", () => {
     expect(stages.map((entry) => entry.event)).toEqual(["asr_partial", "asr_final"]);
     for (const entry of stages) {
       expect(entry).toMatchObject({ source: "mic" });
-      expect(String(entry.segment_id)).toStartWith("seg_");
+      expect(isUuid(entry.segment_id)).toBe(true);
       expect(typeof entry.ms).toBe("number");
     }
     expect(gateway.logs.join("")).not.toContain("fake audio");

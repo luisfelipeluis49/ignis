@@ -4,14 +4,19 @@ import { type ClientMessage, type ServerEvent, validateServerEvent } from "@igni
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import type { IgnisEnv } from "../src/config.ts";
+import { devId } from "../src/dev/ids.ts";
 import { createFastLog } from "../src/gateway/fastlog.ts";
 import { createGateway, type GatewayOptions } from "../src/gateway/server.ts";
 import { createLog } from "../src/log.ts";
 
 export const KEY = "test-only-signing-key-0123456789abcdef";
 
+export const ANA = devId("usr_ana");
+export const BEN = devId("usr_ben");
+
+/** Names stand for the development UUIDs. */
 export const token = (user = "usr_ana", company = "cmp_dev") =>
-  signToken({ company_id: company, user_id: user, role: "member" }, KEY);
+  signToken({ company_id: devId(company), user_id: devId(user), role: "member" }, KEY);
 
 export async function startGateway(
   env: IgnisEnv = "dev",

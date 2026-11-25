@@ -23,6 +23,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 state="$root/scripts/.dev"
 cache="${IGNIS_CHECK_CACHE:-$HOME/.cache/ignis-desktop-check}"
 user=usr_e2e
+# The UUID that usr_e2e stands for in development (services/core/src/dev/ids.ts).
+user_id=00000000-0000-7000-8000-0000000000e2
 cd "$root"
 
 export PORT="${IGNIS_E2E_PORT:-18480}"
@@ -144,6 +146,6 @@ node -e '
     console.error("e2e: a final transcript.line is missing for mic or system");
     process.exit(1);
   }
-' "$work/lines.jsonl" "$user"
+' "$work/lines.jsonl" "$user_id"
 
 echo "e2e: passed"

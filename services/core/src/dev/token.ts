@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { ROLES, type Role } from "@ignis/contracts";
 import { signToken } from "../auth.ts";
 import { loadEnv, loadSigningKey } from "../config.ts";
+import { devId } from "./ids.ts";
 
 const { values } = parseArgs({
   // pnpm passes a literal "--" through to the script.
@@ -20,7 +21,7 @@ if (!ROLES.includes(values.role as Role)) throw new Error(`--role must be ${ROLE
 
 console.log(
   signToken(
-    { company_id: values.company, user_id: values.user, role: values.role as Role },
+    { company_id: devId(values.company), user_id: devId(values.user), role: values.role as Role },
     loadSigningKey(process.env),
   ),
 );

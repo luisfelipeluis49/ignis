@@ -1,6 +1,8 @@
 // What the models of M3 share: the shape of an explanation card, and the tasks of later
 // milestones, which are not implemented (translate: M7, practice: M5).
+
 import type { Card, ReportBody } from "@ignis/contracts";
+import { newUuid } from "../ids.ts";
 import type {
   ExplainRequest,
   JudgeRequest,
@@ -21,11 +23,7 @@ export interface CardOptions {
 export abstract class BaseModel implements ModelPort {
   readonly #card: Required<CardOptions>;
 
-  constructor({
-    now = Date.now,
-    newId = (prefix) => `${prefix}_${crypto.randomUUID()}`,
-    cardTtlMs = 8000,
-  }: CardOptions = {}) {
+  constructor({ now = Date.now, newId = () => newUuid(), cardTtlMs = 8000 }: CardOptions = {}) {
     this.#card = { now, newId, cardTtlMs };
   }
 

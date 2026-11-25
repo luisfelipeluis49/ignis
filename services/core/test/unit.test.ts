@@ -2,12 +2,17 @@ import { describe, expect, it } from "bun:test";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken, verifyToken } from "../src/auth.ts";
 import { loadGatewayConfig } from "../src/config.ts";
+import { devId } from "../src/dev/ids.ts";
 import { createLog } from "../src/log.ts";
 import { FakeModel } from "../src/models/fake.ts";
 import { connectDependencies } from "../src/storage/ready.ts";
 import { eventually, KEY } from "./helpers.ts";
 
-const identity = { company_id: "cmp_dev", user_id: "usr_ana", role: "member" } as const;
+const identity = {
+  company_id: devId("cmp_dev"),
+  user_id: devId("usr_ana"),
+  role: "member",
+} as const;
 
 describe("tokens", () => {
   it("round-trips an identity", () => {

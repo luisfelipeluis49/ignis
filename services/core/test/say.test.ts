@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { validateServerEvent } from "@ignis/contracts";
-import { KEY, startGateway } from "./helpers.ts";
+import { ANA, BEN, KEY, startGateway } from "./helpers.ts";
 
 const TIMEOUT_MS = 20_000;
 
@@ -35,7 +35,7 @@ describe("say.sh", () => {
       const system = await say(gateway.base, "hello", "--as", "usr_ben", "--source", "system");
       await gateway.close();
       for (const [result, speaker] of [
-        [mic, { user_id: "usr_ben" }],
+        [mic, { user_id: BEN }],
         [system, { user_id: null, label: "Other speaker 1" }],
       ] as const) {
         expect(result).toMatchObject({ code: 0 });
@@ -70,7 +70,7 @@ describe("say.sh", () => {
         "transcript.line",
         "card.shown",
       ]);
-      expect(events[2].payload).toMatchObject({ expression: "umbrella", targets: ["usr_ana"] });
+      expect(events[2].payload).toMatchObject({ expression: "umbrella", targets: [ANA] });
     },
     TIMEOUT_MS,
   );
