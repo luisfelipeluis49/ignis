@@ -1,0 +1,15 @@
+{
+  "type": "session.start",
+  "mode": "meeting",
+  "profile": "team",
+  "meeting_hint": {
+    "calendar_event_id": "cal_001",
+    "join_code": null
+  },
+  "sources": ["mic", "system"],
+  "client": {
+    "kind": "desktop",
+    "version": "1.0.0",
+    "os": "macos-15.2"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "ignis",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "typecheck": "corepack pnpm -r --if-present run typecheck",
+    "lint": "biome check . && corepack pnpm -r --if-present run lint",
+    "test": "corepack pnpm -r --if-present run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8"
+  }
+}

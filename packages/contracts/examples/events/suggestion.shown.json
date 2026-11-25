@@ -1,0 +1,15 @@
+{
+  "v": "1.0",
+  "event_id": "evt_005",
+  "seq": 46,
+  "type": "suggestion.shown",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "intervention_id": "int_016",
+    "for_intervention_id": "int_015",
+    "text": "I need to postpone my meeting.",
+    "language": "en",
+    "expires_at": "2026-11-24T16:00:12.700Z"
+  }
+}

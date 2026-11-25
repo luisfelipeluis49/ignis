@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "title": "Canonical names (AGENTS.md 13)",
+  "$defs": {
+    "SessionMode": {
+      "type": "string",
+      "enum": ["meeting", "practice"]
+    },
+    "Profile": {
+      "type": "string",
+      "enum": ["team", "boardroom"]
+    },
+    "Language": {
+      "type": "string",
+      "enum": ["en", "pt-BR", "es-419"]
+    },
+    "Role": {
+      "type": "string",
+      "enum": ["admin", "member"]
+    },
+    "Signal": {
+      "type": "string",
+      "enum": [
+        "code_switch",
+        "says_unknown",
+        "asks_partner",
+        "asks_ignis",
+        "trails_off",
+        "talks_around",
+        "restarts",
+        "false_friend",
+        "not_understood",
+        "idiom",
+        "term",
+        "misread_risk"
+      ]
+    },
+    "CardKind": {
+      "type": "string",
+      "enum": ["word_hint", "asked_answer", "listener_explain", "misread_alert"]
+    },
+    "LearningState": {
+      "type": "string",
+      "enum": ["DISCOVERED", "ASSISTED", "REINFORCED", "USED_INDEPENDENTLY"]
+    },
+    "MistakeKind": {
+      "type": "string",
+      "enum": ["grammar", "word_choice", "false_friend"]
+    },
+    "MistakeTopic": {
+      "type": "string",
+      "enum": [
+        "verb_tense",
+        "verb_form",
+        "agreement",
+        "articles",
+        "prepositions",
+        "pronouns",
+        "plurals",
+        "word_order",
+        "word_choice",
+        "false_friend",
+        "other"
+      ]
+    },
+    "FeedbackVerdict": {
+      "type": "string",
+      "enum": ["helpful", "wrong", "dismissed"]
+    },
+    "AudioSource": {
+      "type": "string",
+      "enum": ["mic", "system"]
+    },
+    "SessionStatus": {
+      "type": "string",
+      "enum": ["active", "stopped"]
+    },
+    "SpeakingReason": {
+      "type": "string",
+      "enum": ["asked_word", "interpreter", "practice", "greeting"]
+    }
+  }
+}

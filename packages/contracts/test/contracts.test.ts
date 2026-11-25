@@ -1,0 +1,217 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { generate, outputFile } from "../scripts/generate.js";
+import * as contracts from "../src/index.js";
+
+// Copied by hand from AGENTS.md section 13. Deliberately not derived from the schemas or files.
+const CLIENT_TYPES = ["session.start", "session.stop", "vad", "doa", "card.feedback", "interrupt"];
+const EVENT_TYPES = [
+  "session.state",
+  "transcript.line",
+  "card.shown",
+  "card.cleared",
+  "suggestion.shown",
+  "translation",
+  "ignis.speaking",
+  "learning_event.updated",
+  "report.ready",
+  "error",
+];
+
+type Json = Record<string, unknown>;
+type Path = (string | number)[];
+type Case = [string, contracts.Validator<unknown>];
+
+const example = (name: string): Json =>
+  JSON.parse(readFileSync(new URL(`../examples/${name}.json`, import.meta.url), "utf8"));
+
+const cases: Case[] = [
+  ...CLIENT_TYPES.map((t): Case => [`client/${t}`, contracts.validateClientMessage]),
+  ...EVENT_TYPES.map((t): Case => [`events/${t}`, contracts.validateServerEvent]),
+  ["card", contracts.validateCard],
+  ["learning-event", contracts.validateLearningEvent],
+  ["report-body", contracts.validateReportBody],
+  ["error-body", contracts.validateErrorBody],
+  ["session-created", contracts.validateSessionCreated],
+  ["dev-say-request", contracts.validateDevSayRequest],
+  ["frame-header", contracts.validateFrameHeader],
+];
+
+function validatorFor(name: string): contracts.Validator<unknown> {
+  const found = cases.find(([n]) => n === name);
+  if (!found) throw new Error(`no case named ${name}`);
+  return found[1];
+}
+
+/** Every path to a plain object inside a value, the value itself included. */
+function objectPaths(value: unknown, path: Path = []): Path[] {
+  if (Array.isArray(value)) return value.flatMap((v, i) => objectPaths(v, [...path, i]));
+  if (value === null || typeof value !== "object") return [];
+  return [path, ...Object.entries(value).flatMap(([k, v]) => objectPaths(v, [...path, k]))];
+}
+
+function at(source: Json, path: Path): Json {
+  let target = source;
+  for (const key of path) target = target[key] as Json;
+  return target;
+}
+
+function edit(source: Json, path: Path, change: (target: Json) => void): Json {
+  const copy = structuredClone(source);
+  change(at(copy, path));
+  return copy;
+}
+
+describe("examples", () => {
+  it("has one case per example file", () => {
+    const dir = new URL("../examples/", import.meta.url);
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => f.slice(0, -".json".length));
+    expect(files.sort()).toEqual(cases.map(([name]) => name).sort());
+  });
+
+  it.each(cases)("%s validates", (name, validate) => {
+    validate(example(name));
+    expect(validate.errors).toBeNull();
+  });
+
+  it.each(cases)("%s rejects an unknown field in every object", (name, validate) => {
+    const source = example(name);
+    for (const path of objectPaths(source)) {
+      const bad = edit(source, path, (o) => {
+        o.not_in_the_contract = 1;
+      });
+      expect(validate(bad), `extra field at /${path.join("/")}`).toBe(false);
+    }
+  });
+
+  it.each(cases)("%s rejects a missing field in every object", (name, validate) => {
+    const source = example(name);
+    for (const path of objectPaths(source)) {
+      for (const field of Object.keys(at(source, path))) {
+        const bad = edit(source, path, (o) => {
+          delete o[field];
+        });
+        expect(validate(bad), `without /${[...path, field].join("/")}`).toBe(false);
+      }
+    }
+  });
+
+  it.each(EVENT_TYPES)("events/%s carries its own type", (type) => {
+    expect(example(`events/${type}`).type).toBe(type);
+  });
+
+  it.each(CLIENT_TYPES)("client/%s carries its own type", (type) => {
+    expect(example(`client/${type}`).type).toBe(type);
+  });
+});
+
+describe("enums", () => {
+  const enumCases: [string, Path][] = [
+    ["client/session.start", ["mode"]],
+    ["client/session.start", ["profile"]],
+    ["client/session.start", ["sources", 0]],
+    ["client/vad", ["source"]],
+    ["client/card.feedback", ["verdict"]],
+    ["client/interrupt", ["type"]],
+    ["events/session.state", ["payload", "status"]],
+    ["events/session.state", ["payload", "mode"]],
+    ["events/session.state", ["payload", "profile"]],
+    ["events/transcript.line", ["payload", "language"]],
+    ["events/card.shown", ["payload", "kind"]],
+    ["events/card.shown", ["payload", "signal"]],
+    ["events/card.shown", ["payload", "language"]],
+    ["events/card.shown", ["payload", "tier"]],
+    ["events/suggestion.shown", ["payload", "language"]],
+    ["events/translation", ["payload", "language"]],
+    ["events/ignis.speaking", ["payload", "reason"]],
+    ["events/learning_event.updated", ["payload", "learning_state"]],
+    ["events/learning_event.updated", ["payload", "first_signal"]],
+    ["events/learning_event.updated", ["payload", "state_history", 0, "learning_state"]],
+    ["events/error", ["type"]],
+    ["events/error", ["v"]],
+    ["report-body", ["my_sentences", 0, "topic"]],
+    ["report-body", ["mistakes", 0, "kind"]],
+    ["report-body", ["mistakes", 0, "topic"]],
+    ["dev-say-request", ["source"]],
+    ["frame-header", ["source"]],
+  ];
+
+  it.each(enumCases)("%s rejects an unknown value at %j", (name, path) => {
+    const key = path.at(-1) as string;
+    const bad = edit(example(name), path.slice(0, -1), (o) => {
+      expect(o[key]).toBeDefined();
+      o[key] = "not_a_value";
+    });
+    expect(validatorFor(name)(bad)).toBe(false);
+  });
+
+  it("rejects a payload that belongs to another event", () => {
+    const bad = { ...example("events/card.cleared"), type: "card.shown" };
+    expect(contracts.validateServerEvent(bad)).toBe(false);
+  });
+
+  it("rejects a timestamp that is not a date-time", () => {
+    const bad = { ...example("events/card.cleared"), at: "yesterday" };
+    expect(contracts.validateServerEvent(bad)).toBe(false);
+  });
+});
+
+describe("canonical names and constants", () => {
+  const words = (s: string) => s.split(" ");
+
+  it("has exactly the six client messages and ten events", () => {
+    expect([...contracts.CLIENT_MESSAGE_TYPES]).toEqual(CLIENT_TYPES);
+    expect([...contracts.SERVER_EVENT_TYPES]).toEqual(EVENT_TYPES);
+  });
+
+  it("uses the names of 13.4", () => {
+    expect(contracts.SIGNALS).toEqual(
+      words(
+        "code_switch says_unknown asks_partner asks_ignis trails_off talks_around restarts false_friend not_understood idiom term misread_risk",
+      ),
+    );
+    expect(contracts.CARD_KINDS).toEqual(
+      words("word_hint asked_answer listener_explain misread_alert"),
+    );
+    expect(contracts.LEARNING_STATES).toEqual(
+      words("DISCOVERED ASSISTED REINFORCED USED_INDEPENDENTLY"),
+    );
+    expect(Object.values(contracts.LEARNING_STATE_LABELS)).toEqual([
+      "Hint shown",
+      "Used with help",
+      "Recalled in practice",
+      "Used on your own",
+    ]);
+    expect(contracts.SESSION_MODES).toEqual(words("meeting practice"));
+    expect(contracts.PROFILES).toEqual(words("team boardroom"));
+    expect(contracts.LANGUAGES).toEqual(words("en pt-BR es-419"));
+    expect(contracts.ROLES).toEqual(words("admin member"));
+    expect(contracts.MISTAKE_KINDS).toEqual(words("grammar word_choice false_friend"));
+    expect(contracts.MISTAKE_TOPICS).toEqual(
+      words(
+        "verb_tense verb_form agreement articles prepositions pronouns plurals word_order word_choice false_friend other",
+      ),
+    );
+  });
+
+  it("exports the source bytes of 13.1", () => {
+    expect(contracts.FRAME_SOURCE).toEqual({ mic: 0x01, system: 0x02, room: 0x03, down: 0x10 });
+    for (const source of Object.values(contracts.FRAME_SOURCE)) {
+      expect(contracts.validateFrameHeader({ source, sequence: 1 })).toBe(true);
+    }
+  });
+});
+
+describe("generated types and declarations", () => {
+  it("types.ts is current", async () => {
+    expect(readFileSync(outputFile, "utf8")).toBe(await generate());
+  });
+
+  it("index.d.ts declares exactly what index.js exports", () => {
+    const declarations = readFileSync(new URL("../src/index.d.ts", import.meta.url), "utf8");
+    const declared = [...declarations.matchAll(/^export declare const (\w+)/gm)].map((m) => m[1]);
+    expect(declared.sort()).toEqual(Object.keys(contracts).sort());
+  });
+});

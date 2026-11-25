@@ -1,0 +1,12 @@
+{
+  "v": "1.0",
+  "event_id": "evt_009",
+  "seq": 50,
+  "type": "report.ready",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "report_id": "rep_001",
+    "session_id": "ses_001"
+  }
+}

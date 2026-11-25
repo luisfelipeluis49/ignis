@@ -1,0 +1,91 @@
+/* @ts-self-types="./index.d.ts" */
+// Runtime entry of @ignis/contracts: plain ESM, loadable by Node 22, Deno 2 and bundlers.
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+import clientMessages from "../schema/client-messages.schema.json" with { type: "json" };
+import common from "../schema/common.schema.json" with { type: "json" };
+import domain from "../schema/domain.schema.json" with { type: "json" };
+import frame from "../schema/frame.schema.json" with { type: "json" };
+import http from "../schema/http.schema.json" with { type: "json" };
+import serverEvents from "../schema/server-events.schema.json" with { type: "json" };
+
+export const schemas = Object.freeze({
+  common,
+  domain,
+  clientMessages,
+  serverEvents,
+  http,
+  frame,
+});
+
+export const PROTOCOL_VERSION = "1.0";
+
+// Binary frames (13.1): [1 byte source][4 bytes sequence][Opus packet].
+export const FRAME_SOURCE = Object.freeze({ mic: 0x01, system: 0x02, room: 0x03, down: 0x10 });
+export const FRAME_HEADER_BYTES = 5;
+export const FRAME_DURATION_MS = 20;
+export const FRAME_SAMPLE_RATE_HZ = 16000;
+export const FRAME_CHANNELS = 1;
+
+const values = (name) => Object.freeze([...common.$defs[name].enum]);
+export const SESSION_MODES = values("SessionMode");
+export const PROFILES = values("Profile");
+export const LANGUAGES = values("Language");
+export const ROLES = values("Role");
+export const SIGNALS = values("Signal");
+export const CARD_KINDS = values("CardKind");
+export const LEARNING_STATES = values("LearningState");
+export const MISTAKE_KINDS = values("MistakeKind");
+export const MISTAKE_TOPICS = values("MistakeTopic");
+export const FEEDBACK_VERDICTS = values("FeedbackVerdict");
+export const AUDIO_SOURCES = values("AudioSource");
+export const SESSION_STATUSES = values("SessionStatus");
+export const SPEAKING_REASONS = values("SpeakingReason");
+
+export const LEARNING_STATE_LABELS = Object.freeze({
+  DISCOVERED: "Hint shown",
+  ASSISTED: "Used with help",
+  REINFORCED: "Recalled in practice",
+  USED_INDEPENDENTLY: "Used on your own",
+});
+
+const typesOf = (schema, union) =>
+  Object.freeze(
+    schema.$defs[union].oneOf.map(
+      ({ $ref }) => schema.$defs[$ref.slice("#/$defs/".length)].properties.type.const,
+    ),
+  );
+export const CLIENT_MESSAGE_TYPES = typesOf(clientMessages, "ClientMessage");
+export const SERVER_EVENT_TYPES = typesOf(serverEvents, "ServerEvent");
+
+let ajv;
+function compiled(ref) {
+  if (!ajv) {
+    ajv = new Ajv2020({ strict: true, allowUnionTypes: true });
+    addFormats(ajv, ["date-time"]);
+    for (const schema of Object.values(schemas)) ajv.addSchema(schema);
+  }
+  return ajv.getSchema(ref);
+}
+
+// Compiled on first use, so importing constants never generates code.
+function validator(file, name) {
+  const validate = (data) => {
+    const fn = compiled(`${file}.schema.json#/$defs/${name}`);
+    const ok = fn(data);
+    validate.errors = ok ? null : fn.errors;
+    return ok;
+  };
+  validate.errors = null;
+  return validate;
+}
+
+export const validateClientMessage = validator("client-messages", "ClientMessage");
+export const validateServerEvent = validator("server-events", "ServerEvent");
+export const validateCard = validator("domain", "Card");
+export const validateLearningEvent = validator("domain", "LearningEvent");
+export const validateReportBody = validator("domain", "ReportBody");
+export const validateErrorBody = validator("domain", "ErrorBody");
+export const validateSessionCreated = validator("http", "SessionCreated");
+export const validateDevSayRequest = validator("http", "DevSayRequest");
+export const validateFrameHeader = validator("frame", "FrameHeader");

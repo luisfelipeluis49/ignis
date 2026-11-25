@@ -1,0 +1,14 @@
+{
+  "v": "1.0",
+  "event_id": "evt_006",
+  "seq": 47,
+  "type": "translation",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "segment_id": "seg_014",
+    "text": "Preciso adiar minha reunião.",
+    "language": "pt-BR",
+    "spoken": false
+  }
+}
