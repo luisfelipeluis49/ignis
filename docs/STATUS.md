@@ -27,7 +27,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 ## Open questions
 
-1. *(Closed by D-007: the backend runs on Deno 2. Node 22, end of life 2027-04-30, is still pinned in `.nvmrc` for the client tooling; move it in M1.)*
+1. **Runtime (D-008, Bun).** `AGENTS.md` 10.1, 18 and D-002 still say Node.js or Deno; should the file be updated? Bun was not measured: Opus decode (M1), `onnxruntime-node` and Smart Turn (M5) are unproven on it. Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
 2. **Sign-in has no endpoint (blocks part of M1).** 10.9 says email magic link for Team; 13.5 has no sign-in endpoint.
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
 4. **Unspecified bodies:** `/me`, `/me/words`, `/me/digest`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field.
