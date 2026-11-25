@@ -1,0 +1,96 @@
+# Runs against a mocked provider: no credentials, no AWS calls, plan only.
+mock_provider "aws" {
+  mock_data "aws_availability_zones" {
+    defaults = {
+      names = ["sa-east-1a", "sa-east-1b", "sa-east-1c"]
+    }
+  }
+}
+
+run "staging_defaults" {
+  command = plan
+
+  assert {
+    condition     = var.region == "sa-east-1"
+    error_message = "Default region must be sa-east-1."
+  }
+
+  assert {
+    condition     = toset(keys(aws_ecs_service.service)) == toset(["gateway", "workers", "practice"])
+    error_message = "Expected the gateway, workers and practice services."
+  }
+
+  assert {
+    condition     = alltrue([for s in aws_ecs_service.service : s.desired_count == 0])
+    error_message = "All services must have desired count 0: no image exists."
+  }
+
+  assert {
+    condition     = alltrue([for s in aws_ecs_service.service : s.network_configuration[0].assign_public_ip == false])
+    error_message = "Tasks must not have public IPs."
+  }
+
+  assert {
+    condition     = one(aws_lb_target_group.gateway.health_check).path == "/v1/health"
+    error_message = "Health check path must be /v1/health."
+  }
+
+  assert {
+    condition     = aws_lb.this.idle_timeout >= 3600
+    error_message = "The load balancer idle timeout must be long enough for meeting sockets."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.alb_http) == 0 && length(aws_vpc_security_group_ingress_rule.alb_https) == 0
+    error_message = "Without a certificate or allowed CIDRs the load balancer must be unreachable."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.engine_version == "17" && aws_db_instance.this.publicly_accessible == false
+    error_message = "RDS must be PostgreSQL 17 and private."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.manage_master_user_password == true && aws_db_instance.this.storage_encrypted == true
+    error_message = "RDS must manage its password and encrypt storage."
+  }
+
+  assert {
+    condition     = aws_elasticache_replication_group.this.engine == "valkey" && aws_elasticache_replication_group.this.snapshot_retention_limit == 0
+    error_message = "The cache must be Valkey with no snapshots."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_s3_bucket_public_access_block.exports.block_public_acls,
+      aws_s3_bucket_public_access_block.exports.block_public_policy,
+      aws_s3_bucket_public_access_block.exports.ignore_public_acls,
+      aws_s3_bucket_public_access_block.exports.restrict_public_buckets,
+    ])
+    error_message = "The exports bucket must block all public access."
+  }
+}
+
+run "with_certificate_and_commands" {
+  command = plan
+
+  variables {
+    certificate_arn  = "arn:aws:acm:sa-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+    service_commands = { workers = ["node", "workers.js"] }
+  }
+
+  assert {
+    condition     = length(aws_lb_listener.https) == 1 && aws_lb_listener.http.default_action[0].type == "redirect"
+    error_message = "With a certificate, serve HTTPS and redirect HTTP."
+  }
+}
+
+run "refuses_public_plain_http" {
+  command = plan
+
+  variables {
+    http_ingress_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.http_ingress_cidrs]
+}
