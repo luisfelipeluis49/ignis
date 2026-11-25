@@ -16,6 +16,17 @@ REDIS_URL=redis://127.0.0.1:6379
 
 If a port is taken, set `IGNIS_PG_PORT` or `IGNIS_VALKEY_PORT` and change the URL to match.
 
+Migrations (`dev.sh` runs them) take the owner's URL; the backend uses the application's:
+
+```sh
+DATABASE_URL=<owner URL> IGNIS_ENV=dev scripts/migrate.sh --dev-login   # without the flag outside dev
+DATABASE_URL=postgresql://ignis_app_dev:ignis_app_dev_only@127.0.0.1:5432/ignis   # the backend
+```
+
+Outside dev, make the backend's login by hand: `CREATE ROLE <name> LOGIN ... IN ROLE ignis_app`.
+Storage refuses to work as an owner, superuser or BYPASSRLS role. The storage tests need the
+superuser URL: they make and drop their own database.
+
 pgvector is available but not enabled: run `CREATE EXTENSION vector;` (a migration will).
 Valkey keeps nothing across restarts.
 

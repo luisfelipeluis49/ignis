@@ -38,7 +38,11 @@ docker compose -f infra/compose.yaml up -d --wait
 
 export IGNIS_ENV=dev
 export HOST=127.0.0.1
-export DATABASE_URL="postgresql://ignis:ignis_dev_only@127.0.0.1:$IGNIS_PG_PORT/ignis"
+# Migrations run as the database's owner; the services connect as the application's role, which
+# row-level security binds (services/core/src/storage/migrate.ts). Dev-only credentials.
+DATABASE_URL="postgresql://ignis:ignis_dev_only@127.0.0.1:$IGNIS_PG_PORT/ignis" \
+  scripts/migrate.sh --dev-login
+export DATABASE_URL="postgresql://ignis_app_dev:ignis_app_dev_only@127.0.0.1:$IGNIS_PG_PORT/ignis"
 export REDIS_URL="redis://127.0.0.1:$IGNIS_VALKEY_PORT"
 # deepgram sends the audio to Deepgram and costs money; the default never does.
 export IGNIS_ASR_ENGINE="${IGNIS_ASR_ENGINE:-fake}"
