@@ -82,3 +82,52 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
     },
   };
 }
+
+// The judge model (10.3). There is no default model (D-001). Not part of loadGatewayConfig:
+// whoever uses a model calls this.
+export const MODEL_KEY_VARIABLES = {
+  anthropic: "ANTHROPIC_API_KEY",
+  google: "GEMINI_API_KEY",
+  openai: "OPENAI_API_KEY",
+} as const;
+
+export type ModelVendor = keyof typeof MODEL_KEY_VARIABLES;
+
+export interface ModelChoice {
+  vendor: ModelVendor;
+  model: string;
+  apiKey: string;
+}
+
+export type ModelConfig =
+  | { fake: true; script: string | null }
+  | { fake: false; primary: ModelChoice; fallback: ModelChoice | null };
+
+function modelChoice(env: Env, name: string, value: string): ModelChoice {
+  const [, vendor, model = ""] = /^([^:]*):(.*)$/.exec(value) ?? [];
+  const known = (Object.keys(MODEL_KEY_VARIABLES) as ModelVendor[]).find((v) => v === vendor);
+  if (!known || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(model))
+    throw new ConfigError(`${name} must be <vendor>:<model>, vendor anthropic, google or openai`);
+  return { vendor: known, model, apiKey: required(env, MODEL_KEY_VARIABLES[known]) };
+}
+
+/**
+ * IGNIS_JUDGE_MODEL is `<vendor>:<model>`. In dev only it may also be unset or `fake` (answers
+ * nothing) or `fake:<path>` (answers from a script file, models/scripted.ts).
+ */
+export function loadModelConfig(env: Env, ignisEnv: IgnisEnv): ModelConfig {
+  const value = env.IGNIS_JUDGE_MODEL || (ignisEnv === "dev" ? "fake" : "");
+  if (!value) throw new ConfigError("IGNIS_JUDGE_MODEL is not set");
+  const second = env.IGNIS_JUDGE_FALLBACK_MODEL;
+  if (value === "fake" || value.startsWith("fake:")) {
+    if (ignisEnv !== "dev")
+      throw new ConfigError("IGNIS_JUDGE_MODEL must not be fake unless IGNIS_ENV is dev");
+    if (second) throw new ConfigError("IGNIS_JUDGE_FALLBACK_MODEL cannot be used with the fake");
+    return { fake: true, script: value.slice("fake:".length) || null };
+  }
+  return {
+    fake: false,
+    primary: modelChoice(env, "IGNIS_JUDGE_MODEL", value),
+    fallback: second ? modelChoice(env, "IGNIS_JUDGE_FALLBACK_MODEL", second) : null,
+  };
+}
