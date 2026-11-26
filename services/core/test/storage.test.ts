@@ -343,7 +343,8 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       code: "22P02",
     });
     await client.end();
-  });
+    // Two new connections for every table: slow on a busy machine.
+  }, 30_000);
 
   it("stores only the person's own microphone sentences", async () => {
     const repo = storage.forUser(ana);

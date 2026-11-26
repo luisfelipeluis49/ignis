@@ -94,6 +94,27 @@ export function buildScene(input: SceneInput): PreparedScene {
     scene = { kind: "role_play", person_name, person_role, topic_id, premise };
   } else scene = { kind: "work_day", person_name, person_role, ...WORK_DAY };
 
+  return { scene, targets, background: background(input, chosen) };
+}
+
+/** The scene a session already has, from its record: the same person, situation and targets. */
+function resumeScene(input: SceneInput, stored: SceneSummary): PreparedScene {
+  // By expression, not by state: a target may have moved on during the session. A card that is
+  // gone is left out.
+  const chosen = stored.targets.flatMap(
+    (expression) =>
+      input.cards.find((c) => c.language === stored.language && c.expression === expression) ?? [],
+  );
+  const { person_name, person_role, topic_id } = stored;
+  const premise = SITUATIONS[topic_id];
+  const scene: PreparedScene["scene"] = premise
+    ? { kind: "role_play", person_name, person_role, topic_id, premise }
+    : { kind: "work_day", person_name, person_role, ...WORK_DAY };
+  const targets = chosen.map(({ expression, meaning }) => ({ expression, meaning }));
+  return { scene, targets, background: background(input, chosen) };
+}
+
+function background(input: SceneInput, chosen: WordCard[]): PreparedScene["background"] {
   // What they said when they needed a word, the target words' first, newest first.
   const wanted = new Set(chosen.flatMap((card) => card.moment_segments));
   const newest = input.moments
@@ -106,11 +127,7 @@ export function buildScene(input: SceneInput): PreparedScene {
   const mistakes = input.mistakes
     .slice(0, BACKGROUND)
     .map(({ topic, said, better }) => ({ topic, said, better }));
-  return {
-    scene,
-    targets,
-    background: { said: [...new Set(said)].slice(0, BACKGROUND), mistakes },
-  };
+  return { said: [...new Set(said)].slice(0, BACKGROUND), mistakes };
 }
 
 export type SceneRepository = Pick<
@@ -120,7 +137,8 @@ export type SceneRepository = Pick<
 
 /**
  * Reads the person's history, builds the scene, records it, and returns the request of the
- * opening line. The targets are fixed from here on.
+ * opening line. The targets are fixed from here on: called again for the same session (a
+ * reconnect), it gives the recorded scene, with an empty history.
  */
 export async function startScene(
   repo: SceneRepository,
@@ -135,23 +153,27 @@ export async function startScene(
     repo.recentScenes(),
   ]);
   const { session_id, learning_language, native_language } = session;
-  const prepared = buildScene({
+  const input: SceneInput = {
     learning_language,
     cards,
     moments,
     mistakes,
     past,
     ...(options.random ? { random: options.random } : {}),
-  });
-  const { person_name, person_role, topic_id } = prepared.scene;
-  await repo.saveScene({
-    session_id,
-    language: learning_language,
-    person_name,
-    person_role,
-    topic_id,
-    targets: prepared.targets.map((target) => target.expression),
-  });
+  };
+  const stored = past.find((entry) => entry.session_id === session_id);
+  const prepared = stored ? resumeScene(input, stored) : buildScene(input);
+  if (!stored) {
+    const { person_name, person_role, topic_id } = prepared.scene;
+    await repo.saveScene({
+      session_id,
+      language: learning_language,
+      person_name,
+      person_role,
+      topic_id,
+      targets: prepared.targets.map((target) => target.expression),
+    });
+  }
   return {
     session_id,
     learning_language,

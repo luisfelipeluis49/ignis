@@ -160,6 +160,27 @@ describe("scene builder", () => {
     expect(JSON.stringify(saved)).not.toContain(SAID);
   });
 
+  it("gives a session the same scene again, and records it once", async () => {
+    const saved: SceneSummary[] = [];
+    const cards = [card("postpone")];
+    const repo = {
+      cards: async () => cards,
+      moments: async () => [],
+      recentMistakes: async () => [],
+      recentScenes: async () => [...saved],
+      saveScene: async (scene: SceneSummary) => void saved.push(scene),
+    };
+    const session = {
+      session_id: "p1",
+      learning_language: "en",
+      native_language: "pt-BR",
+    } as const;
+    const first = await startScene(repo, session);
+    cards[0] = card("postpone", { learning_state: "REINFORCED" });
+    expect(await startScene(repo, session)).toEqual(first);
+    expect(saved).toHaveLength(1);
+  });
+
   it("finds target words whole", () => {
     const targets = request().targets;
     expect(targetsIn("Can we Postpone it?", targets)).toEqual(["postpone"]);
