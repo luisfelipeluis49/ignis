@@ -4,12 +4,12 @@ import { STATUS_CODES } from "node:http";
 import {
   type DevSayRequest,
   type ErrorBody,
+  type VoiceprintEnrolRequest,
   validateDeviceSessionRequest,
   validateDevSayRequest,
   validatePracticeStartRequest,
-  validateVoiceprintEnrolRequest,
-  type VoiceprintEnrolRequest,
   validateRoomJoinRequest,
+  validateVoiceprintEnrolRequest,
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { IgnisEnv } from "../config.ts";

@@ -29,7 +29,7 @@ import {
   STOP,
   startGateway,
 } from "./helpers.ts";
-import { tone, ToneEmbedder } from "./voice-helpers.ts";
+import { ToneEmbedder, tone } from "./voice-helpers.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 const enabled = Boolean(adminUrl) || process.env.CI === "true";
@@ -185,7 +185,9 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
   });
 
   it("takes only the current consent text", async () => {
-    const made = await call("POST", "/me/voiceprint", "ana", { consent_text_version: "2020-01-01" });
+    const made = await call("POST", "/me/voiceprint", "ana", {
+      consent_text_version: "2020-01-01",
+    });
     expect(made).toMatchObject({ status: 422, body: { code: "consent_version" } });
     expect(await rows("consents", people.ana as Scope)).toHaveLength(0);
   });
@@ -291,7 +293,9 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
 
   const kept = () =>
     jobs.flatMap((job) =>
-      job.type === "sentence" && job.sentence.recognised ? [{ ...job, who: job.scope.user_id }] : [],
+      job.type === "sentence" && job.sentence.recognised
+        ? [{ ...job, who: job.scope.user_id }]
+        : [],
     );
 
   /** Ana's calendar: a meeting with these people invited. */

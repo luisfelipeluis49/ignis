@@ -298,7 +298,10 @@ export class Connection {
   /** Ends capture for good: a session.stop message or POST /sessions/{id}/stop. */
   stop(reason = "user"): void {
     this.session.stoppedAt ??= this.context.now();
-    if (this.enrolment) return this.finishEnrolment(reason);
+    if (this.enrolment) {
+      this.finishEnrolment(reason);
+      return;
+    }
     const capture = this.endCapture();
     this.context.ended(this.session, reason);
     if (capture) this.sendState("stopped", capture);
@@ -1266,9 +1269,10 @@ export class Sessions {
       enrol,
       room,
       meetingId: room?.meetingId ?? null,
-      record: this.slow && !enrol
-        ? new SessionRecord(this.slow, this.context.log, scope, id, () => session.person)
-        : null,
+      record:
+        this.slow && !enrol
+          ? new SessionRecord(this.slow, this.context.log, scope, id, () => session.person)
+          : null,
     };
     this.all.set(session.id, session);
     // After the new one is there, so that the seat stays theirs.

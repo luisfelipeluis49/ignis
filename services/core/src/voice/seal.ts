@@ -25,7 +25,9 @@ export function unseal(sealed: Buffer, key: Buffer, company_id: string, user_id:
     .setAAD(owner(company_id, user_id))
     .setAuthTag(sealed.subarray(IV, IV + TAG));
   const plain = Buffer.concat([decipher.update(sealed.subarray(IV + TAG)), decipher.final()]);
-  const vector = Float32Array.from({ length: plain.length / 4 }, (_, i) => plain.readFloatLE(i * 4));
+  const vector = Float32Array.from({ length: plain.length / 4 }, (_, i) =>
+    plain.readFloatLE(i * 4),
+  );
   plain.fill(0);
   return vector;
 }

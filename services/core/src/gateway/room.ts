@@ -106,7 +106,10 @@ export class RoomMeeting {
     // Interpreter mode takes every sentence, whoever's it is (7.9).
     const speaker = user_id !== null && this.phones.has(user_id) ? user_id : null;
     const taken = this.voice?.hear(heard, speaker);
-    if (user_id !== null) return this.deliver(user_id, heard, taken);
+    if (user_id !== null) {
+      this.deliver(user_id, heard, taken);
+      return;
+    }
     if (!heard.line.final || !this.recognise) return;
     // 8.5: a recognised voice counts like a claimed seat; an unrecognised one is left out.
     void this.recognise({

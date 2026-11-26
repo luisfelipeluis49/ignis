@@ -24,7 +24,10 @@ export interface VoiceRepository {
 }
 
 export function voiceRepository(db: Db, scope: Scope): VoiceRepository {
-  const own = { company_id: uuid(scope.company_id, "company_id"), user_id: uuid(scope.user_id, "user_id") };
+  const own = {
+    company_id: uuid(scope.company_id, "company_id"),
+    user_id: uuid(scope.user_id, "user_id"),
+  };
   const run = <T>(work: (tx: Tx) => Promise<T>) => db.scoped(own, work);
 
   return {

@@ -13,7 +13,6 @@ import {
 import { type VoiceRepository, voiceRepository } from "./voice.ts";
 
 export type { SignInLink, SignInRepository } from "./auth.ts";
-export type { SealedCandidate, VoiceRepository } from "./voice.ts";
 export {
   type Account,
   type Colleague,
@@ -36,6 +35,7 @@ export type {
   WordMoment,
 } from "./repository.ts";
 export type { DeviceIdentity, DeviceRepository, RoomRepository } from "./rooms.ts";
+export type { SealedCandidate, VoiceRepository } from "./voice.ts";
 
 /** IGNIS_UTTERANCE_RETENTION_DAYS: 30 by default; a company may set 0 to 90 (8.4). */
 export function loadRetentionDays(env: Record<string, string | undefined>): number {

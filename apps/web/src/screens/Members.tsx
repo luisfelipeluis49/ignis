@@ -122,9 +122,7 @@ export function Members(props: { api: Api; t: Text; selfId: string; onSelfChange
               value={member.role}
               // A guest stays one unless made a member; nobody is made a guest here (D-054).
               options={
-                member.role === "guest"
-                  ? [["guest", t.role_guest] as const, ...roles(t)]
-                  : roles(t)
+                member.role === "guest" ? [["guest", t.role_guest] as const, ...roles(t)] : roles(t)
               }
               disabled={action.busy}
               onChange={(role) => change(member, { role })}
