@@ -1,12 +1,15 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
 import { createAsrAdapter } from "../asr/index.ts";
-import { ConfigError, loadGatewayConfig, loadModelConfig } from "../config.ts";
+import { ConfigError, loadGatewayConfig, loadModelConfig, loadTtsConfig } from "../config.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
 import { createLog, errorCode } from "../log.ts";
 import { createModel } from "../models/index.ts";
+import { valkeyPracticeSessions } from "../practice/registry.ts";
 import { guardProcess, onShutdown } from "../process.ts";
 import { loadRetentionDays, openStorage } from "../storage/index.ts";
 import { connectDependencies } from "../storage/ready.ts";
+import { AskedWordAudio } from "../tts/cache.ts";
+import { createTts } from "../tts/index.ts";
 import { createPublisher } from "../workers/queue.ts";
 import { createGateway } from "./server.ts";
 
@@ -27,7 +30,19 @@ function config() {
     });
     const decision = { ...DEFAULT_SETTINGS, ...loaded.decision };
     const retentionDays = loadRetentionDays(process.env);
-    return { ...loaded, recognisers: { asr, systemAsr }, model, decision, retentionDays };
+    // Asked words are said aloud when speech synthesis is set up. No engine is chosen yet, so
+    // outside dev the gateway runs without it until IGNIS_TTS_ENGINE is set.
+    let speech: AskedWordAudio | undefined;
+    if (process.env.IGNIS_TTS_ENGINE || loaded.env === "dev") {
+      const tts = loadTtsConfig(process.env, loaded.env);
+      speech = new AskedWordAudio(createTts(tts, log), tts.voices);
+    }
+    // IGNIS_PRACTICE_URL: the practice service, when no load balancer routes to it.
+    const practiceUrl = process.env.IGNIS_PRACTICE_URL || undefined;
+    if (practiceUrl && !/^wss?:\/\/[A-Za-z0-9.:[\]-]+$/.test(practiceUrl))
+      throw new ConfigError("IGNIS_PRACTICE_URL must be ws://host[:port] or wss://host[:port]");
+    const recognisers = { asr, systemAsr };
+    return { ...loaded, recognisers, model, decision, retentionDays, speech, practiceUrl };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -45,6 +60,7 @@ const storage = openStorage({
   onError: (code) => log("postgres_error", { code }),
 });
 const queue = createPublisher(redisUrl, log);
+const practiceSessions = valkeyPracticeSessions(redisUrl, log);
 
 const gateway = createGateway({
   env,
@@ -55,6 +71,11 @@ const gateway = createGateway({
   model: cards.model,
   decision: cards.decision,
   slow: { queue, storage },
+  ...(cards.speech ? { speech: cards.speech } : {}),
+  practice: {
+    sessions: practiceSessions,
+    ...(cards.practiceUrl ? { url: cards.practiceUrl } : {}),
+  },
   log,
 });
 
@@ -63,6 +84,7 @@ log("listening", { service: "gateway", port: gateway.listen(host, port) });
 onShutdown(async () => {
   await gateway.close();
   await queue.close();
+  await practiceSessions.close();
   await storage.close();
   await dependencies.close();
   log("stopped", { service: "gateway" });

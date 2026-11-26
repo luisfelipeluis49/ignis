@@ -39,7 +39,7 @@ const PROMPTS: Record<Task, string> = {
   report: prompt("report"),
 };
 
-export const PRACTICE_PROMPT_VERSION = 1;
+export const PRACTICE_PROMPT_VERSION = 2;
 const PRACTICE_PROMPT = prompt("practice", PRACTICE_PROMPT_VERSION);
 
 // Records, so that a value added to one of these types is a type error here.
@@ -235,9 +235,9 @@ export function practiceStream(req: PracticeRequest): StreamRequest {
     const used = new Set(req.said_targets);
     const unused = targets.map((t) => t.expression).filter((e) => !used.has(e));
     note(
-      `End the scene now and give your spoken feedback. Target words they said: ${JSON.stringify([
-        ...used,
-      ])}. Target words they did not say: ${JSON.stringify(unused)}.`,
+      `End the scene now and give your spoken feedback, in ${native_language}, quoting words and example sentences in ${learning_language}. Target words they said: ${JSON.stringify(
+        [...used],
+      )}. Target words they did not say: ${JSON.stringify(unused)}.`,
     );
   } else if (messages.at(-1)?.role === "assistant") note("The learner has not answered. Go on.");
   return { instructions: PRACTICE_PROMPT, context, messages };

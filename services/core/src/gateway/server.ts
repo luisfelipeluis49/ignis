@@ -1,7 +1,12 @@
 // HTTP API and socket upgrade (AGENTS.md 13.1, 13.5) on Bun.serve. Nothing here may let Bun print
 // a request or an error: development mode is off and every failure is logged by code only.
 import { STATUS_CODES } from "node:http";
-import { type DevSayRequest, type ErrorBody, validateDevSayRequest } from "@ignis/contracts";
+import {
+  type DevSayRequest,
+  type ErrorBody,
+  validateDevSayRequest,
+  validatePracticeStartRequest,
+} from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
 import { bearer, type Identity } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
@@ -9,9 +14,12 @@ import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.t
 import { errorCode, type Log } from "../log.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
+import type { PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
+import type { AskedWordAudio } from "../tts/cache.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
+import { newId } from "./ids.ts";
 import { meRoutes } from "./me.ts";
 import type { SlowPathDeps } from "./record.ts";
 import {
@@ -47,6 +55,14 @@ export interface GatewayOptions {
   now?: () => number;
   /** The queue and the storage. Without them nothing is kept and /me does not exist. */
   slow?: SlowPathDeps;
+  /** Says asked words aloud down the meeting socket (D-033). */
+  speech?: AskedWordAudio;
+  /**
+   * Where practice sessions are recorded for the practice service; without it there is no
+   * /me/practice. `url` is that service's ws(s) address when it is not this host (a load
+   * balancer routes it otherwise, D-021).
+   */
+  practice?: { sessions: PracticeSessions; url?: string };
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -166,6 +182,7 @@ export function createGateway(options: GatewayOptions) {
       log: options.fastLog ?? createFastLog(),
     },
     slow,
+    options.speech,
   );
   /** Resolves once the slow path's events can arrive. */
   const subscribed = slow?.queue
@@ -228,6 +245,34 @@ export function createGateway(options: GatewayOptions) {
       },
     },
   ];
+
+  const { practice } = options;
+  if (practice) {
+    routes.push({
+      method: "POST",
+      pattern: "/v1/me/practice",
+      handle: async (request, _id, body) => {
+        const identity = identify(request);
+        if (!identity) return fail(401);
+        if (body !== undefined && !validatePracticeStartRequest(body)) return fail(422);
+        const host = request.headers.get("host") ?? "";
+        if (!HOST_HEADER.test(host)) return fail(400);
+        const session_id = newId("ses");
+        try {
+          await practice.sessions.create(session_id, identity);
+        } catch (error) {
+          log("practice_unrecorded", { session_id, code: errorCode(error) });
+          return fail(503);
+        }
+        const { user_id, company_id } = identity;
+        log("session_created", { session_id, user_id, company_id });
+        const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
+        const base = practice.url ?? `${scheme}://${host}`;
+        const stream_url = `${base}/v1/stream?session=${session_id}`;
+        return Response.json({ session_id, stream_url });
+      },
+    });
+  }
 
   if (env === "dev") {
     routes.push({

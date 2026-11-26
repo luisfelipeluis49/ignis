@@ -3,7 +3,10 @@
 // never kept, logged or written anywhere.
 import {
   type AudioSource,
+  type Card,
+  type ClientInfo,
   decodeFrame,
+  encodeFrame,
   FRAME_SOURCE,
   PROTOCOL_VERSION,
   type Profile,
@@ -20,6 +23,7 @@ import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.t
 import { errorCode, type Log } from "../log.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
+import type { AskedWordAudio } from "../tts/cache.ts";
 import type { Notification } from "../workers/queue.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { FastPath } from "./fastpath.ts";
@@ -27,6 +31,7 @@ import { newId } from "./ids.ts";
 import { devPack } from "./participants.ts";
 import { SessionRecord, type SlowPathDeps } from "./record.ts";
 import { Source } from "./source.ts";
+import { SpokenWords } from "./spoken.ts";
 
 const CLOSE_REPLACED = 4001;
 const SOCKET_OPEN = 1;
@@ -51,7 +56,8 @@ export const DEFAULT_LIMITS: SessionLimits = { maxMs: 180 * 60_000, silencePause
 /** What a connection needs of its socket. */
 export interface Socket {
   readonly readyState: number;
-  send(data: string): unknown;
+  /** Text is an event, binary an audio frame down (13.1). */
+  send(data: string | Uint8Array): unknown;
   close(code?: number, reason?: string): void;
 }
 
@@ -63,6 +69,8 @@ interface Capture {
   ready: boolean;
   /** Null in practice, which has no hints (7.5). */
   fast: FastPath | null;
+  /** Asked words said aloud (7.8); null without speech synthesis. */
+  spoken: SpokenWords | null;
 }
 
 export interface Session {
@@ -98,6 +106,7 @@ interface Context {
   frames: FrameCounters;
   now: () => number;
   cards: CardOptions;
+  speech: AskedWordAudio | undefined;
 }
 
 /** What the fast path needs. Its deadlines are on the wall clock, not on `now`. */
@@ -122,6 +131,8 @@ function expired(session: Session, now: number): boolean {
 /** One socket. `seq` increases by one per socket (13.1). */
 export class Connection {
   private seq = 0;
+  /** Of the audio frames down, per socket. */
+  private down = 0;
   private capture: Capture | null = null;
   private readonly reported = new Set<string>();
   private readonly session: Session;
@@ -211,6 +222,7 @@ export class Connection {
     this.capture = null;
     // Clears the cards on screen, then forgets what was said.
     capture?.fast?.close();
+    capture?.spoken?.interrupt();
     for (const source of capture?.sources.values() ?? []) source.close();
     return capture;
   }
@@ -296,12 +308,13 @@ export class Connection {
       return;
     }
     if (data.type === "card.feedback") return this.feedback(data.intervention_id, data.verdict);
-    // doa and interrupt are accepted and ignored.
+    if (data.type === "interrupt") return this.capture?.spoken?.interrupt();
+    // doa is accepted and ignored.
     if (data.type !== "session.start") return;
     if (this.session.stoppedAt !== null)
       return this.error("session_stopped", "the session was stopped");
     if (this.capture) return this.error("already_started", "the session is already active");
-    await this.start(data.mode, data.profile, new Set(data.sources));
+    await this.start(data.mode, data.profile, new Set(data.sources), data.client);
   }
 
   /** Logged as an id and a verdict only (16.4); storage comes in M4. */
@@ -315,11 +328,19 @@ export class Connection {
 
   // The capture exists from here, so audio that follows session.start is taken at once and
   // waits; a stop before everything is open discards it.
-  private async start(mode: SessionMode, profile: Profile, names: Set<AudioSource>): Promise<void> {
+  private async start(
+    mode: SessionMode,
+    profile: Profile,
+    names: Set<AudioSource>,
+    client: ClientInfo,
+  ): Promise<void> {
     const { asr, systemAsr, log, now } = this.context;
     const sources = new Map<AudioSource, Source>();
     const { cards } = this.context;
     const { companyId, id, userId, shown } = this.session;
+    // A boardroom says nothing aloud (6.2); everywhere else the audio is sent (D-033).
+    const aloud = mode === "meeting" && !(client.kind === "room" && profile === "boardroom");
+    const spoken = aloud && this.context.speech ? this.spokenWords(this.context.speech) : null;
     const fast =
       mode === "practice"
         ? null
@@ -329,11 +350,17 @@ export class Connection {
             userId,
             profile,
             pack: devPack(companyId, id, userId),
-            emit: (event) => this.emit(event),
+            emit: (event) => {
+              this.emit(event);
+              // After the card: nothing of it waits for the audio.
+              if (event.type !== "card.shown") return;
+              const { kind, expression, language } = event.payload as Card;
+              if (kind === "asked_answer" && expression) spoken?.say(expression, language);
+            },
             shown,
             recorded: (intervention) => this.session.record?.intervention(intervention),
           });
-    const capture: Capture = { mode, profile, sources, ready: false, fast };
+    const capture: Capture = { mode, profile, sources, ready: false, fast, spoken };
     let unavailable = false;
     for (const name of names) {
       const source = new Source({
@@ -380,6 +407,18 @@ export class Connection {
     for (const source of sources.values()) source.flush();
   }
 
+  private spokenWords(audio: AskedWordAudio): SpokenWords {
+    return new SpokenWords({
+      audio,
+      emit: (event) => this.emit(event),
+      frame: (packet) => {
+        if (this.socket.readyState === SOCKET_OPEN)
+          this.socket.send(encodeFrame(FRAME_SOURCE.down, this.down++, packet));
+      },
+      failed: (code) => this.context.log("speech_failed", { session_id: this.session.id, code }),
+    });
+  }
+
   private sendState(status: SessionStatus, capture: Capture): void {
     const { userId } = this.session;
     this.emit({
@@ -410,9 +449,10 @@ export class Sessions {
     limits: SessionLimits = DEFAULT_LIMITS,
     cards: CardOptions = defaultCards(),
     slow?: SlowPathDeps,
+    speech?: AskedWordAudio,
   ) {
     this.slow = slow;
-    this.context = { asr, systemAsr, limits, log, frames: this.frames, now, cards };
+    this.context = { asr, systemAsr, limits, log, frames: this.frames, now, cards, speech };
   }
 
   get size(): number {

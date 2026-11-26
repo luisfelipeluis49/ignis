@@ -155,7 +155,9 @@ function listen(): void {
 
 let lines = 0;
 socket.addEventListener("message", ({ data }) => {
-  const event: unknown = JSON.parse(String(data));
+  // Binary frames are Ignis's voice (13.1, D-033): this client plays nothing.
+  if (typeof data !== "string") return;
+  const event: unknown = JSON.parse(data);
   if (!validateServerEvent(event)) fail("the server sent an event that breaks the contract");
   const received = event as ServerEvent;
   if (done) return;
