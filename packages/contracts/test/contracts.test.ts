@@ -41,7 +41,32 @@ const cases: Case[] = [
   ["reports-page", contracts.validateReportsPage],
   ["report", contracts.validateReport],
   ["digest", contracts.validateDigest],
+  ["magic-link-request", contracts.validateMagicLinkRequest],
+  ["magic-link-accepted", contracts.validateMagicLinkAccepted],
+  ["magic-link-exchange-request", contracts.validateMagicLinkExchangeRequest],
+  ["auth-token", contracts.validateAuthToken],
+  ["me", contracts.validateMe],
+  ["me-update-request", contracts.validateMeUpdateRequest],
+  ["member", contracts.validateMember],
+  ["members-page", contracts.validateMembersPage],
+  ["member-create-request", contracts.validateMemberCreateRequest],
+  ["member-update-request", contracts.validateMemberUpdateRequest],
+  ["term", contracts.validateTerm],
+  ["terms-page", contracts.validateTermsPage],
+  ["term-create-request", contracts.validateTermCreateRequest],
+  ["terms-import-result", contracts.validateTermsImportResult],
+  ["integration-redirect", contracts.validateIntegrationRedirect],
+  ["integrations-list", contracts.validateIntegrationsList],
+  ["company-settings", contracts.validateCompanySettings],
 ];
+
+// Fields a request may leave out (docs/plans/M6-formats.md).
+const OPTIONAL: Record<string, string[]> = {
+  "me-update-request": ["display_name", "native_language", "learning_language"],
+  "member-create-request": ["team"],
+  "member-update-request": ["role", "status"],
+  "term-create-request": ["plain"],
+};
 
 function validatorFor(name: string): contracts.Validator<unknown> {
   const found = cases.find(([n]) => n === name);
@@ -99,7 +124,8 @@ describe("examples", () => {
         const bad = edit(source, path, (o) => {
           delete o[field];
         });
-        expect(validate(bad), `without /${[...path, field].join("/")}`).toBe(false);
+        const optional = path.length === 0 && (OPTIONAL[name]?.includes(field) ?? false);
+        expect(validate(bad), `without /${[...path, field].join("/")}`).toBe(optional);
       }
     }
   });
@@ -148,6 +174,17 @@ describe("enums", () => {
     ["digest", ["moved", 0, "language"]],
     ["digest", ["moved", 0, "from"]],
     ["digest", ["moved", 0, "to"]],
+    ["me", ["role"]],
+    ["me", ["native_language"]],
+    ["me-update-request", ["learning_language"]],
+    ["member", ["status"]],
+    ["member-create-request", ["role"]],
+    ["member-update-request", ["status"]],
+    ["term", ["kind"]],
+    ["term", ["status"]],
+    ["term-create-request", ["meaning_language"]],
+    ["integrations-list", ["items", 0, "provider"]],
+    ["integrations-list", ["items", 0, "status"]],
   ];
 
   it.each(enumCases)("%s rejects an unknown value at %j", (name, path) => {
@@ -177,6 +214,20 @@ describe("enums", () => {
       });
     expect(contracts.validateDigest(nulled("from"))).toBe(true);
     expect(contracts.validateDigest(nulled("to"))).toBe(false);
+  });
+
+  it("bounds retention_days and the listener cap, which may be null", () => {
+    const settings = (change: Json) =>
+      contracts.validateCompanySettings({ ...example("company-settings"), ...change });
+    expect(settings({ retention_days: 0, listener_help_hours_cap: null })).toBe(true);
+    expect(settings({ retention_days: 91 })).toBe(false);
+    expect(settings({ retention_days: -1 })).toBe(false);
+    expect(settings({ retention_days: 1.5 })).toBe(false);
+    expect(settings({ listener_help_hours_cap: -1 })).toBe(false);
+  });
+
+  it("rejects an id that is not a uuid", () => {
+    expect(contracts.validateMe({ ...example("me"), user_id: "usr_ana" })).toBe(false);
   });
 
   it("rejects a timestamp that is not a date-time", () => {

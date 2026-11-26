@@ -81,6 +81,12 @@ export const FEEDBACK_VERDICTS = values("FeedbackVerdict");
 export const AUDIO_SOURCES = values("AudioSource");
 export const SESSION_STATUSES = values("SessionStatus");
 export const SPEAKING_REASONS = values("SpeakingReason");
+export const TERM_KINDS = values("TermKind");
+export const TERM_STATUSES = values("TermStatus");
+export const MEMBER_STATUSES = values("MemberStatus");
+export const INTEGRATION_PROVIDERS = values("IntegrationProvider");
+export const PERSONAL_INTEGRATION_PROVIDERS = values("PersonalIntegrationProvider");
+export const INTEGRATION_STATUSES = values("IntegrationStatus");
 
 export const LEARNING_STATE_LABELS = Object.freeze({
   DISCOVERED: "Hint shown",
@@ -102,7 +108,7 @@ let ajv;
 function compiled(ref) {
   if (!ajv) {
     ajv = new Ajv2020({ strict: true, allowUnionTypes: true });
-    addFormats(ajv, ["date-time"]);
+    addFormats(ajv, ["date-time", "uuid"]);
     for (const schema of Object.values(schemas)) ajv.addSchema(schema);
   }
   return ajv.getSchema(ref);
@@ -133,4 +139,21 @@ export const validateWordsPage = validator("http", "WordsPage");
 export const validateReportsPage = validator("http", "ReportsPage");
 export const validateReport = validator("http", "Report");
 export const validateDigest = validator("http", "Digest");
+export const validateMagicLinkRequest = validator("http", "MagicLinkRequest");
+export const validateMagicLinkAccepted = validator("http", "MagicLinkAccepted");
+export const validateMagicLinkExchangeRequest = validator("http", "MagicLinkExchangeRequest");
+export const validateAuthToken = validator("http", "AuthToken");
+export const validateMe = validator("http", "Me");
+export const validateMeUpdateRequest = validator("http", "MeUpdateRequest");
+export const validateMember = validator("http", "Member");
+export const validateMembersPage = validator("http", "MembersPage");
+export const validateMemberCreateRequest = validator("http", "MemberCreateRequest");
+export const validateMemberUpdateRequest = validator("http", "MemberUpdateRequest");
+export const validateTerm = validator("http", "Term");
+export const validateTermsPage = validator("http", "TermsPage");
+export const validateTermCreateRequest = validator("http", "TermCreateRequest");
+export const validateTermsImportResult = validator("http", "TermsImportResult");
+export const validateIntegrationRedirect = validator("http", "IntegrationRedirect");
+export const validateIntegrationsList = validator("http", "IntegrationsList");
+export const validateCompanySettings = validator("http", "CompanySettings");
 export const validateFrameHeader = validator("frame", "FrameHeader");

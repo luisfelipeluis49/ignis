@@ -1,8 +1,8 @@
 //! The shared contracts of `AGENTS.md` section 13 for Rust: message types generated from the
 //! JSON Schema in `../schema`, and the binary audio frame codec.
 //!
-//! The types check shape (required and unknown fields, enum values), not `date-time` formats:
-//! timestamps are plain strings. String patterns are not checked either.
+//! The types check shape (required and unknown fields, enum values), not `date-time` or `uuid`
+//! formats: timestamps and ids are plain strings. String patterns are not checked either.
 
 // Written by examples/generate.rs and compared byte for byte, so rustfmt must leave it alone.
 #[rustfmt::skip]

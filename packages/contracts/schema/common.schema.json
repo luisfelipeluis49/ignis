@@ -79,6 +79,30 @@
     "SpeakingReason": {
       "type": "string",
       "enum": ["asked_word", "interpreter", "practice", "greeting"]
+    },
+    "TermKind": {
+      "type": "string",
+      "enum": ["acronym", "product", "client", "jargon", "idiom", "used_as_is"]
+    },
+    "TermStatus": {
+      "type": "string",
+      "enum": ["proposed", "approved", "rejected"]
+    },
+    "MemberStatus": {
+      "type": "string",
+      "enum": ["active", "deactivated"]
+    },
+    "IntegrationProvider": {
+      "type": "string",
+      "enum": ["google", "microsoft", "slack"]
+    },
+    "PersonalIntegrationProvider": {
+      "type": "string",
+      "enum": ["google", "microsoft"]
+    },
+    "IntegrationStatus": {
+      "type": "string",
+      "enum": ["connected", "pending", "error"]
     }
   }
 }
