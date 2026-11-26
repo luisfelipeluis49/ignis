@@ -204,3 +204,31 @@ export function loadTtsConfig(env: Env, ignisEnv: IgnisEnv): TtsConfig {
     );
   return { engine, apiKey, voices, zeroRetention };
 }
+
+// Voice recognition (D-014, D-055, D-057). Off unless asked for. Outside dev it is refused, not
+// ignored, until an operator states that the legal review of D-014 is done.
+export const VOICEPRINTS_REVIEW_VARIABLE = "IGNIS_VOICEPRINTS_LEGAL_REVIEW";
+/** Cosine similarity a voice must reach. Provisional: no real model has been measured. */
+export const DEFAULT_VOICE_MATCH_THRESHOLD = 0.75;
+
+export type VoiceConfig = { enabled: false } | { enabled: true; key: Buffer; threshold: number };
+
+export function loadVoiceConfig(env: Env, ignisEnv: IgnisEnv): VoiceConfig {
+  const value = env.IGNIS_VOICEPRINTS || "false";
+  if (value !== "true" && value !== "false")
+    throw new ConfigError("IGNIS_VOICEPRINTS must be true or false");
+  if (value === "false") return { enabled: false };
+  if (ignisEnv !== "dev" && env[VOICEPRINTS_REVIEW_VARIABLE] !== "completed")
+    throw new ConfigError(
+      `IGNIS_VOICEPRINTS needs ${VOICEPRINTS_REVIEW_VARIABLE}=completed unless IGNIS_ENV is dev`,
+    );
+  const hex = required(env, "IGNIS_VOICEPRINT_KEY");
+  if (!/^[0-9a-fA-F]{64}$/.test(hex))
+    throw new ConfigError("IGNIS_VOICEPRINT_KEY must be 32 bytes as 64 hex characters");
+  if (hex === env.SESSION_SIGNING_KEY)
+    throw new ConfigError("IGNIS_VOICEPRINT_KEY must not be the session signing key");
+  const threshold = Number(env.IGNIS_VOICE_MATCH_THRESHOLD || DEFAULT_VOICE_MATCH_THRESHOLD);
+  if (!(threshold > 0 && threshold < 1))
+    throw new ConfigError("IGNIS_VOICE_MATCH_THRESHOLD must be between 0 and 1");
+  return { enabled: true, key: Buffer.from(hex, "hex"), threshold };
+}
