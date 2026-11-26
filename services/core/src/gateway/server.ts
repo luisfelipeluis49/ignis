@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.t
 import { errorCode, type Log } from "../log.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
-import type { PracticeSessions } from "../practice/registry.ts";
+import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import { devLanguage } from "./devlanguage.ts";
@@ -234,10 +234,19 @@ export function createGateway(options: GatewayOptions) {
     {
       method: "POST",
       pattern: "/v1/sessions/:id/stop",
-      handle: (request, id) => {
+      handle: async (request, id) => {
         const identity = identify(request);
         if (!identity) return fail(401);
         const session = sessions.find(id, identity);
+        // A practice is not a session of this process: the practice service is told.
+        if (session === 404 && options.practice) {
+          const owner = await options.practice.sessions.find(id);
+          if (owner?.company_id !== identity.company_id) return fail(404);
+          if (owner.user_id !== identity.user_id) return fail(403);
+          await options.practice.sessions.end(id);
+          log("session_stopped", { session_id: id });
+          return empty(204);
+        }
         if (typeof session === "number") return fail(session);
         sessions.stop(session);
         log("session_stopped", { session_id: session.id });
@@ -268,7 +277,7 @@ export function createGateway(options: GatewayOptions) {
         log("session_created", { session_id, user_id, company_id });
         const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
         const base = practice.url ?? `${scheme}://${host}`;
-        const stream_url = `${base}/v1/stream?session=${session_id}`;
+        const stream_url = `${base}${PRACTICE_STREAM_PATH}?session=${session_id}`;
         return Response.json({ session_id, stream_url });
       },
     });

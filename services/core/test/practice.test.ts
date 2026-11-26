@@ -177,7 +177,7 @@ describe("scene builder", () => {
     } as const;
     const first = await startScene(repo, session);
     cards[0] = card("postpone", { learning_state: "REINFORCED" });
-    expect(await startScene(repo, session)).toEqual(first);
+    expect(await startScene(repo, session)).toEqual({ ...first, said_targets: ["postpone"] });
     expect(saved).toHaveLength(1);
   });
 

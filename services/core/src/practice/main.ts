@@ -11,6 +11,7 @@ import { loadPracticeModelConfig } from "../models/practice-config.ts";
 import { guardProcess, onShutdown } from "../process.ts";
 import { loadRetentionDays, openStorage } from "../storage/index.ts";
 import { createTts } from "../tts/index.ts";
+import { createPublisher } from "../workers/queue.ts";
 import { createPracticeLog } from "./log.ts";
 import { valkeyPracticeSessions } from "./registry.ts";
 import { buildScene, startScene } from "./scene.ts";
@@ -67,7 +68,10 @@ const storage = openStorage({
 });
 const sessions = valkeyPracticeSessions(redisUrl, log);
 
+const queue = createPublisher(redisUrl, log);
+
 const server = createPracticeServer({
+  queue,
   env,
   signingKey,
   sessions,
@@ -98,6 +102,7 @@ onShutdown(async () => {
   await server.close();
   await voiceModels?.close();
   await sessions.close();
+  await queue.close();
   await storage.close();
   log("stopped", { service: "practice" });
 });

@@ -362,7 +362,7 @@ describe("practice service", () => {
     const created = await (await gateway.post("/v1/me/practice", token(), "{}")).json();
     expect(validateSessionCreated(created)).toBe(true);
     const { session_id, stream_url } = created as { session_id: string; stream_url: string };
-    expect(stream_url).toBe(`${url}/v1/stream?session=${session_id}`);
+    expect(stream_url).toBe(`${url}/v1/practice/stream?session=${session_id}`);
 
     expect(await refused(stream_url, null)).toBe(401);
     expect(await refused(stream_url, token("usr_ben"))).toBe(403);
