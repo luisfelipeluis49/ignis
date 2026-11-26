@@ -72,6 +72,16 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-066 | 2026-11-26 | A guest invitation never reserves an email: when the owning company (verified domain) adds the person, the guest account is closed and its guest data deleted | D-041, D-047, D-054 |
 | D-067 | 2026-11-26 | A phone joining a room is **admitted by a press of the room button** within 30 s: the device is told `join.requested {count}` and answers `join.accept`; otherwise 403 | 13, D-053 |
 | D-068 | 2026-11-26 | Room button while a phone is waiting: **short press admits, holding 2 s stops**; with nothing waiting, a press behaves as before | D-067, F1 |
+| D-069 | 2026-11-26 | Shared transcript: one-time, revocable consent per person; lines only from opted-in users' own microphones; others shown as "Someone not on Ignis spoke" with no text; recognised voices later | D-017 |
+| D-070 | 2026-11-26 | Readable only by opted-in people whose own session was in the meeting (`GET /me/meetings`, `GET /meetings/{id}/transcript`, `PUT /me/consents/shared_transcript`) | D-017 |
+| D-071 | 2026-11-26 | Live panels unchanged; the shared transcript is read on the web after the meeting | D-038 |
+| D-072 | 2026-11-26 | Shared lines kept for the shorter of company retention and 30 days; retention 0 means no shared transcript | 8.4 |
+| D-073 | 2026-11-26 | `DELETE /me/data` removes personal data (shared lines too), account stays; admins may delete a member's data, never export or read it; export/delete jobs per `docs/plans/M8-formats.md` | F16 |
+| D-074 | 2026-11-26 | Team view strict: hidden under 3 active people; every figure needs 3; no team filter | F14 |
+| D-075 | 2026-11-26 | Audit log records admin, operator and SCIM actions only | F16 |
+| D-076 | 2026-11-26 | Pragmatics catalogue is a reviewed file in the repository (proposed approvers Tasnim and Matheus); `meaning_source` gains `catalogue` | F5, D-030, D-045 |
+| D-077 | 2026-11-26 | SSO Enterprise only; a company may require it (magic links off for its domains); SCIM creates and deactivates; roles stay in Ignis | 10.9 |
+| D-078 | 2026-11-26 | M8 technical defaults: hover spans computed at save; translation on demand, cached with the transcript; export via 24 h presigned link and email, jobs kept 7 days; aggregates keep anonymous counts after deletion; insights 7–90 days; audit 24 months; misreading alerts to listeners with another native language; error codes `confirm_required`, `job_not_found`, `sso_required`, `insufficient_people` | various |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).

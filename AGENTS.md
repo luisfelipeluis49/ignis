@@ -986,7 +986,7 @@ GET /me/digest     → { week, meetings, words_needed: [{ expression, meaning, t
 
 `next_cursor` is null on the last page; `from` is null for a word first saved that week. The digest carries no score.
 
-Identity, company administration and integration requests added by D-036, D-037 and D-043 are listed with their bodies in `docs/plans/M6-formats.md`. Room, guest, voice-enrolment, seat and admission messages (D-053 to D-061, D-067) are in `docs/plans/M7-formats.md`.
+Identity, company administration and integration requests added by D-036, D-037 and D-043 are listed with their bodies in `docs/plans/M6-formats.md`. Room, guest, voice-enrolment, seat and admission messages (D-053 to D-061, D-067) are in `docs/plans/M7-formats.md`. Shared transcript, export and deletion, team view, audit and SSO messages (D-069 to D-078) are in `docs/plans/M8-formats.md`.
 
 Errors: JSON `{ code, message }` with 400, 401, 403, 404, 409, 422, 429. Authorization is enforced in the backend and in the database (row-level security), never by hiding things in a client.
 
