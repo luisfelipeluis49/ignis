@@ -36,10 +36,11 @@ import { FastPath, type Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
 import { type Listened, ListenerMeter, newListened } from "./listener.ts";
 import { loud, type Meetings, type Membership } from "./meetings.ts";
-import { type Person, sessionPack } from "./participants.ts";
+import { type Person, roomPack, sessionPack } from "./participants.ts";
 import type { Plan, Planner, Prefetch } from "./planner.ts";
 import { SessionRecord, type SlowPathDeps } from "./record.ts";
 import type { RoomMeeting } from "./room.ts";
+import { RoomVoice } from "./roomvoice.ts";
 import { Source } from "./source.ts";
 import { SpokenWords } from "./spoken.ts";
 
@@ -292,7 +293,12 @@ export class Connection {
     capture?.listener?.stop();
     capture?.member?.leave();
     capture?.leaveRoom?.();
-    if (capture && this.session.device) this.session.room?.seats.quiet();
+    const { room, device } = this.session;
+    if (capture && device && room) {
+      room.seats.quiet();
+      room.voice?.close();
+      room.voice = null;
+    }
     if (capture?.plan) this.forgetPack();
     return capture;
   }
@@ -379,7 +385,10 @@ export class Connection {
       return;
     }
     if (data.type === "card.feedback") return this.feedback(data.intervention_id, data.verdict);
-    if (data.type === "interrupt") return this.capture?.spoken?.interrupt();
+    if (data.type === "interrupt") {
+      if (this.session.device) return this.session.room?.voice?.interrupt();
+      return this.capture?.spoken?.interrupt();
+    }
     if (data.type === "seat.claim") return this.claim();
     if (data.type === "doa") {
       // The room device's only; anyone else's is ignored.
@@ -466,6 +475,21 @@ export class Connection {
       },
     });
     sources.set("room", source);
+    // Interpreter mode is off at every start (7.9).
+    const voice = new RoomVoice({
+      sessionId: id,
+      profile: room.profile,
+      interpreterAllowed: room.interpreterAllowed,
+      pack: roomPack(companyId, id),
+      participantNames: () => room.participants().map((p) => p.display_name),
+      model: this.context.cards.model,
+      speech: this.context.speech,
+      emit: (event) => this.emit(event),
+      toRequester: (user_id, payload) => room.translation(user_id, payload),
+      frame: (packet) => this.sendAudio(packet),
+      log,
+    });
+    room.voice = voice;
     this.capture = capture;
     this.reported.clear();
     try {
@@ -482,6 +506,10 @@ export class Connection {
     this.session.startedAt ??= now();
     log("session_started", { session_id: id, count: 1 });
     this.sendState("active", capture);
+    if (room.greetingOn && !room.greeted) {
+      room.greeted = true;
+      voice.greet();
+    }
     source.flush();
   }
 
@@ -542,8 +570,12 @@ export class Connection {
               // After the card: nothing of it waits for the audio.
               if (event.type !== "card.shown") return;
               const { kind, expression, language } = event.payload as Card;
-              if (kind === "asked_answer" && expression) spoken?.say(expression, language);
+              if (kind !== "asked_answer" || !expression) return;
+              spoken?.say(expression, language);
+              // 7.8: in a room it is the device that says it, in the Team profile only.
+              this.session.room?.voice?.askedWord(expression, language);
             },
+            interpreting: () => this.session.room?.voice?.on === true,
             shown,
             listened: this.session.listened,
             recorded: (intervention) => this.session.record?.intervention(intervention),
@@ -683,14 +715,17 @@ export class Connection {
         this.emit({ type: "transcript.line", payload: heard.line });
         try {
           this.session.record?.heard(heard);
-          capture.fast?.hear(heard);
+          if (!heard.command) capture.fast?.hear(heard);
         } catch (error) {
           // A fault here must not reach the room's capture.
           this.context.log("fastpath_failed", { session_id: id, code: errorCode(error) });
         }
       },
       context: (heard) => {
-        if (current()) this.colleague(capture, heard);
+        if (current() && !heard.command) this.colleague(capture, heard);
+      },
+      translation: (payload) => {
+        if (current()) this.emit({ type: "translation", payload });
       },
       changed: () => {
         if (!current()) return;
@@ -781,14 +816,16 @@ export class Connection {
     }
   }
 
+  private sendAudio(packet: Uint8Array): void {
+    if (this.socket.readyState === SOCKET_OPEN)
+      this.socket.send(encodeFrame(FRAME_SOURCE.down, this.down++, packet));
+  }
+
   private spokenWords(audio: AskedWordAudio): SpokenWords {
     return new SpokenWords({
       audio,
       emit: (event) => this.emit(event),
-      frame: (packet) => {
-        if (this.socket.readyState === SOCKET_OPEN)
-          this.socket.send(encodeFrame(FRAME_SOURCE.down, this.down++, packet));
-      },
+      frame: (packet) => this.sendAudio(packet),
       failed: (code) => this.context.log("speech_failed", { session_id: this.session.id, code }),
     });
   }

@@ -91,10 +91,12 @@ export function scanAsking(
   );
   const partner = participant?.value.type === "participant" ? participant.value.user_id : null;
   // A participant's name wins over a variant of Ignis spelled the same.
-  const ignis = named.some(
-    ({ start, value }) =>
-      value.type === "ignis" &&
-      !matches.some((other) => other.value.type === "participant" && other.start === start),
-  );
+  const unclaimed = (start: number) =>
+    !matches.some((other) => other.value.type === "participant" && other.start === start);
+  const ignis =
+    named.some(({ start, value }) => value.type === "ignis" && unclaimed(start)) ||
+    // An asking phrase may begin with the name itself.
+    (unclaimed(question.start) &&
+      matches.some((m) => m.value.type === "ignis" && m.start === question.start));
   return { asked: { partner, ignis, wanted, target: [from, to] }, masked };
 }

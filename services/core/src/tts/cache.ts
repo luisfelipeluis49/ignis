@@ -63,6 +63,20 @@ export class AskedWordAudio {
     if (this.entries.size > this.maxEntries && oldest !== undefined) this.entries.delete(oldest);
   }
 
+  has(language: Language): boolean {
+    return this.voices[language] !== undefined;
+  }
+
+  /**
+   * A line said once, as it is: an interpreted sentence, which is somebody's own, or Ignis's
+   * greeting and confirmation. Never kept.
+   */
+  once(text: string, language: Language, signal: AbortSignal): AsyncIterable<Uint8Array> {
+    const voice = this.voices[language];
+    if (!voice) throw new TtsError("unsupported_language");
+    return this.tts.speak(text, language, voice, signal);
+  }
+
   /**
    * Synthesises the common lexicon words ahead of time, one at a time (the company glossary
    * joins in M6). It costs money with a real engine, so nothing calls it by itself. It gives

@@ -242,6 +242,25 @@ function model(
 const entries = (lines: string[]) => lines.map((line) => JSON.parse(line));
 
 describe.each(VENDORS)("$name adapter", (vendor) => {
+  it("translates a sentence, logging none of it", async () => {
+    const server = imitation(() => Response.json(vendor.ok('{"translation":"Bom dia"}')));
+    const lines: string[] = [];
+    const request = {
+      segment_id: "seg_4",
+      text: `Good morning ${SENTINEL}`,
+      language: "en" as const,
+      languages: ["en", "pt-BR"] as const,
+    };
+    const result = await model(vendor, server.baseUrl, {}, lines).translate(request, 2000);
+    expect(result).toBe("Bom dia");
+    const sent = JSON.stringify(server.requests[0]?.body);
+    expect(sent).toContain(SENTINEL);
+    expect(sent).toContain("guessed_language");
+    expect(sent).not.toContain("seg_4");
+    expect(entries(lines)[0]).toMatchObject({ task: "translate", outcome: "ok" });
+    expect(lines.join()).not.toContain(SENTINEL);
+  });
+
   it("sends a structured request and reads the answer and the tokens", async () => {
     const server = imitation(() => Response.json(vendor.ok(JSON.stringify(YES))));
     const lines: string[] = [];
@@ -436,8 +455,13 @@ describe("requests", () => {
     expect(entries(lines)[1].outcome).toBe("ok");
   });
 
-  it("does not implement the later tasks", async () => {
-    await expect(new ScriptedModel().translate({}, 100)).rejects.toThrow("not implemented");
+  it("translates from its script, and nothing else", async () => {
+    const model = new ScriptedModel([{ text: "Bom dia", translate: { answer: "Good morning" } }]);
+    const languages = ["en", "pt-BR"] as const;
+    const ask = (text: string) =>
+      model.translate({ segment_id: "s", text, language: "pt-BR", languages }, 100);
+    expect(await ask("bom dia!")).toBe("Good morning");
+    expect(await ask("Boa noite")).toBeNull();
   });
 });
 

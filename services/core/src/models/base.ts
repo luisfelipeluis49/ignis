@@ -1,5 +1,4 @@
-// What the models share: the shape of an explanation card, and the task of a later milestone,
-// which is not implemented (translate: M7).
+// What the models share: the shape of an explanation card.
 
 import type { Card, ReportBody } from "@ignis/contracts";
 import { newUuid } from "../ids.ts";
@@ -32,6 +31,7 @@ export abstract class BaseModel implements ModelPort {
   abstract judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null>;
   abstract explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null>;
   abstract suggest(req: SuggestRequest): Promise<string | null>;
+  abstract translate(req: TranslateRequest, deadlineMs: number): Promise<string | null>;
   abstract report(req: ReportRequest): Promise<ReportBody | null>;
   abstract extractTerms(req: TermExtractionRequest): Promise<ExtractedTerm[] | null>;
 
@@ -62,10 +62,6 @@ export abstract class BaseModel implements ModelPort {
       tier: 2,
       expires_at: new Date(now() + cardTtlMs).toISOString(),
     };
-  }
-
-  async translate(_req: TranslateRequest, _deadlineMs: number): Promise<string | null> {
-    throw new Error("translate is not implemented (M7)");
   }
 
   abstract practiceTurn(req: PracticeRequest, signal: AbortSignal): AsyncIterable<string>;

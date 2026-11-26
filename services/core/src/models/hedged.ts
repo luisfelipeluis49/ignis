@@ -21,10 +21,12 @@ import {
   parseReport,
   parseSuggest,
   parseTerms,
+  parseTranslate,
   practiceStream,
   reportCompletion,
   suggestCompletion,
   termsCompletion,
+  translateCompletion,
 } from "./tasks.ts";
 import type {
   ExplainRequest,
@@ -35,6 +37,7 @@ import type {
   ReportRequest,
   SuggestRequest,
   TermExtractionRequest,
+  TranslateRequest,
 } from "./types.ts";
 
 export interface HedgedOptions extends CardOptions {
@@ -96,6 +99,14 @@ export class HedgedModel extends BaseModel {
     const request = suggestCompletion(req);
     const budget = this.#suggestTimeoutMs;
     const answer = await this.#race(request, parseSuggest, budget, { segment_id: req.segment_id });
+    return answer?.value ?? null;
+  }
+
+  // With the judge's model: 10.3 decides both by one bake-off.
+  async translate(req: TranslateRequest, deadlineMs: number): Promise<string | null> {
+    const ids = { segment_id: req.segment_id };
+    const request = translateCompletion(req);
+    const answer = await this.#race(request, parseTranslate, deadlineMs, ids);
     return answer?.value ?? null;
   }
 

@@ -11,6 +11,17 @@ export type Person = Pick<
   /** Needed to find the person among an event's invitees; without it they are grouped with nobody. */
   Partial<Pick<Account, "email">>;
 
+/** What a room device understands what is said to Ignis with: the meeting's pair, nobody. */
+export function roomPack(companyId: string, sessionId: string): ContextPack {
+  return buildPack({
+    company_id: companyId,
+    session_id: sessionId,
+    participants: [],
+    terms: [],
+    languages: ["en", "pt-BR"],
+  });
+}
+
 export function sessionPack(
   companyId: string,
   sessionId: string,

@@ -27,6 +27,8 @@ export interface SentenceToStore extends Utterance {
   meeting_id?: string | null;
   /** "meeting" when absent. Both are kept for the same days (D-031). */
   mode?: SessionMode;
+  /** Names Ignis and was not understood (7.9): its owner's own data, kept like any sentence. */
+  unrecognised_command?: boolean;
 }
 
 export interface StoredSentence extends Utterance {
@@ -253,8 +255,9 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         if (days === 0) return "not_stored";
         await tx.query(
           `INSERT INTO utterances (company_id, id, session_id, meeting_id, user_id, speaker_label,
-             text, language, started_at, ended_at, asr_confidence, expires_at, mode)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             text, language, started_at, ended_at, asr_confidence, expires_at, mode,
+             unrecognised_command)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            ON CONFLICT (company_id, id) DO NOTHING`,
           [
             company,
@@ -270,6 +273,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
             sentence.asr_confidence,
             new Date(sentence.ended_at + days * DAY_MS),
             sentence.mode ?? "meeting",
+            sentence.unrecognised_command === true,
           ],
         );
         return "stored";

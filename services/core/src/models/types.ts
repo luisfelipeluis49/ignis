@@ -61,8 +61,16 @@ export interface ExtractedTerm {
   plain: string | null;
 }
 
-// The spec does not define these request fields; M7 defines them with its prompt.
-export type TranslateRequest = Readonly<Record<string, unknown>>;
+/** One sentence of interpreter mode (7.9). It is what somebody said: never log it. */
+export interface TranslateRequest {
+  /** For logs only: no id of ours goes to a vendor. */
+  segment_id: string;
+  text: string;
+  /** A quick guess; the model has the last word. */
+  language: Language;
+  /** The meeting's pair: the answer is in whichever the sentence is not. */
+  languages: readonly [Language, Language];
+}
 
 /** Who Ignis plays and what about (7.5). Built by practice/scene.ts. */
 export interface PracticeScene {

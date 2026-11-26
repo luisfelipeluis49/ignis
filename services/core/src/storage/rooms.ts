@@ -1,7 +1,7 @@
 // Rooms and room devices (AGENTS.md F15, D-061). A company's rooms are read and written in the
 // scope of an admin; a device has no person, and goes through two SECURITY DEFINER functions.
 // Never log a serial, a secret, a code or a token.
-import type { Profile, Room, RoomUpdateRequest } from "@ignis/contracts";
+import type { Room, RoomUpdateRequest } from "@ignis/contracts";
 import { newCode, newSecret, normalCode, sha256 } from "../codes.ts";
 import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
 
@@ -30,21 +30,23 @@ export interface DeviceIdentity {
   room_id: string;
 }
 
+export type RoomSettings = Pick<Room, "profile" | "interpreter_allowed" | "greeting_on">;
+
 export interface DeviceRepository {
   /** Null for an unknown serial, a wrong secret or an unpaired unit alike. */
   issueToken(serial: string, secret: string): Promise<{ token: string; room_id: string } | null>;
   /** Read on every use, so a revocation holds at once. */
   identify(token: string): Promise<DeviceIdentity | null>;
   /**
-   * Writes the meeting a device starts and its session; the room's profile. Null when the token
-   * is no longer a device's.
+   * Writes the meeting a device starts and its session; the room's settings. Null when the
+   * token is no longer a device's.
    */
   startSession(
     token: string,
     session_id: string,
     meeting_id: string,
     language_pair: string,
-  ): Promise<Profile | null>;
+  ): Promise<RoomSettings | null>;
   /** Ends a device's session and meeting. */
   endSession(company_id: string, session_id: string, reason: string): Promise<void>;
   /** False once the device is revoked or unpaired. */
@@ -105,9 +107,12 @@ export function roomRepository(db: Db, scope: Scope): RoomRepository {
 
     update: (room_id, change) =>
       asAdmin(async (tx) => {
+        // A room made a boardroom allows the interpreter only when told to (6.2).
         const changed = await tx.query(
           `UPDATE rooms SET name = coalesce($3, name), profile = coalesce($4, profile),
-             interpreter_allowed = coalesce($5, interpreter_allowed),
+             interpreter_allowed = coalesce($5,
+               CASE WHEN $4 = 'boardroom' AND profile <> 'boardroom' THEN false
+                    ELSE interpreter_allowed END),
              greeting_on = coalesce($6, greeting_on)
            WHERE company_id = $1 AND id = $2 RETURNING ${ROOM}`,
           [
@@ -165,14 +170,14 @@ export function deviceRepository(db: Db): DeviceRepository {
 
     async startSession(token, session_id, meeting_id, language_pair) {
       const made = await db.unscoped((tx) =>
-        tx.query("SELECT profile FROM ignis_start_room_session($1, $2, $3, $4)", [
+        tx.query<RoomSettings>("SELECT * FROM ignis_start_room_session($1, $2, $3, $4)", [
           sha256(token),
           uuid(session_id, "session_id"),
           uuid(meeting_id, "meeting_id"),
           language_pair,
         ]),
       );
-      return made.rows[0]?.profile ?? null;
+      return made.rows[0] ?? null;
     },
 
     async endSession(company_id, session_id, reason) {
