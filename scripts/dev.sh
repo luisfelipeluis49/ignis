@@ -67,8 +67,14 @@ stop() {
 trap stop EXIT
 trap 'exit 0' INT TERM
 
+# The practice service has its own port, and the gateway sends practice streams to it. For real
+# turn-taking, download its models first: corepack pnpm --filter @ignis/core models
+practice_port="${IGNIS_PRACTICE_PORT:-$((PORT + 1))}"
+export IGNIS_PRACTICE_URL="ws://127.0.0.1:$practice_port"
 for service in gateway workers practice; do
-  "$bun" --no-env-file --no-install "services/core/src/$service/main.ts" &
+  port="$PORT"
+  [[ "$service" != practice ]] || port="$practice_port"
+  PORT="$port" "$bun" --no-env-file --no-install "services/core/src/$service/main.ts" &
   pids+=($!)
 done
 
