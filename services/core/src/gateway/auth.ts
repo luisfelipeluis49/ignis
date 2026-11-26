@@ -2,7 +2,7 @@
 // and their languages come from their row in `users`, read on every request and socket.
 import type { AuthToken } from "@ignis/contracts";
 import { bearer, type Identity, signToken } from "../auth.ts";
-import type { Account, Storage } from "../storage/index.ts";
+import type { Account, DeviceIdentity, Storage } from "../storage/index.ts";
 
 /** The life of a session token. */
 export const SESSION_TOKEN_SECONDS = 12 * 3600;
@@ -43,4 +43,16 @@ export function sessionToken(identity: Identity, signingKey: string): AuthToken 
     token: signToken(identity, signingKey, SESSION_TOKEN_SECONDS),
     expires_at: new Date(expires * 1000).toISOString(),
   };
+}
+
+/**
+ * A room device (D-061), by its opaque token. It is no person: `authenticate` refuses the same
+ * token, so only a route that asks here admits a device, and only for its `room_id`.
+ */
+export async function authenticateDevice(
+  authorization: string | null,
+  devices: Storage["devices"],
+): Promise<DeviceIdentity | null> {
+  const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? "")?.[1];
+  return token ? devices.identify(token) : null;
 }

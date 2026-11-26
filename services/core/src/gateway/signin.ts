@@ -93,7 +93,7 @@ export function webAppCors(url: string, origin: string | null): Record<string, s
 // Not the integration service's webhook, the stream, session creation (the web app captures no
 // audio), health or the dev routes.
 const WEB_APP_PATH =
-  /^\/v1\/(auth\/magic-link(\/exchange)?|me(\/.*)?|company\/.+|integrations(\/(?!webhook$).*)?|sessions\/[^/]+\/stop)$/;
+  /^\/v1\/(auth\/magic-link(\/exchange)?|me(\/.*)?|company\/.+|integrations(\/(?!webhook$).*)?|rooms(\/[^/]+)?|devices\/(room\/pair|(?!room$)[^/]+)|sessions\/[^/]+\/stop)$/;
 
 /** The routes the web app calls from a browser. */
 export const webAppPath = (path: string): boolean => WEB_APP_PATH.test(path);

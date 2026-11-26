@@ -98,6 +98,7 @@ const gateway = createGateway({
   signingKey,
   people: storagePeople(storage),
   signIn: { ...cards.signIn, limiter },
+  limiter,
   integrations: cards.integrations,
   calendar: cards.calendar,
   packs,
