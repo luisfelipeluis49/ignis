@@ -71,6 +71,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-065 | 2026-11-26 | Deleting a voiceprint (withdrawing voice consent) also deletes the lines attributed by recognising that voice | D-018, 8.4 |
 | D-066 | 2026-11-26 | A guest invitation never reserves an email: when the owning company (verified domain) adds the person, the guest account is closed and its guest data deleted | D-041, D-047, D-054 |
 | D-067 | 2026-11-26 | A phone joining a room is **admitted by a press of the room button** within 30 s: the device is told `join.requested {count}` and answers `join.accept`; otherwise 403 | 13, D-053 |
+| D-068 | 2026-11-26 | Room button while a phone is waiting: **short press admits, holding 2 s stops**; with nothing waiting, a press behaves as before | D-067, F1 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
