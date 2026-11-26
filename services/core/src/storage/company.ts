@@ -25,7 +25,7 @@ export type CompanyPlan = "pilot" | "team" | "enterprise";
 export type TermSource = "admin" | "csv" | "slack";
 
 /** The person of the scope. Check `status` on every request: a deactivated one is still read. */
-export type Account = Me & { status: Member["status"] };
+export type Account = Omit<Me, "notice_required"> & { status: Member["status"] };
 
 export interface PageRequest {
   /** `next_cursor` of the page before. */

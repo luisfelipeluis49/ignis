@@ -536,3 +536,48 @@ describe("cards (F3, F6, F7)", () => {
     expect(cards()[0]?.textContent).toContain("Word hint");
   });
 });
+
+describe("a mandatory chat notice (D-046)", () => {
+  const me = {
+    user_id: "00000000-0000-7000-8000-000000000001",
+    company_id: "00000000-0000-7000-8000-000000000002",
+    email: "ana@example.test",
+    display_name: "Ana",
+    role: "member" as const,
+    native_language: "pt-BR" as const,
+    learning_language: "en" as const,
+    team: null,
+    notice_required: true,
+  };
+  const startButton = () => get<HTMLButtonElement>('[data-action="start"]');
+
+  it("shows the notice and keeps Start off until the person ticks that they posted it", async () => {
+    const bridge = await show({ status: SIGNED_IN, data: { me } });
+    expect(find('[data-testid="notice"]')).not.toBeNull();
+    expect(startButton().disabled).toBe(true);
+    await click('input[name="notice_posted"]');
+    await click('[data-action="start"]');
+    expect(commands(bridge)).toContain("start");
+    // The tick is for one meeting: after a stop it is asked again.
+    await emit(bridge, { type: "capture", capture: ACTIVE });
+    await emit(bridge, { type: "capture", capture: IDLE });
+    expect(get<HTMLInputElement>('input[name="notice_posted"]').checked).toBe(false);
+  });
+
+  it("reads the setting again before Start, and does not start without the tick", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    expect(find('input[name="notice_posted"]')).toBeNull();
+    bridge.data.me = me;
+    await click('[data-action="start"]');
+    expect(commands(bridge)).not.toContain("start");
+    expect(startButton().disabled).toBe(true);
+  });
+
+  it("does not start when the setting cannot be read", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    bridge.me = () => Promise.reject({ code: "server_unreachable" });
+    await click('[data-action="start"]');
+    expect(commands(bridge)).not.toContain("start");
+    expect(find('[role="alert"]')).not.toBeNull();
+  });
+});

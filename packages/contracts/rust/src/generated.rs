@@ -1487,6 +1487,7 @@ pub struct Me {
     pub email: ::std::string::String,
     pub learning_language: Language,
     pub native_language: Language,
+    pub notice_required: bool,
     pub role: Role,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub team: ::std::option::Option<::std::string::String>,

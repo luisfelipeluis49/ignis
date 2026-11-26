@@ -26,8 +26,6 @@ const refusal = (status: number, code?: string, message?: string): Reply => ({
   ...(code && message ? { code, message } : {}),
 });
 
-export const profile = ({ status: _, ...me }: Account): Me => me;
-
 const ADMINS_ONLY = refusal(403, "admins_only", "only an admin of the company may do this");
 
 function refused(error: unknown): Reply {
@@ -68,15 +66,23 @@ export interface CompanyHooks {
 export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
   const of = ({ identity }: Caller) => storage.forCompany(identity);
 
+  // The company's setting is read each time: the app asks again before every Start (D-046).
+  const profile = async (caller: Caller, { status: _, ...me }: Account): Promise<Me> => {
+    const { notice_required } = await of(caller).settings();
+    return { ...me, notice_required };
+  };
+
   return {
-    me: async (caller: Caller): Promise<Reply> => ({ body: profile(caller.account) }),
+    me: async (caller: Caller): Promise<Reply> => ({
+      body: await profile(caller, caller.account),
+    }),
 
     async updateMe(caller: Caller, body: unknown): Promise<Reply> {
       if (!validateMeUpdateRequest(body)) return refusal(422);
       const change = body as MeUpdateRequest;
       if (change.display_name !== undefined && !change.display_name.trim()) return refusal(422);
       const account = await of(caller).updateAccount(change);
-      return account ? { body: profile(account) } : refusal(404);
+      return account ? { body: await profile(caller, account) } : refusal(404);
     },
 
     members: (caller: Caller, query: URLSearchParams) =>

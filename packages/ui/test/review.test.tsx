@@ -100,7 +100,12 @@ const choose = (state: string) =>
 describe("fetching (D-019)", () => {
   it("fetches at launch and on demand, and nothing while signed out", async () => {
     const bridge = await show();
-    expect(bridge.fetches.map((f) => f.command).sort()).toEqual(["digest", "reports", "words"]);
+    expect(bridge.fetches.map((f) => f.command).sort()).toEqual([
+      "digest",
+      "me",
+      "reports",
+      "words",
+    ]);
     await click('[data-view="words"]');
     await click('[data-action="refresh"]');
     expect(asked(bridge, "words")).toBe(2);

@@ -439,6 +439,22 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect(jobs.at(-1)).toMatchObject({ native_language: "en", learning_language: "pt-BR" });
   });
 
+  it("tells each person whether the chat notice is mandatory (D-046)", async () => {
+    const nina = await add("nina");
+    const token = tokenFor(nina.scope);
+    const settings = (await gateway.call("GET", "/v1/company/settings", admin)).body;
+    const notice = async (required: boolean) => {
+      const body = { ...(settings as object), notice_required: required };
+      expect((await gateway.call("PUT", "/v1/company/settings", admin, body)).status).toBe(200);
+      const read = await gateway.call("GET", "/v1/me", token);
+      const patched = await gateway.call("PATCH", "/v1/me", token, { display_name: "Nina" });
+      for (const reply of [read, patched])
+        expect((reply.body as { notice_required: boolean }).notice_required).toBe(required);
+    };
+    await notice(true);
+    await notice(false);
+  });
+
   it("has the workers honour the company's settings", async () => {
     const lia = await add("lia");
     let asked = 0;
