@@ -53,6 +53,7 @@ export async function startGateway(
       | "integrations"
       | "calendar"
       | "packs"
+      | "voice"
     >
   > = {},
 ) {

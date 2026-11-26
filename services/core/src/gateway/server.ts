@@ -7,6 +7,8 @@ import {
   validateDeviceSessionRequest,
   validateDevSayRequest,
   validatePracticeStartRequest,
+  validateVoiceprintEnrolRequest,
+  type VoiceprintEnrolRequest,
   validateRoomJoinRequest,
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
@@ -20,6 +22,7 @@ import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
+import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/index.ts";
 import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
@@ -90,6 +93,11 @@ export interface GatewayOptions {
   calendar?: CalendarPort | null;
   /** Where context packs are kept besides memory. */
   packs?: PackStore;
+  /**
+   * Voice recognition (D-055, D-056), when IGNIS_VOICEPRINTS is on; it needs `slow`. Without it
+   * there is no voice route, enrolment or matching.
+   */
+  voice?: VoiceOptions;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -189,6 +197,10 @@ const NO_ACTIVE_MEETING: ErrorBody = {
 };
 
 const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
+const OLD_CONSENT: ErrorBody = {
+  code: "consent_version",
+  message: "that is not the current consent text",
+};
 
 interface Route {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -228,6 +240,7 @@ export function createGateway(options: GatewayOptions) {
   // The development glossary stays in dev beside the company's, and nowhere else.
   const devTerms = env === "dev" ? DEV_USED_AS_IS : [];
   const meetings = new Meetings();
+  const voice = slow && options.voice ? createVoice(slow.storage, options.voice) : undefined;
   const sessions = new Sessions(
     asr,
     log,
@@ -253,6 +266,7 @@ export function createGateway(options: GatewayOptions) {
       }),
       packs: options.packs,
     },
+    voice,
   );
   /** Resolves once the slow path's events can arrive. */
   const subscribed = slow?.queue
@@ -298,8 +312,13 @@ export function createGateway(options: GatewayOptions) {
     id: string,
     authorization = request.headers.get("authorization"),
   ) {
-    const caller = await identify(request, authorization);
+    const caller = await identify(request, authorization, true);
     if (typeof caller !== "number") {
+      // A guest (D-054) reaches their own enrolment session and nothing else.
+      if (caller.account.role === "guest") {
+        const own = sessions.find(id, caller.identity);
+        if (typeof own === "number" || !own.enrol) return 401;
+      }
       const session = sessions.find(id, caller.identity);
       return { session, identity: caller.identity, account: caller.account };
     }
@@ -605,6 +624,54 @@ export function createGateway(options: GatewayOptions) {
       ),
       userRoute("DELETE", "/v1/me/integrations/:id", (who, id) =>
         integrations.disconnect("me", who, id),
+      ),
+    );
+  }
+
+  if (slow && voice) {
+    const of = ({ identity }: Caller) => slow.storage.forVoice(identity);
+    routes.push(
+      userRoute(
+        "GET",
+        "/v1/me/voiceprint",
+        async (who) => {
+          const found = await of(who).status();
+          const consent_at = found?.consent_at.toISOString() ?? null;
+          const delete_after = found?.delete_after.toISOString() ?? null;
+          return { body: { enrolled: found !== null, consent_at, delete_after } };
+        },
+        true,
+      ),
+      {
+        method: "POST",
+        pattern: "/v1/me/voiceprint",
+        handle: async (request, _id, body) => {
+          const caller = await identify(request, undefined, true);
+          if (typeof caller === "number") return fail(caller);
+          if (!validateVoiceprintEnrolRequest(body)) return fail(422);
+          const { consent_text_version } = body as VoiceprintEnrolRequest;
+          if (consent_text_version !== VOICE_CONSENT_VERSION)
+            return Response.json(OLD_CONSENT, { status: 422 });
+          const { identity, account } = caller;
+          const session = sessions.createEnrolment(identity, account);
+          if (!session) return fail(429);
+          const stream_url = streamUrl(request, session.id);
+          if (!stream_url) return fail(400);
+          await of(caller).consent(consent_text_version);
+          const { user_id, company_id } = identity;
+          log("session_created", { session_id: session.id, user_id, company_id });
+          return Response.json({ session_id: session.id, stream_url });
+        },
+      },
+      userRoute(
+        "DELETE",
+        "/v1/me/voiceprint",
+        async (who) => {
+          sessions.discardEnrolments(who.identity.company_id, who.identity.user_id);
+          await of(who).forget();
+          return { status: 204 };
+        },
+        true,
       ),
     );
   }

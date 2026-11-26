@@ -1,6 +1,12 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
 import { createAsrAdapter } from "../asr/index.ts";
-import { ConfigError, loadGatewayConfig, loadModelConfig, loadTtsConfig } from "../config.ts";
+import {
+  ConfigError,
+  loadGatewayConfig,
+  loadModelConfig,
+  loadTtsConfig,
+  loadVoiceConfig,
+} from "../config.ts";
 import { createEmail } from "../integrations/email.ts";
 import { createIntegrations } from "../integrations/index.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
@@ -14,6 +20,8 @@ import { loadRetentionDays, openStorage } from "../storage/index.ts";
 import { connectDependencies } from "../storage/ready.ts";
 import { AskedWordAudio } from "../tts/cache.ts";
 import { createTts } from "../tts/index.ts";
+import { createEmbedder } from "../voice/embedder.ts";
+import type { VoiceOptions } from "../voice/index.ts";
 import { createPublisher } from "../workers/queue.ts";
 import { storagePeople } from "./auth.ts";
 import { valkeyRateLimiter } from "./ratelimit.ts";
@@ -70,7 +78,14 @@ function config() {
     const port = createIntegrations(process.env);
     const integrations = { port, ...terms };
     const web = { practiceUrl, signIn, integrations, calendar: port };
-    return { ...loaded, recognisers, model, decision, retentionDays, speech, ...web };
+    // Off unless IGNIS_VOICEPRINTS is true; refused outside dev (D-057).
+    const voiceConfig = loadVoiceConfig(process.env, loaded.env);
+    let voice: VoiceOptions | undefined;
+    if (voiceConfig.enabled) {
+      const { key, threshold } = voiceConfig;
+      voice = { embedder: createEmbedder(loaded.env), key, threshold };
+    }
+    return { ...loaded, recognisers, model, decision, retentionDays, speech, voice, ...web };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -109,6 +124,7 @@ const gateway = createGateway({
   decision: cards.decision,
   slow: { queue, storage },
   ...(cards.speech ? { speech: cards.speech } : {}),
+  ...(cards.voice ? { voice: cards.voice } : {}),
   practice: {
     sessions: practiceSessions,
     ...(cards.practiceUrl ? { url: cards.practiceUrl } : {}),

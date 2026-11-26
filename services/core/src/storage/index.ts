@@ -10,8 +10,10 @@ import {
   type RoomRepository,
   roomRepository,
 } from "./rooms.ts";
+import { type VoiceRepository, voiceRepository } from "./voice.ts";
 
 export type { SignInLink, SignInRepository } from "./auth.ts";
+export type { SealedCandidate, VoiceRepository } from "./voice.ts";
 export {
   type Account,
   type Colleague,
@@ -56,6 +58,8 @@ export interface Storage {
   forCompany(scope: Scope): CompanyRepository;
   /** The rooms and room devices as an admin of the company manages them. */
   forRooms(scope: Scope): RoomRepository;
+  /** The person's own consent and voiceprint, and who may be recognised (D-055). */
+  forVoice(scope: Scope): VoiceRepository;
   /** A device's own two calls: there is no person. */
   devices: DeviceRepository;
   /** Sign-in and webhooks: there is no person yet. */
@@ -84,6 +88,7 @@ export function openStorage(options: {
     forCompany: (scope) => companyRepository(db, scope, days),
     signIn: signInRepository(db),
     forRooms: (scope) => roomRepository(db, scope),
+    forVoice: (scope) => voiceRepository(db, scope),
     devices: deviceRepository(db),
     async purgeExpired() {
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
