@@ -45,7 +45,7 @@ describe("the voiceprint switch", () => {
     const key = Buffer.from(KEY, "hex");
     const vector = await new FakeEmbedder().embed(new Uint8Array());
     const sealed = seal(vector, key, "company", "ana");
-    expect(unseal(sealed, key, "company", "ana")).toEqual(vector);
+    expect(unseal(sealed, key, "company", "ana")).toEqual(Float32Array.from(vector));
     expect(() => unseal(sealed, key, "company", "ben")).toThrow();
     expect(() => unseal(sealed, Buffer.alloc(32), "company", "ana")).toThrow();
   });

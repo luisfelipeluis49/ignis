@@ -3,11 +3,13 @@
 // database again. Nothing here is logged: names and addresses are in the bodies.
 import {
   type CompanySettings,
+  type GuestCreateRequest,
   type Me,
   type MemberCreateRequest,
   type MemberUpdateRequest,
   type MeUpdateRequest,
   validateCompanySettings,
+  validateGuestCreateRequest,
   validateMemberCreateRequest,
   validateMemberUpdateRequest,
   validateMeUpdateRequest,
@@ -15,6 +17,7 @@ import {
 import { isUuid } from "../ids.ts";
 import { type Account, type Storage, StorageError } from "../storage/index.ts";
 import type { Caller } from "./auth.ts";
+import { type RateLimiter, rateKey } from "./ratelimit.ts";
 
 /** A body to answer with, or a status that refuses, with its own error body where one helps. */
 export type Reply =
@@ -62,9 +65,17 @@ export async function adminOnly(caller: Caller, work: () => Promise<Reply>): Pro
   }
 }
 
+/** Guests one person may add per window of RATE_WINDOW_SECONDS. Provisional. */
+export const GUESTS_PER_PERSON = 20;
+const MAX_NAME = 100;
+const MAX_EMAIL = 254;
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
 export interface CompanyHooks {
   /** A person may no longer act: their open sessions end. */
   deactivated(company_id: string, user_id: string): void;
+  limiter: RateLimiter;
+  signingKey: string;
 }
 
 export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
@@ -104,6 +115,25 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
           return refusal(422);
         return { body: await of(caller).addMember(member), status: 201 };
       }),
+
+    /** Any member, any email domain (D-054). The route admits no guest. */
+    async addGuest(caller: Caller, body: unknown): Promise<Reply> {
+      if (!validateGuestCreateRequest(body)) return refusal(422);
+      const guest = body as GuestCreateRequest;
+      const email = guest.email.trim();
+      const name = guest.display_name.trim();
+      if (email.length > MAX_EMAIL || !EMAIL.test(email) || email.includes("\0"))
+        return refusal(422);
+      if (!name || name.length > MAX_NAME || name.includes("\0")) return refusal(422);
+      const key = rateKey(hooks.signingKey, "guest", caller.identity.user_id);
+      if (!(await hooks.limiter.take(key, GUESTS_PER_PERSON)))
+        return refusal(429, "rate_limited", "too many requests: wait");
+      try {
+        return { body: await of(caller).addGuest(guest), status: 201 };
+      } catch (error) {
+        return refused(error);
+      }
+    },
 
     updateMember: (caller: Caller, id: string, body: unknown) =>
       adminOnly(caller, async () => {

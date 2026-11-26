@@ -4,6 +4,7 @@
 // Nothing of anybody's personal data is here. Emails and terms are never logged.
 import type {
   CompanySettings,
+  GuestCreateRequest,
   Integration,
   IntegrationProvider,
   Me,
@@ -79,6 +80,8 @@ export interface CompanyRepository {
    * company has the email (D-041).
    */
   addMember(member: MemberCreateRequest): Promise<Member>;
+  /** Anyone but a guest (D-054), any domain. `email_taken` when any company has the email. */
+  addGuest(guest: GuestCreateRequest): Promise<{ user_id: string }>;
   /** Admin. Null when the company has no such member; `last_admin` for the last one (D-043). */
   updateMember(user_id: string, change: MemberUpdateRequest): Promise<Member | null>;
 
@@ -367,6 +370,19 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
           ],
         );
         return found.rows[0] as Member;
+      }),
+
+    addGuest: (guest) =>
+      run(async (tx) => {
+        const user_id = newUuid();
+        await tx.query("SELECT ignis_add_guest($1, $2, $3, $4, $5)", [
+          user_id,
+          guest.email.trim(),
+          guest.display_name.trim(),
+          guest.native_language,
+          guest.learning_language,
+        ]);
+        return { user_id };
       }),
 
     async updateMember(user_id, change) {

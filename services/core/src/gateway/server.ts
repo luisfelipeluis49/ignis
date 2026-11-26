@@ -29,7 +29,7 @@ import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
 import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
-import type { RateLimiter } from "./ratelimit.ts";
+import { memoryRateLimiter, type RateLimiter } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
 import { RoomMeeting } from "./room.ts";
 import { roomRoutes } from "./rooms.ts";
@@ -264,9 +264,10 @@ export function createGateway(options: GatewayOptions) {
   async function identify(
     request: Request,
     header = request.headers.get("authorization"),
+    guests = false,
   ): Promise<Caller | 401 | 503> {
     try {
-      return (await authenticate(header, signingKey, people)) ?? 401;
+      return (await authenticate(header, signingKey, people, guests)) ?? 401;
     } catch (error) {
       log("auth_unavailable", { code: errorCode(error) });
       return 503;
@@ -511,16 +512,17 @@ export function createGateway(options: GatewayOptions) {
     );
   }
 
-  /** A route of a signed-in person. */
+  /** A route of a signed-in person; `guests` admits a guest too (D-054). */
   const userRoute = (
     method: Route["method"],
     pattern: string,
     run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
+    guests = false,
   ): Route => ({
     method,
     pattern,
     handle: async (request, id, body, query) => {
-      const caller = await identify(request);
+      const caller = await identify(request, undefined, guests);
       if (typeof caller === "number") return fail(caller);
       const reply = await run(caller, id, body, query);
       if (reply.status === 204) return empty(204);
@@ -538,13 +540,16 @@ export function createGateway(options: GatewayOptions) {
     const me = meRoutes(slow.storage, options.pageSize);
     const company = companyRoutes(slow.storage, {
       deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
+      limiter: options.limiter ?? memoryRateLimiter(),
+      signingKey,
     });
     const mine = async (result: Promise<object | number>): Promise<Reply> => {
       const found = await result;
       return typeof found === "number" ? { status: found } : { body: found };
     };
     routes.push(
-      userRoute("GET", "/v1/me", (who) => company.me(who)),
+      // A guest's page needs to know who it is.
+      userRoute("GET", "/v1/me", (who) => company.me(who), true),
       userRoute("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
       userRoute("GET", "/v1/me/words", (who, _id, _body, query) =>
         mine(me.words(who.identity, query)),
@@ -563,6 +568,7 @@ export function createGateway(options: GatewayOptions) {
       userRoute("PATCH", "/v1/company/members/:id", (who, id, body) =>
         company.updateMember(who, id, body),
       ),
+      userRoute("POST", "/v1/company/guests", (who, _id, body) => company.addGuest(who, body)),
       userRoute("GET", "/v1/company/settings", (who) => company.settings(who)),
       userRoute("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
       userRoute("GET", "/v1/company/terms", (who, _id, _body, query) => terms.list(who, query)),
