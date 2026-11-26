@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ignis_capture::platform::{source_queue, AudioSink, AudioSource, SourceKind, SourceMessage};
+use ignis_capture::platform::{
+    source_queue, AudioSink, AudioSource, CaptureError, SourceKind, SourceMessage,
+};
 use ignis_capture::{
     start_with, ConnectionState, Event, PassThrough, Processing, SessionConfig, SessionHandle,
     SileroVad, StartError, StopCause, StopReason, Stopper, Timing, To16k, Vad, Warning,
@@ -164,9 +166,16 @@ impl Room {
             let mut source = self.array.source();
             let opened = source
                 .open(AudioSink::new(SourceKind::Room, queue))
-                .and_then(|()| source.play());
+                .and_then(|()| {
+                    // The light first. A ring that cannot show it keeps the array silent.
+                    self.ring
+                        .session(Light::Waiting)
+                        .map_err(CaptureError::Backend)?;
+                    source.play()
+                });
             if let Err(error) = opened {
                 source.close();
+                let _ = self.ring.session(Light::Off);
                 note(format_args!("wake phrase: {error}"));
                 self.listen_after = Instant::now() + WAKE_RETRY;
                 return false;
@@ -216,6 +225,8 @@ impl Room {
     fn deafen(&mut self) {
         if let Some(mut listening) = self.listening.take() {
             listening.source.close();
+            // Off only once the array is released.
+            let _ = self.ring.session(Light::Off);
         }
     }
 
