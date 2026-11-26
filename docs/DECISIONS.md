@@ -52,6 +52,9 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-046 | 2026-11-26 | `GET /me` (and `PATCH /me` reply) gains **`notice_required`**, from the company setting, so the app asks for the "I posted it" tick before Start | 13.5, F1 |
 | D-047 | 2026-11-26 | **Verified company domains:** a company records its email domains when created; admins may add only addresses on them; other addresses (contractors) are added with the operator script | 10.9, D-041 |
 | D-048 | 2026-11-26 | **One gateway instance during pilots** (10.10 says two or more); route by meeting before scaling | 10.10, 9.4 |
+| D-049 | 2026-11-26 | **The room device service is Rust; Python only off-device** to train the wake phrase. If Rust cannot run the model well on real hardware, a Python wake-word process is added. 20.2 #18: Python in `bench/` and tooling | 10.1, `docs/studies/room-device-language.md` |
+| D-050 | 2026-11-26 | Mute: a switch cuts power to the array (spec 8.3); the status ring is driven by the Pi, with a sense line telling mute from fault | 8.3, 10.6 |
+| D-051 | 2026-11-26 | Room speaker audio is played through the array (for its echo cancellation); the ring's light count is configuration; hardware bring-up confirms | 10.6, 7.11 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
