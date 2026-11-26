@@ -133,6 +133,9 @@ export async function proposeSlackTerms(deps: SlackTermsDeps): Promise<SlackTerm
       }
     }
   }
+  // One entry for the run, when it proposed something.
+  if (proposed)
+    await repo.recordTermImport({ source: "slack", imported: proposed, skipped: known });
   log("slack_terms", { count: proposed });
   return { proposed, known };
 }

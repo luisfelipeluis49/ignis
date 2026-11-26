@@ -1,8 +1,10 @@
 // Postgres storage (AGENTS.md 8.4, 9.1, 11). The backend connects as a member of ignis_app; the
 // migrations (migrate.ts) are run separately by the database's owner.
+import { type AuditRepository, auditRepository } from "./audit.ts";
 import { type SignInRepository, signInRepository } from "./auth.ts";
 import { type CompanyRepository, companyRepository } from "./company.ts";
 import { openDb, type Scope, StorageError } from "./db.ts";
+import { type InsightsRepository, insightsRepository } from "./insights.ts";
 import { type Repository, repository } from "./repository.ts";
 import {
   type DeviceRepository,
@@ -12,6 +14,7 @@ import {
 } from "./rooms.ts";
 import { type VoiceRepository, voiceRepository } from "./voice.ts";
 
+export type { AuditFilter, AuditRepository } from "./audit.ts";
 export type { SignInLink, SignInRepository } from "./auth.ts";
 export {
   type Account,
@@ -25,6 +28,7 @@ export {
   type TermSource,
 } from "./company.ts";
 export { isUuid, newUuid, type Scope, StorageError } from "./db.ts";
+export { type InsightsRepository, MIN_PEOPLE } from "./insights.ts";
 export type {
   ReportSummary,
   Repository,
@@ -56,6 +60,10 @@ export interface Storage {
   forUser(scope: Scope): Repository;
   /** The company as the scope's person may see and change it. Same rule for `scope`. */
   forCompany(scope: Scope): CompanyRepository;
+  /** The company's audit log, for its admins. */
+  forAudit(scope: Scope): AuditRepository;
+  /** The company's team view, for its admins. */
+  forInsights(scope: Scope): InsightsRepository;
   /** The rooms and room devices as an admin of the company manages them. */
   forRooms(scope: Scope): RoomRepository;
   /** The person's own consent and voiceprint, and who may be recognised (D-055). */
@@ -66,7 +74,7 @@ export interface Storage {
   signIn: SignInRepository;
   /**
    * Deletes expired sentences and interventions (the same retention), reports (12 months) and
-   * practice scenes (30 days) and sign-in links, of every company. Returns counts only, none of scenes. A worker
+   * practice scenes (30 days), sign-in links and audit entries (24 months), of every company. Returns counts only, none of scenes. A worker
    * calls it on a timer.
    */
   purgeExpired(): Promise<{ utterances: number; reports: number; interventions: number }>;
@@ -87,12 +95,24 @@ export function openStorage(options: {
     forUser: (scope) => repository(db, scope, days),
     forCompany: (scope) => companyRepository(db, scope, days),
     signIn: signInRepository(db),
+    forAudit: (scope) => auditRepository(db, scope),
+    forInsights: (scope) => insightsRepository(db, scope),
     forRooms: (scope) => roomRepository(db, scope),
     forVoice: (scope) => voiceRepository(db, scope),
     devices: deviceRepository(db),
     async purgeExpired() {
+      // The team view counts the week that ended before anything of it expires; a failure there
+      // does not stop the purge.
+      const frozen = db.unscoped((tx) => tx.query("SELECT ignis_freeze_insights(NULL)"));
+      const failed = await frozen.then(
+        () => null,
+        (error: unknown) => ({ error }),
+      );
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
       const row = found.rows[0];
+      // Audit entries go after 24 months (D-078).
+      await db.unscoped((tx) => tx.query("SELECT ignis_purge_audit()"));
+      if (failed) throw failed.error;
       return {
         utterances: Number(row.utterances),
         reports: Number(row.reports),

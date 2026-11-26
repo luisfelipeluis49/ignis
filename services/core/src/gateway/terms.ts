@@ -85,23 +85,29 @@ export function termRoutes(storage: Storage) {
           return { status: 422, code: "too_many_rows", message };
         }
         const result: TermsImportResult = { imported: 0, skipped: [] };
-        for (const { line, fields } of rows) {
-          const skip = (reason: string) => result.skipped.push({ line, reason });
-          if (!fields) skip("bad_quoting");
-          else if (fields.length < 5 || fields.length > 6) skip("columns");
-          else {
-            const term = rowTerm(fields);
-            if (!term) skip("invalid");
+        try {
+          for (const { line, fields } of rows) {
+            const skip = (reason: string) => result.skipped.push({ line, reason });
+            if (!fields) skip("bad_quoting");
+            else if (fields.length < 5 || fields.length > 6) skip("columns");
             else {
-              try {
-                await add(caller, term, "csv");
-                result.imported += 1;
-              } catch (error) {
-                if (!(error instanceof StorageError) || error.code !== "term_exists") throw error;
-                skip("exists");
+              const term = rowTerm(fields);
+              if (!term) skip("invalid");
+              else {
+                try {
+                  await add(caller, term, "csv");
+                  result.imported += 1;
+                } catch (error) {
+                  if (!(error instanceof StorageError) || error.code !== "term_exists") throw error;
+                  skip("exists");
+                }
               }
             }
           }
+        } finally {
+          // One entry for the file, whatever was kept of it.
+          const { imported, skipped } = result;
+          await of(caller).recordTermImport({ source: "csv", imported, skipped: skipped.length });
         }
         return { body: result };
       }),
