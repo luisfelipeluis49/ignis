@@ -253,11 +253,16 @@ describe.skipIf(!enabled)("guests", () => {
     expect(await left(first.user_id)).toBe(0);
 
     // The operator script of the owning company too.
-    await addMember(urlFor(database), other.company_id, {
-      ...person("sam@outside.test"),
-      role: "member",
-    });
+    const logged: unknown[] = [];
+    await addMember(
+      urlFor(database),
+      other.company_id,
+      { ...person("sam@outside.test"), role: "member" },
+      (event, fields) => logged.push({ event, ...fields }),
+    );
     expect(await left(second.user_id)).toBe(0);
+    // Ids and a count, nothing of the person.
+    expect(logged).toEqual([{ event: "guests_released", company_id: other.company_id, count: 1 }]);
 
     // A member elsewhere is not a guest: still taken.
     const third = { ...person("ana@acme.test"), role: "member" as const };

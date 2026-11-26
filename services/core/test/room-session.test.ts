@@ -54,6 +54,7 @@ describe("whose sentence it is", () => {
     const room = new RoomMeeting({
       companyId: "c",
       roomId: "r",
+      roomName: "Atlantic",
       meetingId: "m",
       profile: "team",
     });
@@ -68,13 +69,38 @@ describe("whose sentence it is", () => {
         on_ignis: true,
       },
       invitees: new Set(["ana@acme.test"]),
+      places: ["Atlantic"],
       own: (heard) => got.push(heard.line.segment_id),
       context: () => {
         throw new Error("nobody else spoke");
       },
       changed: () => {},
     });
+    // Only a calendar event that names the room says who was invited (D-060).
     expect(room.invitees()).toEqual(new Set(["ana@acme.test"]));
+    const unnamed = new RoomMeeting({
+      companyId: "c",
+      roomId: "r",
+      roomName: "Pacific",
+      meetingId: "m",
+      profile: "team",
+    });
+    unnamed.listen({
+      session_id: "phone",
+      participant: {
+        user_id: "ana",
+        display_name: "Ana",
+        native_language: "pt-BR",
+        learning_language: "en",
+        on_ignis: true,
+      },
+      invitees: new Set(["ana@acme.test"]),
+      places: ["Atlantic"],
+      own: () => {},
+      context: () => {},
+      changed: () => {},
+    });
+    expect(unnamed.invitees()).toEqual(new Set());
     const voice = (angle: number) => {
       room.seats.quiet();
       for (let i = 0; i < 3; i++) room.seats.hear(angle, 0.6, performance.now());

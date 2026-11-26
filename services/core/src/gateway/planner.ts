@@ -30,6 +30,8 @@ export interface Plan extends SessionPack {
     /** Null when its row could not be written. */
     meeting_id: string | null;
     invitees: ReadonlySet<string>;
+    /** What the event names as its rooms and places. */
+    places: readonly string[];
   } | null;
   /** The approved terms, to count which were said. */
   terms: { term_id: string; normalized: string }[];
@@ -142,7 +144,7 @@ export function createPlanner({ storage, calendar, log, extra, meetings }: Plann
             failed("meeting_unrecorded", session_id)(error);
             return null;
           }));
-      meeting = { key, meeting_id, invitees };
+      meeting = { key, meeting_id, invitees, places: event.places ?? [] };
     }
     const compiled = compilePack({
       company_id,

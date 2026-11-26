@@ -299,6 +299,16 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     expect(await rows("voiceprints", people.ana as Scope)).toHaveLength(0);
   });
 
+  it("matches nobody whose consent is to an earlier text", async () => {
+    await enrolled("gil", 1000);
+    const scope = people.gil as Scope;
+    const found = (version: string) =>
+      storage.forVoice(scope).candidates([scope.user_id], [], version);
+    expect(await found(VOICE_CONSENT_VERSION)).toHaveLength(1);
+    expect(await found("a later text")).toEqual([]);
+    await storage.forVoice(scope).forget();
+  });
+
   /** 2 s of a tone as the recogniser gets it. */
   const pcm = (hz: number) => {
     const samples = Int16Array.from({ length: 32_000 }, (_, i) =>
@@ -337,6 +347,7 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
         start,
         end: start + 3_600_000,
         title: "Sync",
+        places: ["sala  (8)"],
         invitees: addresses.map((email, i) => ({ email, declined: false, self: i === 0 })),
         owner_declined: false,
       },

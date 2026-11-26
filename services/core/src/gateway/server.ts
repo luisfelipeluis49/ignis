@@ -312,8 +312,10 @@ export function createGateway(options: GatewayOptions) {
     id: string,
     authorization = request.headers.get("authorization"),
   ) {
-    const caller = await identify(request, authorization, true);
-    if (typeof caller !== "number") {
+    // Which kind of token it is says who is asking: a device's has no signature part.
+    if (!deviceBearer(authorization)) {
+      const caller = await identify(request, authorization, true);
+      if (typeof caller === "number") return caller;
       // A guest (D-054) reaches their own enrolment session and nothing else.
       if (caller.account.role === "guest") {
         const own = sessions.find(id, caller.identity);
@@ -322,7 +324,6 @@ export function createGateway(options: GatewayOptions) {
       const session = sessions.find(id, caller.identity);
       return { session, identity: caller.identity, account: caller.account };
     }
-    if (caller !== 401) return caller;
     const device = await identifyDevice(request);
     if (typeof device === "number") return device;
     const found = sessions.find(id, device.identity);
@@ -357,6 +358,7 @@ export function createGateway(options: GatewayOptions) {
     const room = new RoomMeeting({
       companyId: company_id,
       roomId: room_id,
+      roomName: settings.name,
       meetingId: meeting_id,
       profile,
       interpreterAllowed: settings.interpreter_allowed,
@@ -407,8 +409,8 @@ export function createGateway(options: GatewayOptions) {
       method: "POST",
       pattern: "/v1/sessions",
       handle: async (request, _id, body) => {
+        if (deviceBearer(request.headers.get("authorization"))) return startRoom(request, body);
         const caller = await identify(request);
-        if (caller === 401) return startRoom(request, body);
         if (typeof caller === "number") return fail(caller);
         const { identity } = caller;
         // The body is empty: mode and profile come in session.start.
@@ -558,6 +560,7 @@ export function createGateway(options: GatewayOptions) {
     const terms = termRoutes(slow.storage);
     const me = meRoutes(slow.storage, options.pageSize);
     const company = companyRoutes(slow.storage, {
+      log,
       deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
       limiter: options.limiter ?? memoryRateLimiter(),
       signingKey,

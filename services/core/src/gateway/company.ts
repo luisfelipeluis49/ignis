@@ -1,6 +1,6 @@
 // A person's own profile (D-036) and the company's members and settings (D-037, D-043). Whose
 // company it is comes from the token. The admin routes are refused here to anyone else, and by the
-// database again. Nothing here is logged: names and addresses are in the bodies.
+// database again. Nothing of the bodies is logged: names and addresses are in the bodies.
 import {
   type CompanySettings,
   type GuestCreateRequest,
@@ -15,6 +15,7 @@ import {
   validateMeUpdateRequest,
 } from "@ignis/contracts";
 import { isUuid } from "../ids.ts";
+import type { Log } from "../log.ts";
 import { type Account, newUuid, type Storage, StorageError } from "../storage/index.ts";
 import type { Caller } from "./auth.ts";
 import { type RateLimiter, rateKey } from "./ratelimit.ts";
@@ -76,6 +77,7 @@ export interface CompanyHooks {
   deactivated(company_id: string, user_id: string): void;
   limiter: RateLimiter;
   signingKey: string;
+  log: Log;
 }
 
 export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
@@ -113,7 +115,11 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
         if (member.role === "guest") return refusal(422);
         if (!/^[^\s@]+@[^\s@]+$/.test(member.email.trim()) || !member.display_name.trim())
           return refusal(422);
-        return { body: await of(caller).addMember(member), status: 201 };
+        const { company_id, user_id } = caller.identity;
+        // Ids and a count only, and nothing of it in the reply (D-066).
+        const released = (count: number) =>
+          hooks.log("guests_released", { company_id, user_id, count });
+        return { body: await of(caller).addMember(member, released), status: 201 };
       }),
 
     /** Any member, any email domain (D-054). The route admits no guest. */

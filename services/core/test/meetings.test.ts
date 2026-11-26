@@ -103,6 +103,45 @@ describe("the calendar readers", () => {
     expect(found[0]?.invitees.some((i) => i.self)).toBe(false);
     const owned = parseEvents("microsoft", answer, "ben@acme.test")[0]?.invitees;
     expect(owned?.filter((i) => i.self).map((i) => i.email)).toEqual(["ben@acme.test"]);
+    const booked = parseEvents("google", {
+      items: [
+        {
+          iCalUID: "r@google.com",
+          start: { dateTime: "2026-11-26T13:00:00Z" },
+          end: { dateTime: "2026-11-26T14:00:00Z" },
+          location: "Atlantic, 2nd floor",
+          attendees: [
+            { email: "r@resource.test", resource: true, displayName: "HQ-Pacific (8)" },
+            {
+              email: "s@resource.test",
+              resource: true,
+              displayName: "Indian",
+              responseStatus: "declined",
+            },
+          ],
+        },
+      ],
+    });
+    expect(booked[0]?.places).toEqual(["Atlantic", "2nd floor", "HQ-Pacific (8)"]);
+    const at = { dateTime: "2026-11-26T13:00:00", timeZone: "UTC" };
+    const resource = (name: string, response: string) => ({
+      type: "resource",
+      emailAddress: { address: `${name}@resource.test`, name },
+      status: { response },
+    });
+    const [graph] = parseEvents("microsoft", {
+      value: [
+        {
+          iCalUId: "m",
+          start: at,
+          end: { ...at, dateTime: "2026-11-26T14:00:00" },
+          location: { displayName: "Atlantic; Pacific" },
+          locations: [{ displayName: "Arctic" }],
+          attendees: [resource("Indian", "accepted"), resource("Southern", "declined")],
+        },
+      ],
+    });
+    expect(graph?.places).toEqual(["Atlantic", "Pacific", "Arctic", "Indian"]);
   });
 
   it("asks through the integration service's proxy", async () => {
@@ -329,7 +368,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       name,
       plan: "team",
       region: "sa-east-1",
-      domains: [`${name}.test`, "acme.test"],
+      domains: [`${name}.test`],
       admin: {
         email: `boss@${name}.test`,
         display_name: "boss",

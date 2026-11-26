@@ -39,8 +39,7 @@ const company = (name: string, plan: "team" | "enterprise" = "enterprise") =>
     name,
     plan,
     region: "sa-east-1",
-    // person() is at acme.test, whichever the company.
-    domains: [`${name}.test`, "acme.test"],
+    domains: [`${name}.test`],
     admin: {
       email: `Boss@${name}.test`,
       display_name: "Boss",
@@ -131,10 +130,10 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
   });
 
   it("keeps an email to one company", async () => {
-    for (const scope of [boss, other])
-      await expect(repo(scope).addMember(person("ANA"))).rejects.toMatchObject({
-        code: "email_taken",
-      });
+    await expect(repo(boss).addMember(person("ANA"))).rejects.toMatchObject({
+      code: "email_taken",
+    });
+    await expect(addMember(urlFor(database), other.company_id, person("ANA"))).rejects.toThrow();
   });
 
   it("holds the application to the company's domains, and not the operator (D-047)", async () => {
@@ -169,6 +168,51 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
       email: "con@contractor.test",
       status: "deactivated",
     });
+  });
+
+  it("keeps a domain to one company, and takes no public mail domain (D-047)", async () => {
+    const make = (name: string, domains: string[]) =>
+      createCompany(urlFor(database), {
+        name,
+        plan: "team",
+        region: "sa-east-1",
+        domains,
+        admin: { ...person("root"), email: `root-${name}@${domains[0]}` },
+      });
+    await expect(make("copy", ["copy.test", "Acme.test"])).rejects.toMatchObject({
+      code: "domain_taken",
+    });
+    await expect(make("mail", ["mail.test", "Gmail.com"])).rejects.toMatchObject({
+      code: "public_domain",
+    });
+    // In the database too, whoever writes it.
+    await expect(
+      query(
+        urlFor(database),
+        `UPDATE companies SET email_domains = '{acme.test}' WHERE id = '${other.company_id}'`,
+      ),
+    ).rejects.toMatchObject({ constraint: "company_domains_pkey" });
+  });
+
+  it("removes public and shared domains that were stored before, from every holder", async () => {
+    const old = `${database}_shared`;
+    await query(adminUrl as string, `CREATE DATABASE ${old}`);
+    try {
+      await migrate(urlFor(old), { until: "0013_forgetting.sql" });
+      await query(
+        urlFor(old),
+        `INSERT INTO companies (id, name, plan, region, email_domains) VALUES
+           ('${newUuid()}', 'a', 'team', 'sa-east-1', '{a.test,both.test,gmail.com}'),
+           ('${newUuid()}', 'b', 'team', 'sa-east-1', '{b.test,both.test}')`,
+      );
+      await migrate(urlFor(old));
+      const kept = await query(urlFor(old), "SELECT email_domains FROM companies ORDER BY name");
+      expect(kept.rows).toEqual([{ email_domains: ["a.test"] }, { email_domains: ["b.test"] }]);
+      const rows = await query(urlFor(old), "SELECT domain FROM company_domains ORDER BY domain");
+      expect(rows.rows).toEqual([{ domain: "a.test" }, { domain: "b.test" }]);
+    } finally {
+      await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
+    }
   });
 
   it("makes no company whose first admin is outside its domains", async () => {
@@ -485,11 +529,12 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     await storage.purgeExpired();
     expect((await query(urlFor(database), "SELECT 1 FROM sign_in_tokens")).rowCount).toBe(0);
 
-    const added = await repo(other).addMember(person("gone"));
-    const theirs = (await storage.signIn.issueSignIn("gone@acme.test"))?.token as string;
+    const gone = { ...person("gone"), email: "gone@globex.test" };
+    const added = await repo(other).addMember(gone);
+    const theirs = (await storage.signIn.issueSignIn("gone@globex.test"))?.token as string;
     await repo(other).updateMember(added.user_id, { status: "deactivated" });
     expect(await storage.signIn.exchangeSignIn(theirs)).toBeNull();
-    expect(await storage.signIn.issueSignIn("gone@acme.test")).toBeNull();
+    expect(await storage.signIn.issueSignIn("gone@globex.test")).toBeNull();
     expect(await repo(other).colleagues([added.user_id])).toEqual([]);
   });
 
@@ -522,6 +567,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0011_guests.sql",
         "0012_voice.sql",
         "0013_forgetting.sql",
+        "0014_gate_m7.sql",
       ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
@@ -566,6 +612,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0011_guests.sql",
         "0012_voice.sql",
         "0013_forgetting.sql",
+        "0014_gate_m7.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);

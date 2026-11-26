@@ -260,7 +260,7 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
       name,
       plan,
       region: "sa-east-1",
-      domains: [`${name}.test`, "glossary.test"],
+      domains: [`${name}.test`],
       admin: {
         email: `boss@${name}.test`,
         display_name: `Boss of ${name}`,
@@ -269,9 +269,9 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
       },
     });
 
-  async function member(of: Scope, name: string): Promise<Scope> {
+  async function member(of: Scope, name: string, domain = "acme.test"): Promise<Scope> {
     const added = await storage.forCompany(of).addMember({
-      email: `${name}@glossary.test`,
+      email: `${name}@${domain}`,
       display_name: name,
       role: "member",
       native_language: "pt-BR",
@@ -454,8 +454,8 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
     expect((await call("POST", "/v1/integrations/zoom/connect", acme)).status).toBe(404);
     expect((await call("POST", "/v1/me/integrations/slack/connect", acme)).status).toBe(404);
 
-    const bia = await member(globex, "bia");
-    const caio = await member(globex, "caio");
+    const bia = await member(globex, "bia", "globex.test");
+    const caio = await member(globex, "caio", "globex.test");
     expect((await call("POST", "/v1/me/integrations/microsoft/connect", bia)).status).toBe(200);
     expect(port.connects.at(-1)).toMatchObject({ user_id: bia.user_id, provider: "microsoft" });
     expect((await webhook(granted("conn-bia"))).status).toBe(204);
