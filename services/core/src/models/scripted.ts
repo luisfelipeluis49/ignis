@@ -26,11 +26,13 @@ import { BaseModel, type CardOptions } from "./base.ts";
 import { NO_INTERVENTION, parseReport } from "./tasks.ts";
 import type {
   ExplainRequest,
+  ExtractedTerm,
   JudgeRequest,
   JudgeResult,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
+  TermExtractionRequest,
 } from "./types.ts";
 
 export interface ScriptedCorrection {
@@ -53,6 +55,8 @@ export interface ScriptEntry {
   explain?: Scripted<{ meaning: string; plain: string }>;
   report?: Scripted<ScriptedCorrection>;
   practice?: { answer: string; delay_ms?: number };
+  /** Terms found in a message with this text. */
+  terms?: ExtractedTerm[];
 }
 
 export type ScriptedCall =
@@ -60,6 +64,7 @@ export type ScriptedCall =
   | { task: "explain"; request: ExplainRequest; deadlineMs: number }
   | { task: "suggest"; request: SuggestRequest }
   | { task: "report"; request: ReportRequest }
+  | { task: "terms"; request: TermExtractionRequest }
   | { task: "practice"; request: PracticeRequest };
 
 export interface ScriptedOptions extends CardOptions {
@@ -147,6 +152,11 @@ export class ScriptedModel extends BaseModel {
       focus_next: found.map((f) => f.answer.focus_next).find(Boolean) ?? "",
     };
     return parseReport(JSON.stringify(answer), req)?.value ?? null;
+  }
+
+  async extractTerms(req: TermExtractionRequest): Promise<ExtractedTerm[] | null> {
+    this.calls.push({ task: "terms", request: req });
+    return req.messages.flatMap((message) => this.#entries.get(key(message))?.terms ?? []);
   }
 
   async *practiceTurn(req: PracticeRequest, signal: AbortSignal): AsyncGenerator<string> {

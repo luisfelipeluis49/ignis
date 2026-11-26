@@ -26,8 +26,8 @@ export interface SignInOptions {
   /** Null: there is no sender, and no link is made. */
   email: EmailPort | null;
   /**
-   * The web app's sign-in address, never taken from a request. Its origin alone may call these two
-   * routes from a browser. Empty when not configured, which is only without a sender.
+   * The web app's sign-in address, never taken from a request. Its origin alone may call the
+   * web app's routes from a browser. Empty when not configured, which is only without a sender.
    */
   url: string;
   limiter: RateLimiter;
@@ -87,8 +87,16 @@ export function webAppCors(url: string, origin: string | null): Record<string, s
   return { "access-control-allow-origin": origin, vary: "origin" };
 }
 
+// Not the integration service's webhook, the stream, session creation (the web app captures no
+// audio), health or the dev routes.
+const WEB_APP_PATH =
+  /^\/v1\/(auth\/magic-link(\/exchange)?|me(\/.*)?|company\/.+|integrations(\/(?!webhook$).*)?|sessions\/[^/]+\/stop)$/;
+
+/** The routes the web app calls from a browser. */
+export const webAppPath = (path: string): boolean => WEB_APP_PATH.test(path);
+
 export const PREFLIGHT = {
-  "access-control-allow-methods": "POST",
-  "access-control-allow-headers": "content-type",
+  "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE",
+  "access-control-allow-headers": "authorization, content-type",
   "access-control-max-age": "600",
 };

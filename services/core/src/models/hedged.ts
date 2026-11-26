@@ -20,17 +20,21 @@ import {
   parseJudge,
   parseReport,
   parseSuggest,
+  parseTerms,
   practiceStream,
   reportCompletion,
   suggestCompletion,
+  termsCompletion,
 } from "./tasks.ts";
 import type {
   ExplainRequest,
+  ExtractedTerm,
   JudgeRequest,
   JudgeResult,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
+  TermExtractionRequest,
 } from "./types.ts";
 
 export interface HedgedOptions extends CardOptions {
@@ -106,6 +110,13 @@ export class HedgedModel extends BaseModel {
       { session_id: req.session_id },
       budget,
     );
+    return answer?.value ?? null;
+  }
+
+  // In the background, like the report, and with its limits.
+  async extractTerms(req: TermExtractionRequest): Promise<ExtractedTerm[] | null> {
+    const budget = this.#reportTimeoutMs;
+    const answer = await this.#race(termsCompletion(req), parseTerms, budget, {}, budget);
     return answer?.value ?? null;
   }
 

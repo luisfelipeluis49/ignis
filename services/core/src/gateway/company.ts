@@ -39,12 +39,24 @@ function refused(error: unknown): Reply {
       return refusal(409, "last_admin", "a company keeps at least one active admin");
     case "email_taken":
       return refusal(409, "email_taken", "the email is already in use");
+    case "term_exists":
+      return refusal(409, "term_exists", "the glossary already has these words in this language");
     case "invalid_retention":
       return refusal(422);
     case "invalid_id":
       return refusal(400);
     default:
       throw error;
+  }
+}
+
+/** The work of an admin's route: anyone else is refused, and storage's refusals become replies. */
+export async function adminOnly(caller: Caller, work: () => Promise<Reply>): Promise<Reply> {
+  if (caller.account.role !== "admin") return ADMINS_ONLY;
+  try {
+    return await work();
+  } catch (error) {
+    return refused(error);
   }
 }
 
@@ -55,15 +67,6 @@ export interface CompanyHooks {
 
 export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
   const of = ({ identity }: Caller) => storage.forCompany(identity);
-
-  async function admin(caller: Caller, work: () => Promise<Reply>): Promise<Reply> {
-    if (caller.account.role !== "admin") return ADMINS_ONLY;
-    try {
-      return await work();
-    } catch (error) {
-      return refused(error);
-    }
-  }
 
   return {
     me: async (caller: Caller): Promise<Reply> => ({ body: profile(caller.account) }),
@@ -77,12 +80,12 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
     },
 
     members: (caller: Caller, query: URLSearchParams) =>
-      admin(caller, async () => ({
+      adminOnly(caller, async () => ({
         body: await of(caller).members({ cursor: query.get("cursor") }),
       })),
 
     addMember: (caller: Caller, body: unknown) =>
-      admin(caller, async () => {
+      adminOnly(caller, async () => {
         if (!validateMemberCreateRequest(body)) return refusal(422);
         const member = body as MemberCreateRequest;
         if (!/^[^\s@]+@[^\s@]+$/.test(member.email.trim()) || !member.display_name.trim())
@@ -91,7 +94,7 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
       }),
 
     updateMember: (caller: Caller, id: string, body: unknown) =>
-      admin(caller, async () => {
+      adminOnly(caller, async () => {
         if (!validateMemberUpdateRequest(body)) return refusal(422);
         // Another company's person does not exist here.
         if (!isUuid(id)) return refusal(404);
@@ -104,10 +107,10 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
 
     // Reading too: the database lets every member read them, for the workers.
     settings: (caller: Caller) =>
-      admin(caller, async () => ({ body: await of(caller).settings() })),
+      adminOnly(caller, async () => ({ body: await of(caller).settings() })),
 
     saveSettings: (caller: Caller, body: unknown) =>
-      admin(caller, async () => {
+      adminOnly(caller, async () => {
         if (!validateCompanySettings(body)) return refusal(422);
         return { body: await of(caller).saveSettings(body as CompanySettings) };
       }),

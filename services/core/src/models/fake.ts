@@ -2,11 +2,13 @@
 import type { Card, ReportBody } from "@ignis/contracts";
 import type {
   ExplainRequest,
+  ExtractedTerm,
   JudgeResult,
   ModelPort,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
+  TermExtractionRequest,
   TranslateRequest,
 } from "./types.ts";
 
@@ -34,6 +36,9 @@ export class FakeModel implements ModelPort {
   }
   async report(_req: ReportRequest): Promise<ReportBody | null> {
     return null;
+  }
+  async extractTerms(_req: TermExtractionRequest): Promise<ExtractedTerm[] | null> {
+    return [];
   }
   async *practiceTurn(_req: PracticeRequest, _signal: AbortSignal): AsyncGenerator<string> {}
 }

@@ -49,6 +49,7 @@ export async function startGateway(
       | "practice"
       | "people"
       | "signIn"
+      | "integrations"
     >
   > = {},
 ) {
@@ -87,6 +88,7 @@ export async function startGateway(
   return {
     sessions: gateway.sessions,
     recheck: gateway.recheck,
+    integrationsSettled: gateway.integrationsSettled,
     clock,
     logs,
     base,

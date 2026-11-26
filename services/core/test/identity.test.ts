@@ -245,7 +245,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       expect(all).not.toContain(secret);
   });
 
-  it("lets the web app's origin, and no other, call the sign-in routes from a browser", async () => {
+  it("lets the web app's origin, and no other, call the web app's routes from a browser", async () => {
     const web = new URL(URL_OF_WEB_APP).origin;
     const send = (path: string, method: string, origin: string) =>
       fetch(`${gateway.base}${path}`, {
@@ -258,7 +258,9 @@ describe.skipIf(!enabled)("identity and administration", () => {
     const preflight = await send(path, "OPTIONS", web);
     expect(preflight.status).toBe(204);
     expect(allowed(preflight)).toBe(web);
-    expect(preflight.headers.get("access-control-allow-headers")).toBe("content-type");
+    const permitted = (name: string) => preflight.headers.get(`access-control-allow-${name}`);
+    expect(permitted("headers")).toBe("authorization, content-type");
+    expect(permitted("methods")).toContain("DELETE");
     // A refusal too, so that the web app can read it.
     const refusedToken = await send(path, "POST", web);
     expect(refusedToken.status).toBe(401);
@@ -266,7 +268,13 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect(allowed(await send("/v1/auth/magic-link", "OPTIONS", web))).toBe(web);
     expect(allowed(await send(path, "OPTIONS", "https://elsewhere.test"))).toBeNull();
     expect(allowed(await send(path, "POST", "https://elsewhere.test"))).toBeNull();
-    expect(allowed(await send("/v1/me", "GET", web))).toBeNull();
+    for (const of of ["/v1/me", "/v1/company/terms", "/v1/integrations", "/v1/me/integrations"])
+      expect(allowed(await send(of, "OPTIONS", web))).toBe(web);
+    expect(allowed(await send("/v1/me", "GET", web))).toBe(web);
+    expect(allowed(await send("/v1/me", "GET", "https://elsewhere.test"))).toBeNull();
+    // Not a browser's business.
+    for (const of of ["/v1/integrations/webhook", "/v1/sessions", "/v1/health"])
+      expect(allowed(await send(of, "OPTIONS", web))).toBeNull();
   });
 
   it("limits both sign-in requests per address, per token and per caller", async () => {

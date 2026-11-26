@@ -8,16 +8,19 @@ import type {
   ReportBody,
   ReportMistake,
   ReportSentence,
+  TermKind,
 } from "@ignis/contracts";
 import type { JudgeSignal } from "../intelligence/types.ts";
 import type { Completion, JsonSchema, Message, StreamRequest, Task } from "./provider.ts";
 import type {
   ExplainRequest,
+  ExtractedTerm,
   JudgeRequest,
   JudgeResult,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
+  TermExtractionRequest,
 } from "./types.ts";
 
 export const PROMPT_VERSIONS: Record<Task, number> = {
@@ -25,6 +28,7 @@ export const PROMPT_VERSIONS: Record<Task, number> = {
   explain: 1,
   suggest: 1,
   report: 1,
+  terms: 1,
 };
 
 function prompt(task: Task | "practice", version = PROMPT_VERSIONS[task as Task]): string {
@@ -37,6 +41,7 @@ const PROMPTS: Record<Task, string> = {
   explain: prompt("explain"),
   suggest: prompt("suggest"),
   report: prompt("report"),
+  terms: prompt("terms"),
 };
 
 export const PRACTICE_PROMPT_VERSION = 2;
@@ -83,6 +88,15 @@ const TOPICS = Object.keys({
   other: 0,
 } satisfies Record<MistakeTopic, 0>) as MistakeTopic[];
 
+const TERM_KIND_VALUES = Object.keys({
+  acronym: 0,
+  product: 0,
+  client: 0,
+  jargon: 0,
+  idiom: 0,
+  used_as_is: 0,
+} satisfies Record<TermKind, 0>) as TermKind[];
+
 const text = { type: "string" };
 const nullable = (schema: object) => ({ anyOf: [schema, { type: "null" }] });
 const arrayOf = (items: object) => ({ type: "array", items });
@@ -121,6 +135,18 @@ export const SCHEMAS: Record<Task, JsonSchema> = {
     ),
     went_well: arrayOf(text),
     focus_next: text,
+  }),
+  terms: object({
+    terms: arrayOf(
+      object({
+        surface: text,
+        language: oneOf(LANGUAGES),
+        kind: oneOf(TERM_KIND_VALUES),
+        meaning: text,
+        meaning_language: oneOf(LANGUAGES),
+        plain: nullable(text),
+      }),
+    ),
   }),
 };
 
@@ -195,6 +221,13 @@ export function reportCompletion(req: ReportRequest): Completion {
   const { learning_language, native_language } = req;
   const input = { learning_language, native_language, words_needed, sentences };
   return { ...completion("report", input), maxOutputTokens: REPORT_MAX_OUTPUT_TOKENS };
+}
+
+export const TERMS_MAX_OUTPUT_TOKENS = 4096;
+
+export function termsCompletion(req: TermExtractionRequest): Completion {
+  const request = completion("terms", { messages: req.messages });
+  return { ...request, maxOutputTokens: TERMS_MAX_OUTPUT_TOKENS };
 }
 
 // A turn of ours that the learner did not say. Their words cannot pass for one.
@@ -351,4 +384,22 @@ export function parseReport(raw: string, req: ReportRequest): Parsed<ReportBody>
   }
   const { words_needed } = req;
   return { value: { my_sentences, mistakes, words_needed, went_well: well, focus_next: focus } };
+}
+
+/** A malformed entry is left out: a missing proposal says nothing false. */
+export function parseTerms(raw: string): Parsed<ExtractedTerm[]> {
+  const found = json(raw)?.terms;
+  if (!Array.isArray(found)) return null;
+  const value = found.flatMap((item) => {
+    const fields = entry(item);
+    const surface = filled(fields.surface);
+    const language = member(LANGUAGES, fields.language);
+    const kind = member(TERM_KIND_VALUES, fields.kind);
+    const meaning = filled(fields.meaning);
+    const meaning_language = member(LANGUAGES, fields.meaning_language);
+    if (!surface || !language || !kind || !meaning || !meaning_language) return [];
+    const plain = filled(fields.plain);
+    return [{ surface, language, kind, meaning, meaning_language, plain }];
+  });
+  return { value };
 }

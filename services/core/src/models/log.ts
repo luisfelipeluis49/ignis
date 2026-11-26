@@ -2,7 +2,7 @@
 // (AGENTS.md 17.6). The same line shape as ../log.ts, whose field list has no room for these.
 
 export interface ModelLogFields {
-  task?: "judge" | "explain" | "suggest" | "report" | "practice";
+  task?: "judge" | "explain" | "suggest" | "report" | "terms" | "practice";
   vendor?: string | undefined;
   model?: string | undefined;
   role?: "primary" | "fallback";

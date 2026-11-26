@@ -1,7 +1,7 @@
 // One request to one vendor. The vendor adapters implement this; hedged.ts turns one or two of
 // them into a ModelPort.
 
-export type Task = "judge" | "explain" | "suggest" | "report";
+export type Task = "judge" | "explain" | "suggest" | "report" | "terms";
 
 export interface JsonSchema {
   type: "object";
