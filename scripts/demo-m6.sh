@@ -35,7 +35,7 @@ DATABASE_URL="$owner" scripts/migrate.sh --dev-login >/dev/null
 
 echo "== demo: the operator creates a company"
 export IGNIS_DEMO_ADMIN=admin@demo.invalid
-DATABASE_URL="$owner" scripts/create-company.sh --name "Demo" --plan team \
+DATABASE_URL="$owner" scripts/create-company.sh --name "Demo" --plan team --domain demo.invalid \
   --email "$IGNIS_DEMO_ADMIN" --admin-name "Admin"
 
 echo "== demo: the meeting"

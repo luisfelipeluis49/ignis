@@ -260,6 +260,7 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
       name,
       plan,
       region: "sa-east-1",
+      domains: [`${name}.test`, "glossary.test"],
       admin: {
         email: `boss@${name}.test`,
         display_name: `Boss of ${name}`,

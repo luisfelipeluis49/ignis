@@ -84,6 +84,7 @@
   "tooLarge": "O arquivo tem mais de 256 KB.",
   "error_admins_only": "Só um administrador da empresa pode fazer isso.",
   "error_last_admin": "A empresa mantém pelo menos um administrador ativo.",
+  "error_domain_not_allowed": "Esse endereço não é de um domínio de e-mail da sua empresa. Para um prestador de serviço ou outro endereço, peça à equipe da Ignis.",
   "error_email_taken": "Esse e-mail já está em uso.",
   "error_term_exists": "O glossário já tem esse termo nesse idioma.",
   "error_enterprise_only": "Uma agenda compartilhada da equipe exige o plano Enterprise.",

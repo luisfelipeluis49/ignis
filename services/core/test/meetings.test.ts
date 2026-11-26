@@ -329,6 +329,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       name,
       plan: "team",
       region: "sa-east-1",
+      domains: [`${name}.test`, "acme.test"],
       admin: {
         email: `boss@${name}.test`,
         display_name: "boss",

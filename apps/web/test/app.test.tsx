@@ -221,6 +221,10 @@ describe("administration", () => {
     expect(text()).toContain("already in use");
     expect(text()).not.toContain("server words");
 
+    replies["POST /company/members"] = [422, { code: "domain_not_allowed", message: "refused" }];
+    await click('[data-form="member"] button[type="submit"]');
+    expect(text()).toContain("not on one of your company's email domains");
+
     replies["PATCH /company/members/u2"] = [200, { ...row, role: "admin" }];
     await act(async () => {
       const select = get<HTMLSelectElement>('[data-testid="member"] select');

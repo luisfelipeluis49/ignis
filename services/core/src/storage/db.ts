@@ -20,6 +20,7 @@ export class StorageError extends Error {
     | "unsafe_role"
     | "forbidden"
     | "email_taken"
+    | "domain_not_allowed"
     | "term_exists"
     | "last_admin";
   constructor(code: StorageError["code"], message: string) {
