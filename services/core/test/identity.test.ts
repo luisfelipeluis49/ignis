@@ -46,7 +46,7 @@ const suffix = newUuid().replaceAll("-", "").slice(-12);
 const database = `ignis_test_id_${suffix}`;
 const login = `ignis_test_id_app_${suffix}`;
 const PASSWORD = "ignis_test_only";
-const URL_OF_PAGE = "http://127.0.0.1:1/sign-in";
+const URL_OF_WEB_APP = "https://app.ignis.test/sign-in";
 
 function urlFor(db: string, user?: string): string {
   const url = new URL(adminUrl as string);
@@ -112,7 +112,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       slow: { storage, queue },
       signIn: {
         email: email ? { send: async (message) => void mail.push(message) } : null,
-        url: URL_OF_PAGE,
+        url: URL_OF_WEB_APP,
         limiter: memoryRateLimiter(),
       },
     });
@@ -225,7 +225,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
     const code = codeIn(sent);
     expect(Buffer.from(code, "base64url").length).toBe(32);
     expect(sent.to).toBe(ana.email);
-    expect(sent.text).toContain(`${URL_OF_PAGE}#token=${code}\n`);
+    expect(sent.text).toContain(`${URL_OF_WEB_APP}#token=${code}\n`);
     expect(sent.text).toContain(`\n${code}\n`);
 
     const signed = await exchange(code);
@@ -241,17 +241,32 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect(validateMe(me.body)).toBe(true);
 
     const all = gateway.logs.join("");
-    for (const secret of [code, signed.body.token, ana.email, "nobody@acme.test", URL_OF_PAGE])
+    for (const secret of [code, signed.body.token, ana.email, "nobody@acme.test", URL_OF_WEB_APP])
       expect(all).not.toContain(secret);
   });
 
-  it("serves a page that exchanges only on a click", async () => {
-    const page = await gateway.call<string>("GET", "/sign-in", null);
-    expect(page.status).toBe(200);
-    expect(page.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(page.headers.get("cache-control")).toBe("no-store");
-    expect(page.headers.get("content-security-policy")).toContain("script-src 'sha256-");
-    expect(page.body).toContain('button.addEventListener("click"');
+  it("lets the web app's origin, and no other, call the sign-in routes from a browser", async () => {
+    const web = new URL(URL_OF_WEB_APP).origin;
+    const send = (path: string, method: string, origin: string) =>
+      fetch(`${gateway.base}${path}`, {
+        method,
+        headers: { origin, "content-type": "application/json", "x-forwarded-for": newUuid() },
+        ...(method === "POST" ? { body: '{"token":"x"}' } : {}),
+      });
+    const allowed = (response: Response) => response.headers.get("access-control-allow-origin");
+    const path = "/v1/auth/magic-link/exchange";
+    const preflight = await send(path, "OPTIONS", web);
+    expect(preflight.status).toBe(204);
+    expect(allowed(preflight)).toBe(web);
+    expect(preflight.headers.get("access-control-allow-headers")).toBe("content-type");
+    // A refusal too, so that the web app can read it.
+    const refusedToken = await send(path, "POST", web);
+    expect(refusedToken.status).toBe(401);
+    expect(allowed(refusedToken)).toBe(web);
+    expect(allowed(await send("/v1/auth/magic-link", "OPTIONS", web))).toBe(web);
+    expect(allowed(await send(path, "OPTIONS", "https://elsewhere.test"))).toBeNull();
+    expect(allowed(await send(path, "POST", "https://elsewhere.test"))).toBeNull();
+    expect(allowed(await send("/v1/me", "GET", web))).toBeNull();
   });
 
   it("limits both sign-in requests per address, per token and per caller", async () => {
@@ -496,7 +511,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
           REDIS_URL: redisUrl as string,
           SESSION_SIGNING_KEY: KEY,
           IGNIS_DEV_MAIL_FILE: file,
-          IGNIS_SIGN_IN_URL: URL_OF_PAGE,
+          IGNIS_SIGN_IN_URL: URL_OF_WEB_APP,
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -537,7 +552,6 @@ describe.skipIf(!enabled)("identity and administration", () => {
       const code = codeIn(sent as Email);
       const signed = await post("/v1/auth/magic-link/exchange", JSON.stringify({ token: code }));
       const { token } = (await signed.json()) as { token: string };
-      expect((await fetch(`${base}/sign-in?token=${code}`)).status).toBe(200);
 
       const created = (await (await post("/v1/sessions", "", token)).json()) as {
         stream_url: string;
@@ -560,7 +574,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       expect(all).toContain('"stopped"');
       expect(all).toContain('"bad_packet"');
       expect(all).not.toContain("libopus");
-      for (const secret of [SENTINEL, code, token, pat.email, URL_OF_PAGE])
+      for (const secret of [SENTINEL, code, token, pat.email, URL_OF_WEB_APP])
         expect(all).not.toContain(secret);
     } finally {
       child.kill();

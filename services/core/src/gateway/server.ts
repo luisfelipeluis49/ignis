@@ -30,7 +30,7 @@ import {
   type SessionLimits,
   Sessions,
 } from "./sessions.ts";
-import { type SignInOptions, signInPage, signInRoutes } from "./signin.ts";
+import { PREFLIGHT, type SignInOptions, signInRoutes, webAppCors } from "./signin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** Bun's own limit answers without our error body, so it is only the backstop. */
@@ -365,8 +365,6 @@ export function createGateway(options: GatewayOptions) {
           return Response.json(result, { headers: { "cache-control": "no-store" } });
         },
       },
-      // Outside /v1: a page, not part of the API.
-      { method: "GET", pattern: "/sign-in", handle: () => signInPage() },
     );
   }
 
@@ -415,6 +413,13 @@ export function createGateway(options: GatewayOptions) {
       route("GET", "/v1/company/settings", (who) => company.settings(who)),
       route("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
     );
+  }
+
+  /** The web app lives on another origin: it may call the two sign-in routes, and only them. */
+  function cors(request: Request, path: string): Record<string, string> {
+    if (!signIn || !options.signIn) return {};
+    if (path !== "/v1/auth/magic-link" && path !== "/v1/auth/magic-link/exchange") return {};
+    return webAppCors(options.signIn.url, request.headers.get("origin"));
   }
 
   async function respond(
@@ -474,7 +479,12 @@ export function createGateway(options: GatewayOptions) {
           // Behind the load balancer the last address of the list is the one it saw.
           const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
           const ip = forwarded || server.requestIP(request)?.address || "unknown";
-          return respond(request, path, query, ip);
+          const allowed = cors(request, path);
+          if (request.method === "OPTIONS" && allowed.vary)
+            return new Response(null, { status: 204, headers: { ...allowed, ...PREFLIGHT } });
+          const response = await respond(request, path, query, ip);
+          for (const [name, value] of Object.entries(allowed)) response.headers.set(name, value);
+          return response;
         }
         if (path !== "/v1/stream") return refuse(404);
         const caller = await identify(request);

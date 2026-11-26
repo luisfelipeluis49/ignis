@@ -1,8 +1,7 @@
-// Magic-link sign-in (D-036): the two requests without a bearer token, and the page the emailed
-// link opens. Nothing here logs an address, a link or a token. The reply to a request for a link
+// Magic-link sign-in (D-036): the two requests without a bearer token. The emailed link opens the
+// web app, which asks for a click before it exchanges the token. Nothing here logs an address, a link or a token. The reply to a request for a link
 // is given before the address is looked up, so that neither it nor its timing says whether anybody
 // has that address.
-import { createHash } from "node:crypto";
 import {
   type MagicLinkExchangeRequest,
   type MagicLinkRequest,
@@ -26,7 +25,10 @@ const MAX_EMAIL = 254;
 export interface SignInOptions {
   /** Null: there is no sender, and no link is made. */
   email: EmailPort | null;
-  /** The address of the page below, as people reach it. Never taken from a request. */
+  /**
+   * The web app's sign-in address, never taken from a request. Its origin alone may call these two
+   * routes from a browser. Empty when not configured, which is only without a sender.
+   */
   url: string;
   limiter: RateLimiter;
 }
@@ -79,65 +81,14 @@ export function signInRoutes(
   };
 }
 
-// The page of the emailed link. A mail scanner that opens it uses nothing up: the exchange needs
-// the click. Not part of the HTTP API of 13.5.
-const SCRIPT = `
-const token = new URLSearchParams(location.hash.slice(1)).get("token");
-history.replaceState(null, "", location.pathname);
-const button = document.getElementById("go");
-const status = document.getElementById("status");
-const result = document.getElementById("result");
-if (!token) { button.disabled = true; status.textContent = "This link is not complete."; }
-button.addEventListener("click", async () => {
-  button.disabled = true;
-  const response = await fetch("/v1/auth/magic-link/exchange", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token }),
-  }).catch(() => null);
-  if (!response || !response.ok) {
-    status.textContent = "This link does not work. Ask for a new one.";
-    return;
-  }
-  result.value = (await response.json()).token;
-  result.hidden = false;
-  status.textContent = "Signed in. Your session token, to paste into the app:";
-});
-`;
+/** The CORS headers for a request of `origin`: none unless it is the web app's own. */
+export function webAppCors(url: string, origin: string | null): Record<string, string> {
+  if (!url || origin !== new URL(url).origin) return {};
+  return { "access-control-allow-origin": origin, vary: "origin" };
+}
 
-const PAGE = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in to Ignis</title>
-</head>
-<body>
-<h1>Sign in to Ignis</h1>
-<button id="go" type="button">Sign in</button>
-<p id="status" role="status"></p>
-<textarea id="result" rows="6" cols="40" readonly hidden aria-label="Session token"></textarea>
-<script>${SCRIPT}</script>
-</body>
-</html>
-`;
-
-const POLICY = [
-  "default-src 'none'",
-  `script-src 'sha256-${createHash("sha256").update(SCRIPT).digest("base64")}'`,
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-].join("; ");
-
-export const signInPage = (): Response =>
-  new Response(PAGE, {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "referrer-policy": "no-referrer",
-      "x-content-type-options": "nosniff",
-      "content-security-policy": POLICY,
-    },
-  });
+export const PREFLIGHT = {
+  "access-control-allow-methods": "POST",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "600",
+};

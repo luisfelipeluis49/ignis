@@ -51,7 +51,8 @@ export IGNIS_TTS_ENGINE=fake
 # Sign-in links: no mail is sent. They are appended to this file, never to a log; reset.sh deletes
 # it with the rest.
 export IGNIS_DEV_MAIL_FILE="$state/mail.jsonl"
-export IGNIS_SIGN_IN_URL="http://127.0.0.1:$PORT/sign-in"
+# The web app's sign-in page (T6 builds it).
+export IGNIS_SIGN_IN_URL="${IGNIS_SIGN_IN_URL:-http://localhost:5173/sign-in}"
 SESSION_SIGNING_KEY="$(<"$state/signing-key")"
 export SESSION_SIGNING_KEY
 

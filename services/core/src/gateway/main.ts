@@ -44,11 +44,15 @@ function config() {
     const practiceUrl = process.env.IGNIS_PRACTICE_URL || undefined;
     if (practiceUrl && !/^wss?:\/\/[A-Za-z0-9.:[\]-]+$/.test(practiceUrl))
       throw new ConfigError("IGNIS_PRACTICE_URL must be ws://host[:port] or wss://host[:port]");
-    // IGNIS_SIGN_IN_URL: this gateway's /sign-in as people reach it, for the emailed link. Never
+    // IGNIS_SIGN_IN_URL: the web app's sign-in address, for the emailed link and for CORS. Never
     // taken from a request. Without a sender (createEmail) sign-in answers 503.
-    const url = process.env.IGNIS_SIGN_IN_URL || `http://127.0.0.1:${loaded.port}/sign-in`;
-    if (!/^https?:\/\/[A-Za-z0-9.:[\]-]+\/sign-in$/.test(url))
-      throw new ConfigError("IGNIS_SIGN_IN_URL must be http(s)://host[:port]/sign-in");
+    const url =
+      process.env.IGNIS_SIGN_IN_URL ||
+      (loaded.env === "dev" ? "http://localhost:5173/sign-in" : "");
+    if (url && !/^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~/-]*)?$/.test(url))
+      throw new ConfigError(
+        "IGNIS_SIGN_IN_URL must be an http(s) address without query or fragment",
+      );
     const signIn = { url, email: createEmail(process.env) };
     const recognisers = { asr, systemAsr };
     return { ...loaded, recognisers, model, decision, retentionDays, speech, practiceUrl, signIn };
