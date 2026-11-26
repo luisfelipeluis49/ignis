@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "http.schema.json",
-  "title": "HTTP bodies of AGENTS.md 13.5 docs/plans/M6-formats.md and M7-formats.md (errors use ErrorBody)",
+  "title": "HTTP bodies of AGENTS.md 13.5 and docs/plans/M6, M7 and M8 formats (errors use ErrorBody)",
   "$defs": {
     "SessionCreated": {
       "type": "object",
@@ -737,6 +737,555 @@
       "required": ["consent_text_version"],
       "properties": {
         "consent_text_version": {
+          "type": "string"
+        }
+      }
+    },
+    "ConsentUpdateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["granted"],
+      "properties": {
+        "granted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SharedTranscriptConsent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "granted", "at", "text_version"],
+      "properties": {
+        "kind": {
+          "const": "shared_transcript"
+        },
+        "granted": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "text_version": {
+          "type": "string"
+        }
+      }
+    },
+    "MeetingParticipant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "display_name"],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "display_name": {
+          "type": "string"
+        }
+      }
+    },
+    "MeetingSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meeting_id", "title", "started_at", "ended_at", "participants"],
+      "properties": {
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": ["string", "null"]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "participants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeetingParticipant"
+          }
+        }
+      }
+    },
+    "MeetingsPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeetingSummary"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "SharedSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end", "kind", "meaning", "meaning_language"],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "$ref": "common.schema.json#/$defs/SpanKind"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "meaning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        }
+      }
+    },
+    "SharedLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "speaker", "text", "language", "at", "spans", "translation"],
+      "properties": {
+        "segment_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "speaker": {
+          "$ref": "server-events.schema.json#/$defs/Speaker"
+        },
+        "text": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "spans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SharedSpan"
+          }
+        },
+        "translation": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "SharedTranscript": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meeting_id", "expires_at", "lines"],
+      "properties": {
+        "meeting_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SharedLine"
+          }
+        }
+      }
+    },
+    "DataExportRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "DataDeleteRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirm"],
+      "properties": {
+        "confirm": {
+          "const": "delete"
+        }
+      }
+    },
+    "JobAccepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id"],
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "kind",
+        "status",
+        "created_at",
+        "finished_at",
+        "download_url",
+        "download_expires_at"
+      ],
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kind": {
+          "$ref": "common.schema.json#/$defs/JobKind"
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/JobStatus"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "download_url": {
+          "type": ["string", "null"]
+        },
+        "download_expires_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "NeededExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "meaning", "language", "people", "times"],
+      "properties": {
+        "expression": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "people": {
+          "type": "integer"
+        },
+        "times": {
+          "type": "integer"
+        }
+      }
+    },
+    "SharedMistake": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "topic", "people", "times"],
+      "properties": {
+        "kind": {
+          "$ref": "common.schema.json#/$defs/MistakeKind"
+        },
+        "topic": {
+          "$ref": "common.schema.json#/$defs/MistakeTopic"
+        },
+        "people": {
+          "type": "integer"
+        },
+        "times": {
+          "type": "integer"
+        }
+      }
+    },
+    "ExplainedTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "people", "times"],
+      "properties": {
+        "expression": {
+          "type": "string"
+        },
+        "people": {
+          "type": "integer"
+        },
+        "times": {
+          "type": "integer"
+        }
+      }
+    },
+    "LearningStateCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["DISCOVERED", "ASSISTED", "REINFORCED", "USED_INDEPENDENTLY"],
+      "properties": {
+        "DISCOVERED": {
+          "type": "integer"
+        },
+        "ASSISTED": {
+          "type": "integer"
+        },
+        "REINFORCED": {
+          "type": "integer"
+        },
+        "USED_INDEPENDENTLY": {
+          "type": "integer"
+        }
+      }
+    },
+    "WeeklyUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["week", "meetings", "active_seats"],
+      "properties": {
+        "week": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$"
+        },
+        "meetings": {
+          "type": "integer"
+        },
+        "active_seats": {
+          "type": "integer"
+        }
+      }
+    },
+    "CompanyInsights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "min_people",
+        "suppressed",
+        "active_seats",
+        "meetings",
+        "needed_expressions",
+        "mistakes",
+        "terms_explained",
+        "learning_states",
+        "weekly"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "min_people": {
+          "type": "integer",
+          "enum": [3]
+        },
+        "suppressed": {
+          "type": "boolean"
+        },
+        "active_seats": {
+          "type": "integer"
+        },
+        "meetings": {
+          "type": "integer"
+        },
+        "needed_expressions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NeededExpression"
+          }
+        },
+        "mistakes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SharedMistake"
+          }
+        },
+        "terms_explained": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplainedTerm"
+          }
+        },
+        "learning_states": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LearningStateCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WeeklyUsage"
+          }
+        }
+      }
+    },
+    "AuditActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "user_id", "display_name"],
+      "properties": {
+        "kind": {
+          "$ref": "common.schema.json#/$defs/AuditActorKind"
+        },
+        "user_id": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "display_name": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "AuditTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "AuditEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["audit_event_id", "at", "actor", "action", "target", "details"],
+      "properties": {
+        "audit_event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actor": {
+          "$ref": "#/$defs/AuditActor"
+        },
+        "action": {
+          "$ref": "common.schema.json#/$defs/AuditAction"
+        },
+        "target": {
+          "$ref": "#/$defs/AuditTarget"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "AuditPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AuditEvent"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "SsoStartRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email"],
+      "properties": {
+        "email": {
+          "type": "string"
+        }
+      }
+    },
+    "SsoStarted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["redirect_url"],
+      "properties": {
+        "redirect_url": {
+          "type": "string"
+        }
+      }
+    },
+    "SsoExchangeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "type": "string"
+        }
+      }
+    },
+    "CompanySso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "required", "domains"],
+      "properties": {
+        "status": {
+          "$ref": "common.schema.json#/$defs/SsoStatus"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "CompanySsoUpdateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required"],
+      "properties": {
+        "required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SsoPortalLinkRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "SsoPortalLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": {
           "type": "string"
         }
       }

@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "audit_event_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e50",
+      "at": "2026-11-26T16:00:04.700Z",
+      "actor": {
+        "kind": "user",
+        "user_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e01",
+        "display_name": "Ana"
+      },
+      "action": "term.approved",
+      "target": {
+        "type": "term",
+        "id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e10"
+      },
+      "details": {}
+    }
+  ],
+  "next_cursor": null
+}

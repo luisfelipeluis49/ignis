@@ -42,7 +42,7 @@
     },
     "MeaningSource": {
       "type": "string",
-      "enum": ["glossary", "model"]
+      "enum": ["glossary", "model", "catalogue"]
     },
     "LearningState": {
       "type": "string",
@@ -107,6 +107,48 @@
     "IntegrationStatus": {
       "type": "string",
       "enum": ["connected", "pending", "error"]
+    },
+    "SpanKind": {
+      "type": "string",
+      "enum": ["term", "idiom", "switch", "culture"]
+    },
+    "JobKind": {
+      "type": "string",
+      "enum": ["export", "delete"]
+    },
+    "JobStatus": {
+      "type": "string",
+      "enum": ["queued", "running", "done", "failed"]
+    },
+    "AuditActorKind": {
+      "type": "string",
+      "enum": ["user", "operator", "scim", "system"]
+    },
+    "AuditAction": {
+      "type": "string",
+      "enum": [
+        "member.added",
+        "member.updated",
+        "member.deactivated",
+        "member.data_deleted",
+        "guest.added",
+        "term.added",
+        "term.approved",
+        "term.rejected",
+        "term.imported",
+        "settings.updated",
+        "integration.connected",
+        "integration.disconnected",
+        "room.created",
+        "room.updated",
+        "device.paired",
+        "device.revoked",
+        "sso.updated"
+      ]
+    },
+    "SsoStatus": {
+      "type": "string",
+      "enum": ["none", "pending", "active"]
     }
   }
 }

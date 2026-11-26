@@ -1,0 +1,45 @@
+{
+  "from": "2026-10-27T00:00:00Z",
+  "to": "2026-11-26T00:00:00Z",
+  "min_people": 3,
+  "suppressed": false,
+  "active_seats": 12,
+  "meetings": 34,
+  "needed_expressions": [
+    {
+      "expression": "postpone",
+      "meaning": "adiar",
+      "language": "en",
+      "people": 4,
+      "times": 9
+    }
+  ],
+  "mistakes": [
+    {
+      "kind": "grammar",
+      "topic": "verb_tense",
+      "people": 5,
+      "times": 11
+    }
+  ],
+  "terms_explained": [
+    {
+      "expression": "circle back",
+      "people": 3,
+      "times": 6
+    }
+  ],
+  "learning_states": {
+    "DISCOVERED": 20,
+    "ASSISTED": 9,
+    "REINFORCED": 5,
+    "USED_INDEPENDENTLY": 3
+  },
+  "weekly": [
+    {
+      "week": "2026-W47",
+      "meetings": 8,
+      "active_seats": 10
+    }
+  ]
+}

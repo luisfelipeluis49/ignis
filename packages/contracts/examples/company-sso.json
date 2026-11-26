@@ -1,0 +1,5 @@
+{
+  "status": "active",
+  "required": true,
+  "domains": ["example.com"]
+}

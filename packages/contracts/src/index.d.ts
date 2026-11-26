@@ -2,11 +2,20 @@
 import type { ErrorObject } from "ajv";
 import type {
   AudioSource,
+  AuditAction,
+  AuditActorKind,
+  AuditPage,
   AuthToken,
   Card,
   CardKind,
   ClientMessage,
+  CompanyInsights,
   CompanySettings,
+  CompanySso,
+  CompanySsoUpdateRequest,
+  ConsentUpdateRequest,
+  DataDeleteRequest,
+  DataExportRequest,
   DevicePaired,
   DevicePairRequest,
   DeviceSessionRequest,
@@ -23,6 +32,10 @@ import type {
   IntegrationRedirect,
   IntegrationStatus,
   IntegrationsList,
+  Job,
+  JobAccepted,
+  JobKind,
+  JobStatus,
   Language,
   LearningEvent,
   LearningState,
@@ -30,7 +43,9 @@ import type {
   MagicLinkExchangeRequest,
   MagicLinkRequest,
   Me,
+  MeaningSource,
   MeetingSessionCreated,
+  MeetingsPage,
   Member,
   MemberCreateRequest,
   MemberStatus,
@@ -55,8 +70,17 @@ import type {
   SessionCreated,
   SessionMode,
   SessionStatus,
+  SharedTranscript,
+  SharedTranscriptConsent,
   Signal,
+  SpanKind,
   SpeakingReason,
+  SsoExchangeRequest,
+  SsoPortalLink,
+  SsoPortalLinkRequest,
+  SsoStarted,
+  SsoStartRequest,
+  SsoStatus,
   Term,
   TermCreateRequest,
   TermKind,
@@ -134,6 +158,13 @@ export declare const MEMBER_STATUSES: readonly MemberStatus[];
 export declare const INTEGRATION_PROVIDERS: readonly IntegrationProvider[];
 export declare const PERSONAL_INTEGRATION_PROVIDERS: readonly PersonalIntegrationProvider[];
 export declare const INTEGRATION_STATUSES: readonly IntegrationStatus[];
+export declare const MEANING_SOURCES: readonly MeaningSource[];
+export declare const SPAN_KINDS: readonly SpanKind[];
+export declare const JOB_KINDS: readonly JobKind[];
+export declare const JOB_STATUSES: readonly JobStatus[];
+export declare const AUDIT_ACTOR_KINDS: readonly AuditActorKind[];
+export declare const AUDIT_ACTIONS: readonly AuditAction[];
+export declare const SSO_STATUSES: readonly SsoStatus[];
 
 export declare const LEARNING_STATE_LABELS: Readonly<Record<LearningState, string>>;
 
@@ -185,4 +216,21 @@ export declare const validateGuestCreateRequest: Validator<GuestCreateRequest>;
 export declare const validateGuestCreated: Validator<GuestCreated>;
 export declare const validateVoiceprint: Validator<Voiceprint>;
 export declare const validateVoiceprintEnrolRequest: Validator<VoiceprintEnrolRequest>;
+export declare const validateConsentUpdateRequest: Validator<ConsentUpdateRequest>;
+export declare const validateSharedTranscriptConsent: Validator<SharedTranscriptConsent>;
+export declare const validateMeetingsPage: Validator<MeetingsPage>;
+export declare const validateSharedTranscript: Validator<SharedTranscript>;
+export declare const validateDataExportRequest: Validator<DataExportRequest>;
+export declare const validateDataDeleteRequest: Validator<DataDeleteRequest>;
+export declare const validateJobAccepted: Validator<JobAccepted>;
+export declare const validateJob: Validator<Job>;
+export declare const validateCompanyInsights: Validator<CompanyInsights>;
+export declare const validateAuditPage: Validator<AuditPage>;
+export declare const validateSsoStartRequest: Validator<SsoStartRequest>;
+export declare const validateSsoStarted: Validator<SsoStarted>;
+export declare const validateSsoExchangeRequest: Validator<SsoExchangeRequest>;
+export declare const validateCompanySso: Validator<CompanySso>;
+export declare const validateCompanySsoUpdateRequest: Validator<CompanySsoUpdateRequest>;
+export declare const validateSsoPortalLinkRequest: Validator<SsoPortalLinkRequest>;
+export declare const validateSsoPortalLink: Validator<SsoPortalLink>;
 export declare const validateFrameHeader: Validator<FrameHeader>;

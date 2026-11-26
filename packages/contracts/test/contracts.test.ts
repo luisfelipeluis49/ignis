@@ -84,6 +84,23 @@ const cases: Case[] = [
   ["guest-created", contracts.validateGuestCreated],
   ["voiceprint", contracts.validateVoiceprint],
   ["voiceprint-enrol-request", contracts.validateVoiceprintEnrolRequest],
+  ["consent-update-request", contracts.validateConsentUpdateRequest],
+  ["shared-transcript-consent", contracts.validateSharedTranscriptConsent],
+  ["meetings-page", contracts.validateMeetingsPage],
+  ["shared-transcript", contracts.validateSharedTranscript],
+  ["data-export-request", contracts.validateDataExportRequest],
+  ["data-delete-request", contracts.validateDataDeleteRequest],
+  ["job-accepted", contracts.validateJobAccepted],
+  ["job", contracts.validateJob],
+  ["company-insights", contracts.validateCompanyInsights],
+  ["audit-page", contracts.validateAuditPage],
+  ["sso-start-request", contracts.validateSsoStartRequest],
+  ["sso-started", contracts.validateSsoStarted],
+  ["sso-exchange-request", contracts.validateSsoExchangeRequest],
+  ["company-sso", contracts.validateCompanySso],
+  ["company-sso-update-request", contracts.validateCompanySsoUpdateRequest],
+  ["sso-portal-link-request", contracts.validateSsoPortalLinkRequest],
+  ["sso-portal-link", contracts.validateSsoPortalLink],
 ];
 
 // Fields a request may leave out (docs/plans/M6-formats.md).
@@ -224,6 +241,20 @@ describe("enums", () => {
     ["meeting-session-created", ["profile"]],
     ["guest-create-request", ["native_language"]],
     ["guest-create-request", ["learning_language"]],
+    ["shared-transcript-consent", ["kind"]],
+    ["shared-transcript", ["lines", 0, "language"]],
+    ["shared-transcript", ["lines", 0, "spans", 0, "kind"]],
+    ["shared-transcript", ["lines", 0, "spans", 0, "meaning_language"]],
+    ["data-delete-request", ["confirm"]],
+    ["job", ["kind"]],
+    ["job", ["status"]],
+    ["company-insights", ["min_people"]],
+    ["company-insights", ["needed_expressions", 0, "language"]],
+    ["company-insights", ["mistakes", 0, "kind"]],
+    ["company-insights", ["mistakes", 0, "topic"]],
+    ["audit-page", ["items", 0, "actor", "kind"]],
+    ["audit-page", ["items", 0, "action"]],
+    ["company-sso", ["status"]],
   ];
 
   it.each(enumCases)("%s rejects an unknown value at %j", (name, path) => {
@@ -279,6 +310,22 @@ describe("enums", () => {
     expect(contracts.validateRoomUpdateRequest({})).toBe(true);
   });
 
+  it("allows null where M8 does, and only strings in audit details", () => {
+    const nulls = { finished_at: null, download_url: null, download_expires_at: null };
+    expect(contracts.validateJob({ ...example("job"), ...nulls })).toBe(true);
+    const insights = { ...example("company-insights"), learning_states: null };
+    expect(contracts.validateCompanyInsights(insights)).toBe(true);
+    const details = (value: unknown) =>
+      contracts.validateAuditPage(
+        edit(example("audit-page"), ["items", 0], (o) => {
+          o.details = { role: value };
+        }),
+      );
+    expect(details("admin")).toBe(true);
+    expect(details(1)).toBe(false);
+    expect(contracts.validateCard({ ...example("card"), meaning_source: "catalogue" })).toBe(true);
+  });
+
   it("rejects an id that is not a uuid", () => {
     expect(contracts.validateMe({ ...example("me"), user_id: "usr_ana" })).toBe(false);
   });
@@ -326,6 +373,17 @@ describe("canonical names and constants", () => {
         "verb_tense verb_form agreement articles prepositions pronouns plurals word_order word_choice false_friend other",
       ),
     );
+    expect(contracts.MEANING_SOURCES).toEqual(words("glossary model catalogue"));
+    expect(contracts.SPAN_KINDS).toEqual(words("term idiom switch culture"));
+    expect(contracts.JOB_KINDS).toEqual(words("export delete"));
+    expect(contracts.JOB_STATUSES).toEqual(words("queued running done failed"));
+    expect(contracts.AUDIT_ACTOR_KINDS).toEqual(words("user operator scim system"));
+    expect(contracts.AUDIT_ACTIONS).toEqual(
+      words(
+        "member.added member.updated member.deactivated member.data_deleted guest.added term.added term.approved term.rejected term.imported settings.updated integration.connected integration.disconnected room.created room.updated device.paired device.revoked sso.updated",
+      ),
+    );
+    expect(contracts.SSO_STATUSES).toEqual(words("none pending active"));
   });
 
   it("exports the source bytes of 13.1", () => {
