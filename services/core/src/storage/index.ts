@@ -4,6 +4,12 @@ import { type SignInRepository, signInRepository } from "./auth.ts";
 import { type CompanyRepository, companyRepository } from "./company.ts";
 import { openDb, type Scope, StorageError } from "./db.ts";
 import { type Repository, repository } from "./repository.ts";
+import {
+  type DeviceRepository,
+  deviceRepository,
+  type RoomRepository,
+  roomRepository,
+} from "./rooms.ts";
 
 export type { SignInLink, SignInRepository } from "./auth.ts";
 export {
@@ -27,6 +33,7 @@ export type {
   StoredSentence,
   WordMoment,
 } from "./repository.ts";
+export type { DeviceIdentity, DeviceRepository, RoomRepository } from "./rooms.ts";
 
 /** IGNIS_UTTERANCE_RETENTION_DAYS: 30 by default; a company may set 0 to 90 (8.4). */
 export function loadRetentionDays(env: Record<string, string | undefined>): number {
@@ -47,6 +54,10 @@ export interface Storage {
   forUser(scope: Scope): Repository;
   /** The company as the scope's person may see and change it. Same rule for `scope`. */
   forCompany(scope: Scope): CompanyRepository;
+  /** The rooms and room devices as an admin of the company manages them. */
+  forRooms(scope: Scope): RoomRepository;
+  /** A device's own two calls: there is no person. */
+  devices: DeviceRepository;
   /** Sign-in and webhooks: there is no person yet. */
   signIn: SignInRepository;
   /**
@@ -72,6 +83,8 @@ export function openStorage(options: {
     forUser: (scope) => repository(db, scope, days),
     forCompany: (scope) => companyRepository(db, scope, days),
     signIn: signInRepository(db),
+    forRooms: (scope) => roomRepository(db, scope),
+    devices: deviceRepository(db),
     async purgeExpired() {
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
       const row = found.rows[0];

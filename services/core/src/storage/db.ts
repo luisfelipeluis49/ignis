@@ -22,7 +22,8 @@ export class StorageError extends Error {
     | "email_taken"
     | "domain_not_allowed"
     | "term_exists"
-    | "last_admin";
+    | "last_admin"
+    | "room_paired";
   constructor(code: StorageError["code"], message: string) {
     super(message);
     this.code = code;

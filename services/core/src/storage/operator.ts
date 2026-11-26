@@ -5,9 +5,11 @@
 //     --domain acme.example --email admin@acme.example --admin-name "Ana" [--region sa-east-1] \
 //     [--native pt-BR] [--learning en]
 //   ... scripts/add-member.sh --company <id> --email E --name N [--role member|admin] [--team T]
+//   ... scripts/register-device.sh --serial S [--new-code | --new-secret]   (a room device, D-061)
 import { parseArgs } from "node:util";
 import { LANGUAGES, type Language, type Role } from "@ignis/contracts";
 import pg from "pg";
+import { newCode, newSecret, sha256 } from "../codes.ts";
 import { devId } from "../dev/ids.ts";
 import { isUuid } from "../ids.ts";
 import { errorCode } from "../log.ts";
@@ -95,6 +97,54 @@ export async function createCompany(databaseUrl: string, company: NewCompany) {
 /** A person with any address, such as a contractor's (D-047). An unknown company fails. */
 export function addMember(databaseUrl: string, company_id: string, person: NewMember) {
   return asOwner(databaseUrl, (client) => insertPerson(client, company_id, person));
+}
+
+export interface RoomUnit {
+  serial: string;
+  /** To be written to the device; absent when it keeps the one it has. */
+  secret?: string;
+  /** For the company's admin, once. */
+  pairing_code: string;
+}
+
+const SERIAL = /^[A-Za-z0-9-]{4,64}$/;
+
+/**
+ * A room device at assembly (D-061). Only hashes are stored: what is returned cannot be read
+ * again. `reissue` is for a registered unit: it ends its pairing and tokens and makes a new
+ * pairing code, and with "secret" a new secret too.
+ */
+export async function registerRoomUnit(
+  databaseUrl: string,
+  serial: string,
+  reissue?: "code" | "secret",
+): Promise<RoomUnit> {
+  if (!SERIAL.test(serial)) throw refuse("invalid_serial");
+  const secret = reissue === "code" ? undefined : newSecret();
+  const hash = secret ? sha256(secret) : null;
+  const pairing_code = newCode();
+  return asOwner(databaseUrl, async (client) => {
+    if (!reissue)
+      await client.query(
+        "INSERT INTO room_units (serial, secret_hash, pairing_hash) VALUES ($1, $2, $3)",
+        [serial, hash, sha256(pairing_code)],
+      );
+    else {
+      const found = await client.query(
+        "SELECT device_id FROM room_units WHERE serial = $1 FOR UPDATE",
+        [serial],
+      );
+      if (!found.rows[0]) throw refuse("unknown_serial");
+      if (found.rows[0].device_id)
+        await client.query("SELECT ignis_unpair($1)", [found.rows[0].device_id]);
+      await client.query(
+        `UPDATE room_units SET pairing_hash = $2, secret_hash = coalesce($3, secret_hash)
+          WHERE serial = $1`,
+        [serial, sha256(pairing_code), hash],
+      );
+    }
+    return { serial, ...(secret ? { secret } : {}), pairing_code };
+  });
 }
 
 // The people the dev scripts sign tokens for. usr_e2e is scripts/e2e.sh's.
@@ -219,21 +269,42 @@ function memberCommand(url: string, args: string[]) {
   return () => addMember(url, company, person);
 }
 
+/** The work of `register-device.sh <args>`, or null when the arguments are wrong. */
+function deviceCommand(url: string, args: string[]) {
+  const values = parsed(
+    () =>
+      parseArgs({
+        args,
+        options: {
+          serial: { type: "string" },
+          "new-code": { type: "boolean" },
+          "new-secret": { type: "boolean" },
+        },
+      }).values,
+  );
+  if (!values?.serial || !SERIAL.test(values.serial)) return null;
+  if (values["new-code"] && values["new-secret"]) return null;
+  const serial = values.serial;
+  const reissue = values["new-code"] ? "code" : values["new-secret"] ? "secret" : undefined;
+  return () => registerRoomUnit(url, serial, reissue);
+}
+
+const COMMANDS = { "add-member": memberCommand, "register-device": deviceCommand };
+
 if (import.meta.main) {
   const usage = [
     "usage: DATABASE_URL=<owner URL> create-company.sh --name N --plan pilot|team|enterprise " +
       "--domain D [--domain D] --email E --admin-name N [--region R] [--native L] [--learning L]",
     "       DATABASE_URL=<owner URL> add-member.sh --company ID --email E --name N " +
       "[--role member|admin] [--native L] [--learning L] [--team T]",
+    "       DATABASE_URL=<owner URL> register-device.sh --serial S [--new-code | --new-secret]",
   ].join("\n");
   const url = process.env.DATABASE_URL;
   const args = process.argv.slice(2);
-  const adding = args[0] === "add-member";
-  const work = url
-    ? adding
-      ? memberCommand(url, args.slice(1))
-      : companyCommand(url, args)
-    : null;
+  const name = Object.keys(COMMANDS).find((command) => command === args[0]) as
+    | keyof typeof COMMANDS
+    | undefined;
+  const work = !url ? null : name ? COMMANDS[name](url, args.slice(1)) : companyCommand(url, args);
   if (!work) {
     console.error(usage);
     process.exit(2);
@@ -242,7 +313,7 @@ if (import.meta.main) {
     console.log(JSON.stringify(await work()));
   } catch (error) {
     // The code only: a message may echo the address.
-    console.error(`${adding ? "add-member" : "create-company"}: failed (${errorCode(error)})`);
+    console.error(`${name ?? "create-company"}: failed (${errorCode(error)})`);
     process.exit(1);
   }
 }

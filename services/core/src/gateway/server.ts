@@ -27,7 +27,9 @@ import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
 import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
+import type { RateLimiter } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
+import { roomRoutes } from "./rooms.ts";
 import {
   type Connection,
   SESSION_SWEEP_MS,
@@ -54,6 +56,8 @@ export interface GatewayOptions {
   people: People;
   /** Magic-link sign-in; it needs `slow`. Without it there is none. */
   signIn?: SignInOptions;
+  /** Limits the room and device routes; with it and `slow` they exist. */
+  limiter?: RateLimiter;
   dependencies: Pick<Dependencies, "check">;
   asr: AsrAdapter;
   /** The recogniser of system audio, when it differs (speakers told apart). */
@@ -417,6 +421,25 @@ export function createGateway(options: GatewayOptions) {
     );
   }
 
+  /** A route of a signed-in person. */
+  const userRoute = (
+    method: Route["method"],
+    pattern: string,
+    run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
+  ): Route => ({
+    method,
+    pattern,
+    handle: async (request, id, body, query) => {
+      const caller = await identify(request);
+      if (typeof caller === "number") return fail(caller);
+      const reply = await run(caller, id, body, query);
+      if (reply.status === 204) return empty(204);
+      if ("body" in reply) return Response.json(reply.body, { status: reply.status ?? 200 });
+      const { status, code, message } = reply;
+      return code && message ? Response.json({ code, message }, { status }) : fail(status);
+    },
+  });
+
   const integrations =
     slow && integrationRoutes(slow.storage, options.integrations ?? { port: null }, log);
 
@@ -426,54 +449,42 @@ export function createGateway(options: GatewayOptions) {
     const company = companyRoutes(slow.storage, {
       deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
     });
-    /** A route of a signed-in person. */
-    const route = (
-      method: Route["method"],
-      pattern: string,
-      run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
-    ): Route => ({
-      method,
-      pattern,
-      handle: async (request, id, body, query) => {
-        const caller = await identify(request);
-        if (typeof caller === "number") return fail(caller);
-        const reply = await run(caller, id, body, query);
-        if (reply.status === 204) return empty(204);
-        if ("body" in reply) return Response.json(reply.body, { status: reply.status ?? 200 });
-        const { status, code, message } = reply;
-        return code && message ? Response.json({ code, message }, { status }) : fail(status);
-      },
-    });
     const mine = async (result: Promise<object | number>): Promise<Reply> => {
       const found = await result;
       return typeof found === "number" ? { status: found } : { body: found };
     };
     routes.push(
-      route("GET", "/v1/me", (who) => company.me(who)),
-      route("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
-      route("GET", "/v1/me/words", (who, _id, _body, query) => mine(me.words(who.identity, query))),
-      route("GET", "/v1/me/reports", (who, _id, _body, query) =>
+      userRoute("GET", "/v1/me", (who) => company.me(who)),
+      userRoute("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
+      userRoute("GET", "/v1/me/words", (who, _id, _body, query) =>
+        mine(me.words(who.identity, query)),
+      ),
+      userRoute("GET", "/v1/me/reports", (who, _id, _body, query) =>
         mine(me.reports(who.identity, query)),
       ),
-      route("GET", "/v1/me/reports/:id", (who, id) => mine(me.report(who.identity, id))),
-      route("GET", "/v1/me/digest", (who, _id, _body, query) =>
+      userRoute("GET", "/v1/me/reports/:id", (who, id) => mine(me.report(who.identity, id))),
+      userRoute("GET", "/v1/me/digest", (who, _id, _body, query) =>
         mine(me.digest(who.identity, query, who.account.native_language)),
       ),
-      route("GET", "/v1/company/members", (who, _id, _body, query) => company.members(who, query)),
-      route("POST", "/v1/company/members", (who, _id, body) => company.addMember(who, body)),
-      route("PATCH", "/v1/company/members/:id", (who, id, body) =>
+      userRoute("GET", "/v1/company/members", (who, _id, _body, query) =>
+        company.members(who, query),
+      ),
+      userRoute("POST", "/v1/company/members", (who, _id, body) => company.addMember(who, body)),
+      userRoute("PATCH", "/v1/company/members/:id", (who, id, body) =>
         company.updateMember(who, id, body),
       ),
-      route("GET", "/v1/company/settings", (who) => company.settings(who)),
-      route("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
-      route("GET", "/v1/company/terms", (who, _id, _body, query) => terms.list(who, query)),
-      route("POST", "/v1/company/terms", (who, _id, body) => terms.create(who, body)),
+      userRoute("GET", "/v1/company/settings", (who) => company.settings(who)),
+      userRoute("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
+      userRoute("GET", "/v1/company/terms", (who, _id, _body, query) => terms.list(who, query)),
+      userRoute("POST", "/v1/company/terms", (who, _id, body) => terms.create(who, body)),
       {
-        ...route("POST", "/v1/company/terms/import", (who, _id, body) => terms.import(who, body)),
+        ...userRoute("POST", "/v1/company/terms/import", (who, _id, body) =>
+          terms.import(who, body),
+        ),
         raw: { maxBytes: MAX_CSV_BYTES, type: "text/csv" },
       },
-      route("POST", "/v1/company/terms/:id/approve", (who, id) => terms.approve(who, id)),
-      route("POST", "/v1/company/terms/:id/reject", (who, id) => terms.reject(who, id)),
+      userRoute("POST", "/v1/company/terms/:id/approve", (who, id) => terms.approve(who, id)),
+      userRoute("POST", "/v1/company/terms/:id/reject", (who, id) => terms.reject(who, id)),
       {
         // No bearer token: the signature over the body is what is checked.
         method: "POST",
@@ -485,20 +496,42 @@ export function createGateway(options: GatewayOptions) {
           return status === 204 ? empty(204) : fail(status);
         },
       },
-      route("GET", "/v1/integrations", (who) => integrations.list("company", who)),
-      route("POST", "/v1/integrations/:id/connect", (who, id) =>
+      userRoute("GET", "/v1/integrations", (who) => integrations.list("company", who)),
+      userRoute("POST", "/v1/integrations/:id/connect", (who, id) =>
         integrations.connect("company", who, id),
       ),
-      route("DELETE", "/v1/integrations/:id", (who, id) =>
+      userRoute("DELETE", "/v1/integrations/:id", (who, id) =>
         integrations.disconnect("company", who, id),
       ),
-      route("GET", "/v1/me/integrations", (who) => integrations.list("me", who)),
-      route("POST", "/v1/me/integrations/:id/connect", (who, id) =>
+      userRoute("GET", "/v1/me/integrations", (who) => integrations.list("me", who)),
+      userRoute("POST", "/v1/me/integrations/:id/connect", (who, id) =>
         integrations.connect("me", who, id),
       ),
-      route("DELETE", "/v1/me/integrations/:id", (who, id) =>
+      userRoute("DELETE", "/v1/me/integrations/:id", (who, id) =>
         integrations.disconnect("me", who, id),
       ),
+    );
+  }
+
+  if (slow && options.limiter) {
+    const rooms = roomRoutes(slow.storage, signingKey, options.limiter);
+    routes.push(
+      userRoute("POST", "/v1/rooms", (who, _id, body) => rooms.create(who, body)),
+      userRoute("GET", "/v1/rooms", (who) => rooms.list(who)),
+      userRoute("PATCH", "/v1/rooms/:id", (who, id, body) => rooms.update(who, id, body)),
+      userRoute("POST", "/v1/devices/room/pair", (who, _id, body) => rooms.pair(who, body)),
+      userRoute("DELETE", "/v1/devices/:id", (who, id) => rooms.revoke(who, id)),
+      {
+        // No bearer token: the serial and secret in the body are what is checked.
+        method: "POST",
+        pattern: "/v1/devices/room/token",
+        handle: async (_request, _id, body, _query, ip) => {
+          const result = await rooms.token(body, ip);
+          if (result === 429) return Response.json(RATE_LIMITED, { status: 429 });
+          if (typeof result === "number") return fail(result);
+          return Response.json(result, { headers: { "cache-control": "no-store" } });
+        },
+      },
     );
   }
 

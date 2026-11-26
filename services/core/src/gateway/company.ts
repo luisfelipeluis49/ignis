@@ -39,6 +39,8 @@ function refused(error: unknown): Reply {
       return refusal(409, "email_taken", "the email is already in use");
     case "domain_not_allowed":
       return refusal(422, "domain_not_allowed", "the email is not on one of the company's domains");
+    case "room_paired":
+      return refusal(409, "room_paired", "the room already has a device");
     case "term_exists":
       return refusal(409, "term_exists", "the glossary already has these words in this language");
     case "invalid_retention":

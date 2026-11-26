@@ -1,0 +1,141 @@
+// Rooms and room devices (AGENTS.md F15, D-061). A company's rooms are read and written in the
+// scope of an admin; a device has no person, and goes through two SECURITY DEFINER functions.
+// Never log a serial, a secret, a code or a token.
+import type { Room, RoomUpdateRequest } from "@ignis/contracts";
+import { newCode, newSecret, normalCode, sha256 } from "../codes.ts";
+import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
+
+export interface RoomRepository {
+  /** All of these are admin only ("forbidden"). */
+  create(name: string): Promise<Room>;
+  /** Oldest first. */
+  list(): Promise<Room[]>;
+  /** Null when the company has no such room. */
+  update(room_id: string, change: RoomUpdateRequest): Promise<Room | null>;
+  /**
+   * The new device's id; null for a room the company does not have or a code that is unknown or
+   * used. `room_paired` when the room has a device.
+   */
+  pair(room_id: string, pairing_code: string): Promise<string | null>;
+  /** Ends a room device's pairing and tokens. False when the company has no such device. */
+  revoke(device_id: string): Promise<boolean>;
+}
+
+/** What a device token stands for: one room of one company, and no person. */
+export interface DeviceIdentity {
+  company_id: string;
+  device_id: string;
+  room_id: string;
+}
+
+export interface DeviceRepository {
+  /** Null for an unknown serial, a wrong secret or an unpaired unit alike. */
+  issueToken(serial: string, secret: string): Promise<{ token: string; room_id: string } | null>;
+  /** Read on every use, so a revocation holds at once. */
+  identify(token: string): Promise<DeviceIdentity | null>;
+}
+
+const ROOM = "id AS room_id, name, profile, interpreter_allowed, greeting_on, join_code, device_id";
+
+export function roomRepository(db: Db, scope: Scope): RoomRepository {
+  const company = uuid(scope.company_id, "company_id");
+  const user = uuid(scope.user_id, "user_id");
+
+  // Policies make a member's writes void: say so instead.
+  async function asAdmin<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    try {
+      return await db.scoped({ company_id: company, user_id: user }, async (tx) => {
+        const found = await tx.query("SELECT ignis_is_admin() AS admin");
+        if (found.rows[0]?.admin !== true) throw new StorageError("forbidden", "admins only");
+        return work(tx);
+      });
+    } catch (error) {
+      const { code, constraint } = error as { code?: string; constraint?: string };
+      if (code === "42501") throw new StorageError("forbidden", "not allowed");
+      if (constraint === "room_paired")
+        throw new StorageError("room_paired", "the room has a device");
+      throw error;
+    }
+  }
+
+  return {
+    create: (name) =>
+      asAdmin(async (tx) => {
+        const made = await tx.query(
+          `INSERT INTO rooms (company_id, id, name, join_code) VALUES ($1, $2, $3, $4)
+           RETURNING ${ROOM}`,
+          [company, newUuid(), name, newCode()],
+        );
+        return made.rows[0];
+      }),
+
+    list: () =>
+      asAdmin(async (tx) => {
+        const found = await tx.query(
+          `SELECT ${ROOM} FROM rooms WHERE company_id = $1 ORDER BY created_at, id`,
+          [company],
+        );
+        return found.rows;
+      }),
+
+    update: (room_id, change) =>
+      asAdmin(async (tx) => {
+        const changed = await tx.query(
+          `UPDATE rooms SET name = coalesce($3, name), profile = coalesce($4, profile),
+             interpreter_allowed = coalesce($5, interpreter_allowed),
+             greeting_on = coalesce($6, greeting_on)
+           WHERE company_id = $1 AND id = $2 RETURNING ${ROOM}`,
+          [
+            company,
+            uuid(room_id, "room_id"),
+            change.name ?? null,
+            change.profile ?? null,
+            change.interpreter_allowed ?? null,
+            change.greeting_on ?? null,
+          ],
+        );
+        return changed.rows[0] ?? null;
+      }),
+
+    pair: (room_id, pairing_code) =>
+      asAdmin(async (tx) => {
+        const paired = await tx.query("SELECT ignis_pair_room($1, $2, $3) AS device_id", [
+          uuid(room_id, "room_id"),
+          sha256(normalCode(pairing_code)),
+          newUuid(),
+        ]);
+        return paired.rows[0]?.device_id ?? null;
+      }),
+
+    revoke: (device_id) =>
+      asAdmin(async (tx) => {
+        const done = await tx.query("SELECT ignis_revoke_device($1) AS found", [
+          uuid(device_id, "device_id"),
+        ]);
+        return done.rows[0]?.found === true;
+      }),
+  };
+}
+
+export function deviceRepository(db: Db): DeviceRepository {
+  return {
+    async issueToken(serial, secret) {
+      const token = newSecret();
+      const found = await db.unscoped((tx) =>
+        tx.query("SELECT room_id FROM ignis_issue_device_token($1, $2, $3)", [
+          serial,
+          sha256(secret),
+          sha256(token),
+        ]),
+      );
+      return found.rows[0] ? { token, room_id: found.rows[0].room_id } : null;
+    },
+
+    async identify(token) {
+      const found = await db.unscoped((tx) =>
+        tx.query("SELECT * FROM ignis_device($1)", [sha256(token)]),
+      );
+      return found.rows[0] ?? null;
+    },
+  };
+}
