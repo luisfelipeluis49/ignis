@@ -93,7 +93,7 @@ docker run --rm --name "$container" --network host --user "$(id -u):$(id -g)" \
   -v "$root:/repo:ro" -v "$cache:/cache" \
   -e CARGO_HOME=/cache/cargo -e HOME=/cache/home -e CARGO_TARGET_DIR=/cache/target \
   -e IGNIS_TOKEN -e API="http://127.0.0.1:$proxy_port" \
-  -w /repo/apps/desktop/crates ignis-desktop-check bash -euo pipefail -c '
+  -w /repo/crates/ignis-capture ignis-desktop-check bash -euo pipefail -c '
     cargo build --locked -q -p ignis-capture --example practice_wav
     espeak-ng -v en-us -s 150 -w /tmp/mic.wav \
       "I want to change our meeting. We should postpone it until Friday afternoon."

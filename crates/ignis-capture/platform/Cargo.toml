@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 cpal = "0.18.2"
-ignis-contracts = { path = "../../../../packages/contracts/rust" }
+ignis-contracts = { path = "../../../packages/contracts/rust" }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [

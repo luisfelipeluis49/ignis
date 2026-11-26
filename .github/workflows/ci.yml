@@ -121,6 +121,20 @@ jobs:
       - name: Build the image
         run: docker build -f infra/docker/Dockerfile -t ignis-core:ci .
 
+  # Fake hardware; the aarch64 build is compiled and linked, never run.
+  room-device:
+    name: Room device service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test in a container
+        run: device/roomd/check/check.sh
+      - name: Cross-build for aarch64
+        run: device/roomd/check/cross.sh
+
   desktop-linux:
     name: Desktop check (Linux) and end to end
     runs-on: ubuntu-24.04
@@ -172,7 +186,7 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
       - run: corepack pnpm --filter @ignis/desktop build
       - name: Test the capture library
-        working-directory: apps/desktop/crates
+        working-directory: crates/ignis-capture
         run: cargo test --locked
       - name: Test and build the shell
         working-directory: apps/desktop/src-tauri
@@ -199,7 +213,7 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
       - run: corepack pnpm --filter @ignis/desktop build
       - name: Test the capture library
-        working-directory: apps/desktop/crates
+        working-directory: crates/ignis-capture
         run: cargo test --locked
       - name: Test and build the shell
         working-directory: apps/desktop/src-tauri

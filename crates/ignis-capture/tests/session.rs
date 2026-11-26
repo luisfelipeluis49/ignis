@@ -805,3 +805,62 @@ fn a_card_arrives_and_its_feedback_goes_on_the_session_socket() {
         })]
     );
 }
+
+#[test]
+fn a_room_session_sends_the_room_source_and_directions_and_plays_every_line() {
+    let server = FakeServer::start(Script {
+        speak: Some("greeting"),
+        room: true,
+        ..Script::default()
+    });
+    let (output, heard) = FakeOutput::playing();
+    let (room, probe) = source(SourceKind::Room);
+    let talking = Arc::new(AtomicBool::new(true));
+    let mut config = SessionConfig::room(&server.url, Token::new(TOKEN), "1.0.0");
+    config.timing = self::config(&server.url).timing;
+    let (handle, _events) = start_with(
+        config,
+        vec![room],
+        &Stopper::new(),
+        voiced(&talking, output),
+    )
+    .unwrap();
+    wait_for("the greeting to be played", || heard.played() == LINE);
+    assert!(handle.doa(212.0, 0.5, 10));
+    wait_for("a direction", || texts(&server.log(), "doa") == 1);
+    handle.stop(StopReason::User);
+    assert!(!handle.doa(212.0, 0.5, 20), "a direction after the stop");
+    assert_released(&[probe]);
+    sleep(Duration::from_millis(100));
+
+    let log = server.log();
+    assert_eq!(posts(&log), ["/v1/sessions", "/v1/sessions/ses_1/stop"]);
+    let start = position(&log, text_of("session.start"));
+    let stop = position(&log, text_of("session.stop"));
+    assert_eq!(audio_bytes(&log[..start]), 0);
+    assert_eq!(audio_bytes(&log[stop..]), 0);
+    assert!(!audio_on(&log, 1).is_empty());
+    assert!(audio_on(&log, 1).iter().all(|f| f.0 == FrameSource::Room));
+    assert_eq!(texts(&log, "doa"), 1);
+    let Entry::Text(_, message) = &log[start] else {
+        unreachable!()
+    };
+    assert_eq!(message["sources"], serde_json::json!(["room"]));
+    assert_eq!(message["client"]["kind"], "room");
+    // The room's profile, as the server said it.
+    assert_eq!(message["profile"], "boardroom");
+}
+
+#[test]
+fn the_room_source_belongs_to_a_room_alone() {
+    let server = FakeServer::start(Script::default());
+    let (room, probe) = source(SourceKind::Room);
+    let result = start_with(
+        config(&server.url),
+        vec![room],
+        &Stopper::new(),
+        processing(),
+    );
+    assert!(matches!(result, Err(StartError::InvalidConfig(_))));
+    assert_eq!(probe.opens(), 0);
+}

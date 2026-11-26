@@ -61,6 +61,9 @@ pub struct SessionConfig {
     pub token: Token,
     /// A meeting, or a practice (7.5): microphone only, and Ignis's voice is played.
     pub mode: SessionMode,
+    /// A room device (F15): the token is the device's, the only source is `room`, and every line
+    /// Ignis says is played, since the server applies the room's rules (6.2, 7.11).
+    pub room: bool,
     /// "Say asked words in my ear" (D-032, D-033): off unless the person switched it on. Shared,
     /// so that the switch works during a meeting.
     pub ear: Arc<AtomicBool>,
@@ -77,6 +80,7 @@ impl SessionConfig {
             server_url: server_url.into(),
             token,
             mode: SessionMode::Meeting,
+            room: false,
             ear: Arc::default(),
             profile: Profile::Team,
             meeting_hint: MeetingHint {
@@ -90,5 +94,13 @@ impl SessionConfig {
             },
             timing: Timing::default(),
         }
+    }
+
+    /// A room device's meeting. The profile is the room's: the server says it on creation.
+    pub fn room(server_url: impl Into<String>, token: Token, version: &str) -> Self {
+        let mut config = Self::new(server_url, token, version);
+        config.room = true;
+        config.client.kind = "room".into();
+        config
     }
 }
