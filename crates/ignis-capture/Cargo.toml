@@ -1,3 +1,20 @@
+# The shared audio library (M1 T3; moved here in M7 so that the desktop shell and the room device
+# service use one copy, D-049, D-061). Two crates:
+# - ignis-capture (this one): the pipeline (resample, echo cancellation, VAD, Opus) and the socket
+#   client.
+# - platform: audio sources (cpal) and call detection, per OS. Pure Rust on Windows and macOS, so
+#   `cargo check` covers them from Linux without the Microsoft or Apple SDK.
+[workspace]
+resolver = "2"
+members = [".", "platform"]
+default-members = [".", "platform"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
 [package]
 name = "ignis-capture"
 description = "Capture pipeline and stream socket client of the Ignis desktop app"
@@ -14,8 +31,8 @@ aec = ["dep:webrtc-audio-processing"]
 
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-ignis-capture-platform = { path = "../platform" }
-ignis-contracts = { path = "../../../../packages/contracts/rust" }
+ignis-capture-platform = { path = "platform" }
+ignis-contracts = { path = "../../packages/contracts/rust" }
 opus = "0.4.0"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-17"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }

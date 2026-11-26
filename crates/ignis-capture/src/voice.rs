@@ -14,10 +14,21 @@ const MAX_DECODED: usize = 1_920;
 /// Audio waiting to be played is never more than this (10 s).
 const MAX_PENDING: usize = 160_000;
 
+/// Whose lines are played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Plays {
+    /// A practice's lines.
+    Practice,
+    /// An asked word, while "in my ear" is on.
+    Ear,
+    /// Everything said to a room: asked words, translations, the greeting (7.11).
+    Room,
+}
+
 pub(crate) struct Voice {
     output: Box<dyn AudioOutput>,
     reference: ReferenceSink,
-    practice: bool,
+    plays: Plays,
     /// "Say asked words in my ear". May change while the session runs.
     ear: Arc<AtomicBool>,
     decoder: Option<Decoder>,
@@ -33,13 +44,13 @@ impl Voice {
     pub(crate) fn new(
         output: Box<dyn AudioOutput>,
         reference: ReferenceSink,
-        practice: bool,
+        plays: Plays,
         ear: Arc<AtomicBool>,
     ) -> Self {
         Self {
             output,
             reference,
-            practice,
+            plays,
             ear,
             decoder: None,
             open: false,
@@ -50,10 +61,10 @@ impl Voice {
     }
 
     fn wanted(&self, reason: SpeakingReason) -> bool {
-        if self.practice {
-            reason == SpeakingReason::Practice
-        } else {
-            reason == SpeakingReason::AskedWord && self.ear.load(Ordering::SeqCst)
+        match self.plays {
+            Plays::Practice => reason == SpeakingReason::Practice,
+            Plays::Ear => reason == SpeakingReason::AskedWord && self.ear.load(Ordering::SeqCst),
+            Plays::Room => reason != SpeakingReason::Practice,
         }
     }
 
@@ -87,7 +98,7 @@ impl Voice {
             return Ok(());
         }
         // Switched off while the word was being said.
-        if !self.practice && !self.ear.load(Ordering::SeqCst) {
+        if self.plays == Plays::Ear && !self.ear.load(Ordering::SeqCst) {
             self.line = false;
             self.output.clear();
             return Ok(());

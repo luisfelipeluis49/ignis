@@ -1,0 +1,24 @@
+# The room device service (M7, F15; Rust by D-049). A workspace of its own; the audio pipeline and
+# the socket client are the shared library the desktop app uses.
+[workspace]
+
+[package]
+name = "ignis-roomd"
+description = "Ignis Room device service"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+# No echo canceller of our own: the array does it (D-051).
+ignis-capture = { path = "../../crates/ignis-capture", default-features = false }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "signal"] }
+
+# For the tests only: the capture library's fake gateway.
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+opus = "0.4.0"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = "0.30.0"

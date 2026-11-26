@@ -12,8 +12,8 @@ use ignis_capture_platform::{
     ReferenceSink, SourceKind, SourceMessage, SystemSource,
 };
 use ignis_contracts::{
-    CardFeedbackMessage, CardFeedbackMessageType, FeedbackVerdict, ServerEvent, SessionMode,
-    SessionStartMessage, SessionStartMessageType,
+    CardFeedbackMessage, CardFeedbackMessageType, DoaMessage, DoaMessageType, FeedbackVerdict,
+    ServerEvent, SessionMode, SessionStartMessage, SessionStartMessageType,
 };
 use tokio::sync::mpsc::{
     channel as bounded, unbounded_channel, UnboundedReceiver, UnboundedSender,
@@ -25,11 +25,13 @@ use crate::echo::{default_echo_canceller, EchoCanceller};
 use crate::net::{Api, Failure};
 use crate::pipeline::{Output, Pipeline};
 use crate::vad::{SileroVad, Vad};
-use crate::voice::Voice;
+use crate::voice::{Plays, Voice};
 
 /// Packets waiting for the socket (about 2 s of two sources). When it is full, audio is dropped:
 /// nothing piles up.
 const OUTPUT_QUEUE: usize = 200;
+/// Directions waiting for the socket; more are dropped, since an old one is of no use.
+const DOA_QUEUE: usize = 8;
 
 /// Why the shell stops a session. Sent as `session.stop`'s `reason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,6 +291,8 @@ pub struct SessionHandle {
     stopper: Stopper,
     capture: Arc<Capture>,
     feedback: UnboundedSender<CardFeedbackMessage>,
+    /// For a room session only.
+    doa: Option<tokio::sync::mpsc::Sender<DoaMessage>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -311,6 +315,22 @@ impl SessionHandle {
             verdict,
         };
         !self.capture.is_stopped() && self.feedback.send(message).is_ok()
+    }
+
+    /// Sends `doa` (13.1): where the room's voice comes from and how loud. A room session only.
+    /// False when the session has ended; a reading that cannot be sent at once is dropped.
+    pub fn doa(&self, angle_deg: f64, energy: f64, at_ms: i64) -> bool {
+        let Some(doa) = &self.doa else { return false };
+        if self.capture.is_stopped() {
+            return false;
+        }
+        let _ = doa.try_send(DoaMessage {
+            angle_deg,
+            at_ms,
+            energy,
+            type_: DoaMessageType::Doa,
+        });
+        true
     }
 
     /// Stops: releases the devices at once, sends `session.stop`, calls `POST .../stop` and
@@ -374,10 +394,26 @@ pub fn start_with(
             "a practice takes the microphone only".into(),
         ));
     }
+    // A room is its array and a meeting; no other session has that source.
+    let room = config.room;
+    if sources
+        .iter()
+        .any(|source| (source.kind() == SourceKind::Room) != room)
+        || (room && practice)
+    {
+        return Err(StartError::InvalidConfig(
+            "the room source is a room's meeting, and its only one".into(),
+        ));
+    }
+    let plays = match (practice, room) {
+        (true, _) => Plays::Practice,
+        (false, true) => Plays::Room,
+        (false, false) => Plays::Ear,
+    };
     let voice = Voice::new(
         processing.output,
         ReferenceSink::new(queue.clone()),
-        practice,
+        plays,
         config.ear.clone(),
     );
     let sources = open(sources, queue, &events)?;
@@ -405,7 +441,7 @@ pub fn start_with(
     }
     let pipeline = Pipeline::new(detectors, processing.echo).map_err(StartError::Pipeline)?;
 
-    let start = SessionStartMessage {
+    let mut start = SessionStartMessage {
         client: config.client.clone(),
         meeting_hint: config.meeting_hint.clone(),
         mode: config.mode,
@@ -416,6 +452,7 @@ pub fn start_with(
     let (outputs, to_send) = bounded(OUTPUT_QUEUE);
     // The person's clicks: few, so unbounded.
     let (feedback, verdicts) = unbounded_channel();
+    let (doa, directions) = bounded(DOA_QUEUE);
     let (ready, started) = channel::<Result<String, StartError>>();
     let io = {
         let capture = capture.clone();
@@ -436,7 +473,15 @@ pub fn start_with(
                 };
                 runtime.block_on(async move {
                     // Not abandoned on a stop: the id is needed to stop the session.
-                    let created = match api.create_session(mode).await {
+                    let created = if room {
+                        api.create_room_session().await.map(|(created, profile)| {
+                            start.profile = profile;
+                            created
+                        })
+                    } else {
+                        api.create_session(mode).await
+                    };
+                    let created = match created {
                         Ok(created) => created,
                         Err(failure) => {
                             let _ = ready.send(Err(failure.into()));
@@ -475,6 +520,7 @@ pub fn start_with(
                         outputs: to_send,
                         commands: stop,
                         feedback: verdicts,
+                        doa: directions,
                         capture,
                     };
                     driver.run(streaming).await;
@@ -498,6 +544,7 @@ pub fn start_with(
         stopper: stopper.clone(),
         capture: capture.clone(),
         feedback,
+        doa: room.then_some(doa),
         threads: Mutex::new(vec![io]),
     };
     // The handle now owns the stop: dropping it on an error tells the server too.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run by check.sh inside the container, from apps/desktop/crates.
+# Run by check.sh inside the container, from crates/ignis-capture.
 set -euo pipefail
 
 step() { printf '\n== %s\n' "$*"; }

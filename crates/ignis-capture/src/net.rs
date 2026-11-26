@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use ignis_contracts::{
-    decode_frame, CardFeedbackMessage, ClientMessage, FrameSource, InterruptMessage,
-    InterruptMessageType, ServerEvent, SessionCreated, SessionMode, SessionStartMessage,
-    SessionStatus, SessionStopMessage, SessionStopMessageType, VadMessage,
+    decode_frame, CardFeedbackMessage, ClientMessage, DoaMessage, FrameSource, InterruptMessage,
+    InterruptMessageType, MeetingSessionCreated, Profile, ServerEvent, SessionCreated, SessionMode,
+    SessionStartMessage, SessionStatus, SessionStopMessage, SessionStopMessageType, VadMessage,
 };
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Instant};
@@ -289,6 +289,23 @@ impl Api {
         reply(self.http.get(url).bearer_auth(self.token.secret())).await
     }
 
+    /// A room device's `POST /v1/sessions` (13.5, D-061): the session and the room's profile.
+    pub(crate) async fn create_room_session(&self) -> Result<(SessionCreated, Profile), Failure> {
+        let body = self
+            .post("sessions", Some(r#"{"mode":"meeting"}"#))
+            .await?
+            .bytes()
+            .await
+            .map_err(|_| Failure::Retry("unreachable".into()))?;
+        let created: MeetingSessionCreated = serde_json::from_slice(&body)
+            .map_err(|_| Failure::Retry("bad_session_response".into()))?;
+        let session = SessionCreated {
+            stream_url: check_stream_url(&self.base, &created.stream_url)?,
+            session_id: created.session_id,
+        };
+        Ok((session, created.profile))
+    }
+
     /// `POST /v1/sessions` for a meeting, `POST /v1/me/practice` for a practice. The stream URL
     /// must be on the configured server either way; a practice's is `/v1/practice/stream` (D-035).
     pub(crate) async fn create_session(
@@ -493,6 +510,10 @@ impl Streaming {
 
     pub(crate) async fn send_vad(&mut self, vad: VadMessage) -> Result<(), Failure> {
         self.inner.send_json(&ClientMessage::VadMessage(vad)).await
+    }
+
+    pub(crate) async fn send_doa(&mut self, doa: DoaMessage) -> Result<(), Failure> {
+        self.inner.send_json(&ClientMessage::DoaMessage(doa)).await
     }
 
     pub(crate) async fn send_feedback(

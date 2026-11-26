@@ -69,6 +69,11 @@ pub struct Script {
     /// After active, announces a spoken line of this reason and sends its audio; it ends when the
     /// client interrupts, after some frames that were already on their way.
     pub speak: Option<&'static str>,
+    /// Behaves towards a room device as the gateway does: POST /v1/sessions needs the body
+    /// `{"mode":"meeting"}`, and session.start must be a meeting with the room source alone.
+    pub room: bool,
+    /// Statuses of POST /v1/devices/room/token, one per call; beyond the list, 200.
+    pub tokens: VecDeque<u16>,
 }
 
 /// Packets of a spoken line: 20 ms of a tone each.
@@ -140,8 +145,7 @@ impl FakeServer {
                             .unwrap_or(Plan::Normal);
                         socket(stream, number, plan, log, script).await;
                     } else {
-                        let refuse = script.lock().unwrap().refuse_create;
-                        http(stream, address.to_string(), refuse, log).await;
+                        http(stream, address.to_string(), script, log).await;
                     }
                 });
             }
@@ -158,10 +162,22 @@ impl FakeServer {
     }
 }
 
-async fn http(mut stream: TcpStream, host: String, refuse_create: Option<u16>, log: Log) {
+async fn http(mut stream: TcpStream, host: String, script: Arc<Mutex<Script>>, log: Log) {
     let mut request = Vec::new();
     let mut buffer = [0u8; 1024];
-    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+    // The head, and as much of a body as it announces.
+    let complete = |request: &[u8]| {
+        let text = String::from_utf8_lossy(request).to_ascii_lowercase();
+        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+            return false;
+        };
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse::<usize>().ok());
+        body.len() >= length.unwrap_or(0)
+    };
+    while !complete(&request) {
         match stream.read(&mut buffer).await {
             Ok(0) | Err(_) => return,
             Ok(read) => request.extend_from_slice(&buffer[..read]),
@@ -173,7 +189,23 @@ async fn http(mut stream: TcpStream, host: String, refuse_create: Option<u16>, l
         .lines()
         .any(|line| line.eq_ignore_ascii_case(&format!("authorization: Bearer {TOKEN}")));
     log.lock().unwrap().push(Entry::Post(path.clone()));
-    let (status, body) = if !authorised {
+    let sent = request.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    let (refuse_create, room) = {
+        let script = script.lock().unwrap();
+        (script.refuse_create, script.room)
+    };
+    let (status, body) = if path == "/v1/devices/room/token" {
+        let known = serde_json::from_str::<Value>(sent)
+            .is_ok_and(|v| v["serial"].is_string() && v["secret"].is_string());
+        match script.lock().unwrap().tokens.pop_front().unwrap_or(200) {
+            _ if !known => (422, String::new()),
+            200 => (
+                200,
+                json!({ "device_token": TOKEN, "room_id": "room_1" }).to_string(),
+            ),
+            status => (status, String::new()),
+        }
+    } else if !authorised {
         (401, String::new())
     } else if path == "/v1/sessions" || path == "/v1/me/practice" {
         match refuse_create {
@@ -185,10 +217,18 @@ async fn http(mut stream: TcpStream, host: String, refuse_create: Option<u16>, l
                     "practice/stream"
                 };
                 let url = format!("ws://{host}/v1/{stream}?session={SESSION}");
-                (
-                    200,
-                    json!({ "session_id": SESSION, "stream_url": url }).to_string(),
-                )
+                let mut created = json!({ "session_id": SESSION, "stream_url": url });
+                if room {
+                    created["meeting_id"] = json!("mtg_1");
+                    created["profile"] = json!("boardroom");
+                }
+                if room
+                    && serde_json::from_str::<Value>(sent).ok() != Some(json!({"mode":"meeting"}))
+                {
+                    (422, String::new())
+                } else {
+                    (200, created.to_string())
+                }
             }
         }
     } else if path == format!("/v1/sessions/{SESSION}/stop") {
@@ -325,7 +365,13 @@ async fn socket(
                 record(Entry::Text(number, value.clone()));
                 match value["type"].as_str() {
                     Some("session.start") => {
-                        if let Plan::FailStart(code) = plan {
+                        let room = script.lock().unwrap().room;
+                        let served = !room
+                            || (value["mode"] == "meeting" && value["sources"] == json!(["room"]));
+                        if !served {
+                            let error = json!({ "code": "invalid_message", "message": "no" });
+                            let _ = socket.send(event(next(), "error", error)).await;
+                        } else if let Plan::FailStart(code) = plan {
                             let error = json!({ "code": code, "message": "no" });
                             let _ = socket.send(event(next(), "error", error)).await;
                         } else {

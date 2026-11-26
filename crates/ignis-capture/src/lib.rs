@@ -1,4 +1,4 @@
-//! The desktop capture library (milestone M1): microphone and system audio, echo cancellation,
+//! The audio library of the desktop app and the room device (milestone M1): microphone and system audio, echo cancellation,
 //! voice activity detection, Opus, and the stream socket of `AGENTS.md` 13.1. No Tauri and no
 //! webview: the shell calls [`start`] with a [`Stopper`], reads [`Event`]s and calls
 //! [`SessionHandle::stop`] (or [`Stopper::stop`] while the start is still pending).

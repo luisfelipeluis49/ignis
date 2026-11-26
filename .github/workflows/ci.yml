@@ -136,6 +136,8 @@ jobs:
           package-manager-cache: false
       - name: Build and test the capture library and the shell in containers
         run: apps/desktop/check/check.sh
+      - name: Build and test the room device service in a container (fake hardware)
+        run: device/roomd/check/check.sh
       # Same job, so that it reuses the image and the cargo cache. Fake recogniser, no keys.
       - name: End to end, capture library to transcript lines
         run: scripts/e2e.sh
@@ -172,7 +174,7 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
       - run: corepack pnpm --filter @ignis/desktop build
       - name: Test the capture library
-        working-directory: apps/desktop/crates
+        working-directory: crates/ignis-capture
         run: cargo test --locked
       - name: Test and build the shell
         working-directory: apps/desktop/src-tauri
@@ -199,7 +201,7 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
       - run: corepack pnpm --filter @ignis/desktop build
       - name: Test the capture library
-        working-directory: apps/desktop/crates
+        working-directory: crates/ignis-capture
         run: cargo test --locked
       - name: Test and build the shell
         working-directory: apps/desktop/src-tauri

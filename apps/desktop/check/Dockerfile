@@ -1,4 +1,4 @@
-# Build and test image for the Linux part of apps/desktop/crates and apps/desktop/src-tauri.
+# Build and test image for the Linux part of crates/ignis-capture and apps/desktop/src-tauri.
 # Nothing here is installed on the host. The Windows and macOS targets carry only Rust's standard library: enough for `cargo check`,
 # with no Microsoft or Apple SDK.
 FROM rust:1.92-trixie

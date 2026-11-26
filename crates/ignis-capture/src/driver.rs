@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use ignis_capture_platform::SourceKind;
 use ignis_contracts::{
-    encode_frame, CardFeedbackMessage, FrameSource, ServerEvent, SessionMode, SessionStartMessage,
-    VadMessage, VadMessageType,
+    encode_frame, CardFeedbackMessage, DoaMessage, FrameSource, ServerEvent, SessionMode,
+    SessionStartMessage, VadMessage, VadMessageType,
 };
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
 use tokio::time::{interval, sleep, Instant, MissedTickBehavior};
@@ -74,6 +74,7 @@ pub(crate) struct Driver {
     pub(crate) outputs: Receiver<Output>,
     pub(crate) commands: UnboundedReceiver<StopReason>,
     pub(crate) feedback: UnboundedReceiver<CardFeedbackMessage>,
+    pub(crate) doa: Receiver<DoaMessage>,
     pub(crate) capture: Arc<Capture>,
 }
 
@@ -150,6 +151,7 @@ impl Driver {
         for (kind, since) in [
             (SourceKind::Mic, sources.mic.speaking_since),
             (SourceKind::System, sources.system.speaking_since),
+            (SourceKind::Room, sources.room.speaking_since),
         ] {
             if let Some(at_ms) = since {
                 if let Err(failure) = streaming.send_vad(vad(kind, true, at_ms)).await {
@@ -187,6 +189,13 @@ impl Driver {
                         Ok(())
                     } else {
                         streaming.send_feedback(verdict).await
+                    }
+                }
+                Some(doa) = self.doa.recv() => {
+                    if self.capture.is_stopped() {
+                        Ok(())
+                    } else {
+                        streaming.send_doa(doa).await
                     }
                 }
                 Some(output) = self.outputs.recv() => {
@@ -265,6 +274,7 @@ impl Driver {
             outputs,
             commands,
             feedback,
+            doa,
             ..
         } = self;
         let attempts = async {
@@ -299,6 +309,7 @@ impl Driver {
                 }
                 // Not kept for the next socket.
                 Some(_) = feedback.recv() => {}
+                Some(_) = doa.recv() => {}
                 Some(output) = outputs.recv() => match output {
                     Output::Packet { .. } | Output::Talking => {}
                     Output::Vad { kind, speaking, at_ms } => {

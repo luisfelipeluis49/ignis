@@ -6,7 +6,7 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     // Rust build trees: nothing there is part of the webview.
-    watch: { ignored: ["**/src-tauri/**", "**/crates/**"] },
+    watch: { ignored: ["**/src-tauri/**"] },
   },
   clearScreen: false,
 });

@@ -7,7 +7,7 @@
 #
 # It does not look inside the audio path itself. That no audio leaves before session.start or after
 # session.stop (F1) is proved by these tests, which this script runs too:
-#   apps/desktop/crates/capture/tests/session.rs
+#   crates/ignis-capture/tests/session.rs
 #     no_audio_leaves_before_session_start_or_after_session_stop
 #     a_stop_while_the_start_is_pending_captures_nothing
 #     a_stop_before_the_start_opens_nothing
@@ -99,7 +99,7 @@ docker run --rm --name "$container" --network host --user "$(id -u):$(id -g)" \
   -v "$root:/repo:ro" -v "$cache:/cache" \
   -e CARGO_HOME=/cache/cargo -e HOME=/cache/home -e CARGO_TARGET_DIR=/cache/target \
   -e IGNIS_TOKEN -e API="$api" \
-  -w /repo/apps/desktop/crates ignis-desktop-check bash -euo pipefail -c '
+  -w /repo/crates/ignis-capture ignis-desktop-check bash -euo pipefail -c '
     # The F1 tests of the capture library, by exact name; each must have run.
     for name in no_audio_leaves_before_session_start_or_after_session_stop \
       a_stop_while_the_start_is_pending_captures_nothing \

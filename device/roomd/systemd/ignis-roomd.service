@@ -1,0 +1,38 @@
+# The room device service. Not usable until the hardware adapters exist: without them the binary
+# exits. Settings in /etc/ignis-roomd/env (IGNIS_SERVER_URL, IGNIS_RING_LEDS); the serial and
+# secret in /etc/ignis-roomd/identity.json, owned by root, mode 0600.
+[Unit]
+Description=Ignis Room device service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/ignis-roomd
+EnvironmentFile=/etc/ignis-roomd/env
+WatchdogSec=30
+Restart=always
+RestartSec=5
+
+# The token's directory, the only place it writes.
+StateDirectory=ignis-roomd
+StateDirectoryMode=0700
+UMask=0077
+
+# Audio is held in memory only: no core dump and no swap may put it on disk.
+LimitCORE=0
+MemorySwapMax=0
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
