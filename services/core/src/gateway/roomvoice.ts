@@ -165,7 +165,7 @@ export class RoomVoice {
     this.followUpUntil = found.followUp ? Date.now() + FOLLOW_UP_MS : 0;
     if (found.command) {
       if (found.command === "on") this.turnOn(found.language ?? heard.line.language, speaker);
-      else this.turnOff(text);
+      else this.turnOff(text, found.explicitStop);
       return { command: true, unrecognised: false };
     }
     // A sentence with Ignis's name is for Ignis: never translated.
@@ -237,13 +237,14 @@ export class RoomVoice {
     if (line) this.spoken?.line(line, language, "interpreter");
   }
 
-  /** Turns the interpreter off when it is on (7.9); otherwise ends the room's session (F1). */
-  private turnOff(text: string): void {
+  /** Turns the interpreter off when it is on (7.9); otherwise a stop word ends the room (F1). */
+  private turnOff(text: string, explicitStop: boolean): void {
     // What Ignis is saying stops either way.
     this.interrupt();
     if (!this.interpreting) {
       // The confirmation ends in the stop phrase: its late echo must not end the meeting.
-      if (!this.mayBeOwnWords(text) && !this.namesSomebody(text)) this.context.stopRoom();
+      if (explicitStop && !this.mayBeOwnWords(text) && !this.namesSomebody(text))
+        this.context.stopRoom();
       return;
     }
     this.interpreting = false;

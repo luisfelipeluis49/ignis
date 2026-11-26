@@ -21,6 +21,26 @@ export interface Caller {
   account: Account;
 }
 
+const PROTOCOL = "ignis.v1";
+const TOKEN_PROTOCOL = "ignis.token.";
+
+/**
+ * What a socket upgrade authenticates with (13.1): its Authorization header, or for a web page,
+ * which cannot set one, the token offered as a subprotocol (D-063). `reply` goes on the upgrade;
+ * it never repeats the token. Neither is ever logged.
+ */
+export function socketCredentials(headers: Headers) {
+  const offered = (headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
+  const versioned = offered.includes(PROTOCOL);
+  const [token, extra] = versioned ? offered.filter((p) => p.startsWith(TOKEN_PROTOCOL)) : [];
+  const fromProtocol =
+    token && extra === undefined ? `Bearer ${token.slice(TOKEN_PROTOCOL.length)}` : null;
+  return {
+    authorization: headers.get("authorization") ?? fromProtocol,
+    reply: versioned ? { "sec-websocket-protocol": PROTOCOL } : undefined,
+  };
+}
+
 /** Null: no valid token, or no active person behind it. Throws when `people` cannot answer. */
 export async function authenticate(
   authorization: string | null,

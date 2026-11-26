@@ -6,6 +6,7 @@ import { useAction, useWakeLock } from "../hooks.ts";
 import { forgetJoinCode } from "../join.ts";
 import { Failure, Field } from "../parts.tsx";
 import {
+  browserRoomSocket,
   connectRoom,
   JOINING,
   type OpenRoomSocket,
@@ -20,12 +21,12 @@ export interface JoinProps {
   /** From the room's link. */
   code: string | null;
   token: () => string | null;
-  /** Absent while a browser has no way to open the stream (room.ts). */
+  /** The browser's WebSocket unless given (room.ts). */
   open: OpenRoomSocket | undefined;
 }
 
 export function Join(props: JoinProps) {
-  const { api, t, open } = props;
+  const { api, t, open = browserRoomSocket } = props;
   const [code, setCode] = useState(props.code ?? "");
   const [missing, setMissing] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -63,7 +64,7 @@ export function Join(props: JoinProps) {
   const join = (event: FormEvent) => {
     event.preventDefault();
     setMissing(!code.trim());
-    if (!code.trim() || !open) return;
+    if (!code.trim()) return;
     run(async () => {
       const created = await api.joinRoom(code.trim());
       const token = props.token();
@@ -96,8 +97,7 @@ export function Join(props: JoinProps) {
         ) : (
           <Failure t={t} code={error} />
         )}
-        {!open && <p role="alert">{t.roomUnavailable}</p>}
-        <button type="submit" className="primary" disabled={busy || !open}>
+        <button type="submit" className="primary" disabled={busy}>
           {t.join}
         </button>
       </form>

@@ -828,6 +828,8 @@ fn a_room_session_sends_the_room_source_and_directions_and_plays_every_line() {
     wait_for("the greeting to be played", || heard.played() == LINE);
     assert!(handle.doa(212.0, 0.5, 10));
     wait_for("a direction", || texts(&server.log(), "doa") == 1);
+    // Neither of those waits for the audio thread: a stop now could beat the first frame.
+    wait_for("audio up", || !audio_on(&server.log(), 1).is_empty());
     handle.stop(StopReason::User);
     assert!(!handle.doa(212.0, 0.5, 20), "a direction after the stop");
     assert_released(&[probe]);

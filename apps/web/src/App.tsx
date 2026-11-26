@@ -14,7 +14,7 @@ export interface AppProps {
   linkToken: string | null;
   /** From a room's join link, also across signing in. */
   joinCode?: string | null;
-  /** How a joined phone opens the stream; none yet (room.ts). */
+  /** How a joined phone opens the stream; the browser's WebSocket unless given. */
   openRoomSocket?: OpenRoomSocket;
   navigate: (url: string) => void;
   fetch?: typeof fetch;

@@ -1,9 +1,6 @@
 // A phone in a room's meeting (AGENTS.md F15, 13.1, 13.2). It sends no audio. It shows its own
 // cards only: lines and translations, which hold what others said, are dropped unread.
-//
-// How a browser's socket proves who it is has not been decided: 13.1 asks for an Authorization
-// header, which a web page cannot set. So the socket is a port that the caller provides, and
-// main.tsx provides none.
+// A web page cannot set an Authorization header: the token goes as a subprotocol (13.1, D-063).
 import {
   type ClientMessage,
   type FeedbackVerdict,
@@ -29,6 +26,19 @@ export type OpenRoomSocket = (
   token: string,
   events: RoomSocketEvents,
 ) => RoomSocket;
+
+export const browserRoomSocket: OpenRoomSocket = (stream_url, token, events) => {
+  const socket = new WebSocket(stream_url, ["ignis.v1", `ignis.token.${token}`]);
+  socket.onopen = () => events.open();
+  socket.onmessage = ({ data }) => {
+    if (typeof data === "string") events.message(data);
+  };
+  socket.onclose = () => events.closed();
+  return {
+    send: (data) => socket.send(data),
+    close: () => socket.close(),
+  };
+};
 
 export interface RoomState {
   /** `ended`: the meeting is over. `lost`: the connection is, and joining again may work. */

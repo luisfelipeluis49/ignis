@@ -475,6 +475,16 @@ describe("practice service", () => {
     expect(await refused(stream_url, token("usr_ben"))).toBe(403);
     expect(await refused(stream_url, token("usr_ana", "cmp_other"))).toBe(404);
 
+    // A web page offers the token as a subprotocol (D-063).
+    const web = new WebSocket(stream_url, ["ignis.v1", `ignis.token.${token()}`]);
+    await new Promise((resolve, reject) => {
+      web.onopen = resolve;
+      web.onerror = reject;
+    });
+    expect(web.protocol).toBe("ignis.v1");
+    web.close();
+    expect(logs.join("")).not.toContain("ignis.token");
+
     const client = await Client.open(stream_url, token());
     client.send(START(["mic"]));
     expect((await client.next("error")).payload.code).toBe("invalid_message");

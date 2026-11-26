@@ -112,7 +112,6 @@
   "roomEnded": "The meeting in the room ended.",
   "roomLost": "The connection to the room was lost. Join again.",
   "unknownCode": "No room has this code.",
-  "roomUnavailable": "Joining from a browser is not available yet.",
   "error_no_active_meeting": "There is no active meeting in this room. Start Ignis on the room device, then join.",
   "error_not_active": "Wait until you are in the meeting.",
   "addRoom": "Add a room",

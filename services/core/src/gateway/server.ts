@@ -20,7 +20,7 @@ import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
-import { authenticate, type Caller, deviceBearer, type People } from "./auth.ts";
+import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
@@ -261,9 +261,11 @@ export function createGateway(options: GatewayOptions) {
 
   const { people } = options;
   /** The caller, or the status that refuses them. */
-  async function identify(request: Request): Promise<Caller | 401 | 503> {
+  async function identify(
+    request: Request,
+    header = request.headers.get("authorization"),
+  ): Promise<Caller | 401 | 503> {
     try {
-      const header = request.headers.get("authorization");
       return (await authenticate(header, signingKey, people)) ?? 401;
     } catch (error) {
       log("auth_unavailable", { code: errorCode(error) });
@@ -290,8 +292,12 @@ export function createGateway(options: GatewayOptions) {
   }
 
   /** A person's session, or a device's own; the status that refuses the caller otherwise. */
-  async function findSession(request: Request, id: string) {
-    const caller = await identify(request);
+  async function findSession(
+    request: Request,
+    id: string,
+    authorization = request.headers.get("authorization"),
+  ) {
+    const caller = await identify(request, authorization);
     if (typeof caller !== "number") {
       const session = sessions.find(id, caller.identity);
       return { session, identity: caller.identity, account: caller.account };
@@ -722,13 +728,16 @@ export function createGateway(options: GatewayOptions) {
           return response;
         }
         if (path !== "/v1/stream") return refuse(404);
-        const found = await findSession(request, query.get("session") ?? "");
+        const { authorization, reply } = socketCredentials(request.headers);
+        const found = await findSession(request, query.get("session") ?? "", authorization);
         if (typeof found === "number") return refuse(found);
         const { session, account } = found;
         if (typeof session === "number") return refuse(session);
         if (session.stoppedAt !== null) return refuse(409);
         if (account) session.person = account;
-        return server.upgrade(request, { data: { session } }) ? undefined : refuse(400);
+        const data = { session };
+        const upgraded = server.upgrade(request, { data, ...(reply ? { headers: reply } : {}) });
+        return upgraded ? undefined : refuse(400);
       },
       // Bun's default would print the error, with its message and source lines.
       error(error) {

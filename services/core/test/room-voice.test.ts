@@ -208,9 +208,6 @@ describe("a room's voice", () => {
       "Ignis, pode parar",
       "Ignis, para",
       "Ignis, chega",
-      "Ignis, I'll speak myself",
-      // Taken as 7.9 lists it, though it names the interpreter.
-      "Ignis, don't translate",
     ];
     for (const text of variants) {
       const v = voice();
@@ -234,6 +231,25 @@ describe("a room's voice", () => {
     refused.say("Ignis, stop");
     expect(refused.stops.count).toBe(1);
     refused.room.close();
+  });
+
+  it("only turns the interpreter off, never the room, when translation is declined", () => {
+    for (const text of [
+      "Ignis, don't translate",
+      "Ignis, stop translating",
+      "Ignis, I'll speak myself",
+      "Ignis, não precisa mais traduzir",
+      "Ignis, para de traduzir",
+      "Ignis, eu mesmo falo",
+    ]) {
+      const v = voice();
+      expect(v.say(text)).toMatchObject({ command: true });
+      expect([text, v.stops.count]).toEqual([text, 0]);
+      v.say("Ignis, translate for us");
+      v.say(text);
+      expect([text, v.room.on, v.stops.count]).toEqual([text, false, 0]);
+      v.room.close();
+    }
   });
 
   it("does not end the room when the name said is a present person's", () => {
