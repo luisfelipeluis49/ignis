@@ -66,7 +66,8 @@ if let ServerEvent::TranscriptLineEvent(event) = serde_json::from_str(text)? {
   the pattern of `Digest.week`.
 - The crate depends only on `serde`; the generator's libraries are development dependencies.
 
-`Card.meaning_source` (D-045) is `glossary` or `model` on listener explanations, otherwise null.
+`Card.meaning_source` (D-045, D-076) is `glossary` or `model` on listener explanations, `catalogue`
+for a meaning from the pragmatics catalogue, otherwise null.
 
 ## Practice (M5)
 
@@ -80,6 +81,13 @@ socket the client sends `session.start` with `mode` `practice`, `profile` `team`
 A device's `POST /v1/sessions` takes `DeviceSessionRequest`; it and `POST /v1/rooms/{join_code}/join`
 reply `MeetingSessionCreated`. `POST /v1/me/voiceprint` replies `SessionCreated`. A phone that only
 listens sends `session.start` with `sources: []`. Role `guest` has no member or admin rights.
+
+## Company and personal data (M8, `docs/plans/M8-formats.md`)
+
+The bodies are in `schema/http.schema.json`. `POST /v1/auth/sso/exchange` replies `AuthToken`.
+A shared transcript line's speaker is the `Speaker` of `transcript.line`. `AuditEvent.details` maps
+names to strings. There is no schema for the audit CSV, the files in the export zip or the WorkOS
+webhook.
 
 ## Audio frames
 

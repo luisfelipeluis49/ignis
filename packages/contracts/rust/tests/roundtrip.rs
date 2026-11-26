@@ -101,6 +101,23 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("guest-created", through::<GuestCreated>),
         ("voiceprint", through::<Voiceprint>),
         ("voiceprint-enrol-request", through::<VoiceprintEnrolRequest>),
+        ("consent-update-request", through::<ConsentUpdateRequest>),
+        ("shared-transcript-consent", through::<SharedTranscriptConsent>),
+        ("meetings-page", through::<MeetingsPage>),
+        ("shared-transcript", through::<SharedTranscript>),
+        ("data-export-request", through::<DataExportRequest>),
+        ("data-delete-request", through::<DataDeleteRequest>),
+        ("job-accepted", through::<JobAccepted>),
+        ("job", through::<Job>),
+        ("company-insights", through::<CompanyInsights>),
+        ("audit-page", through::<AuditPage>),
+        ("sso-start-request", through::<SsoStartRequest>),
+        ("sso-started", through::<SsoStarted>),
+        ("sso-exchange-request", through::<SsoExchangeRequest>),
+        ("company-sso", through::<CompanySso>),
+        ("company-sso-update-request", through::<CompanySsoUpdateRequest>),
+        ("sso-portal-link-request", through::<SsoPortalLinkRequest>),
+        ("sso-portal-link", through::<SsoPortalLink>),
     ]
 }
 

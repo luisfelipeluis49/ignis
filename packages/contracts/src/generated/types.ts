@@ -70,7 +70,7 @@ export type CardKind = "word_hint" | "asked_answer" | "listener_explain" | "misr
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "MeaningSource".
  */
-export type MeaningSource = "glossary" | "model";
+export type MeaningSource = "glossary" | "model" | "catalogue";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "LearningState".
@@ -137,6 +137,53 @@ export type PersonalIntegrationProvider = "google" | "microsoft";
  * via the `definition` "IntegrationStatus".
  */
 export type IntegrationStatus = "connected" | "pending" | "error";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SpanKind".
+ */
+export type SpanKind = "term" | "idiom" | "switch" | "culture";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "JobKind".
+ */
+export type JobKind = "export" | "delete";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "JobStatus".
+ */
+export type JobStatus = "queued" | "running" | "done" | "failed";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuditActorKind".
+ */
+export type AuditActorKind = "user" | "operator" | "scim" | "system";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuditAction".
+ */
+export type AuditAction =
+  | "member.added"
+  | "member.updated"
+  | "member.deactivated"
+  | "member.data_deleted"
+  | "guest.added"
+  | "term.added"
+  | "term.approved"
+  | "term.rejected"
+  | "term.imported"
+  | "settings.updated"
+  | "integration.connected"
+  | "integration.disconnected"
+  | "room.created"
+  | "room.updated"
+  | "device.paired"
+  | "device.revoked"
+  | "sso.updated";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SsoStatus".
+ */
+export type SsoStatus = "none" | "pending" | "active";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "ServerEvent".
@@ -730,12 +777,71 @@ export interface VoiceprintEnrolRequest {
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
- * via the `definition` "Participant".
+ * via the `definition` "ConsentUpdateRequest".
  */
-export interface Participant {
+export interface ConsentUpdateRequest {
+  granted: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SharedTranscriptConsent".
+ */
+export interface SharedTranscriptConsent {
+  kind: "shared_transcript";
+  granted: boolean;
+  at: string;
+  text_version: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeetingParticipant".
+ */
+export interface MeetingParticipant {
   user_id: string;
   display_name: string;
-  on_ignis: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeetingSummary".
+ */
+export interface MeetingSummary {
+  meeting_id: string;
+  title: string | null;
+  started_at: string;
+  ended_at: string;
+  participants: MeetingParticipant[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeetingsPage".
+ */
+export interface MeetingsPage {
+  items: MeetingSummary[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SharedSpan".
+ */
+export interface SharedSpan {
+  start: number;
+  end: number;
+  kind: SpanKind;
+  meaning: string;
+  meaning_language: Language;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SharedLine".
+ */
+export interface SharedLine {
+  segment_id: string;
+  speaker: Speaker;
+  text: string;
+  language: Language;
+  at: string;
+  spans: SharedSpan[];
+  translation: string | null;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
@@ -744,6 +850,210 @@ export interface Participant {
 export interface Speaker {
   user_id: string | null;
   label: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SharedTranscript".
+ */
+export interface SharedTranscript {
+  meeting_id: string;
+  expires_at: string;
+  lines: SharedLine[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DataExportRequest".
+ */
+export interface DataExportRequest {}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DataDeleteRequest".
+ */
+export interface DataDeleteRequest {
+  confirm: "delete";
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "JobAccepted".
+ */
+export interface JobAccepted {
+  job_id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Job".
+ */
+export interface Job {
+  job_id: string;
+  kind: JobKind;
+  status: JobStatus;
+  created_at: string;
+  finished_at: string | null;
+  download_url: string | null;
+  download_expires_at: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "NeededExpression".
+ */
+export interface NeededExpression {
+  expression: string;
+  meaning: string;
+  language: Language;
+  people: number;
+  times: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SharedMistake".
+ */
+export interface SharedMistake {
+  kind: MistakeKind;
+  topic: MistakeTopic;
+  people: number;
+  times: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "ExplainedTerm".
+ */
+export interface ExplainedTerm {
+  expression: string;
+  people: number;
+  times: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "LearningStateCounts".
+ */
+export interface LearningStateCounts {
+  DISCOVERED: number;
+  ASSISTED: number;
+  REINFORCED: number;
+  USED_INDEPENDENTLY: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "WeeklyUsage".
+ */
+export interface WeeklyUsage {
+  week: string;
+  meetings: number;
+  active_seats: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CompanyInsights".
+ */
+export interface CompanyInsights {
+  from: string;
+  to: string;
+  min_people: 3;
+  suppressed: boolean;
+  active_seats: number;
+  meetings: number;
+  needed_expressions: NeededExpression[];
+  mistakes: SharedMistake[];
+  terms_explained: ExplainedTerm[];
+  learning_states: LearningStateCounts | null;
+  weekly: WeeklyUsage[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuditActor".
+ */
+export interface AuditActor {
+  kind: AuditActorKind;
+  user_id: string | null;
+  display_name: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuditTarget".
+ */
+export interface AuditTarget {
+  type: string;
+  id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuditEvent".
+ */
+export interface AuditEvent {
+  audit_event_id: string;
+  at: string;
+  actor: AuditActor;
+  action: AuditAction;
+  target: AuditTarget;
+  details: {
+    [k: string]: string;
+  };
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuditPage".
+ */
+export interface AuditPage {
+  items: AuditEvent[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SsoStartRequest".
+ */
+export interface SsoStartRequest {
+  email: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SsoStarted".
+ */
+export interface SsoStarted {
+  redirect_url: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SsoExchangeRequest".
+ */
+export interface SsoExchangeRequest {
+  code: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CompanySso".
+ */
+export interface CompanySso {
+  status: SsoStatus;
+  required: boolean;
+  domains: string[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CompanySsoUpdateRequest".
+ */
+export interface CompanySsoUpdateRequest {
+  required: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SsoPortalLinkRequest".
+ */
+export interface SsoPortalLinkRequest {}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SsoPortalLink".
+ */
+export interface SsoPortalLink {
+  url: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Participant".
+ */
+export interface Participant {
+  user_id: string;
+  display_name: string;
+  on_ignis: boolean;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema

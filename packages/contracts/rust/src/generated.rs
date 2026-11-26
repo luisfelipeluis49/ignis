@@ -60,6 +60,224 @@ impl ::std::convert::TryFrom<::std::string::String> for AudioSource {
         value.parse()
     }
 }
+///`AuditAction`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AuditAction {
+    #[serde(rename = "member.added")]
+    MemberAdded,
+    #[serde(rename = "member.updated")]
+    MemberUpdated,
+    #[serde(rename = "member.deactivated")]
+    MemberDeactivated,
+    #[serde(rename = "member.data_deleted")]
+    MemberDataDeleted,
+    #[serde(rename = "guest.added")]
+    GuestAdded,
+    #[serde(rename = "term.added")]
+    TermAdded,
+    #[serde(rename = "term.approved")]
+    TermApproved,
+    #[serde(rename = "term.rejected")]
+    TermRejected,
+    #[serde(rename = "term.imported")]
+    TermImported,
+    #[serde(rename = "settings.updated")]
+    SettingsUpdated,
+    #[serde(rename = "integration.connected")]
+    IntegrationConnected,
+    #[serde(rename = "integration.disconnected")]
+    IntegrationDisconnected,
+    #[serde(rename = "room.created")]
+    RoomCreated,
+    #[serde(rename = "room.updated")]
+    RoomUpdated,
+    #[serde(rename = "device.paired")]
+    DevicePaired,
+    #[serde(rename = "device.revoked")]
+    DeviceRevoked,
+    #[serde(rename = "sso.updated")]
+    SsoUpdated,
+}
+impl ::std::fmt::Display for AuditAction {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::MemberAdded => f.write_str("member.added"),
+            Self::MemberUpdated => f.write_str("member.updated"),
+            Self::MemberDeactivated => f.write_str("member.deactivated"),
+            Self::MemberDataDeleted => f.write_str("member.data_deleted"),
+            Self::GuestAdded => f.write_str("guest.added"),
+            Self::TermAdded => f.write_str("term.added"),
+            Self::TermApproved => f.write_str("term.approved"),
+            Self::TermRejected => f.write_str("term.rejected"),
+            Self::TermImported => f.write_str("term.imported"),
+            Self::SettingsUpdated => f.write_str("settings.updated"),
+            Self::IntegrationConnected => f.write_str("integration.connected"),
+            Self::IntegrationDisconnected => f.write_str("integration.disconnected"),
+            Self::RoomCreated => f.write_str("room.created"),
+            Self::RoomUpdated => f.write_str("room.updated"),
+            Self::DevicePaired => f.write_str("device.paired"),
+            Self::DeviceRevoked => f.write_str("device.revoked"),
+            Self::SsoUpdated => f.write_str("sso.updated"),
+        }
+    }
+}
+impl ::std::str::FromStr for AuditAction {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "member.added" => Ok(Self::MemberAdded),
+            "member.updated" => Ok(Self::MemberUpdated),
+            "member.deactivated" => Ok(Self::MemberDeactivated),
+            "member.data_deleted" => Ok(Self::MemberDataDeleted),
+            "guest.added" => Ok(Self::GuestAdded),
+            "term.added" => Ok(Self::TermAdded),
+            "term.approved" => Ok(Self::TermApproved),
+            "term.rejected" => Ok(Self::TermRejected),
+            "term.imported" => Ok(Self::TermImported),
+            "settings.updated" => Ok(Self::SettingsUpdated),
+            "integration.connected" => Ok(Self::IntegrationConnected),
+            "integration.disconnected" => Ok(Self::IntegrationDisconnected),
+            "room.created" => Ok(Self::RoomCreated),
+            "room.updated" => Ok(Self::RoomUpdated),
+            "device.paired" => Ok(Self::DevicePaired),
+            "device.revoked" => Ok(Self::DeviceRevoked),
+            "sso.updated" => Ok(Self::SsoUpdated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuditAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuditAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AuditActor`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuditActor {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub display_name: ::std::option::Option<::std::string::String>,
+    pub kind: AuditActorKind,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub user_id: ::std::option::Option<::std::string::String>,
+}
+///`AuditActorKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AuditActorKind {
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "operator")]
+    Operator,
+    #[serde(rename = "scim")]
+    Scim,
+    #[serde(rename = "system")]
+    System,
+}
+impl ::std::fmt::Display for AuditActorKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::User => f.write_str("user"),
+            Self::Operator => f.write_str("operator"),
+            Self::Scim => f.write_str("scim"),
+            Self::System => f.write_str("system"),
+        }
+    }
+}
+impl ::std::str::FromStr for AuditActorKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "user" => Ok(Self::User),
+            "operator" => Ok(Self::Operator),
+            "scim" => Ok(Self::Scim),
+            "system" => Ok(Self::System),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuditActorKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuditActorKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AuditEvent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuditEvent {
+    pub action: AuditAction,
+    pub actor: AuditActor,
+    pub at: ::std::string::String,
+    pub audit_event_id: ::std::string::String,
+    pub details: ::std::collections::HashMap<
+        ::std::string::String,
+        ::std::string::String,
+    >,
+    pub target: AuditTarget,
+}
+///`AuditPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuditPage {
+    pub items: ::std::vec::Vec<AuditEvent>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
+}
+///`AuditTarget`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuditTarget {
+    pub id: ::std::string::String,
+    #[serde(rename = "type")]
+    pub type_: ::std::string::String,
+}
 ///`AuthToken`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -567,6 +785,70 @@ impl ::std::convert::From<JoinAcceptMessage> for ClientMessage {
         Self::JoinAcceptMessage(value)
     }
 }
+///`CompanyInsights`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompanyInsights {
+    pub active_seats: i64,
+    pub from: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub learning_states: ::std::option::Option<LearningStateCounts>,
+    pub meetings: i64,
+    pub min_people: CompanyInsightsMinPeople,
+    pub mistakes: ::std::vec::Vec<SharedMistake>,
+    pub needed_expressions: ::std::vec::Vec<NeededExpression>,
+    pub suppressed: bool,
+    pub terms_explained: ::std::vec::Vec<ExplainedTerm>,
+    pub to: ::std::string::String,
+    pub weekly: ::std::vec::Vec<WeeklyUsage>,
+}
+///`CompanyInsightsMinPeople`
+#[derive(::serde::Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct CompanyInsightsMinPeople(i64);
+impl ::std::ops::Deref for CompanyInsightsMinPeople {
+    type Target = i64;
+    fn deref(&self) -> &i64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompanyInsightsMinPeople> for i64 {
+    fn from(value: CompanyInsightsMinPeople) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompanyInsightsMinPeople {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value
+            .parse::<i64>()
+            .map_err(|e| ::std::string::ToString::to_string(&e).into())
+            .and_then(Self::try_from)
+    }
+}
+impl ::std::convert::TryFrom<i64> for CompanyInsightsMinPeople {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: i64,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![3_i64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompanyInsightsMinPeople {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        Self::try_from(<i64>::deserialize(deserializer)?)
+            .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
+    }
+}
 ///`CompanySettings`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -578,6 +860,87 @@ pub struct CompanySettings {
     pub reports_enabled: bool,
     pub retention_days: i64,
 }
+///`CompanySso`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompanySso {
+    pub domains: ::std::vec::Vec<::std::string::String>,
+    pub required: bool,
+    pub status: SsoStatus,
+}
+///`CompanySsoUpdateRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompanySsoUpdateRequest {
+    pub required: bool,
+}
+///`ConsentUpdateRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ConsentUpdateRequest {
+    pub granted: bool,
+}
+///`DataDeleteRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DataDeleteRequest {
+    pub confirm: DataDeleteRequestConfirm,
+}
+///`DataDeleteRequestConfirm`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum DataDeleteRequestConfirm {
+    #[serde(rename = "delete")]
+    Delete,
+}
+impl ::std::fmt::Display for DataDeleteRequestConfirm {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Delete => f.write_str("delete"),
+        }
+    }
+}
+impl ::std::str::FromStr for DataDeleteRequestConfirm {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "delete" => Ok(Self::Delete),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DataDeleteRequestConfirm {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DataDeleteRequestConfirm {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`DataExportRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DataExportRequest {}
 ///`DevSayRequest`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -757,6 +1120,14 @@ impl ::std::convert::TryFrom<::std::string::String> for DoaMessageType {
 pub struct ErrorBody {
     pub code: ::std::string::String,
     pub message: ::std::string::String,
+}
+///`ExplainedTerm`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ExplainedTerm {
+    pub expression: ::std::string::String,
+    pub people: i64,
+    pub times: i64,
 }
 ///`FeedbackVerdict`
 #[derive(
@@ -1326,6 +1697,145 @@ impl ::std::convert::TryFrom<::std::string::String> for InterruptMessageType {
         value.parse()
     }
 }
+///`Job`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+    pub created_at: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub download_expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub download_url: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    pub job_id: ::std::string::String,
+    pub kind: JobKind,
+    pub status: JobStatus,
+}
+///`JobAccepted`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobAccepted {
+    pub job_id: ::std::string::String,
+}
+///`JobKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum JobKind {
+    #[serde(rename = "export")]
+    Export,
+    #[serde(rename = "delete")]
+    Delete,
+}
+impl ::std::fmt::Display for JobKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Export => f.write_str("export"),
+            Self::Delete => f.write_str("delete"),
+        }
+    }
+}
+impl ::std::str::FromStr for JobKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "export" => Ok(Self::Export),
+            "delete" => Ok(Self::Delete),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for JobKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JobKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`JobStatus`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum JobStatus {
+    #[serde(rename = "queued")]
+    Queued,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl ::std::fmt::Display for JobStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Queued => f.write_str("queued"),
+            Self::Running => f.write_str("running"),
+            Self::Done => f.write_str("done"),
+            Self::Failed => f.write_str("failed"),
+        }
+    }
+}
+impl ::std::str::FromStr for JobStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "queued" => Ok(Self::Queued),
+            "running" => Ok(Self::Running),
+            "done" => Ok(Self::Done),
+            "failed" => Ok(Self::Failed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for JobStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JobStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`JoinAcceptMessage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1756,6 +2266,19 @@ impl ::std::convert::TryFrom<::std::string::String> for LearningState {
         value.parse()
     }
 }
+///`LearningStateCounts`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LearningStateCounts {
+    #[serde(rename = "ASSISTED")]
+    pub assisted: i64,
+    #[serde(rename = "DISCOVERED")]
+    pub discovered: i64,
+    #[serde(rename = "REINFORCED")]
+    pub reinforced: i64,
+    #[serde(rename = "USED_INDEPENDENTLY")]
+    pub used_independently: i64,
+}
 ///`MagicLinkAccepted`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -1816,12 +2339,15 @@ pub enum MeaningSource {
     Glossary,
     #[serde(rename = "model")]
     Model,
+    #[serde(rename = "catalogue")]
+    Catalogue,
 }
 impl ::std::fmt::Display for MeaningSource {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Glossary => f.write_str("glossary"),
             Self::Model => f.write_str("model"),
+            Self::Catalogue => f.write_str("catalogue"),
         }
     }
 }
@@ -1833,6 +2359,7 @@ impl ::std::str::FromStr for MeaningSource {
         match value {
             "glossary" => Ok(Self::Glossary),
             "model" => Ok(Self::Model),
+            "catalogue" => Ok(Self::Catalogue),
             _ => Err("invalid value".into()),
         }
     }
@@ -1862,6 +2389,13 @@ pub struct MeetingHint {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub join_code: ::std::option::Option<::std::string::String>,
 }
+///`MeetingParticipant`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MeetingParticipant {
+    pub display_name: ::std::string::String,
+    pub user_id: ::std::string::String,
+}
 ///`MeetingSessionCreated`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1870,6 +2404,25 @@ pub struct MeetingSessionCreated {
     pub profile: Profile,
     pub session_id: ::std::string::String,
     pub stream_url: ::std::string::String,
+}
+///`MeetingSummary`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MeetingSummary {
+    pub ended_at: ::std::string::String,
+    pub meeting_id: ::std::string::String,
+    pub participants: ::std::vec::Vec<MeetingParticipant>,
+    pub started_at: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+///`MeetingsPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MeetingsPage {
+    pub items: ::std::vec::Vec<MeetingSummary>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
 }
 ///`Member`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2116,6 +2669,16 @@ impl ::std::convert::TryFrom<::std::string::String> for MistakeTopic {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`NeededExpression`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct NeededExpression {
+    pub expression: ::std::string::String,
+    pub language: Language,
+    pub meaning: ::std::string::String,
+    pub people: i64,
+    pub times: i64,
 }
 ///`Participant`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -3273,6 +3836,106 @@ impl ::std::convert::TryFrom<::std::string::String> for SessionStopMessageType {
         value.parse()
     }
 }
+///`SharedLine`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SharedLine {
+    pub at: ::std::string::String,
+    pub language: Language,
+    pub segment_id: ::std::string::String,
+    pub spans: ::std::vec::Vec<SharedSpan>,
+    pub speaker: Speaker,
+    pub text: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub translation: ::std::option::Option<::std::string::String>,
+}
+///`SharedMistake`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SharedMistake {
+    pub kind: MistakeKind,
+    pub people: i64,
+    pub times: i64,
+    pub topic: MistakeTopic,
+}
+///`SharedSpan`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SharedSpan {
+    pub end: u64,
+    pub kind: SpanKind,
+    pub meaning: ::std::string::String,
+    pub meaning_language: Language,
+    pub start: u64,
+}
+///`SharedTranscript`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SharedTranscript {
+    pub expires_at: ::std::string::String,
+    pub lines: ::std::vec::Vec<SharedLine>,
+    pub meeting_id: ::std::string::String,
+}
+///`SharedTranscriptConsent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SharedTranscriptConsent {
+    pub at: ::std::string::String,
+    pub granted: bool,
+    pub kind: SharedTranscriptConsentKind,
+    pub text_version: ::std::string::String,
+}
+///`SharedTranscriptConsentKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SharedTranscriptConsentKind {
+    #[serde(rename = "shared_transcript")]
+    SharedTranscript,
+}
+impl ::std::fmt::Display for SharedTranscriptConsentKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::SharedTranscript => f.write_str("shared_transcript"),
+        }
+    }
+}
+impl ::std::str::FromStr for SharedTranscriptConsentKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "shared_transcript" => Ok(Self::SharedTranscript),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SharedTranscriptConsentKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SharedTranscriptConsentKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`Signal`
 #[derive(
     ::serde::Deserialize,
@@ -3368,6 +4031,69 @@ impl ::std::convert::TryFrom<::std::string::String> for Signal {
         value.parse()
     }
 }
+///`SpanKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SpanKind {
+    #[serde(rename = "term")]
+    Term,
+    #[serde(rename = "idiom")]
+    Idiom,
+    #[serde(rename = "switch")]
+    Switch,
+    #[serde(rename = "culture")]
+    Culture,
+}
+impl ::std::fmt::Display for SpanKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Term => f.write_str("term"),
+            Self::Idiom => f.write_str("idiom"),
+            Self::Switch => f.write_str("switch"),
+            Self::Culture => f.write_str("culture"),
+        }
+    }
+}
+impl ::std::str::FromStr for SpanKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "term" => Ok(Self::Term),
+            "idiom" => Ok(Self::Idiom),
+            "switch" => Ok(Self::Switch),
+            "culture" => Ok(Self::Culture),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SpanKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SpanKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`Speaker`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3432,6 +4158,93 @@ impl ::std::convert::TryFrom<&str> for SpeakingReason {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for SpeakingReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`SsoExchangeRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SsoExchangeRequest {
+    pub code: ::std::string::String,
+}
+///`SsoPortalLink`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SsoPortalLink {
+    pub url: ::std::string::String,
+}
+///`SsoPortalLinkRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SsoPortalLinkRequest {}
+///`SsoStartRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SsoStartRequest {
+    pub email: ::std::string::String,
+}
+///`SsoStarted`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SsoStarted {
+    pub redirect_url: ::std::string::String,
+}
+///`SsoStatus`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SsoStatus {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "active")]
+    Active,
+}
+impl ::std::fmt::Display for SsoStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::None => f.write_str("none"),
+            Self::Pending => f.write_str("pending"),
+            Self::Active => f.write_str("active"),
+        }
+    }
+}
+impl ::std::str::FromStr for SsoStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none" => Ok(Self::None),
+            "pending" => Ok(Self::Pending),
+            "active" => Ok(Self::Active),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SsoStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SsoStatus {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -4076,6 +4889,14 @@ pub struct Voiceprint {
 #[serde(deny_unknown_fields)]
 pub struct VoiceprintEnrolRequest {
     pub consent_text_version: ::std::string::String,
+}
+///`WeeklyUsage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WeeklyUsage {
+    pub active_seats: i64,
+    pub meetings: i64,
+    pub week: ::std::string::String,
 }
 ///`WordsPage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

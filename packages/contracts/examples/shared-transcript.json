@@ -1,0 +1,38 @@
+{
+  "meeting_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e20",
+  "expires_at": "2026-12-26T16:45:00Z",
+  "lines": [
+    {
+      "segment_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e30",
+      "speaker": {
+        "user_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e01",
+        "label": "Ana"
+      },
+      "text": "Let's circle back on Friday.",
+      "language": "en",
+      "at": "2026-11-26T16:00:04.700Z",
+      "spans": [
+        {
+          "start": 6,
+          "end": 17,
+          "kind": "idiom",
+          "meaning": "voltar ao assunto",
+          "meaning_language": "pt-BR"
+        }
+      ],
+      "translation": "Vamos retomar isso na sexta."
+    },
+    {
+      "segment_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e31",
+      "speaker": {
+        "user_id": null,
+        "label": "Someone not on Ignis spoke"
+      },
+      "text": "",
+      "language": "en",
+      "at": "2026-11-26T16:00:09Z",
+      "spans": [],
+      "translation": null
+    }
+  ]
+}
