@@ -263,11 +263,32 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     expect(await voice.enrol(print)).toBe(false);
     await voice.consent(VOICE_CONSENT_VERSION);
     expect(await voice.enrol(print)).toBe(true);
+    const line = {
+      user_id: (people.ben as Scope).user_id,
+      segment_id: newUuid(),
+      session_id: newUuid(),
+      ended_at: Date.now(),
+    };
+    expect(await voice.mark(line)).toBe(true);
+    await storage.forUser(people.ben as Scope).saveSentence(line.session_id, {
+      segment_id: line.segment_id,
+      source: "room",
+      user_id: line.user_id,
+      text: "hello",
+      language: "en",
+      started_at: line.ended_at - 1000,
+      ended_at: line.ended_at,
+      asr_confidence: 1,
+      recognised: true,
+    });
+    expect(await rows("utterances", people.ben as Scope)).toHaveLength(1);
     await storage.forCompany(admin).updateMember((people.ben as Scope).user_id, {
       status: "deactivated",
     });
     expect(await rows("voiceprints", people.ben as Scope)).toHaveLength(0);
     expect((await rows("consents", people.ben as Scope))[0].withdrawn_at).not.toBeNull();
+    expect(await rows("utterances", people.ben as Scope)).toHaveLength(0);
+    expect((await rows("recognised_lines", people.ben as Scope))[0].forgotten_at).not.toBeNull();
 
     const mine = storage.forVoice(people.ana as Scope);
     await mine.consent(VOICE_CONSENT_VERSION);

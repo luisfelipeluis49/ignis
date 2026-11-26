@@ -127,6 +127,9 @@ BEGIN
     card.state_history := history;
     card.learning_state := history->-1->>'learning_state';
     card.updated_at := now();
+    SELECT max(m.at) INTO card.last_moment_at FROM public.word_moments m
+     WHERE m.company_id = company AND m.user_id = person AND m.language = card.language
+       AND m.expression_key = card.expression_key AND NOT m.segment_id = ANY (segments);
     INSERT INTO public.learning_events SELECT (card).*;
   END LOOP;
 
@@ -153,6 +156,18 @@ BEGIN
   UPDATE public.consents c SET withdrawn_at = now()
    WHERE c.company_id = company AND c.user_id = person AND c.withdrawn_at IS NULL;
   PERFORM public.ignis_forget_recognised(company, person);
+END $$;
+
+-- The body of 0012, and what recognising the voice produced: leaving the company withdraws the
+-- consent too (D-065).
+CREATE OR REPLACE FUNCTION users_forget_voice() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  DELETE FROM public.voiceprints v WHERE v.company_id = NEW.company_id AND v.user_id = NEW.id;
+  UPDATE public.consents c SET withdrawn_at = now()
+   WHERE c.company_id = NEW.company_id AND c.user_id = NEW.id AND c.withdrawn_at IS NULL;
+  PERFORM public.ignis_forget_recognised(NEW.company_id, NEW.id);
+  RETURN NULL;
 END $$;
 
 -- The body of 0012, and the forgotten lines' tombstones.
