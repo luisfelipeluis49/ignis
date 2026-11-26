@@ -49,8 +49,8 @@ async function open(auth = ana) {
   return { session, client: await Client.open(session.stream_url, auth) };
 }
 
-describe("M7 contract values not served yet", () => {
-  it("refuses voice_enrol, the room source and seat.claim as before", async () => {
+describe("M7 contract values a desktop session does not get", () => {
+  it("refuses a desktop voice_enrol, the room source and seat.claim", async () => {
     const { client } = await open();
     const unserved = [
       { ...START(), mode: "voice_enrol" },

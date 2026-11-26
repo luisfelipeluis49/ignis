@@ -80,7 +80,7 @@ export class SessionRecord {
       ended_at,
     };
     this.said.push(said);
-    // Only the user's own microphone is stored or reported (8.4).
+    // Only the user's own voice, on their microphone or their seat, is stored or reported (8.4).
     if (!this.isOwn(said)) return;
     const sentence = ` ${wordsOf(said.text).join(" ")} `;
     for (const term of this.terms)
@@ -210,7 +210,7 @@ export class SessionRecord {
   }
 
   private isOwn(said: Utterance): boolean {
-    return said.source === "mic" && said.user_id === this.scope.user_id;
+    return said.source !== "system" && said.user_id === this.scope.user_id;
   }
 
   private base() {

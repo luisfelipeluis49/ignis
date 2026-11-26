@@ -309,11 +309,13 @@ describe.skipIf(!enabled)("rooms and room devices", () => {
       ["GET", "/company/members"],
       ["GET", "/rooms"],
       ["DELETE", `/devices/${mine.device_id}`],
-      ["POST", "/sessions"],
     ] as const)
       expect((await call(method, path, mine.token)).status).toBe(401);
-    const stream = `${gateway.base.replace("http", "ws")}/v1/stream?session=x`;
-    expect(await refused(stream, mine.token)).toBe(401);
+    expect((await call("POST", `/rooms/${newCode()}/join`, mine.token)).status).toBe(401);
+    // A device reaches no session but its own.
+    const person = await call("POST", "/sessions", tokens.member);
+    const stream = `${gateway.base.replace("http", "ws")}/v1/stream?session=${person.body.session_id}`;
+    expect(await refused(stream, mine.token)).toBe(404);
     // A person's token is no device's.
     expect(await identity(tokens.admin)).toBeNull();
     // A new token ends the one before.

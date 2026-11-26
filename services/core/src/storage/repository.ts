@@ -241,9 +241,10 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
 
   return {
     async saveSentence(session_id, sentence) {
-      // Only the user's own microphone (8.4): colleagues and system audio are never written.
-      if (sentence.source !== "mic" || sentence.user_id?.toLowerCase() !== user)
-        throw new StorageError("not_own", "only the user's own microphone sentences are stored");
+      // Only the user's own voice, on their microphone or their claimed room seat (8.4, 8.5):
+      // colleagues and system audio are never written.
+      if (sentence.source === "system" || sentence.user_id?.toLowerCase() !== user)
+        throw new StorageError("not_own", "only the user's own sentences are stored");
       const id = uuid(sentence.segment_id, "segment_id");
       const session = uuid(session_id, "session_id");
       const meeting = sentence.meeting_id ? uuid(sentence.meeting_id, "meeting_id") : null;

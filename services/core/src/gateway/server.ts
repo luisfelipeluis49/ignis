@@ -4,8 +4,10 @@ import { STATUS_CODES } from "node:http";
 import {
   type DevSayRequest,
   type ErrorBody,
+  validateDeviceSessionRequest,
   validateDevSayRequest,
   validatePracticeStartRequest,
+  validateRoomJoinRequest,
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { IgnisEnv } from "../config.ts";
@@ -18,7 +20,7 @@ import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
-import { authenticate, type Caller, type People } from "./auth.ts";
+import { authenticate, type Caller, deviceBearer, type People } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
@@ -29,6 +31,7 @@ import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
 import type { RateLimiter } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
+import { RoomMeeting } from "./room.ts";
 import { roomRoutes } from "./rooms.ts";
 import {
   type Connection,
@@ -180,6 +183,11 @@ async function readBody(
   }
 }
 
+const NO_ACTIVE_MEETING: ErrorBody = {
+  code: "no_active_meeting",
+  message: "the room has no meeting now",
+};
+
 const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
 
 interface Route {
@@ -263,12 +271,86 @@ export function createGateway(options: GatewayOptions) {
     }
   }
 
+  const devices = slow?.storage.devices;
+
+  /** The room device behind the header, as an identity that matches its own session only. */
+  async function identifyDevice(request: Request) {
+    const token = deviceBearer(request.headers.get("authorization"));
+    if (!token || !devices) return 401;
+    try {
+      const device = await devices.identify(token);
+      if (!device) return 401;
+      const { company_id, device_id } = device;
+      const identity = { company_id, user_id: device_id, role: "member" as const };
+      return { ...device, identity, token };
+    } catch (error) {
+      log("auth_unavailable", { code: errorCode(error) });
+      return 503;
+    }
+  }
+
+  /** A person's session, or a device's own; the status that refuses the caller otherwise. */
+  async function findSession(request: Request, id: string) {
+    const caller = await identify(request);
+    if (typeof caller !== "number") {
+      const session = sessions.find(id, caller.identity);
+      return { session, identity: caller.identity, account: caller.account };
+    }
+    if (caller !== 401) return caller;
+    const device = await identifyDevice(request);
+    if (typeof device === "number") return device;
+    const found = sessions.find(id, device.identity);
+    // Nothing of anybody else's is revealed to a device.
+    const session = typeof found !== "number" && found.device ? found : (404 as const);
+    return { session, identity: device.identity, account: null };
+  }
+
+  /** Where the socket of a session is; null for a bad Host header. */
+  function streamUrl(request: Request, session_id: string): string | null {
+    const host = request.headers.get("host") ?? "";
+    if (!HOST_HEADER.test(host)) return null;
+    // TLS, where there is any, ends at the load balancer.
+    const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
+    return `${scheme}://${host}/v1/stream?session=${session_id}`;
+  }
+
+  /** The device's button: a meeting under its room's profile (D-061). */
+  async function startRoom(request: Request, body: unknown): Promise<Response> {
+    const device = await identifyDevice(request);
+    if (typeof device === "number") return fail(device);
+    if (!validateDeviceSessionRequest(body)) return fail(422);
+    const session_id = newId("ses");
+    const meeting_id = newId("mtg");
+    const stream_url = streamUrl(request, session_id);
+    if (!stream_url || !devices) return fail(400);
+    const profile = await devices.startSession(device.token, session_id, meeting_id, "en__pt-BR");
+    if (!profile) return fail(401);
+    const { company_id, device_id, room_id } = device;
+    const room = new RoomMeeting({
+      companyId: company_id,
+      roomId: room_id,
+      meetingId: meeting_id,
+      profile,
+    });
+    sessions.createRoom(device_id, session_id, room);
+    log("session_created", { session_id, company_id });
+    return Response.json({ session_id, stream_url, meeting_id, profile });
+  }
+
   /** Ends what a person who was deactivated elsewhere still has open. */
   async function recheck(): Promise<void> {
     for (const who of sessions.connected()) {
       try {
         const account = await people({ ...who, role: "member" });
         if (account?.status !== "active") sessions.revoke(who.company_id, who.user_id);
+      } catch (error) {
+        log("auth_unavailable", { code: errorCode(error) });
+      }
+    }
+    // Revoked by the operator, or through another task.
+    for (const { company_id, device_id } of sessions.roomDevices()) {
+      try {
+        if (devices && !(await devices.active(device_id))) sessions.revoke(company_id, device_id);
       } catch (error) {
         log("auth_unavailable", { code: errorCode(error) });
       }
@@ -296,6 +378,7 @@ export function createGateway(options: GatewayOptions) {
       pattern: "/v1/sessions",
       handle: async (request, _id, body) => {
         const caller = await identify(request);
+        if (caller === 401) return startRoom(request, body);
         if (typeof caller === "number") return fail(caller);
         const { identity } = caller;
         // The body is empty: mode and profile come in session.start.
@@ -309,9 +392,7 @@ export function createGateway(options: GatewayOptions) {
           user_id: identity.user_id,
           company_id: identity.company_id,
         });
-        // TLS, where there is any, ends at the load balancer.
-        const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
-        const stream_url = `${scheme}://${host}/v1/stream?session=${session.id}`;
+        const stream_url = streamUrl(request, session.id);
         return Response.json({ session_id: session.id, stream_url });
       },
     },
@@ -319,10 +400,9 @@ export function createGateway(options: GatewayOptions) {
       method: "POST",
       pattern: "/v1/sessions/:id/stop",
       handle: async (request, id) => {
-        const caller = await identify(request);
-        if (typeof caller === "number") return fail(caller);
-        const { identity } = caller;
-        const session = sessions.find(id, identity);
+        const found = await findSession(request, id);
+        if (typeof found === "number") return fail(found);
+        const { session, identity } = found;
         // A practice is not a session of this process: the practice service is told.
         if (session === 404 && options.practice) {
           const owner = await options.practice.sessions.find(id);
@@ -374,10 +454,9 @@ export function createGateway(options: GatewayOptions) {
       method: "POST",
       pattern: "/v1/dev/sessions/:id/say",
       handle: async (request, id, body) => {
-        const caller = await identify(request);
-        if (typeof caller === "number") return fail(caller);
-        const { identity } = caller;
-        const session = sessions.find(id, identity);
+        const found = await findSession(request, id);
+        if (typeof found === "number") return fail(found);
+        const { session } = found;
         if (typeof session === "number") return fail(session);
         if (!validateDevSayRequest(body)) return fail(422);
         const { text, speaker_user_id, source } = body as DevSayRequest;
@@ -385,8 +464,9 @@ export function createGateway(options: GatewayOptions) {
         if (!stream) return fail(409);
         // A line goes to its speaker's own socket only. A colleague's sentence on the microphone
         // has no socket here. System audio is other people: whatever the request names as the
-        // speaker, it is not attributed (8.5) and reaches the session owner, who heard it.
-        if (source === "system" || speaker_user_id === session.userId)
+        // speaker, it is not attributed (8.5) and reaches the session owner, who heard it. In a
+        // room, the direction of arrival says whose it is.
+        if (source !== "mic" || speaker_user_id === session.userId)
           stream.inject(text, devLanguage(text));
         return empty(204);
       },
@@ -514,7 +594,9 @@ export function createGateway(options: GatewayOptions) {
   }
 
   if (slow && options.limiter) {
-    const rooms = roomRoutes(slow.storage, signingKey, options.limiter);
+    const rooms = roomRoutes(slow.storage, signingKey, options.limiter, (company_id, device_id) =>
+      sessions.revoke(company_id, device_id),
+    );
     routes.push(
       userRoute("POST", "/v1/rooms", (who, _id, body) => rooms.create(who, body)),
       userRoute("GET", "/v1/rooms", (who) => rooms.list(who)),
@@ -533,6 +615,36 @@ export function createGateway(options: GatewayOptions) {
         },
       },
     );
+  }
+
+  if (slow) {
+    routes.push({
+      // `:id` is the room's printed join code (D-053), which is never logged.
+      method: "POST",
+      pattern: "/v1/rooms/:id/join",
+      handle: async (request, code, body) => {
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const { identity, account } = caller;
+        if (body !== undefined && !validateRoomJoinRequest(body)) return fail(422);
+        // Another company's code is as unknown as one nobody has.
+        const room_id =
+          code.length <= 64 && !code.includes("\0")
+            ? await slow.storage.forRooms(identity).byJoinCode(code)
+            : null;
+        if (!room_id) return fail(404);
+        const room = sessions.roomMeeting(identity.company_id, room_id);
+        if (!room) return Response.json(NO_ACTIVE_MEETING, { status: 409 });
+        const session = sessions.create(identity, account, room);
+        if (!session) return fail(429);
+        const stream_url = streamUrl(request, session.id);
+        if (!stream_url) return fail(400);
+        const { user_id, company_id } = identity;
+        log("session_created", { session_id: session.id, user_id, company_id });
+        const { meetingId: meeting_id, profile } = room;
+        return Response.json({ session_id: session.id, stream_url, meeting_id, profile });
+      },
+    });
   }
 
   /** The web app lives on another origin: it may call its own routes (webAppPath). */
@@ -606,12 +718,12 @@ export function createGateway(options: GatewayOptions) {
           return response;
         }
         if (path !== "/v1/stream") return refuse(404);
-        const caller = await identify(request);
-        if (typeof caller === "number") return refuse(caller);
-        const session = sessions.find(query.get("session") ?? "", caller.identity);
+        const found = await findSession(request, query.get("session") ?? "");
+        if (typeof found === "number") return refuse(found);
+        const { session, account } = found;
         if (typeof session === "number") return refuse(session);
         if (session.stoppedAt !== null) return refuse(409);
-        session.person = caller.account;
+        if (account) session.person = account;
         return server.upgrade(request, { data: { session } }) ? undefined : refuse(400);
       },
       // Bun's default would print the error, with its message and source lines.

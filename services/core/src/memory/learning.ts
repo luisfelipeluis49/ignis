@@ -49,7 +49,7 @@ const says = (said: Utterance, card: { language: Language; expression: string })
 
 /** The person's own voice: the only sentences that create, advance or count (8.5). */
 const isOwn = (said: Utterance, user_id: string): boolean =>
-  said.source === "mic" && said.user_id === user_id;
+  said.source !== "system" && said.user_id === user_id;
 
 /** Each segment once, in the order the sentences ended. */
 function inOrder(said: readonly Utterance[]): Utterance[] {
