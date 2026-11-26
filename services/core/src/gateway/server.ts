@@ -21,6 +21,7 @@ import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
+import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
 import type { SlowPathDeps } from "./record.ts";
 import {
@@ -30,9 +31,12 @@ import {
   type SessionLimits,
   Sessions,
 } from "./sessions.ts";
-import { PREFLIGHT, type SignInOptions, signInRoutes, webAppCors } from "./signin.ts";
+import { PREFLIGHT, type SignInOptions, signInRoutes, webAppCors, webAppPath } from "./signin.ts";
+import { MAX_CSV_BYTES, termRoutes } from "./terms.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_WEBHOOK_BYTES = 64 * 1024;
+const SIGNATURE_HEADER = "x-nango-hmac-sha256";
 /** Bun's own limit answers without our error body, so it is only the backstop. */
 const HARD_BODY_BYTES = 1024 * 1024;
 /** A 20 ms Opus packet and a client message are both far smaller than this. */
@@ -69,6 +73,8 @@ export interface GatewayOptions {
    * balancer routes it otherwise, D-021).
    */
   practice?: { sessions: PracticeSessions; url?: string };
+  /** Calendar and Slack connections; it needs `slow`. Without it nothing connects. */
+  integrations?: IntegrationOptions;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -125,13 +131,32 @@ function target(url: string): { path: string; query: URLSearchParams } {
   };
 }
 
-/** The parsed JSON body (undefined when empty), or the status that refuses it. */
-async function readBody(request: Request): Promise<{ body: unknown } | { status: number }> {
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return { status: 413 };
+/** A route that takes its body as bytes, not as JSON. */
+interface RawBody {
+  maxBytes: number;
+  /** The content type it must declare; any when absent. */
+  type?: string;
+}
+
+/**
+ * The parsed JSON body (undefined when empty), or the bytes of a `raw` route, or the status that
+ * refuses it.
+ */
+async function readBody(
+  request: Request,
+  raw?: RawBody,
+): Promise<{ body: unknown } | { status: number }> {
+  const max = raw?.maxBytes ?? MAX_BODY_BYTES;
+  if (Number(request.headers.get("content-length") ?? 0) > max) return { status: 413 };
   const bytes = await request.arrayBuffer();
-  if (bytes.byteLength > MAX_BODY_BYTES) return { status: 413 };
+  if (bytes.byteLength > max) return { status: 413 };
   const type = request.headers.get("content-type");
-  const json = type?.split(";")[0]?.trim().toLowerCase() === "application/json";
+  const declared = type?.split(";")[0]?.trim().toLowerCase();
+  if (raw) {
+    if (raw.type && declared !== raw.type) return { status: 415 };
+    return { body: new Uint8Array(bytes) };
+  }
+  const json = declared === "application/json";
   if (!json) return type === null && !bytes.byteLength ? { body: undefined } : { status: 415 };
   // An empty body is allowed even when the client declares JSON.
   if (!bytes.byteLength) return { body: undefined };
@@ -146,7 +171,8 @@ async function readBody(request: Request): Promise<{ body: unknown } | { status:
 const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
 
 interface Route {
-  method: "GET" | "POST" | "PATCH" | "PUT";
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  raw?: RawBody;
   /** The pattern is what gets logged, never the path a client sent. */
   pattern: string;
   handle(
@@ -368,7 +394,11 @@ export function createGateway(options: GatewayOptions) {
     );
   }
 
-  if (slow) {
+  const integrations =
+    slow && integrationRoutes(slow.storage, options.integrations ?? { port: null }, log);
+
+  if (slow && integrations) {
+    const terms = termRoutes(slow.storage);
     const me = meRoutes(slow.storage, options.pageSize);
     const company = companyRoutes(slow.storage, {
       deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
@@ -385,6 +415,7 @@ export function createGateway(options: GatewayOptions) {
         const caller = await identify(request);
         if (typeof caller === "number") return fail(caller);
         const reply = await run(caller, id, body, query);
+        if (reply.status === 204) return empty(204);
         if ("body" in reply) return Response.json(reply.body, { status: reply.status ?? 200 });
         const { status, code, message } = reply;
         return code && message ? Response.json({ code, message }, { status }) : fail(status);
@@ -412,13 +443,45 @@ export function createGateway(options: GatewayOptions) {
       ),
       route("GET", "/v1/company/settings", (who) => company.settings(who)),
       route("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
+      route("GET", "/v1/company/terms", (who, _id, _body, query) => terms.list(who, query)),
+      route("POST", "/v1/company/terms", (who, _id, body) => terms.create(who, body)),
+      {
+        ...route("POST", "/v1/company/terms/import", (who, _id, body) => terms.import(who, body)),
+        raw: { maxBytes: MAX_CSV_BYTES, type: "text/csv" },
+      },
+      route("POST", "/v1/company/terms/:id/approve", (who, id) => terms.approve(who, id)),
+      route("POST", "/v1/company/terms/:id/reject", (who, id) => terms.reject(who, id)),
+      {
+        // No bearer token: the signature over the body is what is checked.
+        method: "POST",
+        pattern: "/v1/integrations/webhook",
+        raw: { maxBytes: MAX_WEBHOOK_BYTES },
+        handle: async (request, _id, body) => {
+          const signature = request.headers.get(SIGNATURE_HEADER);
+          const status = await integrations.webhook(body as Uint8Array, signature);
+          return status === 204 ? empty(204) : fail(status);
+        },
+      },
+      route("GET", "/v1/integrations", (who) => integrations.list("company", who)),
+      route("POST", "/v1/integrations/:id/connect", (who, id) =>
+        integrations.connect("company", who, id),
+      ),
+      route("DELETE", "/v1/integrations/:id", (who, id) =>
+        integrations.disconnect("company", who, id),
+      ),
+      route("GET", "/v1/me/integrations", (who) => integrations.list("me", who)),
+      route("POST", "/v1/me/integrations/:id/connect", (who, id) =>
+        integrations.connect("me", who, id),
+      ),
+      route("DELETE", "/v1/me/integrations/:id", (who, id) =>
+        integrations.disconnect("me", who, id),
+      ),
     );
   }
 
-  /** The web app lives on another origin: it may call the two sign-in routes, and only them. */
+  /** The web app lives on another origin: it may call its own routes (webAppPath). */
   function cors(request: Request, path: string): Record<string, string> {
-    if (!signIn || !options.signIn) return {};
-    if (path !== "/v1/auth/magic-link" && path !== "/v1/auth/magic-link/exchange") return {};
+    if (!options.signIn || !webAppPath(path)) return {};
     return webAppCors(options.signIn.url, request.headers.get("origin"));
   }
 
@@ -436,7 +499,7 @@ export function createGateway(options: GatewayOptions) {
       if (!found) response = fail(404);
       else {
         const read = ["POST", "PATCH", "PUT"].includes(request.method)
-          ? await readBody(request)
+          ? await readBody(request, found.route.raw)
           : { body: undefined };
         if ("status" in read) {
           log("http_error", {
@@ -527,6 +590,8 @@ export function createGateway(options: GatewayOptions) {
     recheck,
     /** Resolves once the sign-in links asked for so far are sent. */
     signInSettled: () => signIn?.settled() ?? Promise.resolve(),
+    /** Resolves once the glossary extractions started so far are done. */
+    integrationsSettled: () => integrations?.settled() ?? Promise.resolve(),
     /** Returns the port, which differs from the one asked for when that was 0. */
     listen(hostname: string, port: number): number {
       server = serve(hostname, port);

@@ -5,12 +5,14 @@ import type { Card, ReportBody } from "@ignis/contracts";
 import { newUuid } from "../ids.ts";
 import type {
   ExplainRequest,
+  ExtractedTerm,
   JudgeRequest,
   JudgeResult,
   ModelPort,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
+  TermExtractionRequest,
   TranslateRequest,
 } from "./types.ts";
 
@@ -31,6 +33,7 @@ export abstract class BaseModel implements ModelPort {
   abstract explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null>;
   abstract suggest(req: SuggestRequest): Promise<string | null>;
   abstract report(req: ReportRequest): Promise<ReportBody | null>;
+  abstract extractTerms(req: TermExtractionRequest): Promise<ExtractedTerm[] | null>;
 
   /**
    * The port returns a whole Card but is not told who it is for: `targets` is empty and the

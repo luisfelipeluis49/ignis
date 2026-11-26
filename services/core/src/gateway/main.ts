@@ -2,9 +2,11 @@
 import { createAsrAdapter } from "../asr/index.ts";
 import { ConfigError, loadGatewayConfig, loadModelConfig, loadTtsConfig } from "../config.ts";
 import { createEmail } from "../integrations/email.ts";
+import { createIntegrations } from "../integrations/index.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
 import { createLog, errorCode } from "../log.ts";
 import { createModel } from "../models/index.ts";
+import { loadReportModelConfig } from "../models/report-config.ts";
 import { valkeyPracticeSessions } from "../practice/registry.ts";
 import { guardProcess, onShutdown } from "../process.ts";
 import { loadRetentionDays, openStorage } from "../storage/index.ts";
@@ -55,7 +57,15 @@ function config() {
       );
     const signIn = { url, email: createEmail(process.env) };
     const recognisers = { asr, systemAsr };
-    return { ...loaded, recognisers, model, decision, retentionDays, speech, practiceUrl, signIn };
+    // Glossary terms are extracted with the report model (10.3). Optional here: outside dev the
+    // gateway runs without extraction unless IGNIS_REPORT_MODEL is set for it too.
+    const extracts = process.env.IGNIS_REPORT_MODEL || loaded.env === "dev";
+    const terms = extracts
+      ? { model: createModel(loadReportModelConfig(process.env, loaded.env)) }
+      : {};
+    const integrations = { port: createIntegrations(process.env), ...terms };
+    const web = { practiceUrl, signIn, integrations };
+    return { ...loaded, recognisers, model, decision, retentionDays, speech, ...web };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -82,6 +92,7 @@ const gateway = createGateway({
   signingKey,
   people: storagePeople(storage),
   signIn: { ...cards.signIn, limiter },
+  integrations: cards.integrations,
   dependencies,
   ...recognisers,
   limits,

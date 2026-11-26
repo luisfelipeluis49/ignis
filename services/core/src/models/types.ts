@@ -1,5 +1,12 @@
 // Model port (AGENTS.md 13.6, 10.3). One adapter per vendor and a fake.
-import type { Card, Language, ReportBody, ReportMistake, ReportWordNeeded } from "@ignis/contracts";
+import type {
+  Card,
+  Language,
+  ReportBody,
+  ReportMistake,
+  ReportWordNeeded,
+  TermKind,
+} from "@ignis/contracts";
 import type {
   ExplainRequest,
   JudgeRequest,
@@ -37,6 +44,21 @@ export interface ReportRequest {
   native_language: Language;
   sentences: ReportOwnSentence[];
   words_needed: ReportWordNeeded[];
+}
+
+/** Recent chat messages of a company, to find its terms in (F13). */
+export interface TermExtractionRequest {
+  /** What people wrote, without names of authors or channels. Never log them. */
+  messages: string[];
+}
+
+export interface ExtractedTerm {
+  surface: string;
+  language: Language;
+  kind: TermKind;
+  meaning: string;
+  meaning_language: Language;
+  plain: string | null;
 }
 
 // The spec does not define these request fields; M7 defines them with its prompt.
@@ -103,6 +125,11 @@ export interface ModelPort {
    * are not applied yet: callers go through workers/report/.
    */
   report(req: ReportRequest): Promise<ReportBody | null>;
+  /**
+   * The terms found, or null when the model did not answer. Callers go through
+   * integrations/slack-terms.ts, which checks them against the messages.
+   */
+  extractTerms(req: TermExtractionRequest): Promise<ExtractedTerm[] | null>;
   /**
    * Ignis's next spoken line, as it is written. Aborting ends it quietly and stops the vendor.
    * A failure throws ModelStreamError, possibly after part of the line.
