@@ -66,6 +66,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-060 | 2026-11-26 | Room invitees come from the calendars of the people who joined | 8.5 |
 | D-061 | 2026-11-26 | M7 technical choices: `rooms` table; device serial+secret with admin pairing code, revocable device tokens (`DELETE /devices/{id}`); device `POST /sessions` reply adds `meeting_id` and `profile`; seat by "This is me" (`seat.claim`, `seat.state`); source `room`; `POST/GET /rooms`, `POST /devices/room/pair`, `POST /devices/room/token`; the audio crate moves to `crates/ignis-capture`; open ECAPA voice model on our server after a licence check; wake phrase is button-only until a hardware test | 11, 13, 12 |
 | D-062 | 2026-11-26 | The room ring shows a **faint waiting light** while the device listens locally for the wake phrase; off means not listening at all | 8.3, 6.2 |
+| D-063 | 2026-11-26 | Web clients authenticate the stream socket with `Sec-WebSocket-Protocol: ignis.v1, ignis.token.<token>`; the server replies `ignis.v1`. Desktop and room keep the `Authorization` header | 13.1 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
