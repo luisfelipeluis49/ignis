@@ -3,7 +3,7 @@
 // left or comes back. The queue scrub needs Valkey, the S3 adapter a local imitation only.
 // Setup as audit.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -552,6 +552,71 @@ describe.skipIf(!enabled)("export and deletion", () => {
     await workers.sweep();
     const rows = await query(urlFor(database), "SELECT 1 FROM data_jobs WHERE id = $1", [id]);
     expect(rows.rowCount).toBe(0);
+  });
+
+  it("deletes a closed guest account's export file too, trying until it can (D-066)", async () => {
+    const email = "zed@globex.test";
+    const { user_id } = await storage.forCompany(ana).addGuest({
+      email,
+      display_name: "zed",
+      native_language: "pt-BR",
+      learning_language: "en",
+    });
+    const zed = { company_id: ana.company_id, user_id };
+    const id = (await call("POST", "/me/export", zed, {})).body.job_id;
+    await drain();
+    const file = join(dir, "exports", zed.company_id, `${id}.zip`);
+    expect((await readFile(file)).length).toBeGreaterThan(0);
+
+    // The company that owns the domain adds the person: the guest account closes.
+    await storage.forCompany(globex).addMember({
+      email,
+      display_name: "zed",
+      role: "member",
+      native_language: "pt-BR",
+      learning_language: "en",
+    });
+    const jobRows = await query(urlFor(database), "SELECT 1 FROM data_jobs WHERE id = $1", [id]);
+    expect(jobRows.rowCount).toBe(0);
+    const orphan = async () =>
+      (await query(urlFor(database), "SELECT 1 FROM orphaned_exports WHERE job_id = $1", [id]))
+        .rowCount;
+    /** As if a minute and then `age` had gone by. */
+    const later = (age = "1 minute") =>
+      query(
+        urlFor(database),
+        `UPDATE orphaned_exports SET tried_at = tried_at - interval '2 minutes',
+           orphaned_at = orphaned_at - $2::interval WHERE job_id = $1`,
+        [id, age],
+      );
+
+    // The store fails: the file and what remembers it stay.
+    const failing = dataJobs({
+      storage,
+      caches: { dropQueued: async () => [], removePack: async () => {} },
+      objects: {
+        put: async () => {},
+        delete: async () => Promise.reject(new Error("down")),
+        link: async () => "",
+      },
+      email: null,
+      webUrl: "",
+      log: createLog((line) => logs.push(line)),
+    });
+    await failing.sweep();
+    expect((await readFile(file)).length).toBeGreaterThan(0);
+    expect(await orphan()).toBe(1);
+
+    await later();
+    await workers.sweep();
+    await expect(readFile(file)).rejects.toThrow();
+    // Kept a while: an export that was running may still write its file.
+    expect(await orphan()).toBe(1);
+    await writeFile(file, "late");
+    await later("1 hour");
+    await workers.sweep();
+    await expect(readFile(file)).rejects.toThrow();
+    expect(await orphan()).toBe(0);
   });
 
   it("lets a guest export and delete their own data, and opens nothing else (D-080)", async () => {

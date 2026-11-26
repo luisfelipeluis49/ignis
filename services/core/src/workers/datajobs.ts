@@ -65,6 +65,19 @@ export function dataJobs({ storage, caches, objects, email, webUrl, log }: DataJ
     await repo.finish(job_id, "done");
   }
 
+  /** Files left by a closed account (D-066). One that fails is tried again a minute later. */
+  async function orphans(): Promise<void> {
+    if (!objects) return;
+    for (const { company_id, job_id } of await storage.dataJobs.orphanedExports()) {
+      try {
+        await objects.delete(exportKey(company_id, job_id));
+        await storage.dataJobs.orphanDeleted(job_id);
+      } catch (error) {
+        log("data_job_failed", { company_id, code: errorCode(error) });
+      }
+    }
+  }
+
   return {
     /** Takes one job and does it. False when none is waiting. */
     async runNext(): Promise<boolean> {
@@ -83,8 +96,9 @@ export function dataJobs({ storage, caches, objects, email, webUrl, log }: DataJ
       return true;
     },
 
-    /** Deletes export files past their 24 hours, and jobs past their 7 days. */
+    /** Deletes export files past their 24 hours or without a job, and jobs past their 7 days. */
     async sweep(): Promise<void> {
+      await orphans();
       for (const { company_id, job_id } of objects ? await storage.dataJobs.staleExports() : []) {
         await objects?.delete(exportKey(company_id, job_id));
         await storage.dataJobs.swept(job_id);

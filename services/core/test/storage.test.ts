@@ -37,6 +37,7 @@ const TABLES = [
   "transcript_consents",
   "data_jobs",
   "erased_sessions",
+  "orphaned_exports",
   "companies",
   "company_domains",
   "users",
@@ -245,6 +246,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0018_data_jobs.sql",
       "0019_guest_data.sql",
       "0020_transcript_reading.sql",
+      "0021_orphaned_exports.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -615,6 +617,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0018_data_jobs.sql",
         "0019_guest_data.sql",
         "0020_transcript_reading.sql",
+        "0021_orphaned_exports.sql",
       ]);
       const rows = await query(
         urlFor(old),

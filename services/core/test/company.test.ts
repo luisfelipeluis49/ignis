@@ -575,6 +575,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0018_data_jobs.sql",
         "0019_guest_data.sql",
         "0020_transcript_reading.sql",
+        "0021_orphaned_exports.sql",
       ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
@@ -626,6 +627,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0018_data_jobs.sql",
         "0019_guest_data.sql",
         "0020_transcript_reading.sql",
+        "0021_orphaned_exports.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);
