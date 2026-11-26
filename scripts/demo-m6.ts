@@ -209,7 +209,9 @@ for (const person of [ana, ben]) {
     body,
   });
   check(hooked.ok, `the webhook answered ${hooked.status}`);
-  calendar.events.set(connectionId, [meeting]);
+  // Each reads their own copy, which marks them as its calendar's owner.
+  const invitees = meeting.invitees.map((i) => ({ ...i, self: i.email === person.email }));
+  calendar.events.set(connectionId, [{ ...meeting, invitees }]);
 }
 await gateway.integrationsSettled();
 

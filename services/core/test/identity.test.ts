@@ -1,6 +1,7 @@
 // Sign-in, who may do what, and what the logs hold (D-036, D-037, D-043), against a real Postgres
 // and Valkey. Same setup as company.test.ts. Skipped without DATABASE_URL, except in CI.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ import pg from "pg";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import { storagePeople } from "../src/gateway/auth.ts";
-import { memoryRateLimiter, valkeyRateLimiter } from "../src/gateway/ratelimit.ts";
+import { memoryRateLimiter, rateKey, valkeyRateLimiter } from "../src/gateway/ratelimit.ts";
 import {
   EXCHANGES_PER_IP,
   EXCHANGES_PER_TOKEN,
@@ -68,6 +69,17 @@ async function query(url: string, sql: string) {
     await client.end();
   }
 }
+
+describe("rate limit keys", () => {
+  it("are keyed with the server's key, and carry nothing of the value", () => {
+    const made = rateKey(KEY, "link-email", "ana@acme.test");
+    expect(made).toMatch(/^link-email:[0-9a-f]{64}$/);
+    expect(rateKey(KEY, "link-email", "ana@acme.test")).toBe(made);
+    expect(rateKey(`${KEY}x`, "link-email", "ana@acme.test")).not.toBe(made);
+    const bare = createHash("sha256").update("ana@acme.test").digest("hex");
+    expect(made).not.toContain(bare);
+  });
+});
 
 const company = (name: string) =>
   createCompany(urlFor(database), {
@@ -475,6 +487,44 @@ describe.skipIf(!enabled)("identity and administration", () => {
     await storage.forCompany(boss).updateMember(eva.scope.user_id, { status: "deactivated" });
     await gateway.recheck();
     expect(await client.closed).toBe(1000);
+  });
+
+  it("ends the practice of a person who is deactivated while it runs", async () => {
+    const pia = await add("pia");
+    const sessions = new MemoryPracticeSessions();
+    const practice = createPracticeServer({
+      env: "dev",
+      signingKey: KEY,
+      people: storagePeople(storage),
+      sessions,
+      asr: new FakeAsr(),
+      model: new FakeModel(),
+      tts: new FakeTts(createLog(() => {})),
+      voices: {},
+      voiceModels: null,
+      scene: async () => {
+        throw new Error("not reached");
+      },
+      log: createLog(() => {}),
+      practiceLog: () => {},
+    });
+    const port = practice.listen("127.0.0.1", 0);
+    const session_id = newUuid();
+    await sessions.create(session_id, pia.scope);
+    const url = `ws://127.0.0.1:${port}/v1/practice/stream?session=${session_id}`;
+    const client = await Client.open(url, pia.token);
+
+    await practice.recheck();
+    expect(await sessions.find(session_id)).not.toBeNull();
+    expect(client.socket.readyState).toBe(WebSocket.OPEN);
+    await storage.forCompany(boss).updateMember(pia.scope.user_id, { status: "deactivated" });
+    await practice.recheck();
+    expect(await client.closed).toBe(1000);
+    expect(client.events.at(-1)).toMatchObject({
+      type: "session.state",
+      payload: { status: "stopped" },
+    });
+    await practice.close();
   });
 
   it("uses the person's name and languages, and their changes", async () => {

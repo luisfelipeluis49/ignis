@@ -266,7 +266,9 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
     });
     const scope = { company_id: boss.company_id, user_id: added.user_id };
     const id = await storage.forCompany(scope).startIntegration("me", "google");
-    await storage.signIn.integrationEvent(id, `conn-${added.user_id}`, "connected");
+    const connection = `conn-${added.user_id}`;
+    const { company_id } = scope;
+    await storage.signIn.integrationEvent(id, company_id, added.user_id, connection, "connected");
     return { ...scope, email };
   }
 
@@ -399,7 +401,10 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
       invitees: [ana.email, ben.email].map((email) => ({ email, declined: false })),
       owner_declined: false,
     };
-    for (const person of [ana, ben]) calendar.events.set(`conn-${person.user_id}`, [event]);
+    for (const person of [ana, ben]) {
+      const own = event.invitees.map((i) => ({ ...i, self: i.email === person.email }));
+      calendar.events.set(`conn-${person.user_id}`, [{ ...event, invitees: own }]);
+    }
     const a = await join(ana);
     const b = await join(ben);
     b.streams.mic.inject(CIRCLE);

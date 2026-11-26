@@ -127,7 +127,13 @@ export function integrationRoutes(storage: Storage, { port, model }: Integration
       if (event === "ignored") return 204;
       const { integration_id, external_id, status, company_id, user_id } = event;
       // False: disconnected meanwhile. The answer is the same.
-      const found = await storage.signIn.integrationEvent(integration_id, external_id, status);
+      const found = await storage.signIn.integrationEvent(
+        integration_id,
+        company_id,
+        user_id,
+        external_id,
+        status,
+      );
       if (found && status === "connected") {
         const work: Promise<void> = afterConnect({ company_id, user_id }, integration_id)
           // The code only: a message may quote what was read.

@@ -329,7 +329,14 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
 
     async endMeeting(meeting_id) {
       const meeting = uuid(meeting_id, "meeting_id");
-      await run((tx) => tx.query("UPDATE meetings SET ended_at = now() WHERE id = $1", [meeting]));
+      // Only by somebody with a session in it; the policy on meetings says the same.
+      await run((tx) =>
+        tx.query(
+          `UPDATE meetings SET ended_at = now() WHERE id = $1 AND EXISTS
+             (SELECT 1 FROM sessions s WHERE s.meeting_id = $1 AND s.user_id = $2)`,
+          [meeting, user],
+        ),
+      );
     },
 
     members: (request = {}) =>
@@ -484,7 +491,13 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
           [company, id, meeting, user, s.mode],
         );
         // Somebody is in it again.
-        if (meeting) await tx.query("UPDATE meetings SET ended_at = NULL WHERE id = $1", [meeting]);
+        // Only if their session is in it: the insert does nothing for an id already taken.
+        if (meeting)
+          await tx.query(
+            `UPDATE meetings SET ended_at = NULL WHERE id = $1 AND EXISTS
+               (SELECT 1 FROM sessions s WHERE s.id = $2 AND s.meeting_id = $1 AND s.user_id = $3)`,
+            [meeting, id, user],
+          );
       });
     },
 

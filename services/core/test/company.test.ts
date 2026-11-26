@@ -276,8 +276,25 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     const id = await repo(boss).startIntegration("company", "google");
     expect(await repo(boss).startIntegration("company", "google")).toBe(id);
     expect(await repo(ana).teamCalendars()).toEqual([]);
-    expect(await storage.signIn.integrationEvent(id, "ext-1", "connected")).toBe(true);
-    expect(await storage.signIn.integrationEvent(newUuid(), null, "error")).toBe(false);
+    const event = (connection: string, by: Scope, external: string | null) => {
+      const status = external ? "connected" : "error";
+      return storage.signIn.integrationEvent(
+        connection,
+        by.company_id,
+        by.user_id,
+        external,
+        status,
+      );
+    };
+    expect(await event(id, boss, "ext-1")).toBe(true);
+    expect(await event(newUuid(), boss, null)).toBe(false);
+    // The tags' company and person must be the connection's.
+    expect(await event(id, other, null)).toBe(false);
+    expect(await event(id, { ...boss, user_id: other.user_id }, null)).toBe(false);
+    const own = await repo(ana).startIntegration("me", "google");
+    expect(await event(own, boss, "ext-2")).toBe(false);
+    expect(await event(own, { ...ana, company_id: other.company_id }, "ext-2")).toBe(false);
+    expect(await event(own, ana, "ext-2")).toBe(true);
     expect(await repo(ana).teamCalendars()).toEqual([
       { integration_id: id, provider: "google", external_id: "ext-1" },
     ]);
@@ -294,6 +311,34 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     expect(await repo(other).meetingFor(key)).not.toBe(a);
     const none = { ...key, calendar_event_id: null };
     expect(await repo(ana).meetingFor(none)).not.toBe(await repo(ana).meetingFor(none));
+  });
+
+  it("lets only a person with a session in a meeting end or reopen it", async () => {
+    const meeting = await repo(ana).meetingFor({
+      calendar_event_id: null,
+      profile: "team",
+      language_pair: "en|pt-BR",
+    });
+    const session_id = newUuid();
+    await repo(ana).startSession({ session_id, meeting_id: meeting, mode: "meeting" });
+    const ended = async () =>
+      (await query(urlFor(database), `SELECT ended_at FROM meetings WHERE id = '${meeting}'`))
+        .rows[0].ended_at;
+
+    await repo(boss).endMeeting(meeting);
+    expect(await ended()).toBeNull();
+    await repo(ana).endMeeting(meeting);
+    const at = await ended();
+    expect(at).not.toBeNull();
+    // A session id that is already somebody's makes no row, so it reopens nothing.
+    await repo(boss).startSession({ session_id, meeting_id: meeting, mode: "meeting" });
+    expect(await ended()).toEqual(at);
+
+    // The policy alone says the same.
+    const reopen = async (scope: Scope) =>
+      (await asApp(scope, "UPDATE meetings SET ended_at = NULL WHERE id = $1", [meeting])).rowCount;
+    expect(await reopen(boss)).toBe(0);
+    expect(await reopen(ana)).toBe(1);
   });
 
   it("keeps settings, and a company's retention for its people's sentences", async () => {
@@ -418,7 +463,11 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
          VALUES ($1, $2, NULL, $2, $2, 'a', 'a', 'en', 'code_switch', now())`,
         [lone, newUuid()],
       );
-      expect(await migrate(urlFor(old))).toEqual(["0004_companies.sql", "0005_meetings.sql"]);
+      expect(await migrate(urlFor(old))).toEqual([
+        "0004_companies.sql",
+        "0005_meetings.sql",
+        "0006_gate_m6.sql",
+      ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);
       expect((await query(urlFor(old), "SELECT 1 FROM companies")).rowCount).toBe(2);

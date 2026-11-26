@@ -25,6 +25,7 @@ import { devLanguage } from "../gateway/devlanguage.ts";
 import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
 import type { Person } from "../gateway/participants.ts";
+import { SESSION_SWEEP_MS } from "../gateway/sessions.ts";
 import { Source } from "../gateway/source.ts";
 import { errorCode, type Log } from "../log.ts";
 import { recalledInPractice } from "../memory/index.ts";
@@ -38,6 +39,8 @@ import { SmartTurnDetector } from "./turn.ts";
 import { MAX_SESSIONS, type VoiceModels } from "./voice.ts";
 
 const CLOSE_REPLACED = 4001;
+/** As the gateway's for a session it ends. */
+const CLOSE_EXPIRED = 1000;
 const SOCKET_OPEN = 1;
 const MAX_SOCKET_MESSAGE_BYTES = 8 * 1024;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -159,6 +162,15 @@ class Connection {
   replace(): void {
     this.close();
     this.socket.close(CLOSE_REPLACED, "replaced");
+  }
+
+  /** The person may no longer act. */
+  async expire(): Promise<void> {
+    try {
+      await this.finish();
+    } finally {
+      this.socket.close(CLOSE_EXPIRED, "expired");
+    }
   }
 
   private emit(event: Pick<ServerEvent, "type" | "payload">): void {
@@ -475,6 +487,19 @@ export function createPracticeServer(options: PracticeServerOptions) {
   }
 
   let server: Bun.Server<SocketData> | undefined;
+  let sweeper: ReturnType<typeof setInterval> | undefined;
+
+  /** Ends the practice of a person who was deactivated, as the gateway does their sessions. */
+  async function recheck(): Promise<void> {
+    for (const connection of [...live.values()]) {
+      try {
+        const account = await options.people({ ...connection.identity, role: "member" });
+        if (account?.status !== "active") await connection.expire();
+      } catch (error) {
+        log("auth_unavailable", { code: errorCode(error) });
+      }
+    }
+  }
 
   const failed = (error: unknown) => log("subscribe_failed", { code: errorCode(error) });
   // A session ended elsewhere: HTTP stop, or a newer practice of the same person.
@@ -500,6 +525,7 @@ export function createPracticeServer(options: PracticeServerOptions) {
     .catch(failed);
 
   return {
+    recheck,
     /** Returns the port, which differs from the one asked for when that was 0. */
     listen(hostname: string, port: number): number {
       server = Bun.serve<SocketData>({
@@ -540,9 +566,11 @@ export function createPracticeServer(options: PracticeServerOptions) {
           },
         },
       });
+      sweeper = setInterval(() => void recheck(), SESSION_SWEEP_MS);
       return server.port as number;
     },
     async close(): Promise<void> {
+      clearInterval(sweeper);
       for (const connection of live.values()) connection.close();
       live.clear();
       await server?.stop(true);

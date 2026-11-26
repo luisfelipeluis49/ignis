@@ -41,6 +41,12 @@ function event(emails: string[], change: Partial<CalendarEvent> = {}): CalendarE
   };
 }
 
+/** The copy read from `email`'s own calendar. */
+const seenBy = (e: CalendarEvent, email: string): CalendarEvent => ({
+  ...e,
+  invitees: e.invitees.map((i) => ({ ...i, self: i.email === email })),
+});
+
 describe("the calendar readers", () => {
   it("reads Google events, keyed by the series' start, without all-day or cancelled ones", () => {
     const at = { dateTime: "2026-11-26T10:00:00-03:00" };
@@ -68,10 +74,14 @@ describe("the calendar readers", () => {
       occurrence_start: "2026-11-26T13:00:00.000Z",
       owner_declined: true,
       invitees: [
-        { email: "ana@acme.test", declined: true },
+        { email: "ana@acme.test", declined: true, self: true },
         { email: "ben@acme.test", declined: false },
       ],
     });
+    const organized = { ...item, attendees: [], organizer: { email: "ana@acme.test", self: true } };
+    expect(parseEvents("google", { items: [organized] })[0]?.invitees).toEqual([
+      { email: "ana@acme.test", declined: false, self: true },
+    ]);
   });
 
   it("reads Microsoft times without an offset as UTC", () => {
@@ -89,6 +99,10 @@ describe("the calendar readers", () => {
     expect(found.length).toBe(1);
     expect(found[0]?.start).toBe(Date.parse("2026-11-26T13:00:00Z"));
     expect(found[0]?.invitees.map((i) => i.email)).toEqual(["ana@acme.test", "ben@acme.test"]);
+    // Without the calendar's owner nobody is.
+    expect(found[0]?.invitees.some((i) => i.self)).toBe(false);
+    const owned = parseEvents("microsoft", answer, "ben@acme.test")[0]?.invitees;
+    expect(owned?.filter((i) => i.self).map((i) => i.email)).toEqual(["ben@acme.test"]);
   });
 
   it("asks through the integration service's proxy", async () => {
@@ -111,6 +125,8 @@ describe("the calendar readers", () => {
     expect(calls[1]?.url).toStartWith("https://api.nango.dev/proxy/v1.0/me/calendarView?");
     expect(calls[1]?.headers["provider-config-key"]).toBe("outlook");
     expect(calls[0]?.headers["connection-id"]).toBe("conn");
+    expect(calls[2]?.url).toBe("https://api.nango.dev/proxy/v1.0/me/calendar?$select=owner");
+    expect(calls.length).toBe(3);
     expect(eventsRequest("google", from, from)).toContain("iCalUID");
   });
 });
@@ -120,25 +136,33 @@ describe("the resolver", () => {
   const own = (e: CalendarEvent) => ({ event: e, own: true });
 
   it("takes only an event the person is invited to, whatever the hint names", () => {
-    const mine = event([me]);
+    const mine = seenBy(event([me]), me);
     const theirs = event(["ben@acme.test"], { event_id: "evt-2", uid: "uid-2" });
     const found = [own(mine), { event: theirs, own: false }];
     expect(resolveMeeting(found, me, "evt-2", Date.now())).toBe(mine);
     expect(resolveMeeting(found, me, "uid-2", Date.now())).toBe(mine);
     expect(resolveMeeting([{ event: theirs, own: false }], me, "evt-2", Date.now())).toBeNull();
-    const declined = event([me], { owner_declined: true });
+    const declined = seenBy(event([me], { owner_declined: true }), me);
     expect(resolveMeeting([own(declined)], me, null, Date.now())).toBeNull();
-    const over = event([me], { end: Date.now() - 1 });
+    const over = seenBy(event([me], { end: Date.now() - 1 }), me);
     expect(resolveMeeting([own(over)], me, null, Date.now())).toBeNull();
   });
 
+  it("takes from a person's own calendar only an event that names its owner as them", () => {
+    // A calendar of another address, listing them and a colleague.
+    const foreign = seenBy(event([me, "x@else.test", "ben@acme.test"]), "x@else.test");
+    expect(resolveMeeting([own(foreign)], me, "evt-1", Date.now())).toBeNull();
+    // The team's calendar is not theirs: an invitation is enough.
+    expect(resolveMeeting([{ event: foreign, own: false }], me, null, Date.now())).toBe(foreign);
+  });
+
   it("does not guess between two meetings held now, and lets the hint choose", () => {
-    const one = event([me]);
-    const two = event([me], { event_id: "evt-2", uid: "uid-2" });
+    const one = seenBy(event([me]), me);
+    const two = seenBy(event([me], { event_id: "evt-2", uid: "uid-2" }), me);
     const found = [own(one), own(two)];
     expect(resolveMeeting(found, me, null, Date.now())).toBeNull();
     expect(resolveMeeting(found, me, "evt-2", Date.now())).toBe(two);
-    const next = event([me], { uid: "uid-3", start: Date.now() + 10 * MINUTE });
+    const next = seenBy(event([me], { uid: "uid-3", start: Date.now() + 10 * MINUTE }), me);
     expect(resolveMeeting([own(one), own(next)], me, null, Date.now())).toBe(one);
   });
 
@@ -284,7 +308,8 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
   async function connected(scope: Scope, email: string): Promise<Person> {
     const connection = `conn-${scope.user_id}`;
     const id = await storage.forCompany(scope).startIntegration("me", "google");
-    await storage.signIn.integrationEvent(id, connection, "connected");
+    const { company_id, user_id } = scope;
+    await storage.signIn.integrationEvent(id, company_id, user_id, connection, "connected");
     return { ...scope, email, connection };
   }
 
@@ -393,7 +418,8 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
   }
 
   const invite = (event: CalendarEvent, ...people: Person[]) => {
-    for (const person of people) calendar.events.set(person.connection, [event]);
+    for (const person of people)
+      calendar.events.set(person.connection, [seenBy(event, person.email)]);
   };
   const onIgnis = (state: { participants: { user_id: string; on_ignis: boolean }[] }) =>
     state.participants.filter((p) => p.on_ignis).map((p) => p.user_id);
@@ -471,6 +497,16 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
     await e.say(FRAME_SOURCE.system);
     expect(e.streams.system.voiced).toBeGreaterThan(5);
     await a.stop();
+    await e.stop();
+    await quiet();
+  }, 20_000);
+
+  it("reveals no colleague through an own calendar that is somebody else's", async () => {
+    const listed = event([eve.email, ana.email, ben.email, "eve@home.test"], { uid: "uid-home" });
+    calendar.events.set(eve.connection, [seenBy(listed, "eve@home.test")]);
+    const e = await join(eve, "evt-1");
+    expect(e.state.meeting_id).toBeNull();
+    expect(e.state.participants.map((p) => p.user_id)).toEqual([eve.user_id]);
     await e.stop();
     await quiet();
   }, 20_000);

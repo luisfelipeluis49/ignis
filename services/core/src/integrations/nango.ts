@@ -8,7 +8,9 @@ import {
   type CalendarPort,
   type CalendarProvider,
   eventsRequest,
+  OWNER_REQUEST,
   parseEvents,
+  parseOwner,
 } from "./calendar.ts";
 import {
   type ConnectRequest,
@@ -117,13 +119,18 @@ export class Nango implements IntegrationPort, CalendarPort {
     from: Date,
     to: Date,
   ): Promise<CalendarEvent[]> {
-    const answer = await this.#call(`/proxy${eventsRequest(provider, from, to)}`, {
-      headers: {
-        "connection-id": external_id,
-        "provider-config-key": this.#options.integrations[provider],
-      },
-    });
-    return parseEvents(provider, answer);
+    const proxy = (path: string) =>
+      this.#call(`/proxy${path}`, {
+        headers: {
+          "connection-id": external_id,
+          "provider-config-key": this.#options.integrations[provider],
+        },
+      });
+    const [answer, calendar] = await Promise.all([
+      proxy(eventsRequest(provider, from, to)),
+      provider === "microsoft" ? proxy(OWNER_REQUEST) : null,
+    ]);
+    return parseEvents(provider, answer, parseOwner(calendar));
   }
 
   webhook(raw: Uint8Array, signature: string | null) {

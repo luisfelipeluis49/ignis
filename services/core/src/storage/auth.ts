@@ -21,9 +21,14 @@ export interface SignInRepository {
   exchangeSignIn(
     token: string,
   ): Promise<{ company_id: string; user_id: string; role: Role } | null>;
-  /** From the signature-checked webhook only. False when there is no such connection. */
+  /**
+   * From the signature-checked webhook only. False when the company and person its tags name have
+   * no such connection.
+   */
   integrationEvent(
     integration_id: string,
+    company_id: string,
+    user_id: string,
     external_id: string | null,
     status: IntegrationStatus,
   ): Promise<boolean>;
@@ -48,10 +53,15 @@ export function signInRepository(db: Db): SignInRepository {
       return found.rows[0] ?? null;
     },
 
-    async integrationEvent(integration_id, external_id, status) {
-      const id = uuid(integration_id, "integration_id");
+    async integrationEvent(integration_id, company_id, user_id, external_id, status) {
+      const ids = [
+        uuid(integration_id, "integration_id"),
+        uuid(company_id, "company_id"),
+        uuid(user_id, "user_id"),
+      ];
+      const values = [...ids, external_id, status];
       const found = await db.unscoped((tx) =>
-        tx.query("SELECT ignis_integration_event($1, $2, $3) AS found", [id, external_id, status]),
+        tx.query("SELECT ignis_integration_event($1, $2, $3, $4, $5) AS found", values),
       );
       return found.rows[0]?.found === true;
     },
