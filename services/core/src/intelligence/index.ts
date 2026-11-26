@@ -17,5 +17,6 @@ export {
   looksForListenerHelp,
 } from "./listener.ts";
 export { buildPack, DEFAULT_SETTINGS, type PackInput } from "./pack.ts";
+export { type CultureEntry, lineSpans } from "./spans.ts";
 export { keepSuggestion, wantsSuggestion } from "./suggestion.ts";
 export type * from "./types.ts";

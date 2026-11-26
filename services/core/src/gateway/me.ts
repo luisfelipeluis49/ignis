@@ -20,7 +20,7 @@ export const PAGE_SIZE = 50;
 const cursorOf = (id: string): string => Buffer.from(id).toString("base64url");
 
 /** Newest first, `PAGE_SIZE` at a time. Null for a cursor we did not make. */
-function page<T>(
+export function page<T>(
   all: readonly T[],
   id: (item: T) => string,
   cursor: string | null,

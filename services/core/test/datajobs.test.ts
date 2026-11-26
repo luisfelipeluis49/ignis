@@ -590,8 +590,7 @@ describe.skipIf(!enabled)("export and deletion", () => {
     ];
     for (const [method, path, body] of refused) {
       const status = (await call(method, path, gil, body)).status;
-      // /me/meetings is no route at all until it exists; never a 200 for a guest.
-      expect([401, 404], path).toContain(status);
+      expect(status, path).toBe(401);
     }
     await expect(storage.forDataJobs(gil).requestDeletionOf(ana.user_id)).rejects.toThrow();
     expect((await call("GET", `/me/jobs/${asked.body.job_id}`, ana)).status).toBe(404);
