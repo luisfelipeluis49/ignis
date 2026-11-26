@@ -630,3 +630,33 @@ run "refuses_mail_without_a_sign_in_page" {
 
   expect_failures = [var.email_domain]
 }
+
+run "one_gateway_whatever_the_others" {
+  command = plan
+
+  variables {
+    desired_count = 2
+    judge_model   = "openai:some-model"
+    report_model  = "anthropic:report-model"
+  }
+
+  assert {
+    condition     = aws_ecs_service.service["gateway"].desired_count == 1
+    error_message = "The gateway must have one task (D-048)."
+  }
+
+  assert {
+    condition     = aws_ecs_service.service["workers"].desired_count == 2
+    error_message = "The workers must follow desired_count."
+  }
+}
+
+run "refuses_two_gateways" {
+  command = plan
+
+  variables {
+    gateway_desired_count = 2
+  }
+
+  expect_failures = [var.gateway_desired_count]
+}

@@ -74,7 +74,10 @@ export interface CompanyRepository {
 
   /** Admin. Oldest first. */
   members(page?: PageRequest): Promise<MembersPage>;
-  /** Admin. `email_taken` when any company has the email (D-041). */
+  /**
+   * Admin. `domain_not_allowed` outside the company's domains (D-047); `email_taken` when any
+   * company has the email (D-041).
+   */
   addMember(member: MemberCreateRequest): Promise<Member>;
   /** Admin. Null when the company has no such member; `last_admin` for the last one (D-043). */
   updateMember(user_id: string, change: MemberUpdateRequest): Promise<Member | null>;
@@ -158,6 +161,8 @@ function refusal(error: unknown): unknown {
   if (code === "42501") return new StorageError("forbidden", "not allowed");
   if (constraint === "last_admin")
     return new StorageError("last_admin", "a company keeps one admin");
+  if (constraint === "domain_not_allowed")
+    return new StorageError("domain_not_allowed", "the email is outside the company's domains");
   if (code === "23505" && constraint === "users_email_key")
     return new StorageError("email_taken", "the email is in use");
   if (code === "23505" && constraint === "terms_surface_key")

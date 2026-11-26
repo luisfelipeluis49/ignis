@@ -86,6 +86,7 @@ const company = (name: string) =>
     name,
     plan: "team",
     region: "sa-east-1",
+    domains: [`${name}.test`],
     admin: {
       email: `boss@${name}.test`,
       display_name: `Boss of ${name}`,
@@ -426,7 +427,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect(validateErrorBody(last.body)).toBe(true);
     expect(last.body).toMatchObject({ code: "last_admin" });
     const taken = await gateway.call("POST", "/v1/company/members", admin, {
-      email: "boss@other.test",
+      email: "boss@acme.test",
       display_name: "x",
       role: "member",
       native_language: "en",
@@ -435,6 +436,20 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect(taken.status).toBe(409);
     expect(validateErrorBody(taken.body)).toBe(true);
     expect(taken.body).toMatchObject({ code: "email_taken" });
+    // Outside the company's domains (D-047), whether or not another company has the address.
+    for (const email of ["boss@other.test", "x@elsewhere.test", "x@sub.acme.test"]) {
+      const outside = await gateway.call("POST", "/v1/company/members", admin, {
+        email,
+        display_name: "x",
+        role: "member",
+        native_language: "en",
+        learning_language: "pt-BR",
+      });
+      expect(outside.status).toBe(422);
+      expect(validateErrorBody(outside.body)).toBe(true);
+      expect(outside.body).toMatchObject({ code: "domain_not_allowed" });
+      expect(JSON.stringify(outside.body)).not.toContain(email);
+    }
     expect((await gateway.call("PUT", "/v1/company/settings", admin, {})).status).toBe(422);
   });
 

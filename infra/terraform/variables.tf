@@ -11,9 +11,22 @@ variable "vpc_cidr" {
 }
 
 variable "desired_count" {
-  description = "Tasks per ECS service. 0 until an image exists."
+  description = "Tasks per ECS service; the gateway never above gateway_desired_count. 0 until an image exists."
   type        = number
   default     = 0
+}
+
+# One gateway during pilots (D-048). A meeting's streams are grouped inside one gateway task
+# (AGENTS.md 9.4): more than one needs routing by meeting at the load balancer first.
+variable "gateway_desired_count" {
+  description = "Gateway tasks once desired_count is above 0 (D-048). More than one needs routing by meeting."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([0, 1], var.gateway_desired_count)
+    error_message = "gateway_desired_count must be 0 or 1: more than one gateway needs routing by meeting (D-048)."
+  }
 }
 
 variable "image_tag" {

@@ -290,6 +290,7 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
       name: "acme",
       plan: "team",
       region: "sa-east-1",
+      domains: ["acme.test"],
       admin: {
         email: "boss@acme.test",
         display_name: "boss",

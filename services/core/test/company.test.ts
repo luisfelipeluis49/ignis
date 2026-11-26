@@ -5,7 +5,7 @@ import pg from "pg";
 import { devId } from "../src/dev/ids.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
-import { createCompany, seedDev } from "../src/storage/operator.ts";
+import { addMember, createCompany, seedDev } from "../src/storage/operator.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 const enabled = Boolean(adminUrl) || process.env.CI === "true";
@@ -39,6 +39,8 @@ const company = (name: string, plan: "team" | "enterprise" = "enterprise") =>
     name,
     plan,
     region: "sa-east-1",
+    // person() is at acme.test, whichever the company.
+    domains: [`${name}.test`, "acme.test"],
     admin: {
       email: `Boss@${name}.test`,
       display_name: "Boss",
@@ -133,6 +135,59 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
       await expect(repo(scope).addMember(person("ANA"))).rejects.toMatchObject({
         code: "email_taken",
       });
+  });
+
+  it("holds the application to the company's domains, and not the operator (D-047)", async () => {
+    const outside = { ...person("con"), email: "Con@Contractor.test" };
+    await expect(repo(boss).addMember(outside)).rejects.toMatchObject({
+      code: "domain_not_allowed",
+    });
+
+    // In the database, whatever the backend does.
+    const app = new pg.Client({ connectionString: urlFor(database, login) });
+    await app.connect();
+    try {
+      await app.query("SELECT set_config('app.company_id', $1, false)", [boss.company_id]);
+      await app.query("SELECT set_config('app.user_id', $1, false)", [boss.user_id]);
+      await expect(
+        app.query(
+          `INSERT INTO users (company_id, id, email, display_name, native_language,
+             learning_language, role)
+           VALUES ($1, $2, 'con@contractor.test', 'con', 'en', 'pt-BR', 'member')`,
+          [boss.company_id, newUuid()],
+        ),
+      ).rejects.toMatchObject({ constraint: "domain_not_allowed" });
+      await expect(
+        app.query("UPDATE companies SET email_domains = '{contractor.test}'"),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await app.end();
+    }
+
+    const added = await addMember(urlFor(database), boss.company_id, outside);
+    expect(await repo(boss).updateMember(added.user_id, { status: "deactivated" })).toMatchObject({
+      email: "con@contractor.test",
+      status: "deactivated",
+    });
+  });
+
+  it("makes no company whose first admin is outside its domains", async () => {
+    const make = (domains: string[]) =>
+      createCompany(urlFor(database), {
+        name: "stray",
+        plan: "team",
+        region: "sa-east-1",
+        domains,
+        admin: {
+          email: "boss@stray.test",
+          display_name: "Boss",
+          native_language: "pt-BR",
+          learning_language: "en",
+        },
+      });
+    await expect(make(["other.test"])).rejects.toMatchObject({ code: "domain_not_allowed" });
+    await expect(make([])).rejects.toMatchObject({ code: "invalid_domain" });
+    await expect(make(["@stray.test"])).rejects.toMatchObject({ code: "invalid_domain" });
   });
 
   it("lets a member change their profile and nothing an admin decides", async () => {
@@ -438,6 +493,35 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     expect(await repo(other).colleagues([added.user_id])).toEqual([]);
   });
 
+  it("gives an earlier company the domains of its active admins (D-047)", async () => {
+    const old = `${database}_domains`;
+    await query(adminUrl as string, `CREATE DATABASE ${old}`);
+    try {
+      await migrate(urlFor(old), { until: "0006_gate_m6.sql" });
+      const earlier = newUuid();
+      await query(
+        urlFor(old),
+        `INSERT INTO companies (id, name, plan, region)
+         VALUES ('${earlier}', 'Earlier', 'team', 'sa-east-1')`,
+      );
+      await query(
+        urlFor(old),
+        `INSERT INTO users (company_id, id, email, display_name, native_language,
+           learning_language, role, status)
+         VALUES
+           ('${earlier}', '${newUuid()}', 'a@earlier.test', 'a', 'en', 'pt-BR', 'admin', 'active'),
+           ('${earlier}', '${newUuid()}', 'b@gone.test', 'b', 'en', 'pt-BR', 'admin',
+            'deactivated'),
+           ('${earlier}', '${newUuid()}', 'c@con.test', 'c', 'en', 'pt-BR', 'member', 'active')`,
+      );
+      expect(await migrate(urlFor(old))).toEqual(["0007_domains.sql"]);
+      const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
+      expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
+    } finally {
+      await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
+    }
+  });
+
   it("upgrades a database with M4 rows, then seeds the development company over it", async () => {
     const old = `${database}_up`;
     await query(adminUrl as string, `CREATE DATABASE ${old}`);
@@ -467,6 +551,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0004_companies.sql",
         "0005_meetings.sql",
         "0006_gate_m6.sql",
+        "0007_domains.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);

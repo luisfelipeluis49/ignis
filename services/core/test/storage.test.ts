@@ -218,6 +218,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0004_companies.sql",
       "0005_meetings.sql",
       "0006_gate_m6.sql",
+      "0007_domains.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -574,6 +575,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0004_companies.sql",
         "0005_meetings.sql",
         "0006_gate_m6.sql",
+        "0007_domains.sql",
       ]);
       const rows = await query(
         urlFor(old),

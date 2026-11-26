@@ -84,6 +84,7 @@
   "tooLarge": "The file is larger than 256 KB.",
   "error_admins_only": "Only an admin of the company may do this.",
   "error_last_admin": "A company keeps at least one active admin.",
+  "error_domain_not_allowed": "That address is not on one of your company's email domains. To add a contractor or another address, ask the Ignis team.",
   "error_email_taken": "That email is already in use.",
   "error_term_exists": "The glossary already has this term in this language.",
   "error_enterprise_only": "A shared team calendar needs the Enterprise plan.",
