@@ -31,7 +31,7 @@ const ALLOWED: readonly (keyof FastLogFields)[] = [
   "ms",
 ];
 
-export type FastStage = "gate" | "judge" | "delivery" | "suggest" | "explain";
+export type FastStage = "gate" | "judge" | "delivery" | "suggest" | "explain" | "misread";
 
 export type FastEvent = "stage" | "intervention" | "late_drop" | "card_feedback";
 

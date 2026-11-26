@@ -56,6 +56,7 @@ export async function startGateway(
       | "voice"
       | "joinWaitMs"
       | "exports"
+      | "pragmatics"
     >
   > = {},
 ) {

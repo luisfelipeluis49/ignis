@@ -36,6 +36,10 @@ export interface DataJobRepository {
 export interface DataJobQueue {
   claim(): Promise<{ company_id: string; user_id: string; job_id: string; kind: JobKind } | null>;
   staleExports(): Promise<{ company_id: string; job_id: string }[]>;
+  /** Export files whose job's row is gone (a closed account): to be deleted. */
+  orphanedExports(): Promise<{ company_id: string; job_id: string }[]>;
+  /** After the file was deleted; it is asked for again until it is surely gone. */
+  orphanDeleted(job_id: string): Promise<void>;
   swept(job_id: string): Promise<void>;
   purge(): Promise<void>;
 }
@@ -49,6 +53,12 @@ export function dataJobQueue(db: Db): DataJobQueue {
       }),
     staleExports: () =>
       db.unscoped(async (tx) => (await tx.query("SELECT * FROM ignis_stale_exports()")).rows),
+    orphanedExports: () =>
+      db.unscoped(async (tx) => (await tx.query("SELECT * FROM ignis_orphaned_exports()")).rows),
+    orphanDeleted: (job_id) =>
+      db.unscoped(async (tx) => {
+        await tx.query("SELECT ignis_orphan_deleted($1)", [uuid(job_id, "job_id")]);
+      }),
     swept: (job_id) =>
       db.unscoped(async (tx) => {
         await tx.query("SELECT ignis_export_swept($1)", [uuid(job_id, "job_id")]);

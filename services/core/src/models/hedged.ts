@@ -15,9 +15,11 @@ import {
 import {
   explainCompletion,
   judgeCompletion,
+  misreadCompletion,
   type Parsed,
   parseExplain,
   parseJudge,
+  parseMisread,
   parseReport,
   parseSuggest,
   parseTerms,
@@ -33,6 +35,8 @@ import type {
   ExtractedTerm,
   JudgeRequest,
   JudgeResult,
+  MisreadRequest,
+  MisreadResult,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
@@ -93,6 +97,14 @@ export class HedgedModel extends BaseModel {
     const parse = (text: string) => parseExplain(text, req.expression);
     const answer = await this.#race(request, parse, deadlineMs, { segment_id: req.segment_id });
     return answer?.value ? this.card(req, answer.value) : null;
+  }
+
+  // With the judge's model, like translate: 10.3 decides them by one bake-off.
+  async matchMisread(req: MisreadRequest, deadlineMs: number): Promise<MisreadResult | null> {
+    const parse = (text: string) => parseMisread(text, req.candidates.length);
+    const ids = { segment_id: req.segment_id };
+    const answer = await this.#race(misreadCompletion(req), parse, deadlineMs, ids);
+    return answer?.value ?? null;
   }
 
   async suggest(req: SuggestRequest): Promise<string | null> {

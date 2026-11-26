@@ -160,6 +160,8 @@ describe("the command", () => {
     expect(report).toContain(`## Visible cases (${cases.visible.length})`);
     expect(report).toContain(`## Held-out cases (${cases.heldout.length})`);
     expect(report).toContain("**Not run (needs a live model).**");
+    expect(report).toContain("**false alerts on near-misses 0/29**");
+    expect(report).toContain("alerts where expected 40/40");
     // No sentence text.
     for (const row of [...cases.visible, ...cases.heldout]) expect(report).not.toContain(row.text);
   });

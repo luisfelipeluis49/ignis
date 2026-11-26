@@ -2,6 +2,7 @@
 import { percentile } from "../../audio/src/stats.ts";
 import { type Case, SPLITS, type Split } from "./cases.ts";
 import type { LiveRun } from "./live.ts";
+import type { MisreadFacts } from "./misread.ts";
 import {
   bySignal,
   lenient,
@@ -25,6 +26,7 @@ export interface ScriptedFacts {
   results: Record<Split, CaseResult[]>;
   talk: { atMs: number[]; cards: { id: string; signal: string }[]; escalated: number };
   gate: { cold: number[]; warm: number[] };
+  misread: MisreadFacts;
 }
 
 const NAMES: Record<Split, string> = { visible: "Visible", heldout: "Held-out" };
@@ -83,6 +85,20 @@ function splitSection(split: Split, results: CaseResult[]): string {
 const times = (values: number[]) =>
   [50, 95, 100].map((p) => (percentile(values, p) ?? 0).toFixed(3));
 
+const ids = (found: string[]) => (found.length ? ` (${found.join(", ")})` : "");
+
+function misreadSection(facts: MisreadFacts, atMs: number[]): string {
+  const { talk } = facts;
+  const rate = perMeetingHour(talk.fits.length, atMs);
+  return [
+    "## Misreading alerts (F5)",
+    `Catalogue entries: ${facts.entries}, **approved: ${facts.approved}** (the product shows only approved ones). For this section every entry is run as if approved, in memory only.`,
+    `Fixtures, with a scripted model answer: alerts where expected ${facts.alerted}/${facts.positives}${ids(facts.missed)}; **false alerts on near-misses ${facts.falseAlerts.length}/${facts.nearMisses}**${ids(facts.falseAlerts)}. Near-misses whose words still fit an entry, where only a model's "no" keeps silence: ${facts.reachedModel}.`,
+    `Ordinary talk: ${talk.fits.length} of ${talk.sentences} colleague sentences fit an entry, ${rate.toFixed(1)} per simulated meeting-hour: the most alerts it could cause if a model agreed every time.`,
+    "**A model's false-alert rate is not measured** (it needs a live run).",
+  ].join("\n\n");
+}
+
 export function scriptedReport(facts: ScriptedFacts): string {
   const { talk, gate, results } = facts;
   const rate = perMeetingHour(talk.cards.length, talk.atMs);
@@ -98,6 +114,7 @@ export function scriptedReport(facts: ScriptedFacts): string {
     "## Ordinary talk (simulated meeting)",
     `${talk.atMs.length} sentences over ${minutes.toFixed(1)} simulated minutes; ${talk.escalated} escalated to the judge, which says no to all of them here, so this counts only the gate's own cards.`,
     `Cards: ${talk.cards.length}. **False interventions per simulated meeting-hour: ${rate.toFixed(1)}.**${talk.cards.map((c) => `\n- ${c.id} (${c.signal})`).join("")}`,
+    misreadSection(facts.misread, talk.atMs),
     "## Gate latency",
     `Wall-clock time of \`gate()\` on this machine. Budget ${GATE_BUDGET_MS} ms; worst seen ${worst.toFixed(1)} ms, ${worst <= GATE_BUDGET_MS ? "within it" : "**over it**"}. Cold is the first call on a new context pack, which compiles it (once per session in the product). The packs are small; a large company glossary is not measured.`,
     table(

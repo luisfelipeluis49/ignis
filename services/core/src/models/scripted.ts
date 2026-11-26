@@ -8,6 +8,7 @@
 //                               "expression": "postpone", "language": "en", "confidence": 0.95 },
 //                   "delay_ms": 400 },
 //      "suggest": { "answer": "We need to postpone it." },
+//      "misread": { "answer": { "match": 0, "confidence": 0.9 } },
 //      "translate": { "answer": "Precisamos adiar." },
 //      "explain": { "answer": { "expression": "...", "said": "...", "meaning": "...",
 //                               "plain": "..." } },
@@ -31,6 +32,8 @@ import type {
   ExtractedTerm,
   JudgeRequest,
   JudgeResult,
+  MisreadRequest,
+  MisreadResult,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
@@ -59,6 +62,8 @@ export interface ScriptEntry {
   /** With `expression` and `said` when the request asks the model to find one. */
   explain?: Scripted<{ expression?: string; said?: string; meaning: string; plain: string }>;
   report?: Scripted<ScriptedCorrection>;
+  /** Without it a sentence uses no catalogue entry. */
+  misread?: Scripted<MisreadResult>;
   practice?: { answer: string; delay_ms?: number };
   /** Terms found in a message with this text. */
   terms?: ExtractedTerm[];
@@ -67,6 +72,7 @@ export interface ScriptEntry {
 export type ScriptedCall =
   | { task: "judge"; request: JudgeRequest; deadlineMs: number }
   | { task: "explain"; request: ExplainRequest; deadlineMs: number }
+  | { task: "misread"; request: MisreadRequest; deadlineMs: number }
   | { task: "suggest"; request: SuggestRequest }
   | { task: "translate"; request: TranslateRequest; deadlineMs: number }
   | { task: "report"; request: ReportRequest }
@@ -135,6 +141,12 @@ export class ScriptedModel extends BaseModel {
     // As with a real model: nothing when asked to find and the script names no expression.
     if (!answer || (req.expression === null && !answer.expression)) return null;
     return this.card(req, answer);
+  }
+
+  async matchMisread(req: MisreadRequest, deadlineMs: number): Promise<MisreadResult | null> {
+    this.calls.push({ task: "misread", request: req, deadlineMs });
+    const scripted = this.#entries.get(key(req.sentence.text))?.misread;
+    return scripted ? this.#answer(scripted, deadlineMs) : { match: null, confidence: 1 };
   }
 
   async suggest(req: SuggestRequest): Promise<string | null> {

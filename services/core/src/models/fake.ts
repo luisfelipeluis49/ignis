@@ -4,6 +4,7 @@ import type {
   ExplainRequest,
   ExtractedTerm,
   JudgeResult,
+  MisreadResult,
   ModelPort,
   PracticeRequest,
   ReportRequest,
@@ -26,6 +27,9 @@ export class FakeModel implements ModelPort {
     };
   }
   async explain(_req: ExplainRequest, _deadlineMs: number): Promise<Card | null> {
+    return null;
+  }
+  async matchMisread(_req: unknown, _deadlineMs: number): Promise<MisreadResult | null> {
     return null;
   }
   async suggest(_req: SuggestRequest): Promise<string | null> {

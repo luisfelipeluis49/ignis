@@ -10,7 +10,11 @@ import { FastPath, type Heard } from "../src/gateway/fastpath.ts";
 import { ListenerMeter } from "../src/gateway/listener.ts";
 import { sessionPack } from "../src/gateway/participants.ts";
 import { FakeIntegrations } from "../src/integrations/fake.ts";
-import { DEFAULT_SETTINGS, type Intervention } from "../src/intelligence/index.ts";
+import {
+  DEFAULT_SETTINGS,
+  type Intervention,
+  type PragmaticEntry,
+} from "../src/intelligence/index.ts";
 import { type ScriptEntry, ScriptedModel } from "../src/models/scripted.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
@@ -31,7 +35,22 @@ const found = (text: string, expression: string, delay_ms = 0): ScriptEntry => (
   },
 });
 
+const LOOK = "Thanks for raising it, we'll look into it.";
+const LOOK_ENTRY: PragmaticEntry = {
+  id: "test-look",
+  language: "en",
+  pattern: "we'll look into it",
+  expression: "we'll look into it",
+  intended_meaning: { "pt-BR": "Muitas vezes não é um compromisso." },
+  misread_meaning: { en: "It can be read as a commitment." },
+  example: "We'll look into it.",
+  status: "approved",
+  reviewed_by: "test data",
+  version: 1,
+};
+
 const SCRIPT = [
+  { text: LOOK, misread: { answer: { match: 0, confidence: 0.9 } } },
   found(CIRCLE, "circle back"),
   found(CAKE, "piece of cake"),
   found(SWAMPED, "swamped"),
@@ -316,6 +335,8 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
       systemAsr: system,
       calendar,
       model,
+      // Test data: nothing here approves an entry of the repository's catalogue.
+      pragmatics: [LOOK_ENTRY],
     });
   }, 30_000);
 
@@ -425,6 +446,28 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
     });
     calendar.events.clear();
   }, 20_000);
+
+  it("sends a misreading alert to the listener only, and saves no word", async () => {
+    await set(true, null);
+    jobs.length = 0;
+    const a = await join(ana);
+    a.streams.mic.inject(LOOK);
+    a.streams.system.inject(LOOK);
+    await eventually(() => expect(a.cards().length).toBe(1));
+    expect(a.cards()[0]).toMatchObject({
+      kind: "misread_alert",
+      signal: "misread_risk",
+      meaning_source: "catalogue",
+      targets: [ana.user_id],
+      meaning: "Muitas vezes não é um compromisso.",
+    });
+    expect(model.calls.filter((c) => c.task === "misread")).toHaveLength(1);
+    await a.stop();
+    await eventually(() => expect(jobs.some((job) => job.type === "intervention")).toBe(true));
+    expect(jobs.filter((job) => job.type === "learning")).toEqual([]);
+    const stopped = jobs.find((job) => job.type === "stopped");
+    if (stopped?.type === "stopped") expect(stopped.words_needed).toEqual([]);
+  });
 
   it("stops at the month's cap", async () => {
     await set(true, 1);

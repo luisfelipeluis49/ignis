@@ -4,6 +4,7 @@
 // log it.
 import type { Language, MeetingsPage, SharedTranscript } from "@ignis/contracts";
 import { isUuid } from "../ids.ts";
+import { entryKey, type PragmaticEntry } from "../intelligence/pragmatics.ts";
 import { shownSpans } from "../intelligence/spans.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { ModelPort } from "../models/types.ts";
@@ -30,10 +31,13 @@ export interface TranscriptOptions {
   signingKey: string;
   pageSize?: number | undefined;
   log: Log;
+  /** The approved catalogue: a culture span of any other entry is not answered. */
+  pragmatics: readonly PragmaticEntry[];
 }
 
 export function transcriptRoutes(storage: Storage, options: TranscriptOptions) {
   const { model, limiter, log } = options;
+  const culture = new Set(options.pragmatics.map(entryKey));
 
   /** Translates and keeps what is missing. False: the person may cause no call for now. */
   async function translate(
@@ -115,7 +119,7 @@ export function transcriptRoutes(storage: Storage, options: TranscriptOptions) {
           text: l.text,
           language: l.language,
           at: l.at,
-          spans: shownSpans(l.spans, (target ?? "en") as Language),
+          spans: shownSpans(l.spans, (target ?? "en") as Language, culture),
           translation: target === null ? null : (l.translations[target as Language] ?? null),
         })),
       };

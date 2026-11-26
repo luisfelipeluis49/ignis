@@ -17,6 +17,8 @@ import type {
   ExtractedTerm,
   JudgeRequest,
   JudgeResult,
+  MisreadRequest,
+  MisreadResult,
   PracticeRequest,
   ReportRequest,
   SuggestRequest,
@@ -31,6 +33,7 @@ export const PROMPT_VERSIONS: Record<Task, number> = {
   translate: 1,
   report: 1,
   terms: 1,
+  misread: 1,
 };
 
 function prompt(task: Task | "practice", version = PROMPT_VERSIONS[task as Task]): string {
@@ -45,6 +48,7 @@ const PROMPTS: Record<Task, string> = {
   translate: prompt("translate"),
   report: prompt("report"),
   terms: prompt("terms"),
+  misread: prompt("misread"),
 };
 
 export const PRACTICE_PROMPT_VERSION = 2;
@@ -145,6 +149,10 @@ export const SCHEMAS: Record<Task, JsonSchema> = {
     went_well: arrayOf(text),
     focus_next: text,
   }),
+  misread: object({
+    match: nullable({ type: "integer" }),
+    confidence: { type: "number" },
+  }),
   terms: object({
     terms: arrayOf(
       object({
@@ -204,6 +212,24 @@ export function explainCompletion(req: ExplainRequest): Completion {
     glossary_meaning: req.glossary_meaning,
     sentence: { language: req.sentence.language, text: req.sentence.text },
   });
+}
+
+/** As for the judge, speaker labels become S1, S2 and no id of ours goes to a vendor. */
+export function misreadCompletion(req: MisreadRequest): Completion {
+  const labels = new Map<string, string>();
+  const said = ({ speaker_label, language, text }: MisreadRequest["sentence"]) => {
+    const label = labels.get(speaker_label) ?? `S${labels.size + 1}`;
+    labels.set(speaker_label, label);
+    return { speaker: label, language, text };
+  };
+  const previous = req.previous.slice(-6).map(said);
+  const candidates = req.candidates.map(({ expression, meaning, example }, n) => ({
+    n,
+    expression,
+    meaning,
+    example,
+  }));
+  return completion("misread", { candidates, previous, sentence: said(req.sentence) });
 }
 
 export function suggestCompletion(req: SuggestRequest): Completion {
@@ -364,6 +390,17 @@ export function parseExplain(raw: string, asked: string | null): Parsed<ExplainA
   // A found expression must come with the words that say it, to be checked against the sentence.
   if (!expression || !meaning || !plain || (asked === null && !said)) return null;
   return { value: { expression, said, meaning, plain } };
+}
+
+/** A number that names no candidate is no answer: nothing of the model's own is ever shown. */
+export function parseMisread(raw: string, candidates: number): Parsed<MisreadResult> {
+  const answer = json(raw);
+  if (!answer) return null;
+  const { match, confidence } = answer;
+  if (typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1)) return null;
+  if (match === null) return { value: { match: null, confidence } };
+  if (typeof match !== "number" || !Number.isInteger(match)) return null;
+  return match >= 0 && match < candidates ? { value: { match, confidence } } : null;
 }
 
 export function parseSuggest(raw: string): Parsed<string | null> {
