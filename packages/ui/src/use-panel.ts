@@ -51,6 +51,20 @@ export function usePanel(bridge: IgnisBridge) {
     };
   }, [bridge, attempt]);
 
+  // Read at launch and after a sign-in, so that the tick shows before the first click (D-046).
+  // A failure is silent here: Start reads it again and does not go on without it.
+  useEffect(() => {
+    if (state.signedIn !== true) return;
+    let live = true;
+    bridge.me().then(
+      (me) => live && dispatch({ type: "notice", required: me.notice_required }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [bridge, state.signedIn]);
+
   // One timer, for whatever leaves the screen first.
   useEffect(() => {
     const ends = [...state.cards, ...state.suggestions].map((item) => item.until);
@@ -111,7 +125,14 @@ export function usePanel(bridge: IgnisBridge) {
         await bridge.signOut();
         dispatch({ type: "signed_out" });
       }),
-    start: (request: StartRequest) => run("start", () => bridge.start(request)),
+    /** `posted` is the person's tick: the setting is read again, as it may have changed. */
+    start: (request: StartRequest, posted: boolean) =>
+      run("start", async () => {
+        const { notice_required } = await bridge.me();
+        dispatch({ type: "notice", required: notice_required });
+        if (notice_required && !posted) return;
+        await bridge.start(request);
+      }),
     practice: () => run("start", () => bridge.practice()),
     /** Shown as switched once the shell has taken it. */
     setSayAskedWords: (on: boolean) =>

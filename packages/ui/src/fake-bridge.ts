@@ -59,6 +59,7 @@ const NO_ONE: Me = {
   native_language: "pt-BR",
   learning_language: "en",
   team: null,
+  notice_required: false,
 };
 
 const NO_DATA: FakeData = {

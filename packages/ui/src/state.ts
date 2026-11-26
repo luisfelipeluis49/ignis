@@ -25,6 +25,8 @@ export interface PanelState {
   capture: CaptureState;
   call: DetectedCall | null;
   sayAskedWords: boolean;
+  /** The company wants the "I posted the notice" tick before Start (D-046), as last read. */
+  noticeRequired: boolean;
   /** In a practice, whether Ignis is speaking. */
   speaking: boolean;
   /** A practice has ended since the panel opened. */
@@ -51,6 +53,7 @@ export const INITIAL_STATE: PanelState = {
   capture: IDLE_CAPTURE,
   call: null,
   sayAskedWords: false,
+  noticeRequired: false,
   speaking: false,
   practised: false,
   offerDismissed: false,
@@ -80,7 +83,8 @@ export type PanelAction =
   | { type: "dismiss_offer" }
   | { type: "failed"; error: ErrorBody }
   | { type: "clear_error" }
-  | { type: "ear"; on: boolean };
+  | { type: "ear"; on: boolean }
+  | { type: "notice"; required: boolean };
 
 const NO_CARDS = { cards: [], suggestions: [], gone: [] } satisfies Partial<PanelState>;
 
@@ -224,7 +228,15 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
     case "signed_in":
       return { ...state, signedIn: true, serverUrl: action.serverUrl, error: null };
     case "signed_out":
-      return { ...state, ...NO_CARDS, signedIn: false, serverUrl: null, lines: [], error: null };
+      return {
+        ...state,
+        ...NO_CARDS,
+        signedIn: false,
+        serverUrl: null,
+        noticeRequired: false,
+        lines: [],
+        error: null,
+      };
     case "stopped_by_person":
       return { ...state, ...NO_CARDS, stoppedByPerson: true, endedWithCall: false };
     case "dismiss_offer":
@@ -235,5 +247,7 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return state.capture.practice ? { ...state, speaking: action.speaking } : state;
     case "ear":
       return { ...state, sayAskedWords: action.on };
+    case "notice":
+      return { ...state, noticeRequired: action.required };
   }
 }

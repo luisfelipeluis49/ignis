@@ -6,5 +6,6 @@
   "role": "member",
   "native_language": "pt-BR",
   "learning_language": "en",
-  "team": "delivery"
+  "team": "delivery",
+  "notice_required": false
 }

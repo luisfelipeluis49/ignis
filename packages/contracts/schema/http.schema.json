@@ -211,7 +211,8 @@
         "role",
         "native_language",
         "learning_language",
-        "team"
+        "team",
+        "notice_required"
       ],
       "properties": {
         "user_id": {
@@ -239,6 +240,9 @@
         },
         "team": {
           "type": ["string", "null"]
+        },
+        "notice_required": {
+          "type": "boolean"
         }
       }
     },

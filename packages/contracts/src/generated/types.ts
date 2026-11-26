@@ -448,6 +448,7 @@ export interface Me {
   native_language: Language;
   learning_language: Language;
   team: string | null;
+  notice_required: boolean;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema

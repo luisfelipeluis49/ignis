@@ -19,6 +19,7 @@ const MEMBER: Me = {
   native_language: "pt-BR",
   learning_language: "en",
   team: null,
+  notice_required: false,
 };
 const ADMIN: Me = { ...MEMBER, role: "admin" };
 

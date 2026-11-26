@@ -35,11 +35,14 @@ locals {
     google    = "GEMINI_API_KEY"
     openai    = "OPENAI_API_KEY"
   }
-  # Which key each service is given; null when it has no model.
+  judge_key    = try(local.model_key_names[split(":", var.judge_model)[0]], null)
+  report_key   = try(local.model_key_names[split(":", var.report_model)[0]], null)
+  practice_key = try(local.model_key_names[split(":", var.practice_model)[0]], null)
+  # Which keys each service is given: those of the models it calls.
   service_model_keys = {
-    gateway  = try(local.model_key_names[split(":", var.judge_model)[0]], null)
-    workers  = try(local.model_key_names[split(":", var.report_model)[0]], null)
-    practice = try(local.model_key_names[split(":", var.practice_model)[0]], null)
+    gateway  = distinct([for key in [local.judge_key, local.report_key] : key if key != null])
+    workers  = [for key in [local.report_key] : key if key != null]
+    practice = [for key in [local.practice_key] : key if key != null]
   }
   # The names of services/core/src/tts/engines.ts. Null while no engine is chosen.
   tts_key_name = try({ cartesia = "CARTESIA_API_KEY", elevenlabs = "ELEVENLABS_API_KEY" }[var.tts_engine], null)
@@ -53,10 +56,19 @@ resource "aws_secretsmanager_secret" "tts_api_key" {
 }
 
 resource "aws_secretsmanager_secret" "model_api_key" {
-  for_each = toset(compact(values(local.service_model_keys)))
+  for_each = toset(flatten(values(local.service_model_keys)))
 
   name        = "${local.name}/${each.key}"
   description = "API key of a model vendor"
+}
+
+# The integration service (D-024). Made empty and given to the gateway only when
+# integrations_enabled: a human sets the values first.
+resource "aws_secretsmanager_secret" "nango" {
+  for_each = toset(["NANGO_SECRET_KEY", "NANGO_WEBHOOK_SIGNING_KEY"])
+
+  name        = "${local.name}/${each.key}"
+  description = "Key of the integration service (Nango)"
 }
 
 # Used by ECS to pull the image, write logs and inject secrets.
@@ -87,12 +99,13 @@ resource "aws_iam_role_policy" "execution_secrets" {
         ],
         [for secret in aws_secretsmanager_secret.model_api_key : secret.arn],
         [for secret in aws_secretsmanager_secret.tts_api_key : secret.arn],
+        [for secret in aws_secretsmanager_secret.nango : secret.arn],
       )
     }]
   })
 }
 
-# The application's own identity. No permissions until code needs one.
+# The application's own identity. No permissions; the gateway has its own (email.tf).
 resource "aws_iam_role" "task" {
   name               = "${local.name}-task"
   assume_role_policy = local.ecs_assume_role

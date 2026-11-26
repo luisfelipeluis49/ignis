@@ -29,6 +29,7 @@
   "endedWithCall": "The call ended, so Ignis was stopped.",
   "noticeTitle": "Tell the others: paste this into the meeting chat",
   "notice": "I'm using Ignis, a private AI language assistant; it doesn't record audio.",
+  "noticePosted": "I posted the notice in the meeting chat",
   "copy": "Copy",
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text and copy it.",

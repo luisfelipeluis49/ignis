@@ -39,7 +39,7 @@ resource "aws_ecs_task_definition" "service" {
   cpu                      = var.task_cpu
   memory                   = var.task_memory
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = each.key == "gateway" ? aws_iam_role.gateway_task.arn : aws_iam_role.task.arn
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -63,7 +63,10 @@ resource "aws_ecs_task_definition" "service" {
           { name = "IGNIS_ASR_ENGINE", value = "deepgram" },
         ],
         [for model in [var.judge_model] : { name = "IGNIS_JUDGE_MODEL", value = model } if model != null && each.key == "gateway"],
-        [for model in [var.report_model] : { name = "IGNIS_REPORT_MODEL", value = model } if model != null && each.key == "workers"],
+        # The workers write reports with it; the gateway extracts glossary terms with it (F13).
+        [for model in [var.report_model] : { name = "IGNIS_REPORT_MODEL", value = model } if model != null && contains(["gateway", "workers"], each.key)],
+        [for url in [var.sign_in_url] : { name = "IGNIS_SIGN_IN_URL", value = url } if url != null && each.key == "gateway"],
+        [for from in [local.email_from] : { name = "IGNIS_EMAIL_FROM", value = from } if local.email_enabled && each.key == "gateway"],
         [for model in [var.practice_model] : { name = "IGNIS_PRACTICE_MODEL", value = model } if model != null && each.key == "practice"],
         [for name, value in local.tts_environment : { name = name, value = value } if value != null && contains(local.balanced, each.key)],
       )
@@ -77,7 +80,8 @@ resource "aws_ecs_task_definition" "service" {
         ],
         [for arn in [aws_secretsmanager_secret.deepgram_api_key.arn] : { name = "DEEPGRAM_API_KEY", valueFrom = arn } if contains(local.balanced, each.key)],
         [for name, secret in aws_secretsmanager_secret.tts_api_key : { name = name, valueFrom = secret.arn } if contains(local.balanced, each.key)],
-        [for name, secret in aws_secretsmanager_secret.model_api_key : { name = name, valueFrom = secret.arn } if name == lookup(local.service_model_keys, each.key, null)],
+        [for name, secret in aws_secretsmanager_secret.model_api_key : { name = name, valueFrom = secret.arn } if contains(local.service_model_keys[each.key], name)],
+        [for name, secret in aws_secretsmanager_secret.nango : { name = name, valueFrom = secret.arn } if var.integrations_enabled && each.key == "gateway"],
       )
 
       logConfiguration = {

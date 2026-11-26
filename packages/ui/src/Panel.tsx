@@ -139,6 +139,8 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
           <StartCard
             key={state.call ? "call" : "manual"}
             messages={t}
+            language={language}
+            noticeRequired={state.noticeRequired}
             offer={offer}
             busy={pending.has("start")}
             systemAudio={systemAudio}

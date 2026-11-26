@@ -56,7 +56,10 @@ function config() {
       throw new ConfigError(
         "IGNIS_SIGN_IN_URL must be an http(s) address without query or fragment",
       );
-    const signIn = { url, email: createEmail(process.env) };
+    const email = createEmail(process.env);
+    if (email && loaded.env !== "dev" && !url.startsWith("https://"))
+      throw new ConfigError("IGNIS_SIGN_IN_URL must be https to send sign-in links");
+    const signIn = { url, email };
     const recognisers = { asr, systemAsr };
     // Glossary terms are extracted with the report model (10.3). Optional here: outside dev the
     // gateway runs without extraction unless IGNIS_REPORT_MODEL is set for it too.
