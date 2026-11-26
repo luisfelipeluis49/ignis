@@ -16,6 +16,7 @@ import { BenchError } from "../../audio/src/errors.ts";
 import { DEFAULT_LIMIT_USD, ledgerPath, reserve } from "../../audio/src/spend.ts";
 import { loadCases, loadTalk, SPLITS, type Split } from "./cases.ts";
 import { estimateUsd, type LiveRun, type Mode, modelItems, plannedCalls, runLive } from "./live.ts";
+import { replayMisread } from "./misread.ts";
 import { type Price, priceOf, RETENTION } from "./pricing.ts";
 import { replayCase, replayTalk, scriptedJudge, suggestionFor, timeGate } from "./replay.ts";
 import { type CaseResult, liveReport, scriptedReport } from "./report.ts";
@@ -87,6 +88,7 @@ async function scripted(date: string): Promise<string> {
       escalated: replayed.filter((r) => r.gate === "ESCALATE").length,
     },
     gate: timeGate([...cases.visible, ...cases.heldout], talk),
+    misread: replayMisread(talk),
   });
 }
 

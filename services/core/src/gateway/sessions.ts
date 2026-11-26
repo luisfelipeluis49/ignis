@@ -22,6 +22,7 @@ import { FakeAsrStream } from "../asr/fake.ts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
 import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
+import type { PragmaticEntry } from "../intelligence/pragmatics.ts";
 import type { ContextPack, GlossaryTerm } from "../intelligence/types.ts";
 import { errorCode, type Log } from "../log.ts";
 import { withOnIgnis } from "../memory/pack.ts";
@@ -182,6 +183,8 @@ export interface CardOptions {
   log: FastLog;
   /** Gate entries of a session without a compiled pack. */
   terms?: readonly GlossaryTerm[];
+  /** The approved pragmatics catalogue (F5). */
+  pragmatics?: readonly PragmaticEntry[];
 }
 
 const defaultCards = (): CardOptions => ({

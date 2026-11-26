@@ -68,3 +68,7 @@ For the nine signals, `positive` must show the card and `near_miss` must show no
 11. The `trails_off`, `restarts` and `talks_around` cases expect one word. `candidates` has no field in the judge's schema (7.2), so no case covers it.
 
 Not covered, because they are outside M3: `idiom`, `term`, `misread_risk`, listener help, interpreter mode, learning states (7.4).
+
+## Misreading alerts (F5, M8)
+
+`listener/misread.jsonl` has its own format, one sentence per line: `listener_native`, `source`, `language`, `text`, `scripted` (the catalogue entry the fake model says is meant, when offered) and `expect` (the entry an alert is expected for, or null). The catalogue's entries are drafts, which the product never shows: the tests and the benchmark run them as if approved, in memory only. Synthetic, the Portuguese not reviewed by a person.

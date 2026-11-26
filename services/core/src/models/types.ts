@@ -11,12 +11,21 @@ import type {
   ExplainRequest,
   JudgeRequest,
   JudgeResult,
+  MisreadRequest,
+  MisreadResult,
   SuggestRequest,
 } from "../intelligence/types.ts";
 
 export { ModelStreamError, type StreamFailure } from "./provider.ts";
 // Defined with the intelligence layer, which imports nothing from here (13.6).
-export type { ExplainRequest, JudgeRequest, JudgeResult, SuggestRequest };
+export type {
+  ExplainRequest,
+  JudgeRequest,
+  JudgeResult,
+  MisreadRequest,
+  MisreadResult,
+  SuggestRequest,
+};
 
 export interface ReportWord {
   text: string;
@@ -126,6 +135,11 @@ export interface PracticeRequest {
 export interface ModelPort {
   judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null>;
   explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null>;
+  /**
+   * F5: whether a sentence uses one of the catalogue entries offered. It writes no meaning: what
+   * a person reads comes from the entry. Null when the model did not answer.
+   */
+  matchMisread(req: MisreadRequest, deadlineMs: number): Promise<MisreadResult | null>;
   suggest(req: SuggestRequest): Promise<string | null>;
   translate(req: TranslateRequest, deadlineMs: number): Promise<string | null>;
   /**

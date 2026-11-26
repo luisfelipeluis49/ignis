@@ -1,6 +1,7 @@
 // The hover spans of a shared line (D-016): offsets into the text, meanings in English.
 import { describe, expect, it } from "bun:test";
 import { buildPack } from "../src/intelligence/pack.ts";
+import { entryKey, type PragmaticEntry } from "../src/intelligence/pragmatics.ts";
 import { lineSpans, shownSpans } from "../src/intelligence/spans.ts";
 import type { GlossaryTerm } from "../src/intelligence/types.ts";
 
@@ -27,8 +28,8 @@ const pack = buildPack({
   ],
 });
 
-const read = (text: string, culture?: Parameters<typeof lineSpans>[3]) =>
-  shownSpans(lineSpans(text, "en", pack, culture)).map((s) => [
+const read = (text: string) =>
+  shownSpans(lineSpans(text, "en", pack)).map((s) => [
     text.slice(s.start, s.end),
     s.kind,
     s.meaning,
@@ -64,12 +65,38 @@ describe("lineSpans", () => {
     expect(shownSpans(english, "pt-BR").map((s) => s.meaning_language)).toEqual(["pt-BR"]);
   });
 
-  it("marks an approved culture-bound expression, with English as the meaning's language", () => {
-    const culture = [{ pattern: "dar um jeitinho", meaning: "find a workaround" }];
-    expect(read("We can dar um jeitinho.", culture)).toEqual([
-      ["dar um jeitinho", "culture", "find a workaround"],
+  const jeitinho: PragmaticEntry = {
+    id: "test-jeitinho",
+    language: "pt-BR",
+    pattern: "(dar|dá) um (jeito|jeitinho)",
+    expression: "dar um jeitinho",
+    intended_meaning: { en: "Often means a workaround.", "pt-BR": "Muitas vezes é uma saída." },
+    misread_meaning: { en: "It can be read as a guarantee." },
+    example: "A gente dá um jeitinho.",
+    status: "approved",
+    reviewed_by: "test data",
+    version: 2,
+  };
+  const line = "A gente dá um jeitinho.";
+  const current = new Set([entryKey(jeitinho)]);
+
+  it("marks an approved culture-bound expression of the line's language", () => {
+    const spans = lineSpans(line, "pt-BR", pack, [jeitinho]);
+    expect(shownSpans(spans, "en", current)).toMatchObject([
+      { kind: "culture", meaning: "Often means a workaround.", meaning_language: "en" },
     ]);
-    const spans = shownSpans(lineSpans("The prazo is Friday.", "en", pack));
-    expect(spans.map((s) => s.meaning_language)).toEqual(["en"]);
+    expect(shownSpans(spans, "pt-BR", current)).toMatchObject([
+      { kind: "culture", meaning: "Muitas vezes é uma saída.", meaning_language: "pt-BR" },
+    ]);
+    expect(lineSpans(line, "en", pack, [jeitinho]).filter((s) => s.kind === "culture")).toEqual([]);
+  });
+
+  it("never marks a draft, nor shows a span of an entry no longer approved as it was", () => {
+    for (const unreviewed of [{ status: "draft" as const }, { reviewed_by: "" }])
+      expect(lineSpans(line, "pt-BR", pack, [{ ...jeitinho, ...unreviewed }])).toEqual([]);
+    const spans = lineSpans(line, "pt-BR", pack, [jeitinho]);
+    expect(shownSpans(spans)).toEqual([]);
+    const raised = new Set([entryKey({ ...jeitinho, version: 3 })]);
+    expect(shownSpans(spans, "en", raised)).toEqual([]);
   });
 });

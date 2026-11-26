@@ -1,10 +1,11 @@
-// Listener help (F4, AGENTS.md 7.6): whether somebody else's sentence is looked at for a
+// Listener help and misreading alerts (F4, F5, AGENTS.md 7.6): whether somebody else's sentence is looked at for a
 // listener, what is explained and the record of its card. Pure. When a card may be on screen
 // (spacing, word hints, the deadline) is the caller's, which owns the clock.
 import type { Card, Language } from "@ignis/contracts";
 import { compile } from "./compile.ts";
 import { serious } from "./decide.ts";
 import { askingIn } from "./gate.ts";
+import type { MisreadCandidate } from "./pragmatics.ts";
 import { words } from "./text.ts";
 import type {
   ContextPack,
@@ -20,7 +21,8 @@ const MIN_WORDS = 5;
 const MAX_EXPRESSION_WORDS = 8;
 
 export interface Explanation {
-  source: "glossary" | "model";
+  /** "catalogue": a misreading alert (F5), whose text is an approved entry's. */
+  source: "glossary" | "model" | "catalogue";
   /** Who found it (7.2): 1 the glossary automaton, 2 the model. */
   tier: 1 | 2;
   expression: string;
@@ -124,6 +126,25 @@ export function explanationFromModel(
   return { source: "model", tier: 2, expression, meaning, plain, language, keys };
 }
 
+/**
+ * F5: the card of an entry the model agreed the sentence uses. Every word on it is the
+ * catalogue's; the listener's candidates have a text in their own language.
+ */
+export function misreadExplanation(
+  { entry, keys }: MisreadCandidate,
+  listener: Participant,
+): Explanation {
+  return {
+    source: "catalogue",
+    tier: 2,
+    expression: entry.expression,
+    meaning: entry.intended_meaning[listener.native_language] as string,
+    plain: null,
+    language: entry.language,
+    keys,
+  };
+}
+
 export interface ListenerRecord {
   intervention_id: string;
   session_id: string;
@@ -138,11 +159,13 @@ export interface ListenerRecord {
 /** The record of a listener card, shown or dropped. */
 export function listenerIntervention(found: Explanation, record: ListenerRecord): Intervention {
   const { intervention_id, listener_id, now, dropped_reason } = record;
-  const signal = found.source === "glossary" ? "term" : "idiom";
+  const { source } = found;
+  const kind = source === "catalogue" ? "misread_alert" : "listener_explain";
+  const signal = source === "catalogue" ? "misread_risk" : source === "glossary" ? "term" : "idiom";
   const { tier, expression, meaning, plain, language } = found;
   const card: Card = {
     intervention_id,
-    kind: "listener_explain",
+    kind,
     signal,
     targets: [listener_id],
     expression,
@@ -161,7 +184,7 @@ export function listenerIntervention(found: Explanation, record: ListenerRecord)
     intervention_id,
     session_id: record.session_id,
     segment_id: record.segment_id,
-    kind: "listener_explain",
+    kind,
     signal,
     target_user_id: listener_id,
     expression,

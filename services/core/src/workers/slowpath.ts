@@ -2,11 +2,13 @@
 // run again: sentences and records are kept once, a segment moves a card once, and a session has
 // one report.
 import { buildPack } from "../intelligence/pack.ts";
+import type { PragmaticEntry } from "../intelligence/pragmatics.ts";
 import { lineSpans } from "../intelligence/spans.ts";
 import type { ContextPack } from "../intelligence/types.ts";
 import type { Log } from "../log.ts";
 import { toLearningEvent } from "../memory/index.ts";
 import type { ModelPort } from "../models/types.ts";
+import { approvedCatalogue } from "../pragmatics.ts";
 import type { Storage } from "../storage/index.ts";
 import type { Job, Notify } from "./queue.ts";
 import { generateReport } from "./report/index.ts";
@@ -16,9 +18,12 @@ export interface SlowPathOptions {
   /** The report model: createModel(loadReportModelConfig(...)). */
   model: Pick<ModelPort, "report">;
   log: Log;
+  /** For culture spans: the approved catalogue unless given. Drafts mark nothing. */
+  pragmatics?: readonly PragmaticEntry[];
 }
 
-export function slowPath({ storage, model, log }: SlowPathOptions) {
+export function slowPath(options: SlowPathOptions) {
+  const { storage, model, log, pragmatics = approvedCatalogue() } = options;
   // Per company, rebuilt when its approved terms change: compiling one is not free.
   const packs = new Map<string, { terms: string; pack: ContextPack }>();
 
@@ -59,9 +64,9 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
       // seat and not a recognised voice.
       const { source, recognised, mode, meeting_id, segment_id, text, language } = job.sentence;
       if (source !== "mic" || recognised || mode === "practice" || !meeting_id) return;
-      // Spans index the text as kept. No culture entry is approved yet (M8 T6).
+      // Spans index the text as kept.
       const kept = text.normalize("NFC");
-      const spans = lineSpans(kept, language, await spanPack(scope));
+      const spans = lineSpans(kept, language, await spanPack(scope), pragmatics);
       const at = job.sentence.ended_at;
       const line = { meeting_id, segment_id, text: kept, language, at, spans };
       await storage.forPrivacy(scope).shareLine(session_id, line);

@@ -6,6 +6,7 @@ import {
   encodeFrame,
   FRAME_SOURCE,
   type FrameSourceByte,
+  type SharedTranscript,
   validateMeetingsPage,
   validateSharedTranscript,
   validateSharedTranscriptConsent,
@@ -20,6 +21,7 @@ import { loud } from "../src/gateway/meetings.ts";
 import { type CalendarEvent, eventsRequest, parseEvents } from "../src/integrations/calendar.ts";
 import { FakeIntegrations } from "../src/integrations/fake.ts";
 import { Nango } from "../src/integrations/nango.ts";
+import type { PragmaticEntry } from "../src/intelligence/pragmatics.ts";
 import { meetingKey, resolveMeeting } from "../src/memory/meeting.ts";
 import type { SessionPack } from "../src/memory/pack.ts";
 import { compilePack, MAX_KEYTERMS } from "../src/memory/pack.ts";
@@ -635,8 +637,11 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
   });
 
   describe("the shared transcript (D-069 to D-072)", () => {
+    /** Test data: nothing here approves an entry of the repository's catalogue. */
+    let catalogue: PragmaticEntry[] = [];
     const handle = () => {
-      const run = slowPath({ storage, model: new ScriptedModel([]), log: () => {} });
+      const model = new ScriptedModel([]);
+      const run = slowPath({ storage, model, log: () => {}, pragmatics: catalogue });
       return (job: Job) => run(job, async () => {});
     };
     /** The slow path takes what the gateway has queued so far. */
@@ -775,6 +780,48 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       expect(await all(week)).toEqual([]);
       await consent(ana, false);
     }, 40_000);
+
+    it("marks an approved culture expression, and only while it stays approved", async () => {
+      jobs.length = 0;
+      const entry: PragmaticEntry = {
+        id: "test-friday",
+        language: "en",
+        pattern: "on friday",
+        expression: "on Friday",
+        intended_meaning: { en: "Often means by the end of Friday." },
+        misread_meaning: { en: "It can be read as Friday morning." },
+        example: "On Friday.",
+        status: "approved",
+        reviewed_by: "test data",
+        version: 1,
+      };
+      catalogue = [entry];
+      await consent(ana, true);
+      const meeting = await meet("uid-shared-culture");
+      catalogue = [];
+      const culture = async (pragmatics: PragmaticEntry[]) => {
+        const reader = await startGateway("dev", undefined, {
+          people: storagePeople(storage),
+          slow: { storage, queue },
+          pragmatics,
+        });
+        const auth = signToken({ ...ana, role: "member" }, KEY);
+        const response = await fetch(`${reader.base}/v1/meetings/${meeting}/transcript`, {
+          headers: { authorization: `Bearer ${auth}` },
+        });
+        const body = (await response.json()) as SharedTranscript;
+        expect(validateSharedTranscript(body)).toBe(true);
+        await reader.close();
+        return body.lines.flatMap((l) => l.spans).filter((s) => s.kind === "culture");
+      };
+      expect(await culture([entry])).toMatchObject([
+        { meaning: "Often means by the end of Friday.", meaning_language: "en" },
+      ]);
+      // Taken back, or changed since: the span kept with the line is not answered.
+      expect(await culture([])).toEqual([]);
+      expect(await culture([{ ...entry, version: 2 }])).toEqual([]);
+      await consent(ana, false);
+    }, 30_000);
 
     it("is read only by sharing attendees, with spans and cached translations", async () => {
       jobs.length = 0;

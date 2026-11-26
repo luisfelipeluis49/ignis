@@ -15,8 +15,19 @@ export {
   explanationFromModel,
   listenerIntervention,
   looksForListenerHelp,
+  misreadExplanation,
 } from "./listener.ts";
 export { buildPack, DEFAULT_SETTINGS, type PackInput } from "./pack.ts";
-export { type CultureEntry, lineSpans, type StoredSpan, shownSpans } from "./spans.ts";
+export {
+  APPROVERS,
+  approvedEntries,
+  entryKey,
+  findEntry,
+  type MisreadCandidate,
+  misreadCandidates,
+  type PragmaticEntry,
+  parseCatalogue,
+} from "./pragmatics.ts";
+export { lineSpans, type StoredSpan, shownSpans } from "./spans.ts";
 export { keepSuggestion, wantsSuggestion } from "./suggestion.ts";
 export type * from "./types.ts";

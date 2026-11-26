@@ -35,6 +35,12 @@ import {
   keepSuggestion,
   listenerIntervention,
   looksForListenerHelp,
+  type MisreadCandidate,
+  type MisreadResult,
+  misreadCandidates,
+  misreadExplanation,
+  type Participant,
+  type PragmaticEntry,
   type Sentence,
   type SessionContext,
   type TranscriptUpdate,
@@ -76,6 +82,8 @@ export interface FastPathContext {
   shown: Set<string>;
   /** Every record, shown or dropped, for the slow path. */
   recorded?(intervention: Intervention): void;
+  /** Approved catalogue entries, for misreading alerts (F5). Without them there are none. */
+  pragmatics?: readonly PragmaticEntry[];
   /** What this listener has had in this session. It outlives the capture, like `shown`. */
   listened?: Listened;
   /** Whether the room is interpreting: no hints then (7.9). */
@@ -292,8 +300,10 @@ export class FastPath {
   }
 
   /**
-   * F4 (7.6): somebody else's sentence, explained to this session's user. The company's glossary
-   * answers at once; otherwise the model looks, within the listener deadline.
+   * F4 and F5 (7.6): somebody else's sentence, explained to this session's user. The company's
+   * glossary answers at once. Else, when the words fit approved catalogue entries, the model says
+   * whether one is meant; else it looks for an expression to explain. One model call and one card
+   * at most, within the listener deadline.
    */
   private explain(heard: Heard, update: TranscriptUpdate, earlier: HistorySentence[]): void {
     const { userId, settings, model } = this.context;
@@ -316,6 +326,13 @@ export class FastPath {
       this.log("late_drop", { stage: "explain", segment_id, source });
       return;
     }
+    const { pragmatics = [] } = this.context;
+    const { explained } = this.listened;
+    const candidates = misreadCandidates(update, listener, pack, pragmatics, explained);
+    if (candidates.length) {
+      this.alert(update, listener, candidates, earlier, trigger, deadline);
+      return;
+    }
     const started = performance.now();
     const settle = (card: Card | null, failure?: string) => {
       const ms = Math.round(performance.now() - started);
@@ -335,6 +352,56 @@ export class FastPath {
     model.explain(request, budget).then(
       (card) => this.guard(segment_id, "explain", () => settle(card)),
       (error) => this.guard(segment_id, "explain", () => settle(null, errorCode(error))),
+    );
+  }
+
+  /** F5: the model chooses among the candidates or none; the card is the catalogue's. */
+  private alert(
+    update: TranscriptUpdate,
+    listener: Participant,
+    candidates: readonly MisreadCandidate[],
+    earlier: readonly HistorySentence[],
+    trigger: number,
+    deadline: number,
+  ): void {
+    const { settings, model } = this.context;
+    const { segment_id, source, speaker_label, text, language } = update;
+    const budget = deadline - Date.now();
+    if (budget <= 0) {
+      this.log("late_drop", { stage: "misread", segment_id, source });
+      return;
+    }
+    const started = performance.now();
+    const settle = (answer: MisreadResult | null, failure?: string) => {
+      const ms = Math.round(performance.now() - started);
+      const given = answer ? (answer.match === null ? "none" : "answer") : "no_answer";
+      this.log("stage", { stage: "misread", segment_id, source, outcome: failure ?? given, ms });
+      if (this.closed) return;
+      if (!answer) {
+        if (ms >= budget - TIMER_SLACK_MS)
+          this.log("late_drop", { stage: "misread", segment_id, source });
+        return;
+      }
+      const found = answer.match === null ? undefined : candidates[answer.match];
+      const threshold = settings.thresholds.misread_risk ?? settings.default_threshold;
+      if (!found || answer.confidence < threshold) return;
+      this.offer(misreadExplanation(found, listener), segment_id, trigger, deadline);
+    };
+    const request = {
+      segment_id,
+      sentence: { speaker_label, text, language },
+      previous: earlier
+        .slice(-PREVIOUS)
+        .map((s) => ({ speaker_label: s.speaker_label, text: s.text, language: s.language })),
+      candidates: candidates.map(({ entry }) => ({
+        expression: entry.expression,
+        meaning: entry.intended_meaning.en ?? "",
+        example: entry.example,
+      })),
+    };
+    model.matchMisread(request, budget).then(
+      (answer) => this.guard(segment_id, "misread", () => settle(answer)),
+      (error) => this.guard(segment_id, "misread", () => settle(null, errorCode(error))),
     );
   }
 

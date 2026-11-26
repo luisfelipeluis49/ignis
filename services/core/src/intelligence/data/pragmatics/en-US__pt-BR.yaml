@@ -1,0 +1,492 @@
+# The pragmatics catalogue for en <-> pt-BR (AGENTS.md 7.6, F5, D-030, D-076): expressions commonly
+# misread between the two cultures. Alert and hover text comes from here and nowhere else.
+#
+# EVERY ENTRY BELOW IS A MODEL DRAFT, and the Portuguese has not been read by a person. A draft is
+# never shown. To approve one, an approver (Tasnim or Matheus) checks the pattern and every text,
+# sets `status: approved` and `reviewed_by` to their own name, and raises `version` on any later
+# change of it (hover spans kept from an older version stop showing). No agent approves.
+#
+# language: what the pattern is said in; the listener it is for has another language of their own.
+# pattern: words; (a|b) alternatives, x? optional, ... up to six words (intelligence/matcher.ts).
+# intended_meaning: what it commonly means, worded as a possibility, never about the speaker.
+# misread_meaning: how it is commonly misread. For the reviewer; not shown.
+
+- id: en-look-into-it
+  language: en
+  pattern: "(we'll|i'll) look into (it|this|that)"
+  expression: "we'll look into it"
+  intended_meaning:
+    en: "Often means no action is promised yet, and it may not be a priority."
+    pt-BR: "Muitas vezes quer dizer que ainda não há compromisso de agir, e talvez não seja prioridade."
+  misread_meaning:
+    en: "It can be read as a commitment to solve it."
+    pt-BR: "Pode ser entendido como um compromisso de resolver."
+  example: "Thanks for raising it, we'll look into it."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-think-about-it
+  language: en
+  pattern: "let me think (about|on) (it|that|this)"
+  expression: "let me think about it"
+  intended_meaning:
+    en: "Can mean a soft no, especially when no date to answer is given."
+    pt-BR: "Pode ser um não educado, principalmente quando não vem um prazo para responder."
+  misread_meaning:
+    en: "It can be read as interest that will soon become a yes."
+    pt-BR: "Pode ser entendido como interesse que logo vira um sim."
+  example: "Let me think about it and we can talk later."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-thats-interesting
+  language: en
+  pattern: "(that's|that) is? an? interesting (idea|point|approach|proposal)"
+  expression: "that's an interesting idea"
+  intended_meaning:
+    en: "Often means polite acknowledgement rather than agreement; doubts may follow."
+    pt-BR: "Muitas vezes é um reconhecimento educado, não uma concordância; podem vir ressalvas."
+  misread_meaning:
+    en: "It can be read as approval of the idea."
+    pt-BR: "Pode ser entendido como aprovação da ideia."
+  example: "Hmm, that's an interesting approach to the problem."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-ill-try
+  language: en
+  pattern: "(i'll|we'll) try (to|and) ... (by|before|today|tonight|tomorrow)"
+  expression: "I'll try to"
+  intended_meaning:
+    en: "Often means the date is not guaranteed."
+    pt-BR: "Muitas vezes quer dizer que o prazo não está garantido."
+  misread_meaning:
+    en: "It can be read as a firm promise for that date."
+    pt-BR: "Pode ser entendido como uma promessa firme para esse prazo."
+  example: "I'll try to send it over by Friday."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-in-principle
+  language: en
+  pattern: "(sounds|looks) (good|fine) in principle"
+  expression: "sounds good in principle"
+  intended_meaning:
+    en: "Often means there are reservations still to be discussed."
+    pt-BR: "Muitas vezes quer dizer que ainda há ressalvas a discutir."
+  misread_meaning:
+    en: "It can be read as final approval."
+    pt-BR: "Pode ser entendido como aprovação final."
+  example: "That plan sounds good in principle to me."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-not-sure-that
+  language: en
+  pattern: "(i'm|i) am? not (sure|convinced) (that|this|it)"
+  expression: "I'm not sure that"
+  intended_meaning:
+    en: "Often means a clear disagreement, said gently."
+    pt-BR: "Muitas vezes é uma discordância clara, dita com delicadeza."
+  misread_meaning:
+    en: "It can be read as a small doubt that asks for no change."
+    pt-BR: "Pode ser entendido como uma dúvida pequena que não pede mudança."
+  example: "I'm not sure that is the best way to do it."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-might-want-to
+  language: en
+  pattern: "you (might|may) want to"
+  expression: "you might want to"
+  intended_meaning:
+    en: "Often means a request to change something, more than an optional idea."
+    pt-BR: "Muitas vezes é um pedido para mudar algo, mais do que uma ideia opcional."
+  misread_meaning:
+    en: "It can be read as a suggestion that is safe to ignore."
+    pt-BR: "Pode ser entendido como uma sugestão que dá para ignorar."
+  example: "You might want to add tests before the review."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-take-offline
+  language: en
+  pattern: "take (this|that|it) offline"
+  expression: "let's take this offline"
+  intended_meaning:
+    en: "Often means discussing it later with fewer people, outside this meeting."
+    pt-BR: "Muitas vezes quer dizer conversar sobre isso depois, com menos gente, fora desta reunião."
+  misread_meaning:
+    en: "It can be read as dropping the subject, or as talking without the internet."
+    pt-BR: "Pode ser entendido como encerrar o assunto, ou como falar sem internet."
+  example: "Good point, let's take this offline after the call."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-table-this
+  language: en
+  pattern: "(let's|we|should) table (this|that|it)"
+  expression: "let's table this"
+  intended_meaning:
+    en: "Often means postponing it, in American usage."
+    pt-BR: "No inglês americano, muitas vezes quer dizer adiar o assunto."
+  misread_meaning:
+    en: "It can be read as putting it up for discussion now, as in British usage."
+    pt-BR: "Pode ser entendido como colocar o assunto em discussão agora, como no inglês britânico."
+  example: "I think we should table this until next week."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-get-back-to-you
+  language: en
+  pattern: "(i'll|we'll|me) get back to you"
+  expression: "I'll get back to you"
+  intended_meaning:
+    en: "Often means the answer has no stated time, or the topic is set aside for now."
+    pt-BR: "Muitas vezes quer dizer que a resposta não tem prazo, ou que o assunto fica de lado por ora."
+  misread_meaning:
+    en: "It can be read as a promise of a quick answer."
+    pt-BR: "Pode ser entendido como promessa de uma resposta rápida."
+  example: "Let me check and I'll get back to you."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-catch-up-sometime
+  language: en
+  pattern: "we should (catch|get|grab|have) (up|coffee|lunch) sometime"
+  expression: "we should catch up sometime"
+  intended_meaning:
+    en: "Often means a friendly closing rather than a plan to meet."
+    pt-BR: "Muitas vezes é uma despedida cordial, não um plano de encontro."
+  misread_meaning:
+    en: "It can be read as an invitation to schedule it now."
+    pt-BR: "Pode ser entendido como um convite para marcar agora."
+  example: "Great talking, we should catch up sometime."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-bit-of-a-challenge
+  language: en
+  pattern: "(that|it|this) (might|may|could) be a? bit? of? a? (challenge|challenging|tricky|difficult)"
+  expression: "that might be a challenge"
+  intended_meaning:
+    en: "Often means it is unlikely to work as asked."
+    pt-BR: "Muitas vezes quer dizer que dificilmente vai funcionar como foi pedido."
+  misread_meaning:
+    en: "It can be read as a difficulty that will surely be overcome."
+    pt-BR: "Pode ser entendido como uma dificuldade que com certeza será superada."
+  example: "Honestly, that might be a bit of a challenge."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-would-be-great-if
+  language: en
+  pattern: "it would be (nice|great|good|helpful) if"
+  expression: "it would be great if"
+  intended_meaning:
+    en: "Often means a real request, not only a wish."
+    pt-BR: "Muitas vezes é um pedido de verdade, não só um desejo."
+  misread_meaning:
+    en: "It can be read as optional."
+    pt-BR: "Pode ser entendido como opcional."
+  example: "It would be great if the report came earlier."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-no-worries-if-not
+  language: en
+  pattern: "no (worries|problem|pressure) if not"
+  expression: "no worries if not"
+  intended_meaning:
+    en: "Often means the request still stands; the phrase mainly softens it."
+    pt-BR: "Muitas vezes o pedido continua valendo; a frase serve mais para suavizar."
+  misread_meaning:
+    en: "It can be read as saying the request does not matter."
+    pt-BR: "Pode ser entendido como se o pedido não tivesse importância."
+  example: "Could you check it today? No worries if not."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-all-due-respect
+  language: en
+  pattern: "with all due respect"
+  expression: "with all due respect"
+  intended_meaning:
+    en: "Often means a strong disagreement is coming."
+    pt-BR: "Muitas vezes anuncia uma discordância forte."
+  misread_meaning:
+    en: "It can be read as a compliment or as deference."
+    pt-BR: "Pode ser entendido como elogio ou deferência."
+  example: "With all due respect, the numbers say otherwise."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: en-that-wont-work
+  language: en
+  pattern: "(that|this|it) (won't|doesn't) work"
+  expression: "that won't work"
+  intended_meaning:
+    en: "Often means a direct comment on the idea, not on the person."
+    pt-BR: "Muitas vezes é um comentário direto sobre a ideia, não sobre a pessoa."
+  misread_meaning:
+    en: "It can be read as rudeness or as personal criticism."
+    pt-BR: "Pode ser entendido como grosseria ou crítica pessoal."
+  example: "No, that won't work with our release schedule."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-vamos-ver
+  language: pt-BR
+  pattern: "(gente|vamos|vou) (vê|ver) (isso|depois|como|se)"
+  expression: "vamos ver"
+  intended_meaning:
+    en: "Often means no decision or commitment yet, and it may not happen."
+    pt-BR: "Muitas vezes quer dizer que ainda não há decisão nem compromisso, e talvez não aconteça."
+  misread_meaning:
+    en: "It can be read as agreement to examine it and report back."
+    pt-BR: "Pode ser entendido como um acordo de analisar e dar retorno."
+  example: "Beleza, depois a gente vê isso com calma."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-a-gente-se-fala
+  language: pt-BR
+  pattern: "a gente se? (fala|conversa) (depois|qualquer)"
+  expression: "a gente se fala"
+  intended_meaning:
+    en: "Often means a friendly goodbye rather than a scheduled follow-up."
+    pt-BR: "Muitas vezes é uma despedida cordial, não um retorno marcado."
+  misread_meaning:
+    en: "It can be read as a plan to talk again soon."
+    pt-BR: "Pode ser entendido como um plano de conversar em breve."
+  example: "Então tá, a gente se fala depois."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-pode-deixar
+  language: pt-BR
+  pattern: "pode deixar"
+  expression: "pode deixar"
+  intended_meaning:
+    en: "Often means 'I will take care of it', though not always with a date."
+    pt-BR: "Muitas vezes quer dizer que a pessoa vai cuidar disso, nem sempre com prazo."
+  misread_meaning:
+    en: "It can be read as 'leave it', meaning nothing will be done."
+    pt-BR: "Pode ser entendido como deixar para lá."
+  example: "Pode deixar que eu resolvo isso."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-dar-um-jeitinho
+  language: pt-BR
+  pattern: "(dar|dá|damos|dou|dando) um (jeito|jeitinho)"
+  expression: "dar um jeitinho"
+  intended_meaning:
+    en: "Often means finding a workaround, not necessarily by the usual process."
+    pt-BR: "Muitas vezes quer dizer achar uma saída, não necessariamente pelo processo normal."
+  misread_meaning:
+    en: "It can be read as a guaranteed solution, or as breaking rules."
+    pt-BR: "Pode ser entendido como solução garantida, ou como quebrar regras."
+  example: "A gente dá um jeitinho de entregar isso."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-vamos-marcar
+  language: pt-BR
+  pattern: "vamos (marcar|combinar) (um|uma|alguma)"
+  expression: "vamos marcar"
+  intended_meaning:
+    en: "Often means a friendly intention, with no meeting planned yet."
+    pt-BR: "Muitas vezes é uma intenção cordial, sem encontro planejado."
+  misread_meaning:
+    en: "It can be read as an invitation that will soon be scheduled."
+    pt-BR: "Pode ser entendido como um convite que logo vai para a agenda."
+  example: "Vamos marcar um café qualquer dia desses."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-vou-tentar
+  language: pt-BR
+  pattern: "(vou|vamos) tentar ... (até|hoje|amanhã|semana)"
+  expression: "vou tentar"
+  intended_meaning:
+    en: "Often means the date is not guaranteed."
+    pt-BR: "Muitas vezes quer dizer que o prazo não está garantido."
+  misread_meaning:
+    en: "It can be read as a firm promise for that date."
+    pt-BR: "Pode ser entendido como promessa firme para esse prazo."
+  example: "Vou tentar te mandar isso até sexta."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-complicado
+  language: pt-BR
+  pattern: "(é|está|tá|fica) um? (pouco|meio|bem)? complicado"
+  expression: "é complicado"
+  intended_meaning:
+    en: "Can mean a soft no, said without refusing outright."
+    pt-BR: "Pode ser um não delicado, sem recusar abertamente."
+  misread_meaning:
+    en: "It can be read as a problem still being worked on."
+    pt-BR: "Pode ser entendido como um problema que ainda está sendo resolvido."
+  example: "Olha, para esse mês é meio complicado."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-acho-que-da
+  language: pt-BR
+  pattern: "(acho|creio) que (dá|rola|consigo|conseguimos)"
+  expression: "acho que dá"
+  intended_meaning:
+    en: "Often means it is hoped to be possible, not confirmed."
+    pt-BR: "Muitas vezes quer dizer que se espera que seja possível, sem confirmação."
+  misread_meaning:
+    en: "It can be read as a confirmation."
+    pt-BR: "Pode ser entendido como uma confirmação."
+  example: "Acho que dá para fazer até o fim do mês."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-estou-chegando
+  language: pt-BR
+  pattern: "(estou|tô) (quase)? chegando"
+  expression: "já estou chegando"
+  intended_meaning:
+    en: "Often means on the way, possibly still some time off."
+    pt-BR: "Muitas vezes quer dizer que está a caminho, e pode demorar um pouco."
+  misread_meaning:
+    en: "It can be read as arriving within a minute or two."
+    pt-BR: "Pode ser entendido como chegar em um ou dois minutos."
+  example: "Pessoal, já estou chegando na sala."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-fica-tranquilo
+  language: pt-BR
+  pattern: "(fica|fique) (tranquilo|tranquila|sossegado)"
+  expression: "fica tranquilo"
+  intended_meaning:
+    en: "Often means reassurance, not a guarantee or a plan."
+    pt-BR: "Muitas vezes serve para tranquilizar, não é garantia nem plano."
+  misread_meaning:
+    en: "It can be read as a promise that the risk is handled."
+    pt-BR: "Pode ser entendido como promessa de que o risco está resolvido."
+  example: "Fica tranquilo que isso não vai atrasar."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-quase-pronto
+  language: pt-BR
+  pattern: "(tá|está) quase (pronto|pronta|lá)"
+  expression: "tá quase pronto"
+  intended_meaning:
+    en: "Often means substantial work may remain."
+    pt-BR: "Muitas vezes ainda pode faltar bastante trabalho."
+  misread_meaning:
+    en: "It can be read as minutes away from done."
+    pt-BR: "Pode ser entendido como faltando só alguns minutos."
+  example: "O relatório tá quase pronto, falta pouco."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-pode-ser-mas
+  language: pt-BR
+  pattern: "pode ser mas"
+  expression: "pode ser, mas"
+  intended_meaning:
+    en: "Often means hesitation or disagreement, said politely."
+    pt-BR: "Muitas vezes é hesitação ou discordância, dita com educação."
+  misread_meaning:
+    en: "It can be read as agreement with a small condition."
+    pt-BR: "Pode ser entendido como concordância com uma pequena condição."
+  example: "Pode ser, mas eu pensaria um pouco mais."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-qualquer-coisa
+  language: pt-BR
+  pattern: "qualquer coisa me? (avisa|chama|fala|liga|escreve)"
+  expression: "qualquer coisa me avisa"
+  intended_meaning:
+    en: "Often means an offer to help if needed, also used to close the subject."
+    pt-BR: "Muitas vezes é uma oferta de ajuda, também usada para encerrar o assunto."
+  misread_meaning:
+    en: "It can be read as a request to report back about anything."
+    pt-BR: "Pode ser entendido como pedido para informar sobre qualquer coisa."
+  example: "É isso, qualquer coisa me avisa, tá?"
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-depois-te-mando
+  language: pt-BR
+  pattern: "depois eu? te (mando|passo|envio|retorno)"
+  expression: "depois te mando"
+  intended_meaning:
+    en: "Often means at some later time, with no date set."
+    pt-BR: "Muitas vezes quer dizer em algum momento, sem prazo definido."
+  misread_meaning:
+    en: "It can be read as right after the meeting."
+    pt-BR: "Pode ser entendido como logo depois da reunião."
+  example: "Tranquilo, depois te mando os números."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-me-manda
+  language: pt-BR
+  pattern: "me (manda|passa|envia) (isso|o|a|os|as|esse|essa)"
+  expression: "me manda isso"
+  intended_meaning:
+    en: "Often means an ordinary friendly request, though the form sounds like an order."
+    pt-BR: "Muitas vezes é um pedido amigável comum, apesar da forma de ordem."
+  misread_meaning:
+    en: "It can be read as an abrupt or rude order."
+    pt-BR: "Pode ser entendido como uma ordem seca ou grosseira."
+  example: "Me manda isso quando puder, por favor."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: pt-nao-e-bem-assim
+  language: pt-BR
+  pattern: "não é (bem|exatamente) (assim|isso)"
+  expression: "não é bem assim"
+  intended_meaning:
+    en: "Often means a clear disagreement, said mildly."
+    pt-BR: "Muitas vezes é uma discordância clara, dita de forma leve."
+  misread_meaning:
+    en: "It can be read as agreement with a minor correction."
+    pt-BR: "Pode ser entendido como concordância com uma pequena correção."
+  example: "Olha, não é bem assim como parece."
+  status: draft
+  reviewed_by: ""
+  version: 1

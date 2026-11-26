@@ -18,7 +18,7 @@ import type {
 
 /** Cards someone asked for: no cooldown, and shown whatever the conversation is about. */
 const ASKED: ReadonlySet<Signal> = new Set(["says_unknown", "asks_partner", "asks_ignis"]);
-/** Listener help is decided in listener.ts; misreading alerts are M8. */
+/** Listener help and misreading alerts are decided in listener.ts. */
 const LISTENER_SIGNALS: ReadonlySet<Signal> = new Set(["idiom", "term", "misread_risk"]);
 const COOLDOWN_SENTENCES = 2;
 const SERIOUS_LOOKBACK = 3;

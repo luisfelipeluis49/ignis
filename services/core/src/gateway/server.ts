@@ -16,11 +16,13 @@ import type { IgnisEnv } from "../config.ts";
 import type { CalendarPort } from "../integrations/calendar.ts";
 import type { ObjectStore } from "../integrations/objects.ts";
 import { DEFAULT_SETTINGS, DEV_USED_AS_IS, type DecisionSettings } from "../intelligence/index.ts";
+import type { PragmaticEntry } from "../intelligence/pragmatics.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { PackStore } from "../memory/packstore.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
+import { approvedCatalogue } from "../pragmatics.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/index.ts";
@@ -79,6 +81,8 @@ export interface GatewayOptions {
   limits?: SessionLimits;
   /** The judge and suggestion model; by default one that says nothing. */
   model?: ModelPort;
+  /** For misreading alerts and culture spans: the approved catalogue unless given. */
+  pragmatics?: readonly PragmaticEntry[];
   /** Deadlines, thresholds and the life of a card. */
   decision?: DecisionSettings;
   log: Log;
@@ -256,6 +260,7 @@ export function createGateway(options: GatewayOptions) {
   // The development glossary stays in dev beside the company's, and nowhere else.
   const devTerms = env === "dev" ? DEV_USED_AS_IS : [];
   const meetings = new Meetings();
+  const pragmatics = options.pragmatics ?? approvedCatalogue();
   const voice = slow && options.voice ? createVoice(slow.storage, options.voice) : undefined;
   const sessions = new Sessions(
     asr,
@@ -268,6 +273,7 @@ export function createGateway(options: GatewayOptions) {
       settings: options.decision ?? DEFAULT_SETTINGS,
       log: options.fastLog ?? createFastLog(),
       terms: devTerms,
+      pragmatics,
     },
     slow,
     options.speech,
@@ -596,6 +602,7 @@ export function createGateway(options: GatewayOptions) {
     });
     const transcripts = transcriptRoutes(slow.storage, {
       model: options.model,
+      pragmatics,
       limiter: options.limiter ?? memoryRateLimiter(),
       signingKey,
       pageSize: options.pageSize,

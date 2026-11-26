@@ -267,6 +267,28 @@ export interface ExplainRequest {
   glossary_meaning: string | null;
 }
 
+/** One catalogue entry whose words a sentence fits (F5): the model chooses among these or none. */
+export interface MisreadOption {
+  expression: string;
+  /** In English. */
+  meaning: string;
+  example: string;
+}
+
+export interface MisreadRequest {
+  segment_id: string;
+  sentence: JudgeSentence;
+  /** At most the six sentences before it, oldest first. */
+  previous: JudgeSentence[];
+  candidates: MisreadOption[];
+}
+
+export interface MisreadResult {
+  /** The candidate the sentence uses in that sense, or null for none. */
+  match: number | null;
+  confidence: number;
+}
+
 /** F7: the whole sentence put right, in the language being spoken. */
 export interface SuggestRequest {
   segment_id: string;

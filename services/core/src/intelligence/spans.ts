@@ -5,15 +5,9 @@
 import type { Language, SharedSpan } from "@ignis/contracts";
 import { compile } from "./compile.ts";
 import { isProperNoun, overlaps } from "./gate.ts";
-import { compilePattern, findPattern } from "./matcher.ts";
+import { entryKey, findEntry, type PragmaticEntry } from "./pragmatics.ts";
 import { tokenise } from "./text.ts";
 import type { ContextPack } from "./types.ts";
-
-/** A culture-bound expression a person has approved; its meaning is in English. */
-export interface CultureEntry {
-  pattern: string;
-  meaning: string;
-}
 
 /** A span as kept: `meanings` by the language each is written in. */
 export interface StoredSpan {
@@ -21,6 +15,8 @@ export interface StoredSpan {
   end: number;
   kind: SharedSpan["kind"];
   meanings: Partial<Record<Language, string>>;
+  /** A culture span's catalogue entry and version (entryKey). */
+  entry?: string;
 }
 
 interface Found {
@@ -30,6 +26,7 @@ interface Found {
   rank: number;
   kind: SharedSpan["kind"];
   meanings: StoredSpan["meanings"];
+  entry?: string;
 }
 
 /** `text` must be NFC: `start` and `end` index it. */
@@ -37,7 +34,7 @@ export function lineSpans(
   text: string,
   language: Language,
   pack: ContextPack,
-  culture: readonly CultureEntry[] = [],
+  culture: readonly PragmaticEntry[] = [],
 ): StoredSpan[] {
   const compiled = compile(pack);
   const tokens = tokenise(text);
@@ -71,9 +68,13 @@ export function lineSpans(
       found.push({ words, rank: 2, kind: "switch", meanings });
     }
   }
-  for (const { pattern, meaning } of culture) {
-    const words = findPattern(compilePattern(pattern), norms);
-    if (words) found.push({ words, rank: 1, kind: "culture", meanings: { en: meaning } });
+  // Approved entries only (findEntry), said in the language the line is in.
+  for (const entry of culture) {
+    if (entry.language !== language) continue;
+    const words = findEntry(entry, norms);
+    if (!words) continue;
+    const { intended_meaning: meanings } = entry;
+    found.push({ words, rank: 1, kind: "culture", meanings, entry: entryKey(entry) });
   }
 
   // Where each word is in the text; null when it was split in a way the text does not show.
@@ -90,11 +91,11 @@ export function lineSpans(
   for (const next of found.sort((a, b) => a.rank - b.rank || length(b) - length(a)))
     if (!kept.some((other) => overlaps(next.words, other.words))) kept.push(next);
   return kept
-    .flatMap(({ words: [first, past], kind, meanings }) => {
+    .flatMap(({ words: [first, past], kind, meanings, entry }) => {
       const start = places[first]?.[0];
       const end = places[past - 1]?.[1];
       if (start === undefined || end === undefined) return [];
-      return [{ start, end, kind, meanings }];
+      return [{ start, end, kind, meanings, ...(entry ? { entry } : {}) }];
     })
     .sort((a, b) => a.start - b.start);
 }
@@ -102,10 +103,16 @@ export function lineSpans(
 /**
  * What a reader is shown (D-016): meanings in English, or in the language they translate into. A
  * term or expression without one is shown in the language it was written in; a switch without one
- * is a word the reader's language already has, so it is left out.
+ * is a word the reader's language already has, so it is left out. A culture span is shown only
+ * while its entry is approved as it was when the line was kept (`culture`, by entryKey).
  */
-export function shownSpans(spans: readonly StoredSpan[], into: Language = "en"): SharedSpan[] {
-  return spans.flatMap(({ start, end, kind, meanings }) => {
+export function shownSpans(
+  spans: readonly StoredSpan[],
+  into: Language = "en",
+  culture: ReadonlySet<string> = new Set(),
+): SharedSpan[] {
+  return spans.flatMap(({ start, end, kind, meanings, entry }) => {
+    if (kind === "culture" && !(entry && culture.has(entry))) return [];
     const [meaning_language, meaning] =
       ([into, "en"] as const)
         .flatMap((l) => (meanings[l] ? [[l, meanings[l]] as const] : []))

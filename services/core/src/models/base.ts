@@ -7,6 +7,8 @@ import type {
   ExtractedTerm,
   JudgeRequest,
   JudgeResult,
+  MisreadRequest,
+  MisreadResult,
   ModelPort,
   PracticeRequest,
   ReportRequest,
@@ -30,6 +32,7 @@ export abstract class BaseModel implements ModelPort {
 
   abstract judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null>;
   abstract explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null>;
+  abstract matchMisread(req: MisreadRequest, deadlineMs: number): Promise<MisreadResult | null>;
   abstract suggest(req: SuggestRequest): Promise<string | null>;
   abstract translate(req: TranslateRequest, deadlineMs: number): Promise<string | null>;
   abstract report(req: ReportRequest): Promise<ReportBody | null>;
