@@ -50,6 +50,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-044 | 2026-11-26 | **No server sign-in page.** The emailed link opens the web app, which asks for a click and then calls `POST /auth/magic-link/exchange`; the desktop receives the session code from there | 10.9, D-036 |
 | D-045 | 2026-11-26 | Cards gain **`meaning_source`: `glossary` \| `model` \| null** (null when not a listener explanation), so screens can mark model-written meanings (7.6) | 13.3 |
 | D-046 | 2026-11-26 | `GET /me` (and `PATCH /me` reply) gains **`notice_required`**, from the company setting, so the app asks for the "I posted it" tick before Start | 13.5, F1 |
+| D-047 | 2026-11-26 | **Verified company domains:** a company records its email domains when created; admins may add only addresses on them; other addresses (contractors) are added with the operator script | 10.9, D-041 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
@@ -181,3 +182,5 @@ M6 mail and infrastructure (provisional): new dependency `@aws-sdk/client-sesv2`
 | Date | Dependency | Version | Why |
 |---|---|---|---|
 | 2026-11-26 | `@aws-sdk/client-sesv2` | 3.1166.0 | sign-in mail through SES behind `EmailPort` |
+
+M6 gate fixes: a person's own calendar counts only when they are the `self` attendee (Google) or calendar owner (Microsoft; an alias address stops own-calendar grouping); the webhook binds company and user; rate-limit keys are HMACs; only session holders end or reopen meetings; a deactivated person's practice ends. A team integration connection binds to any admin of the company (no starter stored).
