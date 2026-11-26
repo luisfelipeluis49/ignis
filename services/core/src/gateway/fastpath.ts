@@ -93,6 +93,8 @@ export interface Heard {
   command?: boolean;
   /** Names Ignis and was not understood: kept with its owner's own sentence (7.9). */
   unrecognised?: boolean;
+  /** Attributed by recognising the person's voice (D-056): taken back with their consent. */
+  recognised?: boolean;
   /** How long ago the audio at this offset arrived; undefined when it cannot be traced. */
   ago(endMs: number): number | undefined;
   /**

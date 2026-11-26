@@ -15,7 +15,7 @@ import {
   validateMeUpdateRequest,
 } from "@ignis/contracts";
 import { isUuid } from "../ids.ts";
-import { type Account, type Storage, StorageError } from "../storage/index.ts";
+import { type Account, newUuid, type Storage, StorageError } from "../storage/index.ts";
 import type { Caller } from "./auth.ts";
 import { type RateLimiter, rateKey } from "./ratelimit.ts";
 
@@ -131,6 +131,10 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
       try {
         return { body: await of(caller).addGuest(guest), status: 201 };
       } catch (error) {
+        // An address in use gets the reply of a new guest, so that inviting says nothing about
+        // who has an account (D-066). Nothing is made and nothing sent.
+        if (error instanceof StorageError && error.code === "email_taken")
+          return { body: { user_id: newUuid() }, status: 201 };
         return refused(error);
       }
     },

@@ -109,6 +109,23 @@ run "staging_recogniser" {
 
   assert {
     condition = contains(
+      jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment,
+      { name = "IGNIS_VOICEPRINTS", value = "false" },
+    )
+    error_message = "Voiceprints must be off."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers"] :
+      !strcontains(aws_ecs_task_definition.service[service].container_definitions, "IGNIS_VOICEPRINT_KEY") &&
+      !strcontains(aws_ecs_task_definition.service[service].container_definitions, "LEGAL_REVIEW")
+    ])
+    error_message = "No voiceprint key and no review statement may be set."
+  }
+
+  assert {
+    condition = contains(
       jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets,
       { name = "DEEPGRAM_API_KEY", valueFrom = aws_secretsmanager_secret.deepgram_api_key.arn },
     )

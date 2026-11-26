@@ -70,6 +70,14 @@ export function createVoice(storage: Storage, options: VoiceOptions) {
       await repository.used(match.user_id);
       return match.user_id;
     },
+
+    /** Records that a sentence is a person's by voice; false when their consent is gone. */
+    mark(
+      scope: { company_id: string; user_id: string },
+      line: { user_id: string; segment_id: string; session_id: string; ended_at: number },
+    ): Promise<boolean> {
+      return storage.forVoice(scope).mark(line);
+    },
   };
 }
 

@@ -48,13 +48,34 @@ development until the legal review of D-014 and D-057 is done.**
 | `IGNIS_VOICEPRINTS_LEGAL_REVIEW` | Operator statement, **only after the legal review**: `completed`. Without it the gateway refuses to start with voiceprints on unless `IGNIS_ENV=dev` |
 | `IGNIS_VOICE_MATCH_THRESHOLD` | Cosine similarity a voice must reach (default 0.75, provisional, never measured) |
 
-There is no embedding model: the image carries none and Terraform sets none of these variables.
-The only embedder is a development fake that never recognises anybody, so outside `dev` the
+Terraform sets `IGNIS_VOICEPRINTS=false` on the gateway and none of the others, and has no
+variable that turns it on. There is no embedding model: the image carries none. The only embedder is a development fake that never recognises anybody, so outside `dev` the
 gateway refuses to start with voiceprints on even with the statement. The ECAPA weights looked at
 are trained on VoxCeleb, which its publishers offer for research purposes; commercial use is not
 clearly allowed.
 
 In development: `IGNIS_VOICEPRINTS=true scripts/dev.sh`.
+
+## Room devices
+
+A room device needs nothing of its own from Terraform: it calls the same API
+(`POST /v1/devices/room/token`, `POST /v1/sessions`, the stream socket) over TLS, so
+`certificate_arn` must be set.
+
+1. At assembly: `DATABASE_URL=<owner URL> scripts/register-device.sh --serial <serial>` prints the
+   device's secret and a single-use pairing code, once. Write
+   `{"serial": "...", "secret": "..."}` to `/etc/ignis-roomd/identity.json` (mode 0600) and give
+   the code to the company's admin.
+2. On the device: `IGNIS_SERVER_URL=https://<api>`, optionally `IGNIS_RING_LEDS`; the unit is
+   `device/roomd/systemd/ignis-roomd.service`. Only `--fake` runs: no hardware adapter exists.
+3. The admin creates the room and pairs it in the web app. The room's printed code or link
+   (`/join#code=...`) is how phones join.
+
+Registering a device against staging has no safe path yet: the database is private, and a one-off
+task would write the secret and code to CloudWatch. A human decides how before the first unit.
+
+`device/roomd/check/check.sh` builds and tests the service in a container (CI runs it, and
+`cross.sh` for aarch64). `scripts/demo-m7.sh` shows a room end to end with a scripted device.
 
 ## Terraform (staging only)
 
@@ -102,7 +123,8 @@ Before the first apply, a human must:
 6. The web app (`apps/web`) has no hosting in Terraform. Build it with
    `VITE_API_URL=https://<api> corepack pnpm --filter @ignis/web build` and serve `dist/`
    from any static host over HTTPS that answers `index.html` for unknown paths, so that
-   `/sign-in` (the emailed link, `sign_in_url`) opens it. For example a private S3 bucket behind
+   `/sign-in` (the emailed link, `sign_in_url`) and `/join` (a room's link, which phones open;
+   the code is in the fragment, so no server sees it) open it. For example a private S3 bucket behind
    CloudFront with 403 and 404 mapped to `/index.html` with status 200. The API then needs
    `certificate_arn`: a browser blocks plain HTTP from an HTTPS page.
 7. Practice (the `practice` service) has no tasks until `practice_model` and `tts_engine` are

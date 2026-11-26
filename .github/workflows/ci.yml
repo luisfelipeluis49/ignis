@@ -162,6 +162,8 @@ jobs:
         run: scripts/demo-m5.sh
       - name: M6 demo, a glossary term in a meeting of two
         run: scripts/demo-m6.sh
+      - name: M7 demo, a room with four phones
+        run: scripts/demo-m7.sh
 
   # Build and test only: nothing is bundled, signed or published. These runners have no
   # microphone or system audio to speak of, so a green job is not "seen working".

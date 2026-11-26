@@ -15,10 +15,20 @@ export interface VoiceRepository {
   enrol(print: { embedding: Buffer; model: string; version: string }): Promise<boolean>;
   /** Null when not enrolled. */
   status(): Promise<{ consent_at: Date; delete_after: Date } | null>;
-  /** Deletes the voiceprint and withdraws the consent. */
+  /** Deletes the voiceprint, withdraws the consent and deletes what came of recognising it. */
   forget(): Promise<void>;
   /** Of these people and addresses of the company, those who may be recognised. */
   candidates(user_ids: readonly string[], emails: readonly string[]): Promise<SealedCandidate[]>;
+  /**
+   * This sentence is that person's by their voice, kept to be taken back with their consent
+   * (D-065). False without an open consent: it is then nobody's.
+   */
+  mark(line: {
+    user_id: string;
+    segment_id: string;
+    session_id: string;
+    ended_at: number;
+  }): Promise<boolean>;
   /** The person was recognised: their three years start again. */
   used(user_id: string): Promise<void>;
 }
@@ -58,6 +68,16 @@ export function voiceRepository(db: Db, scope: Scope): VoiceRepository {
           [user_ids.map((id) => uuid(id, "user_id")), emails.map((e) => e.toLowerCase())],
         );
         return found.rows;
+      }),
+    mark: ({ user_id, segment_id, session_id, ended_at }) =>
+      run(async (tx) => {
+        const found = await tx.query("SELECT ignis_voice_mark($1, $2, $3, $4) AS done", [
+          uuid(user_id, "user_id"),
+          uuid(segment_id, "segment_id"),
+          uuid(session_id, "session_id"),
+          new Date(ended_at),
+        ]);
+        return found.rows[0]?.done === true;
       }),
     used: (user_id) =>
       run(async (tx) => {

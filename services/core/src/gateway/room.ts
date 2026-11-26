@@ -16,6 +16,7 @@ const MAX_OPEN_SEGMENTS = 32;
 /** A joined phone that is listening now. */
 export interface Phone {
   participant: Participant;
+  session_id: string;
   /** Addresses invited to the event of this person's calendar (D-060). */
   invitees: ReadonlySet<string>;
   /** A sentence of this person's seat, partial or final. */
@@ -68,6 +69,11 @@ export class RoomMeeting {
     this.greetingOn = meeting.greetingOn ?? false;
   }
 
+  /** The session of that person's phone, if it is listening now. */
+  sessionOf(user_id: string): string | undefined {
+    return this.phones.get(user_id)?.session_id;
+  }
+
   /** To that person's phone, if it is listening now. */
   translation(user_id: string, payload: TranslationPayload): void {
     this.phones.get(user_id)?.translation?.(payload);
@@ -118,7 +124,7 @@ export class RoomMeeting {
     }).then((found) => {
       // Without a phone here the sentence is stored and goes no further.
       if (found !== null && !this.ended && this.phones.has(found))
-        this.deliver(found, heard, taken);
+        this.deliver(found, { ...heard, recognised: true }, taken);
     });
   }
 
