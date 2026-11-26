@@ -19,6 +19,8 @@ export interface Phone {
   session_id: string;
   /** Addresses invited to the event of this person's calendar (D-060). */
   invitees: ReadonlySet<string>;
+  /** The rooms and places that event names. */
+  places: readonly string[];
   /** A sentence of this person's seat, partial or final. */
   own(heard: Heard): void;
   /** An interpreted sentence, for whoever asked for the mode (7.9). */
@@ -29,9 +31,20 @@ export interface Phone {
   changed(): void;
 }
 
+/** Names compared without case, spacing or a trailing capacity such as "(8)". */
+const placeName = (name: string): string =>
+  name
+    .normalize("NFKC")
+    .replace(/\(\d+\)\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
 export class RoomMeeting {
   readonly companyId: string;
   readonly roomId: string;
+  /** What calendar events call this room; empty matches none. */
+  readonly roomName: string;
   readonly meetingId: string;
   readonly profile: Profile;
   readonly interpreterAllowed: boolean;
@@ -56,6 +69,7 @@ export class RoomMeeting {
   constructor(meeting: {
     companyId: string;
     roomId: string;
+    roomName?: string;
     meetingId: string;
     profile: Profile;
     interpreterAllowed?: boolean;
@@ -63,6 +77,7 @@ export class RoomMeeting {
   }) {
     this.companyId = meeting.companyId;
     this.roomId = meeting.roomId;
+    this.roomName = meeting.roomName ?? "";
     this.meetingId = meeting.meetingId;
     this.profile = meeting.profile;
     this.interpreterAllowed = meeting.interpreterAllowed ?? false;
@@ -96,9 +111,16 @@ export class RoomMeeting {
     return [...this.phones.values()].map((phone) => phone.participant);
   }
 
-  /** Who was invited, as far as the joined people's calendars say (D-060). Never stored. */
+  /**
+   * Who was invited, as far as the joined people's calendar events that name this room say
+   * (D-060): an event held elsewhere says nothing about who is here. Never stored.
+   */
   invitees(): Set<string> {
-    return new Set([...this.phones.values()].flatMap((phone) => [...phone.invitees]));
+    const room = placeName(this.roomName);
+    const here = [...this.phones.values()].filter(
+      (phone) => room !== "" && phone.places.some((place) => placeName(place) === room),
+    );
+    return new Set(here.flatMap((phone) => [...phone.invitees]));
   }
 
   heard(heard: Heard): void {

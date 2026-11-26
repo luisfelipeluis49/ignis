@@ -53,7 +53,8 @@ export function createVoice(storage: Storage, options: VoiceOptions) {
       if (pcm.byteLength < MIN_MATCH_MS * BYTES_PER_MS) return null;
       if (!among.user_ids.length && !among.emails.length) return null;
       const repository = storage.forVoice(scope);
-      const found = await repository.candidates(among.user_ids, among.emails);
+      const { user_ids, emails } = among;
+      const found = await repository.candidates(user_ids, emails, VOICE_CONSENT_VERSION);
       const candidates = found.filter((c) => c.model === embedder.model);
       // Nobody to compare with: the voice is not analysed at all.
       if (!candidates.length) return null;

@@ -824,6 +824,7 @@ export class Connection {
       },
       session_id: id,
       invitees: capture.plan?.meeting?.invitees ?? new Set(),
+      places: capture.plan?.meeting?.places ?? [],
       own: (heard) => {
         if (!current()) return;
         // 13.2: the speaker's own socket only.

@@ -30,7 +30,7 @@ export interface DeviceIdentity {
   room_id: string;
 }
 
-export type RoomSettings = Pick<Room, "profile" | "interpreter_allowed" | "greeting_on">;
+export type RoomSettings = Pick<Room, "name" | "profile" | "interpreter_allowed" | "greeting_on">;
 
 export interface DeviceRepository {
   /** Null for an unknown serial, a wrong secret or an unpaired unit alike. */

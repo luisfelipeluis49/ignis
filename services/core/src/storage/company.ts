@@ -79,7 +79,8 @@ export interface CompanyRepository {
    * Admin. `domain_not_allowed` outside the company's domains (D-047); `email_taken` when any
    * company has the email (D-041).
    */
-  addMember(member: MemberCreateRequest): Promise<Member>;
+  /** `released` is told how many guest accounts gave way (D-066), once that is committed. */
+  addMember(member: MemberCreateRequest, released?: (count: number) => void): Promise<Member>;
   /** Anyone but a guest (D-054), any domain. `email_taken` when any company has the email. */
   addGuest(guest: GuestCreateRequest): Promise<{ user_id: string }>;
   /** Admin. Null when the company has no such member; `last_admin` for the last one (D-043). */
@@ -352,10 +353,15 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
         page<Member>(tx, `SELECT ${MEMBER} FROM users u`, "u", "users", "user_id", request),
       ),
 
-    addMember: (m) =>
-      asAdmin(async (tx) => {
+    async addMember(m, released) {
+      let count = 0;
+      const member = await asAdmin(async (tx) => {
         // A guest elsewhere does not reserve an address of this company's domains (D-066).
-        await tx.query("SELECT ignis_release_guest_here($1)", [m.email]);
+        const gone = await tx.query<{ count: number }>(
+          "SELECT ignis_release_guest_here($1) AS count",
+          [m.email],
+        );
+        count = gone.rows[0]?.count ?? 0;
         const found = await tx.query<Member>(
           `INSERT INTO users (company_id, id, email, display_name, role, native_language,
              learning_language, team)
@@ -372,7 +378,10 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
           ],
         );
         return found.rows[0] as Member;
-      }),
+      });
+      if (count) released?.(count);
+      return member;
+    },
 
     addGuest: (guest) =>
       run(async (tx) => {

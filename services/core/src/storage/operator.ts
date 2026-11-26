@@ -12,7 +12,7 @@ import pg from "pg";
 import { newCode, newSecret, sha256 } from "../codes.ts";
 import { devId } from "../dev/ids.ts";
 import { isUuid } from "../ids.ts";
-import { errorCode } from "../log.ts";
+import { createLog, errorCode, type Log } from "../log.ts";
 import type { CompanyPlan } from "./company.ts";
 import { newUuid } from "./db.ts";
 
@@ -52,10 +52,20 @@ export interface NewCompany {
 
 type NewMember = NewPerson & { role: Role; team?: string | undefined };
 
+// Not stdout: that carries the ids the caller reads.
+const operatorLog = createLog((line) => void process.stderr.write(line));
+
+function logReleased(log: Log, company_id: string, count: number) {
+  if (count) log("guests_released", { company_id, count });
+}
+
 async function insertPerson(client: pg.Client, company_id: string, person: NewMember) {
   const user_id = newUuid();
   // A guest elsewhere does not reserve an address of this company's domains (D-066).
-  await client.query("SELECT ignis_release_guest($1, $2)", [company_id, person.email]);
+  const found = await client.query<{ count: number }>(
+    "SELECT ignis_release_guest($1, $2) AS count",
+    [company_id, person.email],
+  );
   const { email, display_name, native_language, learning_language, role, team } = person;
   await client.query(
     `INSERT INTO users (company_id, id, email, display_name, native_language,
@@ -72,14 +82,24 @@ async function insertPerson(client: pg.Client, company_id: string, person: NewMe
       team ?? null,
     ],
   );
-  return { company_id, user_id };
+  return { made: { company_id, user_id }, released: found.rows[0]?.count ?? 0 };
 }
 
 const DOMAIN = /^[a-z0-9-]+([.][a-z0-9-]+)+$/;
 
 const refuse = (code: string) => Object.assign(new Error(code), { code });
 
-export async function createCompany(databaseUrl: string, company: NewCompany) {
+/** What the database holds a company's domains to (0014). */
+const DOMAIN_REFUSALS: Record<string, string> = {
+  company_domains_pkey: "domain_taken",
+  public_domain: "public_domain",
+};
+
+export async function createCompany(
+  databaseUrl: string,
+  company: NewCompany,
+  log: Log = operatorLog,
+) {
   const domains = [...new Set(company.domains.map((domain) => domain.trim().toLowerCase()))];
   if (!domains.length || !domains.every((domain) => DOMAIN.test(domain)))
     throw refuse("invalid_domain");
@@ -87,18 +107,34 @@ export async function createCompany(databaseUrl: string, company: NewCompany) {
   if (address.length !== 2 || !domains.includes(address[1] as string))
     throw refuse("domain_not_allowed");
   const company_id = newUuid();
-  return asOwner(databaseUrl, async (client) => {
-    await client.query(
-      "INSERT INTO companies (id, name, plan, region, email_domains) VALUES ($1, $2, $3, $4, $5)",
-      [company_id, company.name, company.plan, company.region, domains],
-    );
+  const { made, released } = await asOwner(databaseUrl, async (client) => {
+    await client
+      .query(
+        "INSERT INTO companies (id, name, plan, region, email_domains) VALUES ($1, $2, $3, $4, $5)",
+        [company_id, company.name, company.plan, company.region, domains],
+      )
+      .catch((error: { constraint?: string }) => {
+        const code = DOMAIN_REFUSALS[error.constraint ?? ""];
+        throw code ? refuse(code) : error;
+      });
     return insertPerson(client, company_id, { ...company.admin, role: "admin" });
   });
+  logReleased(log, company_id, released);
+  return made;
 }
 
 /** A person with any address, such as a contractor's (D-047). An unknown company fails. */
-export function addMember(databaseUrl: string, company_id: string, person: NewMember) {
-  return asOwner(databaseUrl, (client) => insertPerson(client, company_id, person));
+export async function addMember(
+  databaseUrl: string,
+  company_id: string,
+  person: NewMember,
+  log: Log = operatorLog,
+) {
+  const { made, released } = await asOwner(databaseUrl, (client) =>
+    insertPerson(client, company_id, person),
+  );
+  logReleased(log, company_id, released);
+  return made;
 }
 
 export interface RoomUnit {

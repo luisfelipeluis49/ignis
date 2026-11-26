@@ -17,8 +17,15 @@ export interface VoiceRepository {
   status(): Promise<{ consent_at: Date; delete_after: Date } | null>;
   /** Deletes the voiceprint, withdraws the consent and deletes what came of recognising it. */
   forget(): Promise<void>;
-  /** Of these people and addresses of the company, those who may be recognised. */
-  candidates(user_ids: readonly string[], emails: readonly string[]): Promise<SealedCandidate[]>;
+  /**
+   * Of these people and addresses of the company, those who may be recognised: their consent is
+   * to this version of the text.
+   */
+  candidates(
+    user_ids: readonly string[],
+    emails: readonly string[],
+    version: string,
+  ): Promise<SealedCandidate[]>;
   /**
    * This sentence is that person's by their voice, kept to be taken back with their consent
    * (D-065). False without an open consent: it is then nobody's.
@@ -61,11 +68,11 @@ export function voiceRepository(db: Db, scope: Scope): VoiceRepository {
       run(async (tx) => {
         await tx.query("SELECT ignis_voice_delete()");
       }),
-    candidates: (user_ids, emails) =>
+    candidates: (user_ids, emails, version) =>
       run(async (tx) => {
         const found = await tx.query<SealedCandidate>(
-          "SELECT * FROM ignis_voice_candidates($1::uuid[], $2::text[])",
-          [user_ids.map((id) => uuid(id, "user_id")), emails.map((e) => e.toLowerCase())],
+          "SELECT * FROM ignis_voice_candidates($1::uuid[], $2::text[], $3)",
+          [user_ids.map((id) => uuid(id, "user_id")), emails.map((e) => e.toLowerCase()), version],
         );
         return found.rows;
       }),

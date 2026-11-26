@@ -38,6 +38,8 @@ export interface CalendarEvent {
   title: string;
   /** The attendees the calendar shows, and the organizer. Rooms are left out. */
   invitees: Invitee[];
+  /** The rooms and places the event names (D-060): its location and its booked resources. */
+  places?: string[];
   /** The connected calendar's owner declined it. */
   owner_declined: boolean;
 }
@@ -72,8 +74,8 @@ export function eventsRequest(provider: CalendarProvider, from: Date, to: Date):
       timeMin: from.toISOString(),
       timeMax: to.toISOString(),
       fields:
-        "items(id,iCalUID,status,summary,start,end,originalStartTime," +
-        "attendees(email,self,responseStatus,resource),organizer(email,self))",
+        "items(id,iCalUID,status,summary,location,start,end,originalStartTime," +
+        "attendees(email,displayName,self,responseStatus,resource),organizer(email,self))",
     });
     return `/calendar/v3/calendars/primary/events?${query}`;
   }
@@ -83,7 +85,7 @@ export function eventsRequest(provider: CalendarProvider, from: Date, to: Date):
     $top: String(MAX_EVENTS),
     $select:
       "id,iCalUId,subject,start,end,originalStart,isCancelled,isAllDay,attendees,organizer," +
-      "responseStatus",
+      "responseStatus,location,locations",
   });
   return `/v1.0/me/calendarView?${query}`;
 }
@@ -115,6 +117,12 @@ function invitees(entries: { email: unknown; declined: boolean; self?: boolean }
   return [...found.values()];
 }
 
+/** A location lists several places as one line; a resource's name is one. */
+const places = (locations: unknown[], resources: unknown[]): string[] =>
+  [...locations.flatMap((line) => text(line).split(/[,;]/)), ...resources.map(text)]
+    .map((place) => place.trim())
+    .filter((place) => place);
+
 function google(item: Fields): CalendarEvent | null {
   if (item.status === "cancelled") return null;
   // All-day events have `date` only.
@@ -142,6 +150,12 @@ function google(item: Fields): CalendarEvent | null {
         self: object(item.organizer).self === true,
       },
     ]),
+    places: places(
+      [item.location],
+      attendees
+        .filter((a) => a.resource === true && a.responseStatus !== "declined")
+        .map((a) => a.displayName),
+    ),
     owner_declined: attendees.some((a) => a.self === true && a.responseStatus === "declined"),
   };
 }
@@ -172,6 +186,12 @@ function microsoft(item: Fields, owner: string | null): CalendarEvent | null {
           })),
         { email: object(object(item.organizer).emailAddress).address, declined: false },
       ].map((e) => ({ ...e, self: owner !== null && text(e.email).toLowerCase() === owner })),
+    ),
+    places: places(
+      [item.location, ...list(item.locations)].map((l) => object(l).displayName),
+      list(item.attendees)
+        .filter((a) => a.type === "resource" && object(a.status).response !== "declined")
+        .map((a) => object(a.emailAddress).name),
     ),
     owner_declined: object(item.responseStatus).response === "declined",
   };

@@ -83,6 +83,10 @@ export async function migrate(
   options: { appLogin?: Login | undefined; until?: string } = {},
 ): Promise<string[]> {
   const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5000 });
+  // What a migration reports to the operator, such as domains it removed.
+  client.on("notice", ({ message }) => {
+    if (message?.startsWith("ignis: ")) console.log(`migrate: ${message.slice(7)}`);
+  });
   await client.connect();
   try {
     // One migrator at a time; released when the connection closes.
