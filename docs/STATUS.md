@@ -14,7 +14,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M5 It practises | built (not yet seen working) |
 | M6 It knows the company | built (not yet seen working) |
 | M7 The room | built (not yet seen working) |
-| M8 The company sees | planned |
+| M8 The company sees | building (audit, team view, shared transcript storage, export and deletion merged; reading, alerts, SSO, screens left) |
 | M9 Enterprise ready | planned |
 
 ## M0 Skeleton
