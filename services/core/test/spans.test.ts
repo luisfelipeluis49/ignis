@@ -1,7 +1,7 @@
 // The hover spans of a shared line (D-016): offsets into the text, meanings in English.
 import { describe, expect, it } from "bun:test";
 import { buildPack } from "../src/intelligence/pack.ts";
-import { lineSpans } from "../src/intelligence/spans.ts";
+import { lineSpans, shownSpans } from "../src/intelligence/spans.ts";
 import type { GlossaryTerm } from "../src/intelligence/types.ts";
 
 const term = (surface: string, kind: GlossaryTerm["kind"], meaning: string): GlossaryTerm => ({
@@ -28,7 +28,11 @@ const pack = buildPack({
 });
 
 const read = (text: string, culture?: Parameters<typeof lineSpans>[3]) =>
-  lineSpans(text, "en", pack, culture).map((s) => [text.slice(s.start, s.end), s.kind, s.meaning]);
+  shownSpans(lineSpans(text, "en", pack, culture)).map((s) => [
+    text.slice(s.start, s.end),
+    s.kind,
+    s.meaning,
+  ]);
 
 describe("lineSpans", () => {
   it("marks company terms, idioms and switches where they stand in the text", () => {
@@ -41,8 +45,23 @@ describe("lineSpans", () => {
     expect(read("I forgot my guarda-chuva.")).toEqual([["guarda-chuva", "switch", "umbrella"]]);
   });
 
-  it("leaves out words used as is, names and meanings not in English", () => {
-    expect(read("We deploy for Orion near Praia do Campeche.")).toEqual([]);
+  it("leaves out words used as is and names", () => {
+    expect(read("We deploy near Praia do Campeche.")).toEqual([]);
+  });
+
+  it("shows English, or the reader's translation language, else what there is", () => {
+    const spans = lineSpans("The Orion prazo.", "en", pack);
+    const shown = (into?: "pt-BR") =>
+      shownSpans(spans, into).map((s) => [s.meaning, s.meaning_language]);
+    expect(shown()).toEqual([
+      ["um cliente", "pt-BR"],
+      ["deadline", "en"],
+    ]);
+    // "prazo" is the reader's own word: its English meaning stays.
+    expect(shown("pt-BR")).toEqual(shown());
+    const english = lineSpans("O deadline é amanhã.", "pt-BR", pack);
+    expect(shownSpans(english)).toEqual([]);
+    expect(shownSpans(english, "pt-BR").map((s) => s.meaning_language)).toEqual(["pt-BR"]);
   });
 
   it("marks an approved culture-bound expression, with English as the meaning's language", () => {
@@ -50,7 +69,7 @@ describe("lineSpans", () => {
     expect(read("We can dar um jeitinho.", culture)).toEqual([
       ["dar um jeitinho", "culture", "find a workaround"],
     ]);
-    const spans = lineSpans("The prazo is Friday.", "en", pack);
+    const spans = shownSpans(lineSpans("The prazo is Friday.", "en", pack));
     expect(spans.map((s) => s.meaning_language)).toEqual(["en"]);
   });
 });

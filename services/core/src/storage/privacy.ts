@@ -1,11 +1,7 @@
 // The shared transcript's consent and lines (D-017, D-069 to D-072) for the scope's person, through
 // the functions of 0017 only. What is shared is what people said: never log it.
-import type {
-  Language,
-  MeetingParticipant,
-  SharedSpan,
-  SharedTranscriptConsent,
-} from "@ignis/contracts";
+import type { Language, MeetingParticipant, SharedTranscriptConsent } from "@ignis/contracts";
+import type { StoredSpan } from "../intelligence/spans.ts";
 import { type Db, newUuid, type Scope, type Tx, uuid } from "./db.ts";
 
 /** The version of the consent text the web app shows. The text is a DRAFT until legal review. */
@@ -38,7 +34,7 @@ export interface StoredLine {
   language: Language;
   at: string;
   expires_at: string;
-  spans: SharedSpan[];
+  spans: StoredSpan[];
   translations: Partial<Record<Language, string>>;
 }
 
@@ -51,7 +47,7 @@ export interface PrivacyRepository {
    */
   shareLine(
     session_id: string,
-    line: Spoken & { text: string; spans?: SharedSpan[] },
+    line: Spoken & { text: string; spans?: StoredSpan[] },
   ): Promise<"line" | "marker" | "none">;
   /** Somebody in their call audio spoke: at most a marker, which has no words and no person. */
   shareMarker(session_id: string, spoken: Spoken): Promise<boolean>;

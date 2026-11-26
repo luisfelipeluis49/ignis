@@ -4,6 +4,7 @@
 // log it.
 import type { Language, MeetingsPage, SharedTranscript } from "@ignis/contracts";
 import { isUuid } from "../ids.ts";
+import { shownSpans } from "../intelligence/spans.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { ModelPort } from "../models/types.ts";
 import type { Storage, StoredLine } from "../storage/index.ts";
@@ -114,7 +115,7 @@ export function transcriptRoutes(storage: Storage, options: TranscriptOptions) {
           text: l.text,
           language: l.language,
           at: l.at,
-          spans: l.spans,
+          spans: shownSpans(l.spans, (target ?? "en") as Language),
           translation: target === null ? null : (l.translations[target as Language] ?? null),
         })),
       };

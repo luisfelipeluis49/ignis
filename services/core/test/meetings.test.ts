@@ -811,6 +811,14 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       await consent(ana, true);
       await consent(ben, true);
       await consent(eve, true);
+      await storage.forCompany(acme).addTerm({
+        surface: "invoices",
+        language: "en",
+        kind: "jargon",
+        meaning: "os boletos",
+        meaning_language: "pt-BR",
+        source: "admin",
+      });
       const meeting = await meet("uid-shared-read");
       const path = `/meetings/${meeting}/transcript`;
       // A hint of Ana's, in words that appear in no line.
@@ -874,6 +882,39 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       await get(ben, `${path}?translate=pt-BR`);
       expect(asked.length).toBe(2);
       expect((await cached(meeting)).length).toBe(2);
+
+      // Hover meanings are English, and the translation's language when it is on.
+      expect(translated.body.lines[0].spans).toEqual([
+        expect.objectContaining({ meaning: "os boletos", meaning_language: "pt-BR" }),
+      ]);
+      expect((await get(ana, path)).body.lines[0].spans).toEqual([
+        expect.objectContaining({ meaning: "os boletos", meaning_language: "pt-BR" }),
+      ]);
+
+      // Over the limit: nothing new is translated; what needs no model is still read.
+      const limited = await startGateway("dev", undefined, {
+        people: storagePeople(storage),
+        slow: { storage, queue },
+        model: { translate: async () => "x" } as Pick<ModelPort, "translate"> as ModelPort,
+        limiter: { take: async () => false, close: async () => {} },
+      });
+      const over = async (query: string) =>
+        (
+          await fetch(`${limited.base}/v1${path}${query}`, {
+            headers: {
+              authorization: `Bearer ${signToken({ ...ana, role: "member" }, KEY)}`,
+            },
+          })
+        ).status;
+      expect(await over("")).toBe(200);
+      expect(await over("?translate=pt-BR")).toBe(200);
+      await sql(
+        urlFor(database),
+        `UPDATE shared_lines SET translations = '{}' WHERE meeting_id = '${meeting}'`,
+      );
+      expect(await over("?translate=pt-BR")).toBe(429);
+      await limited.close();
+      await get(ana, `${path}?translate=pt-BR`);
 
       // A reader who does not share reads nothing.
       await consent(ben, false);
