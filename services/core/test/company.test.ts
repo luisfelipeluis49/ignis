@@ -418,7 +418,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
          VALUES ($1, $2, NULL, $2, $2, 'a', 'a', 'en', 'code_switch', now())`,
         [lone, newUuid()],
       );
-      expect(await migrate(urlFor(old))).toEqual(["0004_companies.sql"]);
+      expect(await migrate(urlFor(old))).toEqual(["0004_companies.sql", "0005_meetings.sql"]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);
       expect((await query(urlFor(old), "SELECT 1 FROM companies")).rowCount).toBe(2);

@@ -14,6 +14,10 @@ const BYTES_PER_MS = 32;
 /** Frames held while the decoder and recogniser open: 5 s. */
 const MAX_QUEUED_FRAMES = 250;
 export const REOPEN_AFTER_MS = 5000;
+/** Of audio covered by a grouped mic, this much goes on as silence, so that a sentence ends. */
+const COVERED_SILENCE_MS = 1000;
+/** Then one silent frame this often, so that the recogniser keeps the stream open. */
+const COVERED_KEEPALIVE_MS = 3000;
 /** How far back an audio offset can be traced to its arrival: about a minute of frames. */
 const MAX_ARRIVALS = 3000;
 
@@ -24,6 +28,13 @@ export interface SourceContext {
   asr: AsrAdapter;
   log: Log;
   now: () => number;
+  /** Resolves with the session's keyterms; never rejects. */
+  keyterms?: Promise<string[]>;
+  /**
+   * Each decoded packet with the time the server received it. True: its audio is not to be
+   * transcribed (a grouped mic covers it, 9.4).
+   */
+  audio?(pcm: Uint8Array[], receivedAt: number): boolean;
   line(payload: TranscriptLinePayload): void;
   /** After `line`: the same sentence with its words, for the fast path. */
   heard(heard: Heard): void;
@@ -37,7 +48,10 @@ export class Source {
   private stream: AsrStream | null = null;
   private opening = false;
   private closed = false;
-  private queued: { sequence: number; packet: Uint8Array }[] = [];
+  private queued: { sequence: number; packet: Uint8Array; at: number }[] = [];
+  /** How long the audio has been covered, and since the last silent frame sent for it. */
+  private coveredMs = 0;
+  private unsentMs = 0;
   private segment: { id: string; partialLogged: boolean } | null = null;
   /** When speech was last heard, on the session clock. */
   private lastSpeechAt: number;
@@ -60,17 +74,22 @@ export class Source {
     try {
       const [decoder, stream] = await Promise.allSettled([
         this.decoder ?? SourceDecoder.create(),
-        this.context.asr.open(LANGUAGE_PAIR, [...KEYTERMS]),
+        this.context.keyterms
+          ? this.context.keyterms.then((keyterms) =>
+              // Not opened for a capture that ended while its pack was compiled.
+              this.closed ? null : this.context.asr.open(LANGUAGE_PAIR, [...keyterms]),
+            )
+          : this.context.asr.open(LANGUAGE_PAIR, [...KEYTERMS]),
       ]);
       if (decoder.status === "fulfilled") this.decoder = decoder.value;
-      if (stream.status === "fulfilled") this.stream = stream.value;
+      if (stream.status === "fulfilled" && stream.value) this.stream = stream.value;
       // Stopped meanwhile: what has just opened is closed at once.
       if (this.closed) return this.release();
       if (decoder.status === "rejected") throw decoder.reason;
       if (stream.status === "rejected") throw stream.reason;
       this.sentMs = 0;
       this.arrivals = [];
-      void this.transcribe(stream.value);
+      if (stream.value) void this.transcribe(stream.value);
     } finally {
       this.opening = false;
     }
@@ -78,18 +97,19 @@ export class Source {
 
   /** Hands on what waited for `open`. */
   flush(): void {
-    for (const { sequence, packet } of this.queued.splice(0)) this.decode(sequence, packet);
+    for (const { sequence, packet, at } of this.queued.splice(0)) this.decode(sequence, packet, at);
   }
 
   frame(sequence: number, packet: Uint8Array): void {
     if (this.closed) return;
     this.speech();
+    const at = performance.now();
     if (this.opening || !this.stream || this.queued.length) {
-      this.queued.push({ sequence, packet: new Uint8Array(packet) });
+      this.queued.push({ sequence, packet: new Uint8Array(packet), at });
       if (this.queued.length > MAX_QUEUED_FRAMES) this.queued.shift();
       return;
     }
-    this.decode(sequence, packet);
+    this.decode(sequence, packet, at);
   }
 
   /** The client heard someone, or sent audio: a recogniser that is not there comes back. */
@@ -153,7 +173,7 @@ export class Source {
     this.context.unavailable();
   }
 
-  private decode(sequence: number, packet: Uint8Array): void {
+  private decode(sequence: number, packet: Uint8Array, receivedAt: number): void {
     const stream = this.stream;
     if (!stream || !this.decoder) return;
     let decoded: Decoded | null = null;
@@ -168,12 +188,27 @@ export class Source {
       return;
     }
     if (decoded.concealed) this.log("frames_concealed", { count: decoded.concealed });
-    for (const pcm of decoded.pcm) {
+    const covered = this.context.audio?.(decoded.pcm, receivedAt) === true;
+    if (!covered) this.coveredMs = this.unsentMs = 0;
+    for (const heard of decoded.pcm) {
+      const pcm = covered ? this.silence(heard.byteLength) : heard;
+      if (!pcm) continue;
       this.sentMs += pcm.byteLength / BYTES_PER_MS;
       this.arrivals.push({ endMs: this.sentMs, at: performance.now() });
       if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.shift();
       void stream.send(pcm).catch((error) => this.log("asr_failed", { code: errorCode(error) }));
     }
+  }
+
+  /** What goes to the recogniser in place of covered audio: silence, or nothing. */
+  private silence(bytes: number): Uint8Array | null {
+    const ms = bytes / BYTES_PER_MS;
+    this.coveredMs += ms;
+    if (this.coveredMs <= COVERED_SILENCE_MS) return new Uint8Array(bytes);
+    this.unsentMs += ms;
+    if (this.unsentMs < COVERED_KEEPALIVE_MS) return null;
+    this.unsentMs = 0;
+    return new Uint8Array(bytes);
   }
 
   private async transcribe(stream: AsrStream): Promise<void> {

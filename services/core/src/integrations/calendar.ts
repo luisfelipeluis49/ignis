@@ -1,0 +1,161 @@
+// Calendars behind a port (AGENTS.md 10.8, D-024, D-039), read through the integration service's
+// proxy. Checked on 2026-11-26 against:
+//   https://developers.google.com/workspace/calendar/api/v3/reference/events/list and .../events
+//     (`timeMin` bounds an event's end, `timeMax` its start; every occurrence of a series has the
+//     same `iCalUID`, and `originalStartTime` identifies one even when moved)
+//   https://learn.microsoft.com/en-us/graph/api/calendar-list-calendarview and
+//   https://learn.microsoft.com/en-us/graph/api/resources/event
+//     (`iCalUId` differs per occurrence; times are UTC without an offset unless asked otherwise)
+//   https://github.com/NangoHQ/nango/blob/master/packages/providers/providers.yaml
+//     (proxy base: www.googleapis.com for google-calendar, graph.microsoft.com for outlook)
+// Never called live. Titles and addresses are never logged.
+
+export type CalendarProvider = "google" | "microsoft";
+
+export interface Invitee {
+  /** Lower case. */
+  email: string;
+  declined: boolean;
+}
+
+/** One occurrence of a timed, not cancelled event. */
+export interface CalendarEvent {
+  /** The provider's id in this calendar: what a client's hint may name. */
+  event_id: string;
+  /** iCalUID. */
+  uid: string;
+  /** The start the series gave this occurrence, ISO 8601 in UTC: the same for every invitee. */
+  occurrence_start: string;
+  /** Epoch milliseconds. */
+  start: number;
+  end: number;
+  title: string;
+  /** The attendees the calendar shows, and the organizer. Rooms are left out. */
+  invitees: Invitee[];
+  /** The connected calendar's owner declined it. */
+  owner_declined: boolean;
+}
+
+export interface CalendarPort {
+  /** The events of a connection's primary calendar that overlap `from`..`to`. */
+  calendarEvents(
+    external_id: string,
+    provider: CalendarProvider,
+    from: Date,
+    to: Date,
+  ): Promise<CalendarEvent[]>;
+}
+
+const MAX_EVENTS = 25;
+
+/** The provider's own path and query. */
+export function eventsRequest(provider: CalendarProvider, from: Date, to: Date): string {
+  if (provider === "google") {
+    const query = new URLSearchParams({
+      singleEvents: "true",
+      orderBy: "startTime",
+      maxResults: String(MAX_EVENTS),
+      timeMin: from.toISOString(),
+      timeMax: to.toISOString(),
+      fields:
+        "items(id,iCalUID,status,summary,start,end,originalStartTime," +
+        "attendees(email,self,responseStatus,resource),organizer(email))",
+    });
+    return `/calendar/v3/calendars/primary/events?${query}`;
+  }
+  const query = new URLSearchParams({
+    startDateTime: from.toISOString(),
+    endDateTime: to.toISOString(),
+    $top: String(MAX_EVENTS),
+    $select:
+      "id,iCalUId,subject,start,end,originalStart,isCancelled,isAllDay,attendees,organizer," +
+      "responseStatus",
+  });
+  return `/v1.0/me/calendarView?${query}`;
+}
+
+type Fields = Record<string, unknown>;
+const object = (value: unknown): Fields => (value ?? {}) as Fields;
+const list = (value: unknown): Fields[] => (Array.isArray(value) ? value.map(object) : []);
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** Epoch milliseconds. A time without an offset is UTC, never this machine's zone. */
+function utc(value: unknown): number {
+  const written = text(value);
+  if (!written.includes("T")) return Number.NaN;
+  return Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(written) ? written : `${written}Z`);
+}
+
+const iso = (at: number): string => (Number.isNaN(at) ? "" : new Date(at).toISOString());
+
+function invitees(entries: { email: unknown; declined: boolean }[]): Invitee[] {
+  const found = new Map<string, boolean>();
+  // The attendee entry comes first: the organizer's added one must not undo a decline.
+  for (const { email, declined } of entries) {
+    const address = text(email).toLowerCase();
+    if (address && !found.has(address)) found.set(address, declined);
+  }
+  return [...found].map(([email, declined]) => ({ email, declined }));
+}
+
+function google(item: Fields): CalendarEvent | null {
+  if (item.status === "cancelled") return null;
+  // All-day events have `date` only.
+  const start = utc(object(item.start).dateTime);
+  const original = utc(object(item.originalStartTime).dateTime);
+  const attendees = list(item.attendees);
+  return {
+    event_id: text(item.id),
+    uid: text(item.iCalUID),
+    occurrence_start: iso(Number.isNaN(original) ? start : original),
+    start,
+    end: utc(object(item.end).dateTime),
+    title: text(item.summary),
+    invitees: invitees([
+      ...attendees
+        .filter((a) => a.resource !== true)
+        .map((a) => ({ email: a.email, declined: a.responseStatus === "declined" })),
+      { email: object(item.organizer).email, declined: false },
+    ]),
+    owner_declined: attendees.some((a) => a.self === true && a.responseStatus === "declined"),
+  };
+}
+
+function microsoft(item: Fields): CalendarEvent | null {
+  if (item.isCancelled === true || item.isAllDay === true) return null;
+  const zoned = (value: unknown) => {
+    const { dateTime, timeZone } = object(value);
+    // UTC is what we get without a Prefer header; anything else we cannot read.
+    return timeZone === undefined || timeZone === "UTC" ? utc(dateTime) : Number.NaN;
+  };
+  const start = zoned(item.start);
+  const original = utc(item.originalStart);
+  return {
+    event_id: text(item.id),
+    uid: text(item.iCalUId),
+    occurrence_start: iso(Number.isNaN(original) ? start : original),
+    start,
+    end: zoned(item.end),
+    title: text(item.subject),
+    invitees: invitees([
+      ...list(item.attendees)
+        .filter((a) => a.type !== "resource")
+        .map((a) => ({
+          email: object(a.emailAddress).address,
+          declined: object(a.status).response === "declined",
+        })),
+      { email: object(object(item.organizer).emailAddress).address, declined: false },
+    ]),
+    owner_declined: object(item.responseStatus).response === "declined",
+  };
+}
+
+/** The events of an answer; what cannot be read is left out. */
+export function parseEvents(provider: CalendarProvider, answer: unknown): CalendarEvent[] {
+  const items = list(object(answer)[provider === "google" ? "items" : "value"]);
+  return items.flatMap((item) => {
+    const event = provider === "google" ? google(item) : microsoft(item);
+    const usable = event?.uid && event.occurrence_start && Number.isFinite(event.start + event.end);
+    return event && usable ? [event] : [];
+  });
+}

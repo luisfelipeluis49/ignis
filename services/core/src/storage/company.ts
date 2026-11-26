@@ -64,6 +64,14 @@ export interface CompanyRepository {
   /** Anyone: those of `user_ids` who are active people of the company. */
   colleagues(user_ids: readonly string[]): Promise<Colleague[]>;
 
+  /** Anyone: those of `emails` that are active people of the company. */
+  colleaguesByEmail(emails: readonly string[]): Promise<(Colleague & { email: string })[]>;
+  /** Anyone: how often each term was said, by term id. */
+  termUses(): Promise<Map<string, number>>;
+  /** Anyone: each of these terms was said once more. No person is recorded. */
+  countTerms(term_ids: readonly string[]): Promise<void>;
+  endMeeting(meeting_id: string): Promise<void>;
+
   /** Admin. Oldest first. */
   members(page?: PageRequest): Promise<MembersPage>;
   /** Admin. `email_taken` when any company has the email (D-041). */
@@ -289,6 +297,41 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
       });
     },
 
+    colleaguesByEmail: (emails) =>
+      run(async (tx) => {
+        const found = await tx.query<Colleague & { email: string }>(
+          "SELECT * FROM ignis_colleagues_by_email($1) ORDER BY user_id",
+          [emails.map((email) => email.toLowerCase())],
+        );
+        return found.rows;
+      }),
+
+    termUses: () =>
+      run(async (tx) => {
+        const found = await tx.query<{ term_id: string; uses: string }>(
+          "SELECT term_id, uses FROM term_usage",
+        );
+        return new Map(found.rows.map((row) => [row.term_id, Number(row.uses)]));
+      }),
+
+    async countTerms(term_ids) {
+      const ids = term_ids.map((id) => uuid(id, "term_id"));
+      if (!ids.length) return;
+      await run((tx) =>
+        tx.query(
+          `INSERT INTO term_usage (company_id, term_id, uses)
+           SELECT $1, t.id, 1 FROM terms t WHERE t.id = ANY ($2)
+           ON CONFLICT (company_id, term_id) DO UPDATE SET uses = term_usage.uses + 1`,
+          [company, ids],
+        ),
+      );
+    },
+
+    async endMeeting(meeting_id) {
+      const meeting = uuid(meeting_id, "meeting_id");
+      await run((tx) => tx.query("UPDATE meetings SET ended_at = now() WHERE id = $1", [meeting]));
+    },
+
     members: (request = {}) =>
       asAdmin((tx) =>
         page<Member>(tx, `SELECT ${MEMBER} FROM users u`, "u", "users", "user_id", request),
@@ -434,13 +477,15 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
     async startSession(s) {
       const id = uuid(s.session_id, "session_id");
       const meeting = s.meeting_id ? uuid(s.meeting_id, "meeting_id") : null;
-      await run((tx) =>
-        tx.query(
+      await run(async (tx) => {
+        await tx.query(
           `INSERT INTO sessions (company_id, id, meeting_id, user_id, mode)
            VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
           [company, id, meeting, user, s.mode],
-        ),
-      );
+        );
+        // Somebody is in it again.
+        if (meeting) await tx.query("UPDATE meetings SET ended_at = NULL WHERE id = $1", [meeting]);
+      });
     },
 
     async endSession(session_id, stop_reason) {

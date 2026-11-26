@@ -1,6 +1,7 @@
 // The development and test fake of IntegrationPort: no network. Webhooks are checked exactly as
 // Nango's are, with whatever key it is given.
 import type { IntegrationProvider } from "@ignis/contracts";
+import type { CalendarEvent, CalendarPort, CalendarProvider } from "./calendar.ts";
 import {
   type ConnectRequest,
   channelIds,
@@ -10,13 +11,15 @@ import {
   signedBy,
 } from "./port.ts";
 
-export class FakeIntegrations implements IntegrationPort {
+export class FakeIntegrations implements IntegrationPort, CalendarPort {
   readonly connects: ConnectRequest[] = [];
   readonly removed: { external_id: string; provider: IntegrationProvider }[] = [];
   /** `metadata` of a connection, by its external id. */
   readonly metadata = new Map<string, unknown>();
   /** Messages by channel id. */
   readonly messages = new Map<string, string[]>();
+  /** Calendar events by connection's external id. */
+  readonly events = new Map<string, CalendarEvent[]>();
   /** Every call that reaches the service fails. */
   down = false;
   readonly #webhookKey: string | null;
@@ -50,6 +53,18 @@ export class FakeIntegrations implements IntegrationPort {
     const found = this.messages.get(channel);
     if (!found) throw new IntegrationError("slack_refused");
     return found;
+  }
+
+  async calendarEvents(
+    external_id: string,
+    _provider: CalendarProvider,
+    from: Date,
+    to: Date,
+  ): Promise<CalendarEvent[]> {
+    this.#check();
+    return (this.events.get(external_id) ?? []).filter(
+      (event) => event.end > from.getTime() && event.start < to.getTime(),
+    );
   }
 
   webhook(raw: Uint8Array, signature: string | null) {

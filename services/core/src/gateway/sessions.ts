@@ -20,15 +20,20 @@ import { FakeAsrStream } from "../asr/fake.ts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
 import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
+import type { ContextPack, GlossaryTerm } from "../intelligence/types.ts";
 import { errorCode, type Log } from "../log.ts";
+import { withOnIgnis } from "../memory/pack.ts";
+import type { PackStore } from "../memory/packstore.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import type { Notification } from "../workers/queue.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
-import { FastPath } from "./fastpath.ts";
+import { FastPath, type Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
+import { loud, type Meetings, type Membership } from "./meetings.ts";
 import { type Person, sessionPack } from "./participants.ts";
+import type { Plan, Planner, Prefetch } from "./planner.ts";
 import { SessionRecord, type SlowPathDeps } from "./record.ts";
 import { Source } from "./source.ts";
 import { SpokenWords } from "./spoken.ts";
@@ -71,6 +76,19 @@ interface Capture {
   fast: FastPath | null;
   /** Asked words said aloud (7.8); null without speech synthesis. */
   spoken: SpokenWords | null;
+  /** The pack in force; the fast path holds the same. */
+  pack: ContextPack;
+  /** What the planner made; null in practice, without storage or when it failed. */
+  plan: Plan | null;
+  /** The meeting's group (9.4); null when the calendar gave no meeting. */
+  member: Membership | null;
+}
+
+/** Context packs and grouping (9.1, 9.4). */
+export interface MeetingOptions {
+  meetings: Meetings;
+  planner: Planner;
+  packs?: PackStore | undefined;
 }
 
 export interface Session {
@@ -89,6 +107,10 @@ export interface Session {
   readonly sequences: Map<AudioSource, number>;
   /** Ids of the cards shown, so that card.feedback logs no id a client made up. */
   readonly shown: Set<string>;
+  /** Calendar events read ahead of session.start. */
+  prefetch: Prefetch | null;
+  /** The row of the meeting this session joined. */
+  meetingId: string | null;
   /** What is kept for the slow path; null without one. */
   readonly record: SessionRecord | null;
 }
@@ -109,6 +131,9 @@ interface Context {
   now: () => number;
   cards: CardOptions;
   speech: AskedWordAudio | undefined;
+  grouping: MeetingOptions | undefined;
+  /** The session is over: its record is handed on and, with its last session, its meeting. */
+  ended(session: Session, reason: string): void;
 }
 
 /** What the fast path needs. Its deadlines are on the wall clock, not on `now`. */
@@ -116,6 +141,8 @@ export interface CardOptions {
   model: ModelPort;
   settings: DecisionSettings;
   log: FastLog;
+  /** Gate entries of a session without a compiled pack. */
+  terms?: readonly GlossaryTerm[];
 }
 
 const defaultCards = (): CardOptions => ({
@@ -187,7 +214,7 @@ export class Connection {
     const { startedAt } = this.session;
     if (this.capture && startedAt !== null && now() - startedAt >= limits.maxMs) {
       log("session_max_length", { session_id: this.session.id });
-      this.stop();
+      this.stop("max_length");
       return;
     }
     if (!this.capture?.ready) return;
@@ -211,10 +238,10 @@ export class Connection {
   }
 
   /** Ends capture for good: a session.stop message or POST /sessions/{id}/stop. */
-  stop(): void {
+  stop(reason = "user"): void {
     this.session.stoppedAt ??= this.context.now();
     const capture = this.endCapture();
-    void this.session.record?.finish();
+    this.context.ended(this.session, reason);
     if (capture) this.sendState("stopped", capture);
   }
 
@@ -226,6 +253,8 @@ export class Connection {
     capture?.fast?.close();
     capture?.spoken?.interrupt();
     for (const source of capture?.sources.values() ?? []) source.close();
+    capture?.member?.leave();
+    if (capture?.plan) this.forgetPack();
     return capture;
   }
 
@@ -313,10 +342,11 @@ export class Connection {
     if (data.type === "interrupt") return this.capture?.spoken?.interrupt();
     // doa is accepted and ignored.
     if (data.type !== "session.start") return;
+    const hint = data.meeting_hint.calendar_event_id;
     if (this.session.stoppedAt !== null)
       return this.error("session_stopped", "the session was stopped");
     if (this.capture) return this.error("already_started", "the session is already active");
-    await this.start(data.mode, data.profile, new Set(data.sources), data.client);
+    await this.start(data.mode, data.profile, new Set(data.sources), data.client, hint);
   }
 
   /** Logged as an id and a verdict only (16.4); storage comes in M4. */
@@ -335,11 +365,28 @@ export class Connection {
     profile: Profile,
     names: Set<AudioSource>,
     client: ClientInfo,
+    hint: string | null,
   ): Promise<void> {
     const { asr, systemAsr, log, now } = this.context;
     const sources = new Map<AudioSource, Source>();
     const { cards } = this.context;
     const { companyId, id, userId, shown, person } = this.session;
+    const planner = mode === "meeting" ? this.context.grouping?.planner : undefined;
+    // Beside the capture: audio that arrives meanwhile waits in its source.
+    const planned: Promise<Plan | null> = planner
+      ? planner.plan({
+          company_id: companyId,
+          user_id: userId,
+          session_id: id,
+          person,
+          profile,
+          hint,
+          prefetch: this.session.prefetch,
+          meeting_id: this.session.meetingId,
+        })
+      : Promise.resolve(null);
+    const keyterms = planned.then((plan) => plan?.keyterms ?? ["Ignis"]);
+    const pack = sessionPack(companyId, id, person, this.context.cards.terms);
     // A boardroom says nothing aloud (6.2); everywhere else the audio is sent (D-033).
     const aloud = mode === "meeting" && !(client.kind === "room" && profile === "boardroom");
     const spoken = aloud && this.context.speech ? this.spokenWords(this.context.speech) : null;
@@ -351,7 +398,7 @@ export class Connection {
             sessionId: id,
             userId,
             profile,
-            pack: sessionPack(companyId, id, person),
+            pack,
             emit: (event) => {
               this.emit(event);
               // After the card: nothing of it waits for the audio.
@@ -362,10 +409,27 @@ export class Connection {
             shown,
             recorded: (intervention) => this.session.record?.intervention(intervention),
           });
-    const capture: Capture = { mode, profile, sources, ready: false, fast, spoken };
+    const capture: Capture = {
+      mode,
+      profile,
+      sources,
+      ready: false,
+      fast,
+      spoken,
+      pack,
+      plan: null,
+      member: null,
+    };
     let unavailable = false;
-    for (const name of names) {
+    // The mic first: what waited is handed on in this order, and it covers the system audio.
+    for (const name of [...names].sort()) {
       const source = new Source({
+        ...(planner ? { keyterms } : {}),
+        audio: (pcm, receivedAt) => {
+          if (name === "system") return capture.member?.covered(receivedAt) === true;
+          if (name === "mic" && pcm.some(loud)) capture.member?.speaking(receivedAt);
+          return false;
+        },
         sessionId: this.session.id,
         userId: this.session.userId,
         source: name,
@@ -381,6 +445,7 @@ export class Connection {
           // First, so that a card of this sentence finds it.
           this.session.record?.heard(heard);
           capture.fast?.hear(heard);
+          if (name === "mic" && heard.line.final) capture.member?.said(heard);
         },
         unavailable: () => {
           if (this.capture !== capture || unavailable) return;
@@ -394,6 +459,7 @@ export class Connection {
     this.reported.clear();
     try {
       await Promise.all([...sources.values()].map((source) => source.open()));
+      if (planner) capture.plan = await planned;
     } catch (error) {
       if (this.capture !== capture) return;
       this.endCapture();
@@ -403,10 +469,88 @@ export class Connection {
     if (this.capture !== capture) return;
     capture.ready = true;
     this.session.record?.begin(mode);
+    this.join(capture);
     this.session.startedAt ??= now();
     log("session_started", { session_id: this.session.id, count: sources.size });
     this.sendState("active", capture);
     for (const source of sources.values()) source.flush();
+  }
+
+  /** The pack takes effect, the session its row and, with a meeting, its group. */
+  private join(capture: Capture): void {
+    const { plan } = capture;
+    if (!plan) {
+      this.session.record?.joined(this.session.meetingId, []);
+      return;
+    }
+    const { companyId, userId, person } = this.session;
+    const { meeting } = plan;
+    this.session.meetingId = meeting?.meeting_id ?? this.session.meetingId;
+    this.session.record?.joined(this.session.meetingId, plan.terms);
+    if (meeting) {
+      capture.member =
+        this.context.grouping?.meetings.join({
+          company_id: companyId,
+          key: meeting.key,
+          meeting_id: this.session.meetingId,
+          user_id: userId,
+          email: person.email?.toLowerCase() ?? "",
+          invitees: meeting.invitees,
+          changed: () => {
+            if (this.capture !== capture) return;
+            this.repack(capture);
+            this.sendState("active", capture);
+          },
+          colleague: (heard) => {
+            if (this.capture === capture) this.colleague(capture, heard);
+          },
+        }) ?? null;
+    }
+    this.repack(capture);
+  }
+
+  private repack(capture: Capture): void {
+    if (!capture.plan) return;
+    const on = capture.member?.users() ?? new Set([this.session.userId]);
+    capture.pack = withOnIgnis(capture.plan.pack, on);
+    capture.fast?.repack(capture.pack);
+    const { companyId, id } = this.session;
+    const saved = { ...capture.plan, pack: capture.pack };
+    const { keyterms, cards, pack } = saved;
+    this.context.grouping?.packs
+      ?.save(companyId, id, { pack, keyterms, cards })
+      .catch((error) => this.unsaved(error));
+  }
+
+  private forgetPack(): void {
+    const { companyId, id } = this.session;
+    this.context.grouping?.packs?.remove(companyId, id).catch((error) => this.unsaved(error));
+  }
+
+  private unsaved(error: unknown): void {
+    this.context.log("pack_unsaved", { session_id: this.session.id, code: errorCode(error) });
+  }
+
+  /**
+   * A colleague's sentence, heard on their own mic instead of this person's system audio: other
+   * people's speech to the fast path and the record, and never a line of this panel (D-038).
+   */
+  private colleague(capture: Capture, heard: Heard): void {
+    const theirs: Heard = {
+      ...heard,
+      source: "system",
+      line: { ...heard.line, speaker: { user_id: null, label: "Colleague" } },
+    };
+    try {
+      this.session.record?.heard(theirs);
+      capture.fast?.hear(theirs);
+    } catch (error) {
+      // A fault here must not reach the colleague's capture.
+      this.context.log("fastpath_failed", {
+        session_id: this.session.id,
+        code: errorCode(error),
+      });
+    }
   }
 
   private spokenWords(audio: AskedWordAudio): SpokenWords {
@@ -422,15 +566,18 @@ export class Connection {
   }
 
   private sendState(status: SessionStatus, capture: Capture): void {
-    const { userId, person } = this.session;
     this.emit({
       type: "session.state",
       payload: {
         status,
         mode: capture.mode,
         profile: capture.profile,
-        meeting_id: null,
-        participants: [{ user_id: userId, display_name: person.display_name, on_ignis: true }],
+        meeting_id: capture.plan?.meeting?.meeting_id ?? null,
+        participants: capture.pack.participants.map(({ user_id, display_name, on_ignis }) => ({
+          user_id,
+          display_name,
+          on_ignis,
+        })),
       },
     });
   }
@@ -451,9 +598,39 @@ export class Sessions {
     cards: CardOptions = defaultCards(),
     slow?: SlowPathDeps,
     speech?: AskedWordAudio,
+    grouping?: MeetingOptions,
   ) {
     this.slow = slow;
-    this.context = { asr, systemAsr, limits, log, frames: this.frames, now, cards, speech };
+    this.context = {
+      asr,
+      systemAsr,
+      limits,
+      log,
+      frames: this.frames,
+      now,
+      cards,
+      speech,
+      ended: (session, reason) => this.ended(session, reason),
+      grouping,
+    };
+  }
+
+  /** Once or more for a session that is over. The meeting ends with its last open session. */
+  private ended(session: Session, reason: string): void {
+    session.stoppedAt ??= this.context.now();
+    const written = session.record?.finish(reason);
+    const { companyId, userId, meetingId, id } = session;
+    if (!meetingId || !this.slow) return;
+    const open = [...this.all.values()].some(
+      (s) => s.companyId === companyId && s.meetingId === meetingId && s.stoppedAt === null,
+    );
+    if (open) return;
+    const repo = this.slow.storage.forCompany({ company_id: companyId, user_id: userId });
+    void written
+      ?.then(() => repo.endMeeting(meetingId))
+      .catch((error) =>
+        this.context.log("meeting_unrecorded", { session_id: id, code: errorCode(error) }),
+      );
   }
 
   get size(): number {
@@ -484,6 +661,8 @@ export class Sessions {
       startedAt: null,
       sequences: new Map(),
       shown: new Set(),
+      prefetch: this.context.grouping?.planner.prefetch(scope) ?? null,
+      meetingId: null,
       record: this.slow
         ? new SessionRecord(this.slow, this.context.log, scope, id, () => session.person)
         : null,
@@ -516,7 +695,7 @@ export class Sessions {
     this.all.delete(session.id);
     session.connection?.expire();
     // A session nobody came back to has stopped too.
-    void session.record?.finish();
+    this.ended(session, "expired");
     this.context.log("session_evicted", { session_id: session.id });
   }
 
@@ -529,9 +708,8 @@ export class Sessions {
   }
 
   stop(session: Session): void {
-    session.stoppedAt ??= this.context.now();
     session.connection?.stop();
-    void session.record?.finish();
+    this.ended(session, "user");
   }
 
   /** The person may no longer act: their sessions stop and their sockets close. */
@@ -562,6 +740,7 @@ export class Sessions {
 
   /** The gateway is going away: what the open sessions heard is handed on first. */
   async finishAll(): Promise<void> {
-    await Promise.all([...this.all.values()].map((session) => session.record?.finish()));
+    const open = [...this.all.values()];
+    await Promise.all(open.map((session) => session.record?.finish("shutdown")));
   }
 }

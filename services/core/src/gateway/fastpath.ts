@@ -42,6 +42,8 @@ const OWN_KEPT = 2;
 /** A judge slower than the talk must not make the text grow for ever. */
 const MAX_FOLDED = 2;
 const MAX_INTERVENTIONS = 200;
+/** The judge reads the glossary's first terms (the pack ranks them); the gate has them all. */
+const MAX_JUDGE_TERMS = 200;
 /** Ids remembered for card.feedback. */
 const MAX_SHOWN_IDS = 500;
 /** A timer may fire a little before its time. */
@@ -96,6 +98,8 @@ export function endedAt(heard: Heard, said?: string | null): number {
 
 export class FastPath {
   private readonly context: FastPathContext;
+  /** Replaced when somebody of the meeting joins or leaves; never changed in place. */
+  private pack: ContextPack;
   private history: HistorySentence[] = [];
   private interventions: Intervention[] = [];
   /** A gate card found on a partial, kept until the segment's final. */
@@ -108,6 +112,11 @@ export class FastPath {
 
   constructor(context: FastPathContext) {
     this.context = context;
+    this.pack = context.pack;
+  }
+
+  repack(pack: ContextPack): void {
+    this.pack = pack;
   }
 
   hear(heard: Heard): void {
@@ -133,7 +142,7 @@ export class FastPath {
       return;
     }
     const started = performance.now();
-    const result = gate(update, this.context.pack);
+    const result = gate(update, this.pack);
     if (final || result.action === "FIRE")
       this.log("stage", {
         stage: "gate",
@@ -208,7 +217,7 @@ export class FastPath {
     const earlier = [...this.history];
     this.remember(update);
     const said = words(update.text);
-    const patterns = compile(this.context.pack).not_understood.get(update.language) ?? [];
+    const patterns = compile(this.pack).not_understood.get(update.language) ?? [];
     if (!patterns.some((pattern) => findPattern(pattern, said))) return;
     if (!this.hasOwner(update, "context", earlier)) return;
     const old = this.sameTalk(this.pending.get(update.source), update);
@@ -252,7 +261,7 @@ export class FastPath {
     earlier: readonly HistorySentence[],
   ): boolean {
     const learner = (user_id: string | null, language: string) =>
-      this.context.pack.participants.some(
+      this.pack.participants.some(
         (p) => p.user_id === user_id && p.on_ignis && p.learning_language === language,
       );
     if (update.user_id !== null)
@@ -267,7 +276,8 @@ export class FastPath {
     update: TranscriptUpdate & { trigger_at: number },
     earlier: readonly HistorySentence[],
   ): void {
-    const { pack, settings, model } = this.context;
+    const { settings, model } = this.context;
+    const { pack } = this;
     const { segment_id, source } = update;
     // What is left of the hint's deadline (7.2).
     const budget = settings.hint_deadline_ms - (Date.now() - update.trigger_at);
@@ -294,7 +304,7 @@ export class FastPath {
       reason: call.reason,
       context: {
         languages: pack.languages,
-        terms: pack.terms.map(({ surface, language, kind, meaning }) => ({
+        terms: pack.terms.slice(0, MAX_JUDGE_TERMS).map(({ surface, language, kind, meaning }) => ({
           surface,
           language,
           kind,
@@ -340,7 +350,8 @@ export class FastPath {
     judged: JudgeResult | null,
     history: readonly HistorySentence[],
   ): Intervention | undefined {
-    const { sessionId, userId, profile, pack, settings } = this.context;
+    const { sessionId, userId, profile, settings } = this.context;
+    const { pack } = this;
     const ctx: SessionContext = {
       now: Date.now,
       newId,
@@ -381,7 +392,8 @@ export class FastPath {
 
   /** F7: asked for after the hint; nothing waits for it. */
   private suggest(hint: Intervention, sentence: TranscriptUpdate): void {
-    const { model, pack, userId, settings } = this.context;
+    const { model, userId, settings } = this.context;
+    const { pack } = this;
     const { segment_id, text, language } = sentence;
     // Only the person's own words are put right, and not their "what do you mean?".
     if (sentence.user_id !== userId || hint.target_user_id !== userId) return;

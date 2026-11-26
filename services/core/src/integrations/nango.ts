@@ -4,6 +4,13 @@
 // https://docs.slack.dev/reference/methods/conversations.history. Never called live.
 import type { IntegrationProvider } from "@ignis/contracts";
 import {
+  type CalendarEvent,
+  type CalendarPort,
+  type CalendarProvider,
+  eventsRequest,
+  parseEvents,
+} from "./calendar.ts";
+import {
   type ConnectRequest,
   channelIds,
   connectionEvent,
@@ -26,7 +33,7 @@ export interface NangoOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
-export class Nango implements IntegrationPort {
+export class Nango implements IntegrationPort, CalendarPort {
   readonly #options: NangoOptions;
 
   constructor(options: NangoOptions) {
@@ -102,6 +109,21 @@ export class Nango implements IntegrationPort {
       // Joins, topic changes and bots are not people writing.
       return type === "message" && !subtype && !bot_id && typeof text === "string" ? [text] : [];
     });
+  }
+
+  async calendarEvents(
+    external_id: string,
+    provider: CalendarProvider,
+    from: Date,
+    to: Date,
+  ): Promise<CalendarEvent[]> {
+    const answer = await this.#call(`/proxy${eventsRequest(provider, from, to)}`, {
+      headers: {
+        "connection-id": external_id,
+        "provider-config-key": this.#options.integrations[provider],
+      },
+    });
+    return parseEvents(provider, answer);
   }
 
   webhook(raw: Uint8Array, signature: string | null) {

@@ -40,6 +40,7 @@ const TABLES = [
   "integration_connections",
   "sign_in_tokens",
   "listener_help_usage",
+  "term_usage",
 ];
 /** What the person's own repository holds. */
 const PERSONAL = TABLES.slice(0, 7);
@@ -214,6 +215,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0002_intervention_retention.sql",
       "0003_practice_scenes.sql",
       "0004_companies.sql",
+      "0005_meetings.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -568,6 +570,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0002_intervention_retention.sql",
         "0003_practice_scenes.sql",
         "0004_companies.sql",
+        "0005_meetings.sql",
       ]);
       const rows = await query(
         urlFor(old),

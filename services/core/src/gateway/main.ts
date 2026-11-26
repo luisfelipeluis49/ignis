@@ -5,6 +5,7 @@ import { createEmail } from "../integrations/email.ts";
 import { createIntegrations } from "../integrations/index.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
 import { createLog, errorCode } from "../log.ts";
+import { valkeyPackStore } from "../memory/packstore.ts";
 import { createModel } from "../models/index.ts";
 import { loadReportModelConfig } from "../models/report-config.ts";
 import { valkeyPracticeSessions } from "../practice/registry.ts";
@@ -63,8 +64,9 @@ function config() {
     const terms = extracts
       ? { model: createModel(loadReportModelConfig(process.env, loaded.env)) }
       : {};
-    const integrations = { port: createIntegrations(process.env), ...terms };
-    const web = { practiceUrl, signIn, integrations };
+    const port = createIntegrations(process.env);
+    const integrations = { port, ...terms };
+    const web = { practiceUrl, signIn, integrations, calendar: port };
     return { ...loaded, recognisers, model, decision, retentionDays, speech, ...web };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
@@ -86,6 +88,7 @@ const queue = createPublisher(redisUrl, log);
 const practiceSessions = valkeyPracticeSessions(redisUrl, log);
 
 const limiter = valkeyRateLimiter(redisUrl, log);
+const packs = valkeyPackStore(redisUrl, log);
 
 const gateway = createGateway({
   env,
@@ -93,6 +96,8 @@ const gateway = createGateway({
   people: storagePeople(storage),
   signIn: { ...cards.signIn, limiter },
   integrations: cards.integrations,
+  calendar: cards.calendar,
+  packs,
   dependencies,
   ...recognisers,
   limits,
@@ -114,6 +119,7 @@ onShutdown(async () => {
   await queue.close();
   await practiceSessions.close();
   await limiter.close();
+  await packs.close();
   await storage.close();
   await dependencies.close();
   log("stopped", { service: "gateway" });
