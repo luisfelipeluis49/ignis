@@ -1,6 +1,8 @@
 // Configuration from the environment (AGENTS.md 14). Errors name variables, never values.
 // PORT and HOST are not in section 14: they are the listen address of the gateway.
+import type { Language } from "@ignis/contracts";
 import { ASR_ENGINES, ASR_KEY_VARIABLES, type AsrEngine } from "./asr/engines.ts";
+import { TTS_ENGINES, TTS_KEY_VARIABLES, type TtsEngine } from "./tts/engines.ts";
 
 export type IgnisEnv = "dev" | "staging" | "prod";
 
@@ -74,9 +76,6 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
   const port = Number(env.PORT || 8080);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new ConfigError("PORT must be a port number");
-  // Only the fake speech synthesis exists: refuse anything else rather than silently faking it.
-  if (env.IGNIS_TTS_ENGINE && env.IGNIS_TTS_ENGINE !== "fake")
-    throw new ConfigError('IGNIS_TTS_ENGINE: only "fake" exists');
   const ignisEnv = loadEnv(env);
   return {
     env: ignisEnv,
@@ -145,4 +144,57 @@ export function loadModelConfig(env: Env, ignisEnv: IgnisEnv): ModelConfig {
     primary: modelChoice(env, "IGNIS_JUDGE_MODEL", value),
     fallback: second ? modelChoice(env, "IGNIS_JUDGE_FALLBACK_MODEL", second) : null,
   };
+}
+
+// Speech synthesis (7.11). No engine is chosen. Not part of loadGatewayConfig: whoever speaks
+// calls this. One voice per language, by the vendor's id of a voice from its own library: never
+// a clone of a real person or of a participant.
+export const TTS_VOICE_VARIABLES = {
+  en: "IGNIS_TTS_VOICE_EN",
+  "pt-BR": "IGNIS_TTS_VOICE_PT_BR",
+  "es-419": "IGNIS_TTS_VOICE_ES_419",
+} as const satisfies Record<Language, string>;
+
+export type TtsVoices = Partial<Record<Language, string>>;
+
+export type TtsConfig =
+  | { engine: "fake"; voices: TtsVoices }
+  | {
+      engine: Exclude<TtsEngine, "fake">;
+      apiKey: string;
+      voices: TtsVoices;
+      /** ElevenLabs only: ask it to retain nothing (Enterprise accounts). */
+      zeroRetention: boolean;
+    };
+
+/** The fake makes tones, not speech: it is the default in dev and refused elsewhere. */
+export function loadTtsConfig(env: Env, ignisEnv: IgnisEnv): TtsConfig {
+  const name = env.IGNIS_TTS_ENGINE || (ignisEnv === "dev" ? "fake" : "");
+  if (!name) throw new ConfigError("IGNIS_TTS_ENGINE is not set");
+  const engine = TTS_ENGINES.find((entry) => entry === name);
+  if (!engine) throw new ConfigError(`IGNIS_TTS_ENGINE must be one of ${TTS_ENGINES.join(", ")}`);
+  if (engine === "fake") {
+    if (ignisEnv !== "dev")
+      throw new ConfigError("IGNIS_TTS_ENGINE must not be fake unless IGNIS_ENV is dev");
+    return { engine, voices: { en: "fake", "pt-BR": "fake", "es-419": "fake" } };
+  }
+  const apiKey = required(env, TTS_KEY_VARIABLES[engine]);
+  const voices: TtsVoices = {};
+  for (const [language, variable] of Object.entries(TTS_VOICE_VARIABLES)) {
+    // es-419 is not offered yet; the pair of v1 is required.
+    const value = language === "es-419" ? env[variable] : required(env, variable);
+    if (!value) continue;
+    if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new ConfigError(`${variable} must be a voice id`);
+    voices[language as Language] = value;
+  }
+  const retention = env.IGNIS_ELEVENLABS_ZERO_RETENTION || "false";
+  if (retention !== "true" && retention !== "false")
+    throw new ConfigError("IGNIS_ELEVENLABS_ZERO_RETENTION must be true or false");
+  const zeroRetention = retention === "true";
+  // ElevenLabs keeps text and audio unless told otherwise (8.2, 8.4).
+  if (engine === "elevenlabs" && ignisEnv !== "dev" && !zeroRetention)
+    throw new ConfigError(
+      "IGNIS_ELEVENLABS_ZERO_RETENTION must be true to use elevenlabs unless IGNIS_ENV is dev",
+    );
+  return { engine, apiKey, voices, zeroRetention };
 }
