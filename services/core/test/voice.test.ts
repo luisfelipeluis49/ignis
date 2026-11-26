@@ -386,7 +386,8 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     expect(job?.who).toBe((people.gil as Scope).user_id);
     expect(job).toMatchObject({ session_id: made.session_id, sentence: { source: "system" } });
     // Never a card or a word of it, and nothing in the owner's name.
-    expect(jobs.filter((j) => j.type !== "sentence")).toEqual([]);
+    // Beside them, only the markers of the shared transcript, which have no words (D-069).
+    expect(jobs.filter((j) => j.type !== "sentence" && j.type !== "other_spoke")).toEqual([]);
     expect(client.events.map((e) => e.type)).not.toContain("card.shown");
 
     const gil = storage.forUser(people.gil as Scope);

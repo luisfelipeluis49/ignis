@@ -110,3 +110,38 @@ resource "aws_iam_role" "task" {
   name               = "${local.name}-task"
   assume_role_policy = local.ecs_assume_role
 }
+
+# Data exports (D-078). The gateway only reads, to presign the person's download link; the workers
+# write and delete. Both under exports/ only.
+resource "aws_iam_role" "workers_task" {
+  name               = "${local.name}-workers-task"
+  assume_role_policy = local.ecs_assume_role
+}
+
+resource "aws_iam_role_policy" "gateway_exports" {
+  name = "read-exports"
+  role = aws_iam_role.gateway_task.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "s3:GetObject"
+      Resource = "${aws_s3_bucket.exports.arn}/exports/*"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "workers_exports" {
+  name = "write-exports"
+  role = aws_iam_role.workers_task.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["s3:PutObject", "s3:DeleteObject"]
+      Resource = "${aws_s3_bucket.exports.arn}/exports/*"
+    }]
+  })
+}

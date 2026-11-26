@@ -14,6 +14,7 @@ import {
 import type { AsrAdapter } from "../asr/types.ts";
 import type { IgnisEnv } from "../config.ts";
 import type { CalendarPort } from "../integrations/calendar.ts";
+import type { ObjectStore } from "../integrations/objects.ts";
 import { DEFAULT_SETTINGS, DEV_USED_AS_IS, type DecisionSettings } from "../intelligence/index.ts";
 import { errorCode, type Log } from "../log.ts";
 import type { PackStore } from "../memory/packstore.ts";
@@ -26,6 +27,7 @@ import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/
 import { auditRoutes } from "./audit.ts";
 import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
+import { dataRoutes } from "./data.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { JOIN_WAIT_MS } from "./door.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
@@ -103,6 +105,8 @@ export interface GatewayOptions {
    * there is no voice route, enrolment or matching.
    */
   voice?: VoiceOptions;
+  /** Where export files are; without it POST /me/export answers 503. */
+  exports?: ObjectStore | null;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -214,6 +218,8 @@ const OLD_CONSENT: ErrorBody = {
 interface Route {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   raw?: RawBody;
+  /** A DELETE that takes a body; the others ignore one. */
+  reads?: boolean;
   /** The pattern is what gets logged, never the path a client sent. */
   pattern: string;
   handle(
@@ -576,6 +582,17 @@ export function createGateway(options: GatewayOptions) {
       limiter: options.limiter ?? memoryRateLimiter(),
       signingKey,
     });
+    const data = dataRoutes(slow.storage, {
+      exports: options.exports ?? null,
+      integrations,
+      log,
+      // What is live ends before the data goes: it would only be written back.
+      ending: async (company_id, user_id) => {
+        sessions.discardEnrolments(company_id, user_id);
+        sessions.revoke(company_id, user_id);
+        await options.practice?.sessions.endFor({ company_id, user_id });
+      },
+    });
     const mine = async (result: Promise<object | number>): Promise<Reply> => {
       const found = await result;
       return typeof found === "number" ? { status: found } : { body: found };
@@ -584,6 +601,32 @@ export function createGateway(options: GatewayOptions) {
       // A guest's page needs to know who it is.
       userRoute("GET", "/v1/me", (who) => company.me(who), true),
       userRoute("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
+      userRoute("PUT", "/v1/me/consents/shared_transcript", (who, _id, body) =>
+        mine(me.sharedTranscript(who.identity, body)),
+      ),
+      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body)),
+      {
+        // It carries its confirmation.
+        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body)),
+        reads: true,
+      },
+      userRoute("POST", "/v1/company/members/:id/delete-data", (who, id, body) =>
+        data.deleteMember(who, id, body),
+      ),
+      {
+        // The link in it is the person's data to whoever holds it: never cached.
+        method: "GET",
+        pattern: "/v1/me/jobs/:id",
+        handle: async (request, id) => {
+          const caller = await identify(request);
+          if (typeof caller === "number") return fail(caller);
+          const reply = await data.job(caller, id);
+          const headers = { "cache-control": "no-store" };
+          if ("body" in reply) return Response.json(reply.body, { headers });
+          const { status, code, message } = reply;
+          return Response.json({ code, message }, { status });
+        },
+      },
       userRoute("GET", "/v1/me/words", (who, _id, _body, query) =>
         mine(me.words(who.identity, query)),
       ),
@@ -797,9 +840,8 @@ export function createGateway(options: GatewayOptions) {
     try {
       if (!found) response = fail(404);
       else {
-        const read = ["POST", "PATCH", "PUT"].includes(request.method)
-          ? await readBody(request, found.route.raw)
-          : { body: undefined };
+        const sends = ["POST", "PATCH", "PUT"].includes(request.method) || found.route.reads;
+        const read = sends ? await readBody(request, found.route.raw) : { body: undefined };
         if ("status" in read) {
           log("http_error", {
             status: read.status,

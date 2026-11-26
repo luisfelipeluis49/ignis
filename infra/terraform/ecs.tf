@@ -39,7 +39,11 @@ resource "aws_ecs_task_definition" "service" {
   cpu                      = var.task_cpu
   memory                   = var.task_memory
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = each.key == "gateway" ? aws_iam_role.gateway_task.arn : aws_iam_role.task.arn
+  task_role_arn = (
+    each.key == "gateway" ? aws_iam_role.gateway_task.arn :
+    each.key == "workers" ? aws_iam_role.workers_task.arn :
+    aws_iam_role.task.arn
+  )
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -68,8 +72,10 @@ resource "aws_ecs_task_definition" "service" {
         [for model in [var.judge_model] : { name = "IGNIS_JUDGE_MODEL", value = model } if model != null && each.key == "gateway"],
         # The workers write reports with it; the gateway extracts glossary terms with it (F13).
         [for model in [var.report_model] : { name = "IGNIS_REPORT_MODEL", value = model } if model != null && contains(["gateway", "workers"], each.key)],
-        [for url in [var.sign_in_url] : { name = "IGNIS_SIGN_IN_URL", value = url } if url != null && each.key == "gateway"],
-        [for from in [local.email_from] : { name = "IGNIS_EMAIL_FROM", value = from } if local.email_enabled && each.key == "gateway"],
+        # The gateway links to export files, the workers write and delete them and send the notice.
+        [for bucket in [aws_s3_bucket.exports.bucket] : { name = "IGNIS_EXPORTS_BUCKET", value = bucket } if contains(["gateway", "workers"], each.key)],
+        [for url in [var.sign_in_url] : { name = "IGNIS_SIGN_IN_URL", value = url } if url != null && contains(["gateway", "workers"], each.key)],
+        [for from in [local.email_from] : { name = "IGNIS_EMAIL_FROM", value = from } if local.email_enabled && contains(["gateway", "workers"], each.key)],
         [for model in [var.practice_model] : { name = "IGNIS_PRACTICE_MODEL", value = model } if model != null && each.key == "practice"],
         [for name, value in local.tts_environment : { name = name, value = value } if value != null && contains(local.balanced, each.key)],
       )

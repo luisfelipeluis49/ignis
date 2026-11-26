@@ -58,6 +58,26 @@ const TEXTS = {
   },
 } as const;
 
+const EXPORT_TEXTS = {
+  en: {
+    subject: "Your Ignis data is ready",
+    open: "Your export is ready. Sign in to download it within 24 hours:",
+    note: "If you did not ask for it, tell your company's administrator.",
+  },
+  "pt-BR": {
+    subject: "Seus dados do Ignis estão prontos",
+    open: "Sua exportação está pronta. Entre para baixá-la em até 24 horas:",
+    note: "Se você não pediu, avise o administrador da sua empresa.",
+  },
+} as const;
+
+/** A notice only: no link to the file, and no token. */
+export function dataExportEmail(to: string, language: Language, url: string): Email {
+  const text = language === "pt-BR" ? EXPORT_TEXTS["pt-BR"] : EXPORT_TEXTS.en;
+  const address = url ? `\n${new URL("/", url).href}` : "";
+  return { to, subject: text.subject, text: `${text.open}${address}\n\n${text.note}\n` };
+}
+
 /** The token goes in the link's fragment, which no server or proxy receives. */
 export function signInEmail(to: string, language: Language, url: string, token: string): Email {
   const text = language === "pt-BR" ? TEXTS["pt-BR"] : TEXTS.en;

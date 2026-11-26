@@ -12,6 +12,7 @@ import { errorCode, type Log } from "../log.ts";
 import type { LearningProposal } from "../memory/types.ts";
 import type { ReportOwnSentence } from "../models/types.ts";
 import type { Scope } from "../storage/db.ts";
+import type { Spoken } from "../storage/privacy.ts";
 import type { SentenceToStore } from "../storage/repository.ts";
 
 interface Base {
@@ -26,6 +27,11 @@ export type Job =
    * with their consent (D-056). Idempotent by its segment_id.
    */
   | (Base & { type: "sentence"; sentence: SentenceToStore })
+  /**
+   * Somebody on the session's call audio spoke: for a marker in the shared transcript (D-069).
+   * Never their words.
+   */
+  | (Base & { type: "other_spoke"; spoken: Spoken })
   /** One record of a card, shown or dropped. */
   | (Base & { type: "intervention"; intervention: Intervention })
   /** `heard` pairs a segment id with the words a hint answered there, never the whole sentence. */
@@ -80,6 +86,43 @@ function client(url: string, log: Log): Redis {
     reported = false;
   });
   return redis;
+}
+
+const SCAN = 500;
+
+/**
+ * Deletes the person's entries still in the stream, with what they carry (D-073), and returns the
+ * sessions they were of. A worker that is already on one writes nothing of it (0018).
+ */
+export async function dropQueued(
+  redis: Redis,
+  { company_id, user_id }: Scope,
+  names = queueNames(),
+): Promise<string[]> {
+  const sessions = new Set<string>();
+  let from = "-";
+  for (;;) {
+    const entries = (await redis.xrange(names.stream, from, "+", "COUNT", SCAN)) as Entry[];
+    const theirs: string[] = [];
+    for (const [id, fields] of entries) {
+      let job: Job;
+      try {
+        job = JSON.parse(fields?.[1] ?? "") as Job;
+      } catch {
+        continue;
+      }
+      if (job.scope.company_id !== company_id || job.scope.user_id !== user_id) continue;
+      sessions.add(job.session_id);
+      theirs.push(id);
+    }
+    if (theirs.length) {
+      await redis.xack(names.stream, GROUP, ...theirs);
+      await redis.xdel(names.stream, ...theirs);
+    }
+    const last = entries.at(-1);
+    if (entries.length < SCAN || !last) return [...sessions];
+    from = `(${last[0]}`;
+  }
 }
 
 export interface Publisher {
@@ -267,5 +310,6 @@ export function startConsumer(options: {
 function segmentOf(job: Job | null): string | undefined {
   if (job?.type === "sentence") return job.sentence.segment_id;
   if (job?.type === "intervention") return job.intervention.segment_id;
+  if (job?.type === "other_spoke") return job.spoken.segment_id;
   return job?.type === "learning" ? job.proposals[0]?.segment_id : undefined;
 }

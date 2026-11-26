@@ -2,7 +2,12 @@
 // readers and the resolver on their own; grouping through the gateway against a real Postgres,
 // with real Opus frames. Skipped without DATABASE_URL, except in CI. Nothing leaves this machine.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { encodeFrame, FRAME_SOURCE, type FrameSourceByte } from "@ignis/contracts";
+import {
+  encodeFrame,
+  FRAME_SOURCE,
+  type FrameSourceByte,
+  validateSharedTranscriptConsent,
+} from "@ignis/contracts";
 import { Redis } from "iovalkey";
 import OpusScript from "opusscript";
 import pg from "pg";
@@ -22,6 +27,7 @@ import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/i
 import { migrate } from "../src/storage/migrate.ts";
 import { createCompany } from "../src/storage/operator.ts";
 import type { Job, Publisher } from "../src/workers/queue.ts";
+import { slowPath } from "../src/workers/slowpath.ts";
 import { Client, eventually, KEY, START, STOP, startGateway } from "./helpers.ts";
 
 const MINUTE = 60_000;
@@ -623,6 +629,149 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
     await a.stop();
     await b.stop();
     await quiet();
+  });
+
+  describe("the shared transcript (D-069 to D-072)", () => {
+    const handle = () => {
+      const run = slowPath({ storage, model: new ScriptedModel([]), log: () => {} });
+      return (job: Job) => run(job, async () => {});
+    };
+    /** The slow path takes what the gateway has queued so far. */
+    const drain = async () => {
+      await Bun.sleep(150);
+      for (const job of jobs.splice(0)) await handle()(job);
+    };
+    const consent = async (person: Person, granted: boolean) => {
+      const auth = signToken({ ...person, role: "member" }, KEY);
+      const response = await fetch(`${gateway.base}/v1/me/consents/shared_transcript`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
+        body: JSON.stringify({ granted }),
+      });
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(validateSharedTranscriptConsent(body)).toBe(true);
+    };
+    /** What the database lets this person read of a meeting. */
+    async function reads(scope: Scope, meeting: string) {
+      const client = new pg.Client({ connectionString: urlFor(database, login) });
+      await client.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          "SELECT set_config('app.company_id', $1, true), set_config('app.user_id', $2, true)",
+          [scope.company_id, scope.user_id],
+        );
+        const found = await client.query(
+          `SELECT user_id, text, extract(epoch FROM expires_at - at) / 86400 AS days
+             FROM shared_lines WHERE meeting_id = $1 ORDER BY at, segment_id`,
+          [meeting],
+        );
+        await client.query("ROLLBACK");
+        return found.rows as { user_id: string | null; text: string; days: string }[];
+      } finally {
+        await client.end();
+      }
+    }
+    const all = (meeting: string) =>
+      sql(
+        urlFor(database),
+        `SELECT user_id, text FROM shared_lines WHERE meeting_id = '${meeting}'`,
+      );
+
+    /** Ana and Ben in a meeting; each says a sentence, and somebody on Ben's call does. */
+    async function meet(
+      uid: string,
+      check: (a: Client, b: Client) => Promise<void> = async () => {},
+    ) {
+      invite(event([ana.email, ben.email], { uid }), ana, ben);
+      const a = await join(ana);
+      const b = await join(ben);
+      // Past the grace for clocks, and the two seconds one marker covers.
+      a.streams.mic.inject("We ship the invoices on Friday.");
+      await Bun.sleep(2100);
+      b.streams.mic.inject("My private budget worry.");
+      await Bun.sleep(2100);
+      b.streams.system.inject("The client says no.");
+      await drain();
+      await check(a.client, b.client);
+      await a.stop();
+      await b.stop();
+      await quiet();
+      await drain();
+      return a.state.meeting_id as string;
+    }
+
+    it("keeps words of consenting microphones only, for the people who attended", async () => {
+      jobs.length = 0;
+      await consent(ana, true);
+      await consent(eve, true);
+      const meeting = await meet("uid-shared", async (a, b) => {
+        // D-071: nothing of it reaches a live panel.
+        expect(JSON.stringify(b.events)).not.toContain("invoices");
+        expect(JSON.stringify(a.events)).not.toContain("budget worry");
+        expect(lines(a).length).toBe(1);
+      });
+      const kept = await reads(ana, meeting);
+      expect(kept.map((l) => [l.user_id, l.text])).toEqual([
+        [ana.user_id, "We ship the invoices on Friday."],
+        [null, ""],
+        [null, ""],
+      ]);
+      expect(Math.round(Number(kept[0]?.days))).toBe(30);
+      // Nobody else's words are stored anywhere in the transcript.
+      expect(JSON.stringify(await all(meeting))).not.toMatch(/budget|client says/);
+      // Ben shares nothing, Eve was not there, an admin is nobody special.
+      expect(await reads(ben, meeting)).toEqual([]);
+      expect(await reads(eve, meeting)).toEqual([]);
+      expect(await reads(acme, meeting)).toEqual([]);
+      // A session on the meeting's row after it is over is not attendance.
+      await sql(
+        urlFor(database),
+        `INSERT INTO sessions (company_id, id, meeting_id, user_id, mode, started_at)
+         VALUES ('${eve.company_id}', '${newUuid()}', '${meeting}', '${eve.user_id}', 'meeting',
+                 now() + interval '5 minutes')`,
+      );
+      expect(await reads(eve, meeting)).toEqual([]);
+      // Ben opts in: he was there, so he reads it, and still none of his words from before.
+      await consent(ben, true);
+      expect((await reads(ben, meeting)).length).toBe(3);
+
+      // Withdrawing removes the person's lines, and their reading (D-018).
+      await consent(ana, false);
+      expect(await reads(ana, meeting)).toEqual([]);
+      expect((await all(meeting)).map((l) => l.user_id)).toEqual([null, null]);
+      await consent(ben, false);
+    }, 30_000);
+
+    it("removes a deactivated person's lines, and keeps none with a retention of 0", async () => {
+      jobs.length = 0;
+      await consent(ana, true);
+      await consent(ben, true);
+      const meeting = await meet("uid-shared-gone");
+      expect((await all(meeting)).filter((l) => l.user_id === ben.user_id).length).toBe(1);
+      await storage.forCompany(acme).updateMember(ben.user_id, { status: "deactivated" });
+      expect((await all(meeting)).filter((l) => l.user_id === ben.user_id).length).toBe(0);
+      expect((await all(meeting)).filter((l) => l.user_id === ana.user_id).length).toBe(1);
+      await storage.forCompany(acme).updateMember(ben.user_id, { status: "active" });
+
+      const settings = await storage.forCompany(acme).settings();
+      await storage.forCompany(acme).saveSettings({ ...settings, retention_days: 7 });
+      const week = await meet("uid-shared-week");
+      expect(Math.round(Number((await reads(ana, week))[0]?.days))).toBe(7);
+      await storage.forCompany(acme).saveSettings({ ...settings, retention_days: 0 });
+      const none = await meet("uid-shared-none");
+      expect(await all(none)).toEqual([]);
+      await storage.forCompany(acme).saveSettings(settings);
+
+      await sql(
+        urlFor(database),
+        "UPDATE shared_lines SET at = at - interval '8 days', expires_at = expires_at - interval '8 days'",
+      );
+      await storage.purgeExpired();
+      expect(await all(week)).toEqual([]);
+      await consent(ana, false);
+    }, 40_000);
   });
 
   it("goes on alone when the calendar cannot be read", async () => {

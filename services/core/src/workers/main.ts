@@ -1,16 +1,22 @@
 // Entry point "workers" (slow path): takes the queue the gateway fills, keeps word cards, writes
 // reports after stop and deletes what has outlived its retention.
+import { Redis } from "iovalkey";
 import { ConfigError, loadEnv } from "../config.ts";
+import { createEmail } from "../integrations/email.ts";
+import { createObjects } from "../integrations/objects.ts";
 import { createLog, errorCode } from "../log.ts";
+import { valkeyPackStore } from "../memory/packstore.ts";
 import { createModel } from "../models/index.ts";
 import { loadReportModelConfig } from "../models/report-config.ts";
 import { guardProcess, onShutdown } from "../process.ts";
 import { loadRetentionDays, openStorage } from "../storage/index.ts";
-import { startConsumer } from "./queue.ts";
+import { dataJobs } from "./datajobs.ts";
+import { dropQueued, startConsumer } from "./queue.ts";
 import { slowPath } from "./slowpath.ts";
 
 const PURGE_EVERY_MS = 3600_000;
 const HEARTBEAT_MS = 60_000;
+const JOBS_EVERY_MS = 5000;
 
 const log = createLog();
 guardProcess(log, "workers");
@@ -24,7 +30,11 @@ function config() {
     const retentionDays = loadRetentionDays(process.env);
     // Staging and production refuse to start without a report model (D-001: there is no default).
     const model = createModel(loadReportModelConfig(process.env, env));
-    return { databaseUrl, redisUrl, retentionDays, model };
+    // Without a bucket (or a dev directory) exports fail; without a sender there is no notice.
+    const objects = createObjects(process.env);
+    const email = createEmail(process.env);
+    const webUrl = process.env.IGNIS_SIGN_IN_URL ?? "";
+    return { databaseUrl, redisUrl, retentionDays, model, objects, email, webUrl };
   } catch (error) {
     // Configuration messages name variables, never values.
     if (error instanceof ConfigError) process.stderr.write(`workers: ${error.message}\n`);
@@ -33,13 +43,41 @@ function config() {
   }
 }
 
-const { databaseUrl, redisUrl, retentionDays, model } = config();
+const { databaseUrl, redisUrl, retentionDays, model, objects, email, webUrl } = config();
 const storage = openStorage({
   databaseUrl,
   retentionDays,
   onError: (code) => log("postgres_error", { code }),
 });
 const consumer = startConsumer({ redisUrl, log, handle: slowPath({ storage, model, log }) });
+
+// A connection of its own: the consumer's block.
+const redis = new Redis(redisUrl, { maxRetriesPerRequest: 2 });
+redis.on("error", (error: unknown) => log("queue_error", { code: errorCode(error) }));
+const packs = valkeyPackStore(redisUrl, log);
+const jobs = dataJobs({
+  storage,
+  caches: {
+    dropQueued: (scope) => dropQueued(redis, scope),
+    removePack: (company_id, session_id) => packs.remove(company_id, session_id),
+  },
+  objects,
+  email,
+  webUrl,
+  log,
+});
+
+let working: Promise<void> | null = null;
+function work(): void {
+  working ??= (async () => {
+    while (await jobs.runNext());
+    await jobs.sweep();
+  })()
+    .catch((error) => log("data_job_failed", { code: errorCode(error) }))
+    .finally(() => {
+      working = null;
+    });
+}
 
 async function purge(): Promise<void> {
   try {
@@ -51,6 +89,7 @@ async function purge(): Promise<void> {
 }
 const timers = [
   setInterval(() => void purge(), PURGE_EVERY_MS),
+  setInterval(work, JOBS_EVERY_MS),
   setInterval(() => log("healthy", { service: "workers" }), HEARTBEAT_MS),
 ];
 log("started", { service: "workers" });
@@ -60,6 +99,9 @@ void purge();
 onShutdown(async () => {
   for (const timer of timers) clearInterval(timer);
   await consumer.close();
+  await working;
+  await packs.close();
+  redis.disconnect();
   await storage.close();
   log("stopped", { service: "workers" });
 });

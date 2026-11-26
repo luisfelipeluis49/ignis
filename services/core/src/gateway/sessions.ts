@@ -743,6 +743,7 @@ export class Connection {
           if (this.capture !== capture) return;
           // First, so that a card of this sentence finds it.
           this.session.record?.heard(heard);
+          if (name === "system") this.session.record?.otherSpoke(heard);
           const helped = capture.fast?.hear(heard) === true;
           // Beside the fast path, which waits for nothing of it.
           if (matched && name === "system" && heard.line.final)

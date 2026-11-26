@@ -51,6 +51,15 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_s3_bucket.exports
+  override_during = plan
+  values = {
+    bucket = "exports-test"
+    arn    = "arn:aws:s3:::exports-test"
+  }
+}
+
+override_resource {
   target          = aws_sesv2_email_identity.sender
   override_during = plan
   values = {
@@ -612,6 +621,16 @@ run "m6_sign_in_and_integrations" {
       ] : contains(jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment, wanted)
     ])
     error_message = "The gateway must be told the sender and the sign-in page."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.workers_email[0].policy).Statement[0].Action == "ses:SendEmail" && jsondecode(aws_iam_role_policy.workers_email[0].policy).Statement[0].Condition.StringEquals["ses:FromAddress"] == "no-reply@mail.test"
+    error_message = "The workers may only send, and only from the one address."
+  }
+
+  assert {
+    condition     = contains(jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].environment, { name = "IGNIS_EMAIL_FROM", value = "no-reply@mail.test" })
+    error_message = "The workers must be told the sender of the export notice."
   }
 
   assert {
