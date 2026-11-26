@@ -140,3 +140,5 @@ M4 gate fixes: interventions without a target are never stored or queued; stored
 | 2026-11-25 | `libopus-wasm` (MIT, `openclaw/libopus-wasm`, single maintainer, first published 2026-05, no install scripts) for Opus encoding; `opusscript` kept only for tests (it crashed with 300 streams) | 0.4.1 | speech output. **Review before any release** |
 
 M5 speech: variables `IGNIS_TTS_VOICE_EN`, `IGNIS_TTS_VOICE_PT_BR`, `IGNIS_TTS_VOICE_ES_419`, `CARTESIA_API_KEY`, `BENCH_TTS_<ENGINE>_VOICE_{EN,PT_BR}`, `IGNIS_BENCH_TTS_LEDGER`; outside dev ElevenLabs requires `IGNIS_ELEVENLABS_ZERO_RETENTION=true` (Enterprise); Cartesia zero retention is an account setting a human must confirm.
+
+M5 practice: `IGNIS_PRACTICE_MODEL` (none chosen; no fallback variable exists in section 14 although 10.3 wants a second vendor); new table `practice_scenes` (own rows only, 30 days), an addition to sections 8.4 and 11.
