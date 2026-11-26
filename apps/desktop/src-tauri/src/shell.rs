@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ignis_capture::platform::{default_call_detector, CallWatcher};
 use ignis_capture::StopReason;
-use ignis_contracts::{Digest, ErrorBody, Report, ReportsPage, WordsPage};
+use ignis_contracts::{Digest, ErrorBody, Me, MeUpdateRequest, Report, ReportsPage, WordsPage};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -20,7 +20,7 @@ use crate::engine::Desktop;
 use crate::settings::Marker;
 use crate::ui::{
     error, names, CapturePhase, EarRequest, FeedbackRequest, ReportRequest, ReportsRequest,
-    ShellStatus, SignInRequest, StartRequest, UiEvent, WordsRequest,
+    ShellStatus, SignInLinkRequest, SignInRequest, StartRequest, UiEvent, WordsRequest,
 };
 use crate::vault::Keychain;
 
@@ -44,6 +44,27 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 async fn sign_in(controller: State<'_, Shared>, request: SignInRequest) -> Result<(), ErrorBody> {
     blocking(controller, move |c| c.sign_in(request)).await?
+}
+
+#[tauri::command]
+async fn request_sign_in_link(
+    controller: State<'_, Shared>,
+    request: SignInLinkRequest,
+) -> Result<(), ErrorBody> {
+    blocking(controller, move |c| c.request_sign_in_link(request)).await?
+}
+
+#[tauri::command]
+async fn get_me(controller: State<'_, Shared>) -> Result<Me, ErrorBody> {
+    blocking(controller, |c| c.me()).await?
+}
+
+#[tauri::command]
+async fn update_me(
+    controller: State<'_, Shared>,
+    request: MeUpdateRequest,
+) -> Result<Me, ErrorBody> {
+    blocking(controller, move |c| c.update_me(request)).await?
 }
 
 #[tauri::command]
@@ -266,7 +287,10 @@ pub fn run() {
             get_report,
             get_digest,
             start_practice,
-            set_say_asked_words
+            set_say_asked_words,
+            request_sign_in_link,
+            get_me,
+            update_me
         ])
         .setup(move |app| {
             let (queue, events) = channel();

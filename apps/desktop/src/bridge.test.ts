@@ -42,6 +42,9 @@ describe("Tauri bridge", () => {
     await tauriBridge.reports({});
     await tauriBridge.report({ report_id: "rep_1" });
     await tauriBridge.digest();
+    await tauriBridge.requestSignInLink({ server_url: "https://x.test", email: "a@b.test" });
+    await tauriBridge.me();
+    await tauriBridge.updateMe({ display_name: "Ana" });
     await tauriBridge.signOut();
     expect(tauri.invoked).toEqual([
       ["sign_in", { request: { server_url: "https://x.test", token: "t" } }],
@@ -55,6 +58,9 @@ describe("Tauri bridge", () => {
       ["get_reports", { request: {} }],
       ["get_report", { request: { report_id: "rep_1" } }],
       ["get_digest"],
+      ["request_sign_in_link", { request: { server_url: "https://x.test", email: "a@b.test" } }],
+      ["get_me"],
+      ["update_me", { request: { display_name: "Ana" } }],
       ["sign_out"],
     ]);
   });

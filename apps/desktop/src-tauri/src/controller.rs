@@ -11,18 +11,21 @@ use std::thread;
 use ignis_capture::platform::{output_choice, CallApp, CallEvent, CaptureError, SourceKind};
 use ignis_capture::{
     check_server_url, ConnectionState, Event, FetchError, SessionConfig, StartError, StopCause,
-    StopReason, Token, Warning,
+    StopReason, Token, Verb, Warning,
 };
 use ignis_contracts::{
-    AudioSource, Digest, ErrorBody, Report, ReportsPage, ServerEvent, SessionMode, WordsPage,
+    AudioSource, AuthToken, Digest, ErrorBody, MagicLinkExchangeRequest, MagicLinkRequest, Me,
+    MeUpdateRequest, Report, ReportsPage, ServerEvent, SessionMode, WordsPage,
 };
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 use crate::engine::{Attempt, Engine, Running};
 use crate::settings::Settings;
 use crate::ui::{
     error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, EarRequest, FeedbackRequest,
-    ReportRequest, ReportsRequest, ShellStatus, SignInRequest, StartRequest, UiEvent, WordsRequest,
+    ReportRequest, ReportsRequest, ShellStatus, SignInLinkRequest, SignInRequest, StartRequest,
+    UiEvent, WordsRequest,
 };
 use crate::vault::{Credentials, Vault};
 
@@ -196,7 +199,7 @@ impl Controller {
     }
 
     pub fn sign_in(&self, request: SignInRequest) -> Result<(), ErrorBody> {
-        let credentials = Credentials {
+        let mut credentials = Credentials {
             server_url: request.server_url.trim().to_owned(),
             token: request.token.trim().to_owned(),
         };
@@ -207,6 +210,24 @@ impl Controller {
         if credentials.token.is_empty() {
             return Err(error("unauthorized"));
         }
+        // The code of the sign-in email is not a session token: it is exchanged for one (D-044).
+        if is_emailed_code(&credentials.token) {
+            let body = json(&MagicLinkExchangeRequest {
+                token: credentials.token.clone(),
+            })?;
+            let reply = self
+                .engine
+                .send(
+                    &credentials.server_url,
+                    None,
+                    Verb::Post,
+                    &["auth", "magic-link", "exchange"],
+                    body,
+                )
+                .map_err(fetch_error)?;
+            let session: AuthToken = parse(&reply)?;
+            credentials.token = session.token;
+        }
         // A session of an earlier sign-in does not outlive it.
         self.stop(StopReason::User);
         self.vault
@@ -214,6 +235,41 @@ impl Controller {
             .map_err(|_| error("internal"))?;
         self.lock().credentials = Some(Some(credentials));
         Ok(())
+    }
+
+    /// Asks for a sign-in email (D-036). The reply says nothing about the address.
+    pub fn request_sign_in_link(&self, request: SignInLinkRequest) -> Result<(), ErrorBody> {
+        let server_url = request.server_url.trim();
+        if check_server_url(server_url).is_err() {
+            return Err(error("server_unreachable"));
+        }
+        let body = json(&MagicLinkRequest {
+            email: request.email.trim().to_owned(),
+        })?;
+        self.engine
+            .send(server_url, None, Verb::Post, &["auth", "magic-link"], body)
+            .map_err(fetch_error)?;
+        Ok(())
+    }
+
+    /// The person's own profile (D-036). Held nowhere here.
+    pub fn me(&self) -> Result<Me, ErrorBody> {
+        self.read(&["me"], &[])
+    }
+
+    pub fn update_me(&self, request: MeUpdateRequest) -> Result<Me, ErrorBody> {
+        let body = json(&request)?;
+        let Some(asked) = self.signed_in_as() else {
+            return Err(error("unauthorized"));
+        };
+        let reply = self.engine.send(
+            &asked.server_url,
+            Some(&asked.token),
+            Verb::Patch,
+            &["me"],
+            body,
+        );
+        self.answered(&asked, reply)
     }
 
     /// Stops capture, then forgets the token.
@@ -433,22 +489,22 @@ impl Controller {
         let reply = self
             .engine
             .fetch(&asked.server_url, &asked.token, segments, query);
+        self.answered(&asked, reply)
+    }
+
+    /// What came back for the sign-in that asked, if it is still the one.
+    fn answered<T: DeserializeOwned>(
+        &self,
+        asked: &Credentials,
+        reply: Result<Vec<u8>, FetchError>,
+    ) -> Result<T, ErrorBody> {
         if self
             .signed_in_as()
             .is_none_or(|now| now.token != asked.token)
         {
             return Err(error("unauthorized"));
         }
-        let body = reply.map_err(|failure| {
-            error(match failure {
-                FetchError::Unauthorized => "unauthorized",
-                FetchError::Forbidden => "forbidden",
-                FetchError::NotFound => "not_found",
-                FetchError::Unreachable => "server_unreachable",
-                FetchError::Rejected => "internal",
-            })
-        })?;
-        serde_json::from_slice(&body).map_err(|_| error("internal"))
+        parse(&reply.map_err(fetch_error)?)
     }
 
     /// Safe at any time. Returns once every device is released and nothing more will be sent.
@@ -673,6 +729,33 @@ impl Controller {
             self.emit_capture(state);
         }
     }
+}
+
+/// The email carries 32 random bytes in base64url, without a dot; a session token has one.
+fn is_emailed_code(code: &str) -> bool {
+    code.len() == 43
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn json<T: Serialize>(body: &T) -> Result<Vec<u8>, ErrorBody> {
+    serde_json::to_vec(body).map_err(|_| error("internal"))
+}
+
+fn parse<T: DeserializeOwned>(reply: &[u8]) -> Result<T, ErrorBody> {
+    serde_json::from_slice(reply).map_err(|_| error("internal"))
+}
+
+fn fetch_error(failure: FetchError) -> ErrorBody {
+    error(match failure {
+        FetchError::Unauthorized => "unauthorized",
+        FetchError::Forbidden => "forbidden",
+        FetchError::NotFound => "not_found",
+        FetchError::RateLimited => "rate_limited",
+        FetchError::Unreachable => "server_unreachable",
+        FetchError::Rejected => "internal",
+    })
 }
 
 #[cfg(test)]

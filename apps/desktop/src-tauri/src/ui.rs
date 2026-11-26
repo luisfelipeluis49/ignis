@@ -61,6 +61,13 @@ pub struct SignInRequest {
     pub token: String,
 }
 
+/// No `Debug`: it holds an address.
+#[derive(Deserialize)]
+pub struct SignInLinkRequest {
+    pub server_url: String,
+    pub email: String,
+}
+
 /// The bridge also sends `cross_language`, the webview's own mark: the shell has no use for it and
 /// sends it nowhere.
 #[derive(Deserialize)]

@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import type { SignInRequest } from "../bridge.ts";
+import type { SignInLinkRequest, SignInRequest } from "../bridge.ts";
 import type { Messages } from "../i18n/index.ts";
 
 function isHttpUrl(text: string): boolean {
@@ -14,11 +14,23 @@ export function SignIn(props: {
   messages: Messages;
   busy: boolean;
   onSignIn: (request: SignInRequest) => void;
+  /** The server took the request: it says nothing about the address. */
+  linkSent: boolean;
+  onLink: (request: SignInLinkRequest) => void;
 }) {
   const { messages: t } = props;
   const [server, setServer] = useState("");
   const [token, setToken] = useState("");
-  const [problem, setProblem] = useState<"badURL" | "missingToken" | null>(null);
+  const [email, setEmail] = useState("");
+  const [problem, setProblem] = useState<"badURL" | "missingToken" | "missingEmail" | null>(null);
+
+  const link = () => {
+    const request = { server_url: server.trim(), email: email.trim() };
+    if (!isHttpUrl(request.server_url)) return setProblem("badURL");
+    if (!request.email) return setProblem("missingEmail");
+    setProblem(null);
+    props.onLink(request);
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -43,6 +55,21 @@ export function SignIn(props: {
           onChange={(event) => setServer(event.target.value)}
         />
       </label>
+      <label>
+        {t.email}
+        <input
+          name="email"
+          type="email"
+          value={email}
+          spellCheck={false}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </label>
+      <button type="button" data-action="send-link" disabled={props.busy} onClick={link}>
+        {t.sendLink}
+      </button>
+      <output className="hint">{props.linkSent ? t.linkSent : ""}</output>
+      <p className="hint">{t.tokenHint}</p>
       <label>
         {t.token}
         <input

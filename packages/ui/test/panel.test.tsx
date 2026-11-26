@@ -91,6 +91,37 @@ describe("sign-in (D-009)", () => {
     expect(host.innerHTML).not.toContain("abc.def");
   });
 
+  it("asks for a sign-in link and says nothing about the address", async () => {
+    const bridge = await show();
+    await type('input[name="server"]', "http://localhost:8080");
+    await click('[data-action="send-link"]');
+    expect(host.textContent).toContain("Enter your email address.");
+    await type('input[name="email"]', " ana@example.test ");
+    await click('[data-action="send-link"]');
+    expect(bridge.calls).toEqual([
+      {
+        command: "requestSignInLink",
+        request: { server_url: "http://localhost:8080", email: "ana@example.test" },
+      },
+    ]);
+    expect(host.textContent).toContain("If that address has an account");
+  });
+
+  it("shows and saves the person's own profile", async () => {
+    const bridge = await show({ status: SIGNED_IN });
+    await click('[data-view="profile"]');
+    expect(get<HTMLInputElement>('input[name="display_name"]').value).toBe("Demo");
+    await type('input[name="display_name"]', "Ana");
+    await click('[data-form="profile"] button[type="submit"]');
+    expect(bridge.calls).toEqual([
+      {
+        command: "updateMe",
+        request: { display_name: "Ana", native_language: "pt-BR", learning_language: "en" },
+      },
+    ]);
+    expect(host.textContent).toContain("Saved");
+  });
+
   it("refuses an address that is not http or https, and an empty token", async () => {
     const bridge = await show();
     await type('input[name="server"]', "file:///tmp");
@@ -98,7 +129,7 @@ describe("sign-in (D-009)", () => {
     expect(host.textContent).toContain("starts with http://");
     await type('input[name="server"]', "https://api.example.test");
     await click('button[type="submit"]');
-    expect(host.textContent).toContain("Paste your token.");
+    expect(host.textContent).toContain("Paste your code.");
     expect(bridge.calls).toEqual([]);
   });
 
@@ -108,7 +139,7 @@ describe("sign-in (D-009)", () => {
     await type('input[name="server"]', "https://api.example.test");
     await type('input[name="token"]', "x");
     await click('button[type="submit"]');
-    expect(get('[role="alert"]').textContent).toContain("O token não foi aceito");
+    expect(get('[role="alert"]').textContent).toContain("O código ou o acesso não foi aceito");
     expect(host.textContent).not.toContain("server text");
     expect(find('input[name="token"]')).not.toBeNull();
   });

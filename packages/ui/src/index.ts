@@ -1,4 +1,5 @@
 export * from "./bridge.ts";
+export { LanguageSelect, languageOptions, Profile } from "./components/Profile.tsx";
 export {
   FakeBridge,
   type FakeBridgeOptions,

@@ -75,6 +75,8 @@ pub enum FetchError {
     Unauthorized,
     Forbidden,
     NotFound,
+    /// Too many tries: wait.
+    RateLimited,
     /// No answer, or the server had a problem.
     Unreachable,
     /// An answer that cannot be used.
@@ -87,6 +89,7 @@ impl FetchError {
             401 => Self::Unauthorized,
             403 => Self::Forbidden,
             404 => Self::NotFound,
+            429 => Self::RateLimited,
             500.. => Self::Unreachable,
             _ => Self::Rejected,
         }
@@ -109,6 +112,67 @@ pub fn fetch(
         .build()
         .map_err(|_| FetchError::Rejected)?
         .block_on(api.get(segments, query))
+}
+
+/// A request with a body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verb {
+    Post,
+    Patch,
+}
+
+/// `{verb} {server}/v1/{segments}` with a JSON body: the body of a 2xx reply. The token is absent
+/// only for the two sign-in requests (D-036). Blocks, as `fetch` does.
+pub fn send(
+    server_url: &str,
+    token: Option<Token>,
+    verb: Verb,
+    segments: &[&str],
+    json: Vec<u8>,
+) -> Result<Vec<u8>, FetchError> {
+    let anonymous = token.is_none();
+    let token = token.unwrap_or_else(|| Token::new(""));
+    let api = Api::new(server_url, token, Timing::default().request)
+        .map_err(|_| FetchError::Unreachable)?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| FetchError::Rejected)?
+        .block_on(async {
+            let method = match verb {
+                Verb::Post => reqwest::Method::POST,
+                Verb::Patch => reqwest::Method::PATCH,
+            };
+            let mut request = api
+                .http
+                .request(method, api.url(segments)?)
+                .header("content-type", "application/json")
+                .body(json);
+            if !anonymous {
+                request = request.bearer_auth(api.token.secret());
+            }
+            reply(request).await
+        })
+}
+
+/// The body of a 2xx reply, of bounded size.
+async fn reply(request: reqwest::RequestBuilder) -> Result<Vec<u8>, FetchError> {
+    let mut response = request.send().await.map_err(|_| FetchError::Unreachable)?;
+    if !response.status().is_success() {
+        return Err(FetchError::status(response.status().as_u16()));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| FetchError::Unreachable)?
+    {
+        if body.len() + chunk.len() > MAX_REPLY {
+            return Err(FetchError::Rejected);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 fn is_practice_path(stream: &str) -> bool {
@@ -206,38 +270,23 @@ impl Api {
         }
     }
 
-    async fn get(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Vec<u8>, FetchError> {
+    /// Each segment is encoded, so none can reach another path or another server.
+    fn url(&self, segments: &[&str]) -> Result<reqwest::Url, FetchError> {
         let mut url = reqwest::Url::parse(&self.base).map_err(|_| FetchError::Rejected)?;
         url.path_segments_mut()
             .map_err(|()| FetchError::Rejected)?
             .pop_if_empty()
             .push("v1")
             .extend(segments);
+        Ok(url)
+    }
+
+    async fn get(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Vec<u8>, FetchError> {
+        let mut url = self.url(segments)?;
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }
-        let mut response = self
-            .http
-            .get(url)
-            .bearer_auth(self.token.secret())
-            .send()
-            .await
-            .map_err(|_| FetchError::Unreachable)?;
-        if !response.status().is_success() {
-            return Err(FetchError::status(response.status().as_u16()));
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| FetchError::Unreachable)?
-        {
-            if body.len() + chunk.len() > MAX_REPLY {
-                return Err(FetchError::Rejected);
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(body)
+        reply(self.http.get(url).bearer_auth(self.token.secret())).await
     }
 
     /// `POST /v1/sessions` for a meeting, `POST /v1/me/practice` for a practice. The stream URL
@@ -567,6 +616,41 @@ mod tests {
             "wss://a.test/v1/practice/stream?session=s"
         ));
         assert!(!is_practice_path("wss://a.test/v1/stream?session=s"));
+    }
+
+    #[test]
+    fn a_sign_in_request_carries_no_token() {
+        use std::io::{BufRead, BufReader, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let lines: Vec<String> = BufReader::new(socket.try_clone().unwrap())
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            write!(
+                socket,
+                "HTTP/1.1 429 Too Many Requests\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            )
+            .unwrap();
+            lines.join("\n").to_lowercase()
+        });
+        assert_eq!(
+            send(
+                &url,
+                None,
+                Verb::Post,
+                &["auth", "magic-link"],
+                b"{}".to_vec()
+            ),
+            Err(FetchError::RateLimited)
+        );
+        let asked = server.join().unwrap();
+        assert!(asked.starts_with("post /v1/auth/magic-link http/1.1"));
+        assert!(!asked.contains("authorization"));
     }
 
     #[test]
