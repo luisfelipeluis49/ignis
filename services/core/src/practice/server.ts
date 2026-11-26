@@ -18,11 +18,13 @@ import {
 } from "@ignis/contracts";
 import { FakeAsrStream } from "../asr/fake.ts";
 import type { AsrAdapter, AsrStream } from "../asr/types.ts";
-import { bearer, type Identity } from "../auth.ts";
+import type { Identity } from "../auth.ts";
 import type { IgnisEnv, TtsVoices } from "../config.ts";
+import { authenticate, type Caller, type People } from "../gateway/auth.ts";
 import { devLanguage } from "../gateway/devlanguage.ts";
 import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
+import type { Person } from "../gateway/participants.ts";
 import { Source } from "../gateway/source.ts";
 import { errorCode, type Log } from "../log.ts";
 import { recalledInPractice } from "../memory/index.ts";
@@ -43,6 +45,8 @@ const MAX_BODY_BYTES = 16 * 1024;
 export interface PracticeServerOptions {
   env: IgnisEnv;
   signingKey: string;
+  /** Who may act, read on every request and socket. */
+  people: People;
   sessions: PracticeSessions;
   asr: AsrAdapter;
   model: ModelPort;
@@ -51,7 +55,7 @@ export interface PracticeServerOptions {
   /** Null: the fake detector, for which every final transcript ends a turn. */
   voiceModels: VoiceModels | null;
   /** The request of the opening line: the scene, from the person's history (7.5). */
-  scene(identity: Identity, session_id: string): Promise<PracticeRequest>;
+  scene(identity: Identity, session_id: string, person: Person): Promise<PracticeRequest>;
   log: Log;
   practiceLog: PracticeLog;
   /** The slow path: the person's own sentences and what they recalled. Without it, neither. */
@@ -83,13 +87,14 @@ class Connection {
   private reported = false;
   private readonly options: PracticeServerOptions;
   readonly identity: Identity;
+  private readonly person: Person;
   private readonly sessionId: string;
   private readonly socket: Socket;
   private readonly prompted: Set<string>;
 
   constructor(
     options: PracticeServerOptions,
-    identity: Identity,
+    { identity, account }: Caller,
     sessionId: string,
     socket: Socket,
     prompted: Set<string>,
@@ -97,6 +102,7 @@ class Connection {
     this.prompted = prompted;
     this.options = options;
     this.identity = identity;
+    this.person = account;
     this.sessionId = sessionId;
     this.socket = socket;
   }
@@ -188,7 +194,7 @@ class Connection {
         mode: "practice",
         profile: "team",
         meeting_id: null,
-        participants: [{ user_id, display_name: user_id, on_ignis: true }],
+        participants: [{ user_id, display_name: this.person.display_name, on_ignis: true }],
       },
     });
   }
@@ -291,7 +297,10 @@ class Connection {
         await this.finish();
         return this.error("session_stopped", "the practice is over");
       }
-      [request] = await Promise.all([options.scene(this.identity, sessionId), source.open()]);
+      [request] = await Promise.all([
+        options.scene(this.identity, sessionId, this.person),
+        source.open(),
+      ]);
     } catch (error) {
       options.log("practice_start_failed", { session_id: sessionId, code: errorCode(error) });
       source.close();
@@ -379,7 +388,7 @@ class Connection {
 }
 
 interface SocketData {
-  identity: Identity;
+  caller: Caller;
   sessionId: string;
   connection?: Connection;
 }
@@ -410,17 +419,25 @@ export function createPracticeServer(options: PracticeServerOptions) {
   };
 
   /** The session, for its owner only: 404 outside the company, 403 for a colleague. */
-  async function find(request: Request, sessionId: string): Promise<Identity | number> {
-    const identity = bearer(request.headers.get("authorization") ?? undefined, signingKey);
-    if (!identity) return 401;
+  async function find(request: Request, sessionId: string): Promise<Caller | number> {
+    let caller: Caller | null;
+    try {
+      const header = request.headers.get("authorization");
+      caller = await authenticate(header, signingKey, options.people);
+    } catch (error) {
+      log("auth_unavailable", { code: errorCode(error) });
+      return 503;
+    }
+    if (!caller) return 401;
     const owner = await sessions.find(sessionId);
-    if (!owner || owner.company_id !== identity.company_id) return 404;
-    return owner.user_id === identity.user_id ? identity : 403;
+    if (!owner || owner.company_id !== caller.identity.company_id) return 404;
+    return owner.user_id === caller.identity.user_id ? caller : 403;
   }
 
   async function say(request: Request, sessionId: string): Promise<Response> {
-    const identity = await find(request, sessionId);
-    if (typeof identity === "number") return status(identity);
+    const caller = await find(request, sessionId);
+    if (typeof caller === "number") return status(caller);
+    const { identity } = caller;
     const raw = await request.text();
     if (raw.length > MAX_BODY_BYTES) return status(413);
     let body: unknown;
@@ -443,8 +460,8 @@ export function createPracticeServer(options: PracticeServerOptions) {
     if (url.pathname !== PRACTICE_STREAM_PATH || !request.headers.has("upgrade"))
       return status(404);
     const sessionId = url.searchParams.get("session") ?? "";
-    const identity = await find(request, sessionId);
-    if (typeof identity === "number") return status(identity);
+    const caller = await find(request, sessionId);
+    if (typeof caller === "number") return status(caller);
     await sessions.connected(sessionId);
     // A reconnect replaces its own socket, so it is never refused. No await up to the upgrade.
     if (full(sessionId)) {
@@ -452,7 +469,7 @@ export function createPracticeServer(options: PracticeServerOptions) {
       return status(503);
     }
     if (!live.has(sessionId)) opening.add(sessionId);
-    if (server.upgrade(request, { data: { identity, sessionId } })) return undefined;
+    if (server.upgrade(request, { data: { caller, sessionId } })) return undefined;
     opening.delete(sessionId);
     return status(400);
   }
@@ -503,11 +520,11 @@ export function createPracticeServer(options: PracticeServerOptions) {
           perMessageDeflate: false,
           maxPayloadLength: MAX_SOCKET_MESSAGE_BYTES,
           open(socket) {
-            const { identity, sessionId } = socket.data;
+            const { caller, sessionId } = socket.data;
             // One socket per session: a new one replaces the old one.
             live.get(sessionId)?.replace();
             const words = promptedIn(sessionId);
-            socket.data.connection = new Connection(options, identity, sessionId, socket, words);
+            socket.data.connection = new Connection(options, caller, sessionId, socket, words);
             live.set(sessionId, socket.data.connection);
             opening.delete(sessionId);
             log("socket_opened", { session_id: sessionId });

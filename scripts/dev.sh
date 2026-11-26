@@ -48,6 +48,10 @@ export REDIS_URL="redis://127.0.0.1:$IGNIS_VALKEY_PORT"
 # deepgram sends the audio to Deepgram and costs money; the default never does.
 export IGNIS_ASR_ENGINE="${IGNIS_ASR_ENGINE:-fake}"
 export IGNIS_TTS_ENGINE=fake
+# Sign-in links: no mail is sent. They are appended to this file, never to a log; reset.sh deletes
+# it with the rest.
+export IGNIS_DEV_MAIL_FILE="$state/mail.jsonl"
+export IGNIS_SIGN_IN_URL="http://127.0.0.1:$PORT/sign-in"
 SESSION_SIGNING_KEY="$(<"$state/signing-key")"
 export SESSION_SIGNING_KEY
 

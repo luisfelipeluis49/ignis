@@ -13,6 +13,12 @@ describe("session record", () => {
       createLog(() => {}),
       { company_id: "c", user_id: "u" },
       "s",
+      () => ({
+        user_id: "u",
+        display_name: "u",
+        native_language: "pt-BR",
+        learning_language: "en",
+      }),
     );
     record.begin("meeting");
     const card = (target_user_id: string | null) =>

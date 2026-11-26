@@ -416,17 +416,9 @@ describe("privacy", () => {
     expect((await post("/v1/sessions", `{"a": "${SENTINEL}`)).status).toBe(400);
     expect((await post("/v1/sessions", SENTINEL.repeat(2000))).status).toBe(413);
     expect((await post("/v1/sessions", SENTINEL.repeat(100_000))).status).toBe(413);
-    const created = (await (await post("/v1/sessions", "")).json()) as { stream_url: string };
-    const client = await Client.open(created.stream_url, ana);
-    await client.start();
-    client.send(SENTINEL);
-    await client.next("error");
-    // Frames whose packet is not Opus: the decoder library prints on its own.
-    client.socket.send(frame(0x01, SENTINEL));
-    client.socket.send(Buffer.from([1, 0, 0, 0, 2, 0xff, 0xff, 0xff]));
-    await client.settled();
-    client.socket.send(Buffer.from(SENTINEL.repeat(2000)));
-    expect(await client.closed).toBe(1009);
+    // No database, so nobody can be looked up: refused, and the failure is logged by code. What a
+    // signed-in person sends the running gateway is in identity.test.ts.
+    expect((await post("/v1/sessions", "")).status).toBe(503);
     const raw = connect(port, "127.0.0.1", () =>
       raw.write(`GET /${SENTINEL} HTTP/1.1\r\nHost: ${SENTINEL} x\r\nConnection: close\r\n\r\n`),
     );
@@ -438,8 +430,8 @@ describe("privacy", () => {
     const all = output + (await errors);
     expect(all).toContain('"stopped"');
     expect(all).not.toContain(SENTINEL);
-    expect(all).toContain('"bad_packet"');
-    expect(all).not.toContain("libopus");
+    expect(all).toContain('"auth_unavailable"');
+    expect(all).not.toContain(ana);
   });
 
   it("does not start outside dev with the fake recogniser, and says why without values", async () => {

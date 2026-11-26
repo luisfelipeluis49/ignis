@@ -1,0 +1,563 @@
+// Sign-in, who may do what, and what the logs hold (D-036, D-037, D-043), against a real Postgres
+// and Valkey. Same setup as company.test.ts. Skipped without DATABASE_URL, except in CI.
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  type Member,
+  type MemberCreateRequest,
+  type MembersPage,
+  validateCompanySettings,
+  validateMe,
+  validateMember,
+  validateMembersPage,
+} from "@ignis/contracts";
+import pg from "pg";
+import { FakeAsr } from "../src/asr/fake.ts";
+import { signToken } from "../src/auth.ts";
+import { storagePeople } from "../src/gateway/auth.ts";
+import { memoryRateLimiter, valkeyRateLimiter } from "../src/gateway/ratelimit.ts";
+import {
+  EXCHANGES_PER_IP,
+  EXCHANGES_PER_TOKEN,
+  LINKS_PER_EMAIL,
+  LINKS_PER_IP,
+} from "../src/gateway/signin.ts";
+import { createEmail, type Email } from "../src/integrations/email.ts";
+import { createLog } from "../src/log.ts";
+import { FakeModel } from "../src/models/fake.ts";
+import { MemoryPracticeSessions } from "../src/practice/registry.ts";
+import { createPracticeServer } from "../src/practice/server.ts";
+import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
+import { migrate } from "../src/storage/migrate.ts";
+import { createCompany } from "../src/storage/operator.ts";
+import { FakeTts } from "../src/tts/fake.ts";
+import type { Job, Publisher } from "../src/workers/queue.ts";
+import { slowPath } from "../src/workers/slowpath.ts";
+import { Client, eventually, frame, KEY, refused, startGateway } from "./helpers.ts";
+
+const adminUrl = process.env.DATABASE_URL;
+const redisUrl = process.env.REDIS_URL;
+const enabled = Boolean(adminUrl && redisUrl) || process.env.CI === "true";
+const suffix = newUuid().replaceAll("-", "").slice(-12);
+const database = `ignis_test_id_${suffix}`;
+const login = `ignis_test_id_app_${suffix}`;
+const PASSWORD = "ignis_test_only";
+const URL_OF_PAGE = "http://127.0.0.1:1/sign-in";
+
+function urlFor(db: string, user?: string): string {
+  const url = new URL(adminUrl as string);
+  url.pathname = `/${db}`;
+  if (user) {
+    url.username = user;
+    url.password = PASSWORD;
+  }
+  return url.toString();
+}
+
+async function query(url: string, sql: string) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
+const company = (name: string) =>
+  createCompany(urlFor(database), {
+    name,
+    plan: "team",
+    region: "sa-east-1",
+    admin: {
+      email: `boss@${name}.test`,
+      display_name: `Boss of ${name}`,
+      native_language: "pt-BR",
+      learning_language: "en",
+    },
+  });
+
+const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
+
+describe("the development sender", () => {
+  it("exists only in dev, with a file to write to", () => {
+    const file = { IGNIS_DEV_MAIL_FILE: "mail.jsonl" };
+    expect(createEmail({ IGNIS_ENV: "dev", ...file })).not.toBeNull();
+    expect(createEmail({ IGNIS_ENV: "staging", ...file })).toBeNull();
+    expect(createEmail({ IGNIS_ENV: "prod", ...file })).toBeNull();
+    expect(createEmail({ IGNIS_ENV: "dev" })).toBeNull();
+  });
+});
+
+describe.skipIf(!enabled)("identity and administration", () => {
+  let storage: Storage;
+  let boss: Scope;
+  let other: Scope;
+  const mail: Email[] = [];
+  const jobs: Job[] = [];
+  const queue: Publisher = {
+    publish: async (job) => void jobs.push(job),
+    subscribe: async () => {},
+    close: async () => {},
+  };
+
+  const start = async (email: boolean = true) => {
+    const gateway = await startGateway("dev", undefined, {
+      people: storagePeople(storage),
+      slow: { storage, queue },
+      signIn: {
+        email: email ? { send: async (message) => void mail.push(message) } : null,
+        url: URL_OF_PAGE,
+        limiter: memoryRateLimiter(),
+      },
+    });
+    const call = async <T = unknown>(
+      method: string,
+      path: string,
+      auth: string | null,
+      body?: unknown,
+      ip?: string,
+    ) => {
+      const response = await fetch(`${gateway.base}${path}`, {
+        method,
+        headers: {
+          ...(auth ? { authorization: `Bearer ${auth}` } : {}),
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...(ip ? { "x-forwarded-for": ip } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const text = await response.text();
+      const type = response.headers.get("content-type") ?? "";
+      return {
+        status: response.status,
+        headers: response.headers,
+        body: (type.startsWith("application/json") ? JSON.parse(text) : text) as T,
+      };
+    };
+    return { ...gateway, call };
+  };
+
+  let gateway: Awaited<ReturnType<typeof start>>;
+  let admin: string;
+
+  const add = async (name: string, change: Partial<MemberCreateRequest> = {}) => {
+    const reply = await gateway.call<Member>("POST", "/v1/company/members", admin, {
+      email: `${name}@acme.test`,
+      display_name: name,
+      role: "member",
+      native_language: "pt-BR",
+      learning_language: "en",
+      ...change,
+    });
+    expect(reply.status).toBe(201);
+    expect(validateMember(reply.body)).toBe(true);
+    const scope = { company_id: boss.company_id, user_id: reply.body.user_id };
+    return { scope, token: tokenFor(scope), email: reply.body.email };
+  };
+
+  const deactivate = (user_id: string) =>
+    gateway.call("PATCH", `/v1/company/members/${user_id}`, admin, { status: "deactivated" });
+
+  /** The mail sent to an address by one request. */
+  async function link(email: string, ip = newUuid()): Promise<string> {
+    const before = mail.length;
+    const reply = await gateway.call("POST", "/v1/auth/magic-link", null, { email }, ip);
+    expect(reply.status).toBe(202);
+    await eventually(() => expect(mail.length).toBe(before + 1));
+    return codeIn(mail[before] as Email);
+  }
+
+  const exchange = (token: string, ip = newUuid()) =>
+    gateway.call<{ token: string; expires_at: string }>(
+      "POST",
+      "/v1/auth/magic-link/exchange",
+      null,
+      { token },
+      ip,
+    );
+
+  beforeAll(async () => {
+    await query(adminUrl as string, `CREATE DATABASE ${database}`);
+    await migrate(urlFor(database));
+    await query(
+      urlFor(database),
+      `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
+    );
+    storage = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 30 });
+    boss = await company("acme");
+    other = await company("other");
+    gateway = await start();
+    admin = tokenFor(boss);
+  }, 30_000);
+
+  afterAll(async () => {
+    await gateway?.close();
+    await storage?.close();
+    await query(adminUrl as string, `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+    await query(adminUrl as string, `DROP ROLE IF EXISTS ${login}`);
+  });
+
+  it("signs in by a link that works once, and tells nothing about unknown addresses", async () => {
+    const ana = await add("ana");
+    const known = await gateway.call("POST", "/v1/auth/magic-link", null, { email: ana.email });
+    await eventually(() => expect(mail.length).toBe(1));
+    const unknown = await gateway.call("POST", "/v1/auth/magic-link", null, {
+      email: "nobody@acme.test",
+    });
+    await Bun.sleep(100);
+    expect(mail.length).toBe(1);
+    const seen = ({ status, body, headers }: typeof known) => ({
+      status,
+      body,
+      headers: [...headers].filter(([name]) => name !== "date"),
+    });
+    expect(seen(unknown)).toEqual(seen(known));
+    expect(known.status).toBe(202);
+    expect(known.body).toEqual({});
+
+    const sent = mail[0] as Email;
+    const code = codeIn(sent);
+    expect(Buffer.from(code, "base64url").length).toBe(32);
+    expect(sent.to).toBe(ana.email);
+    expect(sent.text).toContain(`${URL_OF_PAGE}#token=${code}\n`);
+    expect(sent.text).toContain(`\n${code}\n`);
+
+    const signed = await exchange(code);
+    expect(signed.status).toBe(200);
+    const hours = (Date.parse(signed.body.expires_at) - Date.now()) / 3600_000;
+    expect(hours).toBeGreaterThan(11.9);
+    expect(hours).toBeLessThanOrEqual(12);
+    expect((await exchange(code)).status).toBe(401);
+    expect((await exchange("not-a-token")).status).toBe(401);
+
+    const me = await gateway.call("GET", "/v1/me", signed.body.token);
+    expect(me.status).toBe(200);
+    expect(validateMe(me.body)).toBe(true);
+
+    const all = gateway.logs.join("");
+    for (const secret of [code, signed.body.token, ana.email, "nobody@acme.test", URL_OF_PAGE])
+      expect(all).not.toContain(secret);
+  });
+
+  it("serves a page that exchanges only on a click", async () => {
+    const page = await gateway.call<string>("GET", "/sign-in", null);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'sha256-");
+    expect(page.body).toContain('button.addEventListener("click"');
+  });
+
+  it("limits both sign-in requests per address, per token and per caller", async () => {
+    const ask = (email: string, ip: string) =>
+      gateway.call("POST", "/v1/auth/magic-link", null, { email }, ip);
+    for (let i = 0; i < LINKS_PER_EMAIL; i++)
+      expect((await ask("one@limit.test", newUuid())).status).toBe(202);
+    expect((await ask("ONE@limit.test", newUuid())).status).toBe(429);
+    for (let i = 0; i < LINKS_PER_IP; i++)
+      expect((await ask(`${i}@limit.test`, "10.0.0.1")).status).toBe(202);
+    expect((await ask("last@limit.test", "10.0.0.1")).status).toBe(429);
+    // The nearest proxy's value counts, not what a caller puts before it.
+    expect((await ask("last@limit.test", "1.2.3.4, 10.0.0.1")).status).toBe(429);
+
+    for (let i = 0; i < EXCHANGES_PER_TOKEN; i++)
+      expect((await exchange("guess")).status).toBe(401);
+    expect((await exchange("guess")).status).toBe(429);
+    for (let i = 0; i < EXCHANGES_PER_IP; i++)
+      expect((await exchange(newUuid(), "10.0.0.2")).status).toBe(401);
+    expect((await exchange(newUuid(), "10.0.0.2")).status).toBe(429);
+  });
+
+  it("counts in Valkey too", async () => {
+    const limiter = valkeyRateLimiter(
+      redisUrl as string,
+      createLog(() => {}),
+      `t-${suffix}`,
+    );
+    expect(await limiter.take("k", 2)).toBe(true);
+    expect(await limiter.take("k", 2)).toBe(true);
+    expect(await limiter.take("k", 2)).toBe(false);
+    await limiter.close();
+  });
+
+  it("answers 503 without a sender, for any address", async () => {
+    const quiet = await start(false);
+    for (const email of ["boss@acme.test", "nobody@acme.test"])
+      expect((await quiet.call("POST", "/v1/auth/magic-link", null, { email })).status).toBe(503);
+    await quiet.close();
+  });
+
+  it("keeps admin routes to admins, whatever the token claims, and to their company", async () => {
+    const mel = await add("mel");
+    // A token that claims admin changes nothing: the role is the account's.
+    const forged = signToken({ ...mel.scope, role: "admin" }, KEY);
+    const settings = (await gateway.call("GET", "/v1/company/settings", admin)).body;
+    expect(validateCompanySettings(settings)).toBe(true);
+    for (const [method, path, body] of [
+      ["GET", "/v1/company/members"],
+      ["POST", "/v1/company/members", {}],
+      ["PATCH", `/v1/company/members/${boss.user_id}`, { role: "member" }],
+      ["GET", "/v1/company/settings"],
+      ["PUT", "/v1/company/settings", settings],
+    ] as const) {
+      expect((await gateway.call(method, path, forged, body)).status).toBe(403);
+      expect((await gateway.call(method, path, null, body)).status).toBe(401);
+    }
+
+    const list = await gateway.call<MembersPage>("GET", "/v1/company/members", admin);
+    expect(validateMembersPage(list.body)).toBe(true);
+    expect(list.body.items.map((m) => m.user_id)).toContain(mel.scope.user_id);
+    expect(list.body.items.map((m) => m.user_id)).not.toContain(other.user_id);
+
+    const theirs = `/v1/company/members/${mel.scope.user_id}`;
+    const outsider = tokenFor(other);
+    expect((await gateway.call("PATCH", theirs, outsider, { role: "admin" })).status).toBe(404);
+    // A token of one company for a person of another is nobody's.
+    const crossed = tokenFor({ company_id: other.company_id, user_id: boss.user_id });
+    expect((await gateway.call("GET", "/v1/me", crossed)).status).toBe(401);
+
+    const last = await gateway.call("PATCH", `/v1/company/members/${boss.user_id}`, admin, {
+      role: "member",
+    });
+    expect(last.status).toBe(409);
+    expect(last.body).toMatchObject({ code: "last_admin" });
+    const taken = await gateway.call("POST", "/v1/company/members", admin, {
+      email: "boss@other.test",
+      display_name: "x",
+      role: "member",
+      native_language: "en",
+      learning_language: "pt-BR",
+    });
+    expect(taken.status).toBe(409);
+    expect(taken.body).toMatchObject({ code: "email_taken" });
+    expect((await gateway.call("PUT", "/v1/company/settings", admin, {})).status).toBe(422);
+  });
+
+  it("refuses a deactivated person everywhere, and closes what they had open", async () => {
+    const dan = await add("dan");
+    const code = await link(dan.email);
+    const session = await gateway.createSession(dan.token);
+    const client = await Client.open(session.stream_url, dan.token);
+    await client.start();
+    const second = await gateway.createSession(dan.token);
+
+    expect((await deactivate(dan.scope.user_id)).status).toBe(200);
+    expect(await client.closed).toBe(1000);
+    expect((await gateway.call("GET", "/v1/me", dan.token)).status).toBe(401);
+    expect((await gateway.call("GET", "/v1/me/words", dan.token)).status).toBe(401);
+    expect((await gateway.post("/v1/sessions", dan.token)).status).toBe(401);
+    expect(await refused(second.stream_url, dan.token)).toBe(401);
+    expect((await exchange(code)).status).toBe(401);
+    const before = mail.length;
+    await gateway.call("POST", "/v1/auth/magic-link", null, { email: dan.email });
+    await Bun.sleep(100);
+    expect(mail.length).toBe(before);
+
+    const practice = createPracticeServer({
+      env: "dev",
+      signingKey: KEY,
+      people: storagePeople(storage),
+      sessions: new MemoryPracticeSessions(),
+      asr: new FakeAsr(),
+      model: new FakeModel(),
+      tts: new FakeTts(createLog(() => {})),
+      voices: {},
+      voiceModels: null,
+      scene: async () => {
+        throw new Error("not reached");
+      },
+      log: createLog(() => {}),
+      practiceLog: () => {},
+    });
+    const port = practice.listen("127.0.0.1", 0);
+    const stream = `ws://127.0.0.1:${port}/v1/practice/stream?session=x`;
+    expect(await refused(stream, dan.token)).toBe(401);
+    await practice.close();
+  });
+
+  it("closes the sockets of a person deactivated by another task", async () => {
+    const eva = await add("eva");
+    const session = await gateway.createSession(eva.token);
+    const client = await Client.open(session.stream_url, eva.token);
+    await storage.forCompany(boss).updateMember(eva.scope.user_id, { status: "deactivated" });
+    await gateway.recheck();
+    expect(await client.closed).toBe(1000);
+  });
+
+  it("uses the person's name and languages, and their changes", async () => {
+    const kim = await add("kim", { native_language: "en", learning_language: "pt-BR" });
+    const patched = await gateway.call("PATCH", "/v1/me", kim.token, { display_name: "Kim K" });
+    expect(patched.body).toMatchObject({ display_name: "Kim K", native_language: "en" });
+    expect((await gateway.call("PATCH", "/v1/me", kim.token, { role: "admin" })).status).toBe(422);
+
+    const digest = await gateway.call<{ encouragement: string }>("GET", "/v1/me/digest", kim.token);
+    const theirs = await gateway.call<{ encouragement: string }>("GET", "/v1/me/digest", admin);
+    expect(digest.body.encouragement).not.toBe(theirs.body.encouragement);
+
+    const session = await gateway.createSession(kim.token);
+    const client = await Client.open(session.stream_url, kim.token);
+    const state = await client.start();
+    expect(state.payload.participants[0]?.display_name).toBe("Kim K");
+    jobs.length = 0;
+    await gateway.post(`/v1/sessions/${session.session_id}/stop`, kim.token);
+    await eventually(() => expect(jobs.at(-1)?.type).toBe("stopped"));
+    expect(jobs.at(-1)).toMatchObject({ native_language: "en", learning_language: "pt-BR" });
+  });
+
+  it("has the workers honour the company's settings", async () => {
+    const lia = await add("lia");
+    let asked = 0;
+    const handle = slowPath({
+      storage,
+      model: {
+        report: async () => {
+          asked++;
+          return null;
+        },
+      },
+      log: createLog(() => {}),
+    });
+    const said = (n: number) => ({
+      segment_id: newUuid(),
+      text: `I finish the slides yesterday ${n}.`,
+      language: "en" as const,
+    });
+    const stopped = (): Job => ({
+      type: "stopped",
+      scope: lia.scope,
+      session_id: newUuid(),
+      mode: "meeting",
+      learning_language: "en",
+      native_language: "pt-BR",
+      proposals: [],
+      heard: [],
+      sentences: [1, 2, 3].map((n) => ({ ...said(n), words: [] })),
+      words_needed: [],
+    });
+    const settings = {
+      reports_enabled: true,
+      notice_required: false,
+      retention_days: 30,
+      listener_help_enabled: false,
+      listener_help_hours_cap: null,
+    };
+    const save = (change: Partial<typeof settings>) =>
+      gateway.call("PUT", "/v1/company/settings", admin, { ...settings, ...change });
+
+    expect((await save({ reports_enabled: false, retention_days: 0 })).status).toBe(200);
+    await handle(stopped(), async () => {});
+    expect(asked).toBe(0);
+    const sentence = {
+      ...said(1),
+      source: "mic" as const,
+      user_id: lia.scope.user_id,
+      started_at: Date.now(),
+      ended_at: Date.now(),
+      asr_confidence: null,
+      mode: "meeting" as const,
+    };
+    const session_id = newUuid();
+    await handle({ type: "sentence", scope: lia.scope, session_id, sentence }, async () => {});
+    expect(await storage.forUser(lia.scope).sentences(session_id)).toEqual([]);
+
+    expect((await save({})).status).toBe(200);
+    await handle(stopped(), async () => {});
+    expect(asked).toBe(1);
+  });
+
+  // The real entry point and everything it writes, native code included: sign-in, then what a
+  // signed-in person can send.
+  it("logs no address, link, token or user text from the running gateway", async () => {
+    const SENTINEL = "zebrasentinel";
+    const dir = mkdtempSync(join(tmpdir(), "ignis-mail-"));
+    const file = join(dir, "mail.jsonl");
+    const child = Bun.spawn(
+      [process.execPath, "--no-env-file", "--no-install", "src/gateway/main.ts"],
+      {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: {
+          PATH: process.env.PATH ?? "",
+          IGNIS_ENV: "dev",
+          HOST: "127.0.0.1",
+          PORT: "0",
+          DATABASE_URL: urlFor(database, login),
+          REDIS_URL: redisUrl as string,
+          SESSION_SIGNING_KEY: KEY,
+          IGNIS_DEV_MAIL_FILE: file,
+          IGNIS_SIGN_IN_URL: URL_OF_PAGE,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    try {
+      const errors = new Response(child.stderr).text();
+      const reader = child.stdout.getReader();
+      let output = "";
+      const readUntil = async (found: () => boolean) => {
+        while (!found()) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          output += new TextDecoder().decode(value);
+        }
+      };
+      await readUntil(() => /"listening".*\n/.test(output));
+      const base = `http://127.0.0.1:${/"port":(\d+)/.exec(output)?.[1]}`;
+      const post = (path: string, body: string, auth?: string) =>
+        fetch(`${base}${path}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            // Its own count in the shared Valkey.
+            "x-forwarded-for": suffix,
+            ...(auth ? { authorization: `Bearer ${auth}` } : {}),
+          },
+          body,
+        });
+      const pat = await add(`pat${suffix}`);
+      expect((await post("/v1/auth/magic-link", `{"email":"${SENTINEL}`)).status).toBe(400);
+      const asked = await post("/v1/auth/magic-link", JSON.stringify({ email: pat.email }));
+      expect(asked.status).toBe(202);
+      let sent: Email | undefined;
+      await eventually(() => {
+        sent = JSON.parse(readFileSync(file, "utf8")) as Email;
+      });
+      const code = codeIn(sent as Email);
+      const signed = await post("/v1/auth/magic-link/exchange", JSON.stringify({ token: code }));
+      const { token } = (await signed.json()) as { token: string };
+      expect((await fetch(`${base}/sign-in?token=${code}`)).status).toBe(200);
+
+      const created = (await (await post("/v1/sessions", "", token)).json()) as {
+        stream_url: string;
+      };
+      const client = await Client.open(created.stream_url, token);
+      await client.start();
+      client.send(SENTINEL);
+      await client.next("error");
+      // Frames whose packet is not Opus: the decoder library prints on its own.
+      client.socket.send(frame(0x01, SENTINEL));
+      client.socket.send(Buffer.from([1, 0, 0, 0, 2, 0xff, 0xff, 0xff]));
+      await client.settled();
+      client.socket.send(Buffer.from(SENTINEL.repeat(2000)));
+      expect(await client.closed).toBe(1009);
+
+      child.kill("SIGTERM");
+      await readUntil(() => false);
+      expect(await child.exited).toBe(0);
+      const all = output + (await errors);
+      expect(all).toContain('"stopped"');
+      expect(all).toContain('"bad_packet"');
+      expect(all).not.toContain("libopus");
+      for (const secret of [SENTINEL, code, token, pat.email, URL_OF_PAGE])
+        expect(all).not.toContain(secret);
+    } finally {
+      child.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

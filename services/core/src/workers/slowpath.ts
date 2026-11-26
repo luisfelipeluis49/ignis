@@ -40,6 +40,7 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
       (r) => r.session_id === session_id,
     )?.report_id;
     if (!report_id) {
+      const { reports_enabled } = await storage.forCompany(scope).settings();
       const body = await generateReport(
         {
           session_id,
@@ -48,8 +49,7 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
           sentences: job.sentences,
           words_needed: job.words_needed,
         },
-        // No company settings until M6: reports are on.
-        { model, enabled: true, log },
+        { model, enabled: reports_enabled, log },
       );
       if (!body) return;
       report_id = (await repository.saveReport(session_id, body)).report_id;

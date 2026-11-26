@@ -18,7 +18,7 @@ import { MemoryPracticeSessions } from "../src/practice/registry.ts";
 import { buildScene } from "../src/practice/scene.ts";
 import { createPracticeServer } from "../src/practice/server.ts";
 import { FakeTts } from "../src/tts/fake.ts";
-import { ANA, Client, eventually, KEY, refused, startGateway, token } from "./helpers.ts";
+import { ANA, Client, eventually, KEY, people, refused, startGateway, token } from "./helpers.ts";
 
 const quiet = createLog(() => {});
 const practiceQuiet = createPracticeLog(() => {});
@@ -188,6 +188,7 @@ describe("how a practice ends", () => {
     const time = fakeClock();
     const sessions = new MemoryPracticeSessions();
     const server = createPracticeServer({
+      people,
       env: "dev",
       signingKey: KEY,
       sessions,

@@ -1,6 +1,7 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
 import { createAsrAdapter } from "../asr/index.ts";
 import { ConfigError, loadGatewayConfig, loadModelConfig, loadTtsConfig } from "../config.ts";
+import { createEmail } from "../integrations/email.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
 import { createLog, errorCode } from "../log.ts";
 import { createModel } from "../models/index.ts";
@@ -11,6 +12,8 @@ import { connectDependencies } from "../storage/ready.ts";
 import { AskedWordAudio } from "../tts/cache.ts";
 import { createTts } from "../tts/index.ts";
 import { createPublisher } from "../workers/queue.ts";
+import { storagePeople } from "./auth.ts";
+import { valkeyRateLimiter } from "./ratelimit.ts";
 import { createGateway } from "./server.ts";
 
 const log = createLog();
@@ -41,8 +44,14 @@ function config() {
     const practiceUrl = process.env.IGNIS_PRACTICE_URL || undefined;
     if (practiceUrl && !/^wss?:\/\/[A-Za-z0-9.:[\]-]+$/.test(practiceUrl))
       throw new ConfigError("IGNIS_PRACTICE_URL must be ws://host[:port] or wss://host[:port]");
+    // IGNIS_SIGN_IN_URL: this gateway's /sign-in as people reach it, for the emailed link. Never
+    // taken from a request. Without a sender (createEmail) sign-in answers 503.
+    const url = process.env.IGNIS_SIGN_IN_URL || `http://127.0.0.1:${loaded.port}/sign-in`;
+    if (!/^https?:\/\/[A-Za-z0-9.:[\]-]+\/sign-in$/.test(url))
+      throw new ConfigError("IGNIS_SIGN_IN_URL must be http(s)://host[:port]/sign-in");
+    const signIn = { url, email: createEmail(process.env) };
     const recognisers = { asr, systemAsr };
-    return { ...loaded, recognisers, model, decision, retentionDays, speech, practiceUrl };
+    return { ...loaded, recognisers, model, decision, retentionDays, speech, practiceUrl, signIn };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -62,9 +71,13 @@ const storage = openStorage({
 const queue = createPublisher(redisUrl, log);
 const practiceSessions = valkeyPracticeSessions(redisUrl, log);
 
+const limiter = valkeyRateLimiter(redisUrl, log);
+
 const gateway = createGateway({
   env,
   signingKey,
+  people: storagePeople(storage),
+  signIn: { ...cards.signIn, limiter },
   dependencies,
   ...recognisers,
   limits,
@@ -85,6 +98,7 @@ onShutdown(async () => {
   await gateway.close();
   await queue.close();
   await practiceSessions.close();
+  await limiter.close();
   await storage.close();
   await dependencies.close();
   log("stopped", { service: "gateway" });

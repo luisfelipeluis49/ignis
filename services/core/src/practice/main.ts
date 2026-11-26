@@ -4,7 +4,7 @@
 // fetch-models.ts; without them only dev starts, with the fake turn detector.
 import { createAsrAdapter } from "../asr/index.ts";
 import { ConfigError, loadGatewayConfig, loadTtsConfig } from "../config.ts";
-import { DEV_LANGUAGES } from "../gateway/participants.ts";
+import { storagePeople } from "../gateway/auth.ts";
 import { createLog, errorCode } from "../log.ts";
 import { createModel } from "../models/index.ts";
 import { loadPracticeModelConfig } from "../models/practice-config.ts";
@@ -74,14 +74,15 @@ const server = createPracticeServer({
   queue,
   env,
   signingKey,
+  people: storagePeople(storage),
   sessions,
   asr: config.recogniser,
   model: config.model,
   tts: createTts(speech, log),
   voices: speech.voices,
   voiceModels,
-  async scene(identity, session_id) {
-    const session = { session_id, ...DEV_LANGUAGES };
+  async scene(identity, session_id, { native_language, learning_language }) {
+    const session = { session_id, native_language, learning_language };
     try {
       return await startScene(storage.forUser(identity), session);
     } catch (error) {

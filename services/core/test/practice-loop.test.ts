@@ -39,7 +39,17 @@ import {
 } from "../src/practice/voice.ts";
 import { AskedWordAudio } from "../src/tts/cache.ts";
 import { FakeTts } from "../src/tts/fake.ts";
-import { ANA, Client, eventually, KEY, refused, START, startGateway, token } from "./helpers.ts";
+import {
+  ANA,
+  Client,
+  eventually,
+  KEY,
+  people,
+  refused,
+  START,
+  startGateway,
+  token,
+} from "./helpers.ts";
 
 const VOICES = { en: "fake", "pt-BR": "fake" };
 const quiet = createLog(() => {});
@@ -436,6 +446,7 @@ describe("practice service", () => {
     const sessions = new MemoryPracticeSessions();
     const logs: string[] = [];
     const server = createPracticeServer({
+      people,
       env: "dev",
       signingKey: KEY,
       sessions,

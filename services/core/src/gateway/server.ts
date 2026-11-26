@@ -8,7 +8,6 @@ import {
   validatePracticeStartRequest,
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
-import { bearer, type Identity } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
 import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
 import { errorCode, type Log } from "../log.ts";
@@ -17,6 +16,8 @@ import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
+import { authenticate, type Caller, type People } from "./auth.ts";
+import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
@@ -29,6 +30,7 @@ import {
   type SessionLimits,
   Sessions,
 } from "./sessions.ts";
+import { type SignInOptions, signInPage, signInRoutes } from "./signin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** Bun's own limit answers without our error body, so it is only the backstop. */
@@ -40,6 +42,10 @@ const HTTP_IDLE_SECONDS = 72;
 export interface GatewayOptions {
   env: IgnisEnv;
   signingKey: string;
+  /** Who may act, read on every request and socket. */
+  people: People;
+  /** Magic-link sign-in; it needs `slow`. Without it there is none. */
+  signIn?: SignInOptions;
   dependencies: Pick<Dependencies, "check">;
   asr: AsrAdapter;
   /** The recogniser of system audio, when it differs (speakers told apart). */
@@ -137,8 +143,10 @@ async function readBody(request: Request): Promise<{ body: unknown } | { status:
   }
 }
 
+const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
+
 interface Route {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PATCH" | "PUT";
   /** The pattern is what gets logged, never the path a client sent. */
   pattern: string;
   handle(
@@ -146,6 +154,7 @@ interface Route {
     id: string,
     body: unknown,
     query: URLSearchParams,
+    ip: string,
   ): Response | Promise<Response>;
 }
 
@@ -189,8 +198,29 @@ export function createGateway(options: GatewayOptions) {
     .subscribe((notification) => sessions.notify(notification))
     .catch((error) => log("notify_failed", { code: errorCode(error) }));
 
-  const identify = (request: Request) =>
-    bearer(request.headers.get("authorization") ?? undefined, signingKey);
+  const { people } = options;
+  /** The caller, or the status that refuses them. */
+  async function identify(request: Request): Promise<Caller | 401 | 503> {
+    try {
+      const header = request.headers.get("authorization");
+      return (await authenticate(header, signingKey, people)) ?? 401;
+    } catch (error) {
+      log("auth_unavailable", { code: errorCode(error) });
+      return 503;
+    }
+  }
+
+  /** Ends what a person who was deactivated elsewhere still has open. */
+  async function recheck(): Promise<void> {
+    for (const who of sessions.connected()) {
+      try {
+        const account = await people({ ...who, role: "member" });
+        if (account?.status !== "active") sessions.revoke(who.company_id, who.user_id);
+      } catch (error) {
+        log("auth_unavailable", { code: errorCode(error) });
+      }
+    }
+  }
 
   // 13.5 defines no body for health, ready, stop or say: none is invented.
   const routes: Route[] = [
@@ -211,14 +241,15 @@ export function createGateway(options: GatewayOptions) {
     {
       method: "POST",
       pattern: "/v1/sessions",
-      handle: (request, _id, body) => {
-        const identity = identify(request);
-        if (!identity) return fail(401);
+      handle: async (request, _id, body) => {
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const { identity } = caller;
         // The body is empty: mode and profile come in session.start.
         if (body !== undefined && JSON.stringify(body) !== "{}") return fail(422);
         const host = request.headers.get("host") ?? "";
         if (!HOST_HEADER.test(host)) return fail(400);
-        const session = sessions.create(identity);
+        const session = sessions.create(identity, caller.account);
         if (!session) return fail(429);
         log("session_created", {
           session_id: session.id,
@@ -235,8 +266,9 @@ export function createGateway(options: GatewayOptions) {
       method: "POST",
       pattern: "/v1/sessions/:id/stop",
       handle: async (request, id) => {
-        const identity = identify(request);
-        if (!identity) return fail(401);
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const { identity } = caller;
         const session = sessions.find(id, identity);
         // A practice is not a session of this process: the practice service is told.
         if (session === 404 && options.practice) {
@@ -261,8 +293,9 @@ export function createGateway(options: GatewayOptions) {
       method: "POST",
       pattern: "/v1/me/practice",
       handle: async (request, _id, body) => {
-        const identity = identify(request);
-        if (!identity) return fail(401);
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const { identity } = caller;
         if (body !== undefined && !validatePracticeStartRequest(body)) return fail(422);
         const host = request.headers.get("host") ?? "";
         if (!HOST_HEADER.test(host)) return fail(400);
@@ -287,9 +320,10 @@ export function createGateway(options: GatewayOptions) {
     routes.push({
       method: "POST",
       pattern: "/v1/dev/sessions/:id/say",
-      handle: (request, id, body) => {
-        const identity = identify(request);
-        if (!identity) return fail(401);
+      handle: async (request, id, body) => {
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const { identity } = caller;
         const session = sessions.find(id, identity);
         if (typeof session === "number") return fail(session);
         if (!validateDevSayRequest(body)) return fail(422);
@@ -306,39 +340,80 @@ export function createGateway(options: GatewayOptions) {
     });
   }
 
-  if (slow) {
-    const me = meRoutes(slow.storage, options.pageSize);
-    type Handler = (typeof me)[keyof typeof me];
-    const reply = async (
-      request: Request,
-      run: (identity: Identity) => ReturnType<Handler>,
-    ): Promise<Response> => {
-      const identity = identify(request);
-      if (!identity) return fail(401);
-      const result = await run(identity);
-      return typeof result === "number" ? fail(result) : Response.json(result);
-    };
+  const signIn =
+    slow && options.signIn
+      ? signInRoutes(slow.storage.signIn, signingKey, options.signIn, log)
+      : null;
+  if (signIn) {
+    const refuseSignIn = (status: number) =>
+      status === 429 ? Response.json(RATE_LIMITED, { status }) : fail(status);
     routes.push(
       {
-        method: "GET",
-        pattern: "/v1/me/words",
-        handle: (request, _id, _body, query) => reply(request, (who) => me.words(who, query)),
+        method: "POST",
+        pattern: "/v1/auth/magic-link",
+        handle: async (_request, _id, body, _query, ip) => {
+          const status = await signIn.request(body, ip);
+          return status === 202 ? Response.json({}, { status }) : refuseSignIn(status);
+        },
       },
       {
-        method: "GET",
-        pattern: "/v1/me/reports",
-        handle: (request, _id, _body, query) => reply(request, (who) => me.reports(who, query)),
+        method: "POST",
+        pattern: "/v1/auth/magic-link/exchange",
+        handle: async (_request, _id, body, _query, ip) => {
+          const result = await signIn.exchange(body, ip);
+          if (typeof result === "number") return refuseSignIn(result);
+          return Response.json(result, { headers: { "cache-control": "no-store" } });
+        },
       },
-      {
-        method: "GET",
-        pattern: "/v1/me/reports/:id",
-        handle: (request, id) => reply(request, (who) => me.report(who, id)),
+      // Outside /v1: a page, not part of the API.
+      { method: "GET", pattern: "/sign-in", handle: () => signInPage() },
+    );
+  }
+
+  if (slow) {
+    const me = meRoutes(slow.storage, options.pageSize);
+    const company = companyRoutes(slow.storage, {
+      deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
+    });
+    /** A route of a signed-in person. */
+    const route = (
+      method: Route["method"],
+      pattern: string,
+      run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
+    ): Route => ({
+      method,
+      pattern,
+      handle: async (request, id, body, query) => {
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const reply = await run(caller, id, body, query);
+        if ("body" in reply) return Response.json(reply.body, { status: reply.status ?? 200 });
+        const { status, code, message } = reply;
+        return code && message ? Response.json({ code, message }, { status }) : fail(status);
       },
-      {
-        method: "GET",
-        pattern: "/v1/me/digest",
-        handle: (request, _id, _body, query) => reply(request, (who) => me.digest(who, query)),
-      },
+    });
+    const mine = async (result: Promise<object | number>): Promise<Reply> => {
+      const found = await result;
+      return typeof found === "number" ? { status: found } : { body: found };
+    };
+    routes.push(
+      route("GET", "/v1/me", (who) => company.me(who)),
+      route("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
+      route("GET", "/v1/me/words", (who, _id, _body, query) => mine(me.words(who.identity, query))),
+      route("GET", "/v1/me/reports", (who, _id, _body, query) =>
+        mine(me.reports(who.identity, query)),
+      ),
+      route("GET", "/v1/me/reports/:id", (who, id) => mine(me.report(who.identity, id))),
+      route("GET", "/v1/me/digest", (who, _id, _body, query) =>
+        mine(me.digest(who.identity, query, who.account.native_language)),
+      ),
+      route("GET", "/v1/company/members", (who, _id, _body, query) => company.members(who, query)),
+      route("POST", "/v1/company/members", (who, _id, body) => company.addMember(who, body)),
+      route("PATCH", "/v1/company/members/:id", (who, id, body) =>
+        company.updateMember(who, id, body),
+      ),
+      route("GET", "/v1/company/settings", (who) => company.settings(who)),
+      route("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
     );
   }
 
@@ -346,6 +421,7 @@ export function createGateway(options: GatewayOptions) {
     request: Request,
     path: string,
     query: URLSearchParams,
+    ip: string,
   ): Promise<Response> {
     const started = performance.now();
     const found = match(routes, request.method, path);
@@ -354,7 +430,9 @@ export function createGateway(options: GatewayOptions) {
     try {
       if (!found) response = fail(404);
       else {
-        const read = request.method === "POST" ? await readBody(request) : { body: undefined };
+        const read = ["POST", "PATCH", "PUT"].includes(request.method)
+          ? await readBody(request)
+          : { body: undefined };
         if ("status" in read) {
           log("http_error", {
             status: read.status,
@@ -364,7 +442,7 @@ export function createGateway(options: GatewayOptions) {
           response = fail(read.status);
         } else {
           const id = safeDecode(found.id);
-          response = await found.route.handle(request, id, read.body, query);
+          response = await found.route.handle(request, id, read.body, query, ip);
         }
       }
     } catch (error) {
@@ -390,15 +468,21 @@ export function createGateway(options: GatewayOptions) {
       development: false,
       idleTimeout: HTTP_IDLE_SECONDS,
       maxRequestBodySize: HARD_BODY_BYTES,
-      fetch(request, server) {
+      async fetch(request, server) {
         const { path, query } = target(request.url);
-        if (!request.headers.has("upgrade")) return respond(request, path, query);
+        if (!request.headers.has("upgrade")) {
+          // Behind the load balancer the last address of the list is the one it saw.
+          const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+          const ip = forwarded || server.requestIP(request)?.address || "unknown";
+          return respond(request, path, query, ip);
+        }
         if (path !== "/v1/stream") return refuse(404);
-        const identity = identify(request);
-        if (!identity) return refuse(401);
-        const session = sessions.find(query.get("session") ?? "", identity);
+        const caller = await identify(request);
+        if (typeof caller === "number") return refuse(caller);
+        const session = sessions.find(query.get("session") ?? "", caller.identity);
         if (typeof session === "number") return refuse(session);
         if (session.stoppedAt !== null) return refuse(409);
+        session.person = caller.account;
         return server.upgrade(request, { data: { session } }) ? undefined : refuse(400);
       },
       // Bun's default would print the error, with its message and source lines.
@@ -430,10 +514,16 @@ export function createGateway(options: GatewayOptions) {
   return {
     sessions,
     subscribed,
+    recheck,
+    /** Resolves once the sign-in links asked for so far are sent. */
+    signInSettled: () => signIn?.settled() ?? Promise.resolve(),
     /** Returns the port, which differs from the one asked for when that was 0. */
     listen(hostname: string, port: number): number {
       server = serve(hostname, port);
-      sweeper = setInterval(() => sessions.sweep(), SESSION_SWEEP_MS);
+      sweeper = setInterval(() => {
+        sessions.sweep();
+        void recheck();
+      }, SESSION_SWEEP_MS);
       return server.port as number;
     },
     /** Closes every socket and connection at once. */

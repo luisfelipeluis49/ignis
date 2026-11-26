@@ -13,7 +13,7 @@ import type { Scope } from "../storage/db.ts";
 import type { Storage } from "../storage/index.ts";
 import type { Job, Publisher } from "../workers/queue.ts";
 import { endedAt, type Heard } from "./fastpath.ts";
-import { DEV_LANGUAGES } from "./participants.ts";
+import type { Person } from "./participants.ts";
 
 export interface SlowPathDeps {
   queue: Publisher;
@@ -25,6 +25,8 @@ export class SessionRecord {
   private readonly log: Log;
   private readonly scope: Scope;
   private readonly sessionId: string;
+  /** The session's user as they are now: their languages go with the report. */
+  private readonly person: () => Person;
   private mode: SessionMode = "meeting";
   /** Wall clock, as the sentences' and cards' times are. */
   private startedAt: number | null = null;
@@ -33,7 +35,8 @@ export class SessionRecord {
   private interventions: Intervention[] = [];
   private finished: Promise<void> | null = null;
 
-  constructor(deps: SlowPathDeps, log: Log, scope: Scope, sessionId: string) {
+  constructor(deps: SlowPathDeps, log: Log, scope: Scope, sessionId: string, person: () => Person) {
+    this.person = person;
     this.deps = deps;
     this.log = log;
     this.scope = scope;
@@ -151,7 +154,8 @@ export class SessionRecord {
       ...this.base(),
       type: "stopped",
       mode: "meeting",
-      ...DEV_LANGUAGES,
+      native_language: this.person().native_language,
+      learning_language: this.person().learning_language,
       proposals,
       // The user's own sentences only.
       heard: heardBy(interventions).filter(([segment]) => own.has(segment)),

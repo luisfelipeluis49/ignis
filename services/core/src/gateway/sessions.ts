@@ -28,7 +28,7 @@ import type { Notification } from "../workers/queue.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { FastPath } from "./fastpath.ts";
 import { newId } from "./ids.ts";
-import { devPack } from "./participants.ts";
+import { type Person, sessionPack } from "./participants.ts";
 import { SessionRecord, type SlowPathDeps } from "./record.ts";
 import { Source } from "./source.ts";
 import { SpokenWords } from "./spoken.ts";
@@ -77,6 +77,8 @@ export interface Session {
   readonly id: string;
   readonly companyId: string;
   readonly userId: string;
+  /** The account as of the last request that read it. */
+  person: Person;
   stoppedAt: number | null;
   /** Since when it has had no socket; null while one is attached. */
   unconnectedSince: number | null;
@@ -337,7 +339,7 @@ export class Connection {
     const { asr, systemAsr, log, now } = this.context;
     const sources = new Map<AudioSource, Source>();
     const { cards } = this.context;
-    const { companyId, id, userId, shown } = this.session;
+    const { companyId, id, userId, shown, person } = this.session;
     // A boardroom says nothing aloud (6.2); everywhere else the audio is sent (D-033).
     const aloud = mode === "meeting" && !(client.kind === "room" && profile === "boardroom");
     const spoken = aloud && this.context.speech ? this.spokenWords(this.context.speech) : null;
@@ -349,7 +351,7 @@ export class Connection {
             sessionId: id,
             userId,
             profile,
-            pack: devPack(companyId, id, userId),
+            pack: sessionPack(companyId, id, person),
             emit: (event) => {
               this.emit(event);
               // After the card: nothing of it waits for the audio.
@@ -420,7 +422,7 @@ export class Connection {
   }
 
   private sendState(status: SessionStatus, capture: Capture): void {
-    const { userId } = this.session;
+    const { userId, person } = this.session;
     this.emit({
       type: "session.state",
       payload: {
@@ -428,8 +430,7 @@ export class Connection {
         mode: capture.mode,
         profile: capture.profile,
         meeting_id: null,
-        // No user records in M0: the id stands in for the display name.
-        participants: [{ user_id: userId, display_name: userId, on_ignis: true }],
+        participants: [{ user_id: userId, display_name: person.display_name, on_ignis: true }],
       },
     });
   }
@@ -460,7 +461,7 @@ export class Sessions {
   }
 
   /** Null when the user already holds as many live sessions as allowed. */
-  create(identity: Identity): Session | null {
+  create(identity: Identity, person: Person): Session | null {
     this.sweep();
     const own = [...this.all.values()].filter(
       (s) => s.companyId === identity.company_id && s.userId === identity.user_id,
@@ -476,13 +477,16 @@ export class Sessions {
       id,
       companyId: identity.company_id,
       userId: identity.user_id,
+      person,
       stoppedAt: null,
       unconnectedSince: this.context.now(),
       connection: null,
       startedAt: null,
       sequences: new Map(),
       shown: new Set(),
-      record: this.slow ? new SessionRecord(this.slow, this.context.log, scope, id) : null,
+      record: this.slow
+        ? new SessionRecord(this.slow, this.context.log, scope, id, () => session.person)
+        : null,
     };
     this.all.set(session.id, session);
     return session;
@@ -528,6 +532,25 @@ export class Sessions {
     session.stoppedAt ??= this.context.now();
     session.connection?.stop();
     void session.record?.finish();
+  }
+
+  /** The person may no longer act: their sessions stop and their sockets close. */
+  revoke(companyId: string, userId: string): void {
+    for (const session of this.all.values()) {
+      if (session.companyId !== companyId || session.userId !== userId) continue;
+      const { connection } = session;
+      this.stop(session);
+      connection?.expire();
+    }
+  }
+
+  /** Who holds an open socket, each once. */
+  connected(): { company_id: string; user_id: string }[] {
+    const found = new Map<string, { company_id: string; user_id: string }>();
+    for (const { companyId, userId, connection } of this.all.values())
+      if (connection)
+        found.set(`${companyId} ${userId}`, { company_id: companyId, user_id: userId });
+    return [...found.values()];
   }
 
   /** To the sockets of that person in that company, and to nobody else. */

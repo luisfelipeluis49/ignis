@@ -5,12 +5,18 @@ import type { Language } from "@ignis/contracts";
 import { compile } from "../intelligence/compile.ts";
 import type { ContextPack } from "../intelligence/index.ts";
 import { words } from "../intelligence/text.ts";
-import { devPack } from "./participants.ts";
+import { sessionPack } from "./participants.ts";
 
 let pack: ContextPack | undefined;
 
 export function devLanguage(text: string): Language {
-  pack ??= devPack("cmp_dev", "ses_dev", "usr_dev");
+  // The two languages the guess tells apart, whoever the speaker is.
+  pack ??= sessionPack("cmp_dev", "ses_dev", {
+    user_id: "usr_dev",
+    display_name: "usr_dev",
+    native_language: "pt-BR",
+    learning_language: "en",
+  });
   const { vocabulary } = compile(pack);
   const said = words(text);
   const own = (language: Language) =>

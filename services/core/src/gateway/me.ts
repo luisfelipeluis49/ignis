@@ -1,13 +1,12 @@
 // A person's own words, reports and digest (AGENTS.md 13.5; reply formats of D-012). Whose they
 // are comes from the token and from nothing else: there is no way to name another person, an
 // admin is only another user, and the database enforces the same.
-import { LEARNING_STATES, type LearningState } from "@ignis/contracts";
+import { type Language, LEARNING_STATES, type LearningState } from "@ignis/contracts";
 import type { Identity } from "../auth.ts";
 import { isUuid } from "../ids.ts";
 import { toLearningEvent } from "../memory/index.ts";
 import type { Storage } from "../storage/index.ts";
 import { digest, isoWeek, weekRange } from "../workers/digest.ts";
-import { DEV_LANGUAGES } from "./participants.ts";
 
 export const PAGE_SIZE = 50;
 
@@ -65,7 +64,7 @@ export function meRoutes(storage: Storage, size = PAGE_SIZE) {
       return (await storage.forUser(identity).report(id)) ?? 404;
     },
 
-    async digest(identity: Identity, query: URLSearchParams) {
+    async digest(identity: Identity, query: URLSearchParams, native_language: Language) {
       const week = query.get("week") ?? isoWeek(new Date());
       const range = weekRange(week);
       if (!range) return 400;
@@ -75,7 +74,6 @@ export function meRoutes(storage: Storage, size = PAGE_SIZE) {
         repository.moments({ since: new Date(range.start) }),
         repository.reports(),
       ]);
-      const { native_language } = DEV_LANGUAGES;
       return digest({ week, range, cards, moments, reports, native_language });
     },
   };
