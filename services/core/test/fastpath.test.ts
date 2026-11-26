@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { loadGatewayConfig } from "../src/config.ts";
 import { devLanguage } from "../src/gateway/devlanguage.ts";
 import { FastPath } from "../src/gateway/fastpath.ts";
-import { devPack } from "../src/gateway/participants.ts";
+import { sessionPack } from "../src/gateway/participants.ts";
 import { DEFAULT_SETTINGS } from "../src/intelligence/index.ts";
 import { type ScriptEntry, ScriptedModel } from "../src/models/scripted.ts";
 import {
@@ -23,6 +23,13 @@ const SWITCH = "I need to adiar my meeting tomorrow.";
 const SWITCHED = "I need to postpone my meeting tomorrow.";
 const AROUND = "The paper they give you when you pay.";
 const RESTART = "We should... we need to... make it later.";
+
+const PERSON = {
+  user_id: ANA,
+  display_name: ANA,
+  native_language: "pt-BR",
+  learning_language: "en",
+} as const;
 
 type Judge = NonNullable<ScriptEntry["judge"]>;
 
@@ -335,7 +342,7 @@ describe("partials", () => {
       sessionId: "ses_1",
       userId: ANA,
       profile: "team",
-      pack: devPack("cmp_dev", "ses_1", ANA),
+      pack: sessionPack("cmp_dev", "ses_1", PERSON),
       model,
       settings: DEFAULT_SETTINGS,
       log: () => {},
@@ -378,7 +385,7 @@ describe("system audio partials", () => {
       sessionId: "ses_1",
       userId: ANA,
       profile: "team",
-      pack: devPack("cmp_dev", "ses_1", ANA),
+      pack: sessionPack("cmp_dev", "ses_1", PERSON),
       model,
       settings: DEFAULT_SETTINGS,
       log: () => {},

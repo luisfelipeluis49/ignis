@@ -39,7 +39,16 @@ import {
   startConsumer,
 } from "../src/workers/queue.ts";
 import { slowPath } from "../src/workers/slowpath.ts";
-import { ANA, Client, eventually, type Gateway, KEY, startGateway, token } from "./helpers.ts";
+import {
+  ANA,
+  Client,
+  eventually,
+  type Gateway,
+  KEY,
+  people,
+  startGateway,
+  token,
+} from "./helpers.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 const redisUrl = process.env.REDIS_URL;
@@ -382,6 +391,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     const sessions = valkeyPracticeSessions(redisUrl as string, quiet);
     const publisher = createPublisher(redisUrl as string, quiet, names);
     const server = createPracticeServer({
+      people,
       env: "dev",
       signingKey: KEY,
       sessions,

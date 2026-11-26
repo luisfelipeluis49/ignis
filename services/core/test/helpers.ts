@@ -5,6 +5,7 @@ import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import type { IgnisEnv } from "../src/config.ts";
 import { devId } from "../src/dev/ids.ts";
+import type { People } from "../src/gateway/auth.ts";
 import { createFastLog } from "../src/gateway/fastlog.ts";
 import { createGateway, type GatewayOptions } from "../src/gateway/server.ts";
 import { createLog } from "../src/log.ts";
@@ -17,6 +18,19 @@ export const BEN = devId("usr_ben");
 /** Names stand for the development UUIDs. */
 export const token = (user = "usr_ana", company = "cmp_dev") =>
   signToken({ company_id: devId(company), user_id: devId(user), role: "member" }, KEY);
+
+/** Stands in for `users`: every signed identity is an active person, pt-BR learning en. */
+export const people: People = async ({ company_id, user_id, role }) => ({
+  company_id,
+  user_id,
+  email: `${user_id}@dev.invalid`,
+  display_name: user_id,
+  role,
+  native_language: "pt-BR",
+  learning_language: "en",
+  team: null,
+  status: "active",
+});
 
 export async function startGateway(
   env: IgnisEnv = "dev",
@@ -33,6 +47,8 @@ export async function startGateway(
       | "pageSize"
       | "speech"
       | "practice"
+      | "people"
+      | "signIn"
     >
   > = {},
 ) {
@@ -42,6 +58,7 @@ export async function startGateway(
   const gateway = createGateway({
     env,
     signingKey: KEY,
+    people,
     dependencies: { check },
     asr: new FakeAsr(),
     ...options,
@@ -69,6 +86,7 @@ export async function startGateway(
 
   return {
     sessions: gateway.sessions,
+    recheck: gateway.recheck,
     clock,
     logs,
     base,

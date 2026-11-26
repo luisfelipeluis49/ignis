@@ -1,0 +1,94 @@
+// Magic-link sign-in (D-036): the two requests without a bearer token. The emailed link opens the
+// web app, which asks for a click before it exchanges the token. Nothing here logs an address, a link or a token. The reply to a request for a link
+// is given before the address is looked up, so that neither it nor its timing says whether anybody
+// has that address.
+import {
+  type MagicLinkExchangeRequest,
+  type MagicLinkRequest,
+  validateMagicLinkExchangeRequest,
+  validateMagicLinkRequest,
+} from "@ignis/contracts";
+import { type EmailPort, signInEmail } from "../integrations/email.ts";
+import { errorCode, type Log } from "../log.ts";
+import type { SignInRepository } from "../storage/index.ts";
+import { sessionToken } from "./auth.ts";
+import { type RateLimiter, rateKey } from "./ratelimit.ts";
+
+/** Per window of RATE_WINDOW_SECONDS. */
+export const LINKS_PER_EMAIL = 5;
+export const LINKS_PER_IP = 20;
+export const EXCHANGES_PER_TOKEN = 5;
+export const EXCHANGES_PER_IP = 30;
+
+const MAX_EMAIL = 254;
+
+export interface SignInOptions {
+  /** Null: there is no sender, and no link is made. */
+  email: EmailPort | null;
+  /**
+   * The web app's sign-in address, never taken from a request. Its origin alone may call these two
+   * routes from a browser. Empty when not configured, which is only without a sender.
+   */
+  url: string;
+  limiter: RateLimiter;
+}
+
+export function signInRoutes(
+  signIn: SignInRepository,
+  signingKey: string,
+  { email, url, limiter }: SignInOptions,
+  log: Log,
+) {
+  const sending = new Set<Promise<void>>();
+
+  async function send(address: string, sender: EmailPort): Promise<void> {
+    const link = await signIn.issueSignIn(address);
+    if (!link) return;
+    await sender.send(signInEmail(address, link.native_language, url, link.token));
+  }
+
+  return {
+    /** The status to answer with. */
+    async request(body: unknown, ip: string): Promise<202 | 422 | 429 | 503> {
+      if (!validateMagicLinkRequest(body)) return 422;
+      const address = (body as MagicLinkRequest).email.trim().toLowerCase();
+      if (!address.includes("@") || address.length > MAX_EMAIL) return 422;
+      if (!(await limiter.take(rateKey("link-ip", ip), LINKS_PER_IP))) return 429;
+      if (!(await limiter.take(rateKey("link-email", address), LINKS_PER_EMAIL))) return 429;
+      if (!email) return 503;
+      const work: Promise<void> = send(address, email)
+        // The code only: a message may quote the address.
+        .catch((error) => log("sign_in_failed", { code: errorCode(error) }))
+        .finally(() => sending.delete(work));
+      sending.add(work);
+      return 202;
+    },
+
+    /** The session token, or the status that refuses. */
+    async exchange(body: unknown, ip: string) {
+      if (!validateMagicLinkExchangeRequest(body)) return 422;
+      const token = (body as MagicLinkExchangeRequest).token.trim();
+      if (!(await limiter.take(rateKey("exchange-ip", ip), EXCHANGES_PER_IP))) return 429;
+      if (!(await limiter.take(rateKey("exchange-token", token), EXCHANGES_PER_TOKEN))) return 429;
+      const person = await signIn.exchangeSignIn(token);
+      return person ? sessionToken(person, signingKey) : 401;
+    },
+
+    /** Resolves once the links asked for so far are sent. */
+    async settled(): Promise<void> {
+      await Promise.all(sending);
+    },
+  };
+}
+
+/** The CORS headers for a request of `origin`: none unless it is the web app's own. */
+export function webAppCors(url: string, origin: string | null): Record<string, string> {
+  if (!url || origin !== new URL(url).origin) return {};
+  return { "access-control-allow-origin": origin, vary: "origin" };
+}
+
+export const PREFLIGHT = {
+  "access-control-allow-methods": "POST",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "600",
+};
