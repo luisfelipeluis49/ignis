@@ -137,3 +137,6 @@ M4 screens: report retries after stop span about 2 minutes (provisional).
 M4 gate fixes: interventions without a target are never stored or queued; stored ones expire like own sentences (`interventions.expires_at`, target required); staging uses `APP_DATABASE_URL` for the app login and a migration step; the backend image downloads the AWS RDS certificate bundle at build.
 
 | 2026-11-25 | `onnxruntime-node` in a Bun worker thread; Silero VAD (MIT) and Smart Turn v3.2 (BSD-2-Clause) models, checksums in `bench/voice-spike/models.json` | 1.31.1 | M5 practice turn-taking. Spike on 1 CPU: Smart Turn p50 ≈ 80 ms, p95 ≈ 81 ms; Silero ≈ 0.14 ms; main thread stays responsive. Satisfies the `AGENTS.md` 10.1 onnxruntime check (synthetic inputs; feature extraction not timed) |
+| 2026-11-25 | `libopus-wasm` (MIT, `openclaw/libopus-wasm`, single maintainer, first published 2026-05, no install scripts) for Opus encoding; `opusscript` kept only for tests (it crashed with 300 streams) | 0.4.1 | speech output. **Review before any release** |
+
+M5 speech: variables `IGNIS_TTS_VOICE_EN`, `IGNIS_TTS_VOICE_PT_BR`, `IGNIS_TTS_VOICE_ES_419`, `CARTESIA_API_KEY`, `BENCH_TTS_<ENGINE>_VOICE_{EN,PT_BR}`, `IGNIS_BENCH_TTS_LEDGER`; outside dev ElevenLabs requires `IGNIS_ELEVENLABS_ZERO_RETENTION=true` (Enterprise); Cartesia zero retention is an account setting a human must confirm.
