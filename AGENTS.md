@@ -868,6 +868,8 @@ Owners are set by the team when the repository is created (one person per top-le
 
 `GET wss://api.<domain>/v1/stream?session=<session_id>` with `Authorization: Bearer <token>` (desktop/phone: user token; room: device token).
 
+Practice sessions connect to `/v1/practice/stream?session=<session_id>` instead (D-035), with the same authentication, frames and events.
+
 **Client → server**
 - Binary frames: `[1 byte source][4 bytes sequence][Opus packet]`, source `0x01` microphone, `0x02` system audio, `0x03` room beam; 20 ms packets, 16 kHz mono.
 - JSON text frames:

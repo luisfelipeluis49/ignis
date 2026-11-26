@@ -38,6 +38,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-032 | 2026-11-25 | M5 formats: `POST /v1/me/practice` takes `{}` and replies `{session_id, stream_url}`; event `ignis.speaking.ended {reason, interrupted}` (reason as in `ignis.speaking`); "say asked words in my ear" is a local app setting, off by default | 13.2, 13.5, 7.11 |
 | D-033 | 2026-11-25 | For asked words on the desktop the server **always sends the spoken audio** down the meeting socket; the app plays it only if "say asked words in my ear" is on, and keeps it out of call capture | 7.8, 7.11 |
 | D-034 | 2026-11-25 | Spoken practice feedback is in the **person's own language**, quoting words and example sentences in the practised language | 7.5 |
+| D-035 | 2026-11-26 | Practice connects on its own path, **`/v1/practice/stream`** (same host, auth and framing as `/v1/stream`), so the load balancer can route it (refines D-021) | 13.1 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
