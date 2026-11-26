@@ -126,6 +126,7 @@ function run(f: Fixture) {
               meaning: h.meaning,
               language,
               plain: null,
+              meaning_source: null,
               example: null,
               said: null,
               candidates: null,

@@ -264,6 +264,7 @@ export class FakeBridge implements IgnisBridge {
           meaning: "adiar",
           language: "en",
           plain: null,
+          meaning_source: null,
           example: null,
           said: "adiar",
           candidates: null,

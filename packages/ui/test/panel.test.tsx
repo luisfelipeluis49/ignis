@@ -336,6 +336,7 @@ describe("cards (F3, F6, F7)", () => {
       meaning: "adiar",
       language: "en",
       plain: null,
+      meaning_source: null,
       example: null,
       said: "adiar",
       candidates: null,

@@ -449,14 +449,19 @@ describe("deadline configuration", () => {
       hint_deadline_ms: 2000,
       listener_deadline_ms: 3000,
       card_ttl_ms: 8000,
+      listener_min_gap_ms: 8000,
     });
     expect(loadGatewayConfig({ ...env, IGNIS_HINT_DEADLINE_MS: "1500" }).decision).toMatchObject({
       hint_deadline_ms: 1500,
     });
+    expect(loadGatewayConfig({ ...env, IGNIS_LISTENER_MIN_GAP_MS: "5000" }).decision).toMatchObject(
+      { listener_min_gap_ms: 5000 },
+    );
     for (const [name, value] of [
       ["IGNIS_HINT_DEADLINE_MS", "2001"],
       ["IGNIS_LISTENER_DEADLINE_MS", "3001"],
       ["IGNIS_CARD_TTL_MS", "x"],
+      ["IGNIS_LISTENER_MIN_GAP_MS", "0"],
     ] as const)
       expect(() => loadGatewayConfig({ ...env, [name]: value })).toThrow(name);
   });

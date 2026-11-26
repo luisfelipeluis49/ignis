@@ -127,6 +127,7 @@ describe("decide", () => {
       meaning: "adiar",
       language: "en",
       plain: null,
+      meaning_source: null,
       example: null,
       said: "adiar",
       candidates: null,

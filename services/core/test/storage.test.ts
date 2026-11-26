@@ -140,6 +140,7 @@ const intervention = (over: Partial<Intervention> = {}): Intervention => {
       meaning: "adiar",
       language: "en",
       plain: null,
+      meaning_source: null,
       example: null,
       said: "adiar",
       candidates: [{ expression: "delay", meaning: "atrasar" }],

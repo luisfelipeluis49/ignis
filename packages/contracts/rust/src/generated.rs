@@ -80,6 +80,8 @@ pub struct Card {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub meaning: ::std::option::Option<::std::string::String>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub meaning_source: ::std::option::Option<MeaningSource>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub plain: ::std::option::Option<::std::string::String>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub said: ::std::option::Option<::std::string::String>,
@@ -1500,6 +1502,61 @@ pub struct MeUpdateRequest {
     pub learning_language: ::std::option::Option<Language>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub native_language: ::std::option::Option<Language>,
+}
+///`MeaningSource`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum MeaningSource {
+    #[serde(rename = "glossary")]
+    Glossary,
+    #[serde(rename = "model")]
+    Model,
+}
+impl ::std::fmt::Display for MeaningSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Glossary => f.write_str("glossary"),
+            Self::Model => f.write_str("model"),
+        }
+    }
+}
+impl ::std::str::FromStr for MeaningSource {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "glossary" => Ok(Self::Glossary),
+            "model" => Ok(Self::Model),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for MeaningSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MeaningSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`MeetingHint`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

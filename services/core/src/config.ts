@@ -16,7 +16,12 @@ export interface GatewayConfig {
   asr: { engine: "fake" } | { engine: Exclude<AsrEngine, "fake">; apiKey: string };
   limits: { maxMs: number; silencePauseMs: number };
   /** Deadlines of a card and how long it stays (7.2, 13.3). */
-  decision: { hint_deadline_ms: number; listener_deadline_ms: number; card_ttl_ms: number };
+  decision: {
+    hint_deadline_ms: number;
+    listener_deadline_ms: number;
+    card_ttl_ms: number;
+    listener_min_gap_ms: number;
+  };
 }
 
 type Env = Record<string, string | undefined>;
@@ -93,6 +98,7 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
       hint_deadline_ms: millis(env, "IGNIS_HINT_DEADLINE_MS", 2000, 2000),
       listener_deadline_ms: millis(env, "IGNIS_LISTENER_DEADLINE_MS", 3000, 3000),
       card_ttl_ms: millis(env, "IGNIS_CARD_TTL_MS", 8000, 60_000),
+      listener_min_gap_ms: millis(env, "IGNIS_LISTENER_MIN_GAP_MS", 8000, 60_000),
     },
   };
 }

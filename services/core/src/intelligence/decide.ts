@@ -59,6 +59,7 @@ function fromJudge(sentence: Sentence, judged: JudgeResult, ctx: SessionContext)
       meaning: judged.meaning,
       language: judged.language ?? question?.wanted ?? learning ?? sentence.language,
       plain: judged.plain,
+      meaning_source: null,
       example: null,
       said: null,
       candidates: null,

@@ -241,7 +241,7 @@ fn card() -> Value {
     json!({
         "intervention_id": "int_1", "kind": "word_hint", "signal": "code_switch",
         "targets": ["usr_ana"], "expression": "postpone", "meaning": "adiar", "language": "en",
-        "plain": null, "example": null, "said": "adiar", "candidates": null, "tier": 1,
+        "plain": null, "meaning_source": null, "example": null, "said": "adiar", "candidates": null, "tier": 1,
         "expires_at": "2026-11-25T10:00:08.000Z",
     })
 }
