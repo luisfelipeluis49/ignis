@@ -50,6 +50,8 @@ export async function startGateway(
       | "people"
       | "signIn"
       | "integrations"
+      | "calendar"
+      | "packs"
     >
   > = {},
 ) {

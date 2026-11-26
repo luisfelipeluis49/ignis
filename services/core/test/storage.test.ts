@@ -40,6 +40,7 @@ const TABLES = [
   "integration_connections",
   "sign_in_tokens",
   "listener_help_usage",
+  "term_usage",
 ];
 /** What the person's own repository holds. */
 const PERSONAL = TABLES.slice(0, 7);

@@ -4,6 +4,7 @@
 // your own) run here, so that other people's sentences never leave this process, and the buffer is
 // forgotten. Nothing here makes the fast path wait.
 import type { SessionMode } from "@ignis/contracts";
+import { words as wordsOf } from "../intelligence/text.ts";
 import type { Intervention } from "../intelligence/types.ts";
 import { errorCode, type Log } from "../log.ts";
 import { meetingProposals, shownExpressions, usedOnYourOwn } from "../memory/index.ts";
@@ -34,6 +35,11 @@ export class SessionRecord {
   private own = new Map<string, ReportOwnSentence>();
   private interventions: Intervention[] = [];
   private finished: Promise<void> | null = null;
+  private meetingId: string | null = null;
+  /** The write of the session's row, once asked for. */
+  private row: Promise<void> | null = null;
+  private terms: { term_id: string; normalized: string }[] = [];
+  private readonly termsSaid = new Set<string>();
 
   constructor(deps: SlowPathDeps, log: Log, scope: Scope, sessionId: string, person: () => Person) {
     this.person = person;
@@ -48,6 +54,17 @@ export class SessionRecord {
     if (this.startedAt !== null) return;
     this.mode = mode;
     this.startedAt = Date.now();
+  }
+
+  /** Writes the session's row (11.1), once; `terms` are what to count in the user's sentences. */
+  joined(meeting_id: string | null, terms: { term_id: string; normalized: string }[]): void {
+    if (this.finished || this.mode !== "meeting") return;
+    this.terms = terms;
+    this.meetingId = meeting_id;
+    this.row ??= this.deps.storage
+      .forCompany(this.scope)
+      .startSession({ session_id: this.sessionId, meeting_id, mode: this.mode })
+      .catch((error) => this.failed(error));
   }
 
   heard(heard: Heard): void {
@@ -65,6 +82,9 @@ export class SessionRecord {
     this.said.push(said);
     // Only the user's own microphone is stored or reported (8.4).
     if (!this.isOwn(said)) return;
+    const sentence = ` ${wordsOf(said.text).join(" ")} `;
+    for (const term of this.terms)
+      if (sentence.includes(` ${term.normalized} `)) this.termsSaid.add(term.term_id);
     this.own.set(said.segment_id, {
       segment_id: said.segment_id,
       text: said.text,
@@ -79,6 +99,7 @@ export class SessionRecord {
       type: "sentence",
       sentence: {
         ...said,
+        meeting_id: this.meetingId,
         started_at: ended_at - length,
         asr_confidence: words.length
           ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
@@ -107,17 +128,31 @@ export class SessionRecord {
   }
 
   /** At stop, once: learning and the report are handed on and everything said is forgotten. */
-  finish(): Promise<void> {
+  finish(reason = "user"): Promise<void> {
     if (this.finished) return this.finished;
     const { said, own, interventions, startedAt, mode } = this;
     this.said = [];
     this.own = new Map();
     this.interventions = [];
-    this.finished =
+    const handedOn =
       startedAt === null || mode !== "meeting"
         ? Promise.resolve()
         : this.stopped(said, own, interventions, startedAt).catch((error) => this.failed(error));
+    this.finished = Promise.all([handedOn, this.ended(reason)]).then(() => {});
     return this.finished;
+  }
+
+  private async ended(reason: string): Promise<void> {
+    if (!this.row) return;
+    const repo = this.deps.storage.forCompany(this.scope);
+    const said = [...this.termsSaid];
+    try {
+      await this.row;
+      await repo.endSession(this.sessionId, reason);
+      await repo.countTerms(said);
+    } catch (error) {
+      this.failed(error);
+    }
   }
 
   private async stopped(

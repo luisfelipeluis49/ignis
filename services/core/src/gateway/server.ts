@@ -9,8 +9,10 @@ import {
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { IgnisEnv } from "../config.ts";
-import { DEFAULT_SETTINGS, type DecisionSettings } from "../intelligence/index.ts";
+import type { CalendarPort } from "../integrations/calendar.ts";
+import { DEFAULT_SETTINGS, DEV_USED_AS_IS, type DecisionSettings } from "../intelligence/index.ts";
 import { errorCode, type Log } from "../log.ts";
+import type { PackStore } from "../memory/packstore.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
@@ -23,6 +25,7 @@ import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
 import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
+import { createPlanner } from "./planner.ts";
 import type { SlowPathDeps } from "./record.ts";
 import {
   type Connection,
@@ -75,6 +78,10 @@ export interface GatewayOptions {
   practice?: { sessions: PracticeSessions; url?: string };
   /** Calendar and Slack connections; it needs `slow`. Without it nothing connects. */
   integrations?: IntegrationOptions;
+  /** Reads calendars for grouping (9.4); it needs `slow`. Without it nobody is grouped. */
+  calendar?: CalendarPort | null;
+  /** Where context packs are kept besides memory. */
+  packs?: PackStore;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -218,6 +225,16 @@ export function createGateway(options: GatewayOptions) {
     },
     slow,
     options.speech,
+    slow && {
+      planner: createPlanner({
+        storage: slow.storage,
+        calendar: options.calendar ?? null,
+        log,
+        // The development glossary stays in dev beside the company's.
+        ...(env === "dev" ? { extra: DEV_USED_AS_IS } : {}),
+      }),
+      packs: options.packs,
+    },
   );
   /** Resolves once the slow path's events can arrive. */
   const subscribed = slow?.queue
