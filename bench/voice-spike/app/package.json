@@ -1,0 +1,9 @@
+{
+  "name": "ignis-voice-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "onnxruntime-node": "1.31.1"
+  },
+  "trustedDependencies": []
+}

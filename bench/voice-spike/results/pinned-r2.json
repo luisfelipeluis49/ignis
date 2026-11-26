@@ -1,0 +1,94 @@
+{
+  "at": "2026-11-26T00:08:39.205Z",
+  "bun": "1.4.5",
+  "onnxruntimeNode": "1.31.1",
+  "image": "sha256:2a6cf185b22797cd0b6878b06279aaad7187957f3399988cc5a7709042029385",
+  "cpuSetup": "--cpus=1 --cpuset-cpus=2",
+  "cpuModel": "AMD Ryzen 7 3700X 8-Core Processor",
+  "threads": {
+    "intraOp": 1,
+    "interOp": 1
+  },
+  "inputs": "synthetic; Smart Turn feature extraction not included",
+  "timerMs": 5,
+  "workerLoadMs": {
+    "silero": 171.247479,
+    "smartTurn": 40.60294999999999
+  },
+  "idle": {
+    "timerLag": {
+      "n": 988,
+      "p50Ms": 0.062,
+      "p95Ms": 0.071,
+      "p99Ms": 0.266,
+      "maxMs": 1.435
+    }
+  },
+  "worker": {
+    "silero": {
+      "run": {
+        "n": 3000,
+        "p50Ms": 0.124,
+        "p95Ms": 0.147,
+        "p99Ms": 0.218,
+        "maxMs": 1.413
+      },
+      "roundTrip": {
+        "n": 3000,
+        "p50Ms": 0.144,
+        "p95Ms": 0.192,
+        "p99Ms": 0.412,
+        "maxMs": 3.096
+      },
+      "timerLag": {
+        "n": 99,
+        "p50Ms": 0.057,
+        "p95Ms": 0.165,
+        "p99Ms": 0.578,
+        "maxMs": 0.578
+      }
+    },
+    "smartTurn": {
+      "run": {
+        "n": 200,
+        "p50Ms": 79.675,
+        "p95Ms": 80.622,
+        "p99Ms": 84.776,
+        "maxMs": 86.42
+      },
+      "roundTrip": {
+        "n": 200,
+        "p50Ms": 79.739,
+        "p95Ms": 80.711,
+        "p99Ms": 84.857,
+        "maxMs": 86.491
+      },
+      "timerLag": {
+        "n": 3231,
+        "p50Ms": 0.059,
+        "p95Ms": 0.067,
+        "p99Ms": 0.763,
+        "maxMs": 4.312
+      }
+    },
+    "exitCode": 0
+  },
+  "controlMainThread": {
+    "smartTurn": {
+      "run": {
+        "n": 200,
+        "p50Ms": 79.21,
+        "p95Ms": 80.456,
+        "p99Ms": 92.274,
+        "maxMs": 92.389
+      },
+      "timerLag": {
+        "n": 202,
+        "p50Ms": 75.294,
+        "p95Ms": 76.558,
+        "p99Ms": 87.402,
+        "maxMs": 88.47
+      }
+    }
+  }
+}
