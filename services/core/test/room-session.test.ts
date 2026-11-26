@@ -196,6 +196,8 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
   let admin: Scope;
   let outsider: Scope;
   const people: Record<string, Scope> = {};
+  /** Everything that must never be logged. */
+  const secrets: string[] = [];
 
   const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
 
@@ -238,6 +240,7 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
       serial: unit.serial,
       secret: unit.secret,
     });
+    secrets.push(made.join_code, issued.body.device_token as string);
     return {
       ...made,
       device_id: paired.body.device_id as string,
@@ -484,5 +487,10 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     const logged = gateway.logs.join("\n");
     expect(logged).toContain("/v1/rooms/:id/join");
     expect(logged).not.toContain("adiar");
+    expect(secrets.length).toBeGreaterThan(4);
+    for (const secret of secrets) {
+      expect(logged).not.toContain(secret);
+      expect(logged).not.toContain(secret.toLowerCase());
+    }
   });
 });

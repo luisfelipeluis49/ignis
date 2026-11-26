@@ -24,11 +24,12 @@ END $$;
 
 -- Ends a device's session and its meeting. Only a device's: no person's session matches. Not by
 -- token, because a revoked device's meeting must end too.
-CREATE FUNCTION ignis_end_room_session(session uuid, reason text) RETURNS void
+CREATE FUNCTION ignis_end_room_session(company uuid, session uuid, reason text) RETURNS void
   LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   WITH gone AS (
     UPDATE public.sessions s SET ended_at = now(), stop_reason = reason
-     WHERE s.id = session AND s.user_id IS NULL AND s.device_id IS NOT NULL AND s.ended_at IS NULL
+     WHERE s.company_id = company AND s.id = session AND s.user_id IS NULL
+       AND s.device_id IS NOT NULL AND s.ended_at IS NULL
      RETURNING s.company_id, s.meeting_id
   )
   UPDATE public.meetings m SET ended_at = now()
@@ -46,7 +47,7 @@ DO $$
 DECLARE name text;
 BEGIN
   FOREACH name IN ARRAY ARRAY['ignis_start_room_session(bytea, uuid, uuid, text)',
-    'ignis_end_room_session(uuid, text)', 'ignis_room_device_active(uuid)'] LOOP
+    'ignis_end_room_session(uuid, uuid, text)', 'ignis_room_device_active(uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', name);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO ignis_app', name);
   END LOOP;

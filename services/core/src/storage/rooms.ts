@@ -46,7 +46,7 @@ export interface DeviceRepository {
     language_pair: string,
   ): Promise<Profile | null>;
   /** Ends a device's session and meeting. */
-  endSession(session_id: string, reason: string): Promise<void>;
+  endSession(company_id: string, session_id: string, reason: string): Promise<void>;
   /** False once the device is revoked or unpaired. */
   active(device_id: string): Promise<boolean>;
 }
@@ -175,9 +175,11 @@ export function deviceRepository(db: Db): DeviceRepository {
       return made.rows[0]?.profile ?? null;
     },
 
-    async endSession(session_id, reason) {
-      const id = uuid(session_id, "session_id");
-      await db.unscoped((tx) => tx.query("SELECT ignis_end_room_session($1, $2)", [id, reason]));
+    async endSession(company_id, session_id, reason) {
+      const ids = [uuid(company_id, "company_id"), uuid(session_id, "session_id")];
+      await db.unscoped((tx) =>
+        tx.query("SELECT ignis_end_room_session($1, $2, $3)", [...ids, reason]),
+      );
     },
 
     async active(device_id) {

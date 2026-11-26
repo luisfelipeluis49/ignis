@@ -894,7 +894,7 @@ export class Sessions {
       if (phone.room === room && !phone.device && phone.stoppedAt === null)
         this.stop(phone, "room_stopped");
     this.devices
-      ?.endSession(session.id, reason)
+      ?.endSession(room.companyId, session.id, reason)
       .catch((error) => this.unrecorded(session.id, error));
   }
 
@@ -1075,7 +1075,7 @@ export class Sessions {
       ...open.map((session) => session.record?.finish("shutdown")),
       ...[...this.rooms.values()].map((session) =>
         this.devices
-          ?.endSession(session.id, "shutdown")
+          ?.endSession(session.companyId, session.id, "shutdown")
           .catch((error) => this.unrecorded(session.id, error)),
       ),
     ]);

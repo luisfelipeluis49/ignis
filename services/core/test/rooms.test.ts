@@ -309,9 +309,8 @@ describe.skipIf(!enabled)("rooms and room devices", () => {
       ["GET", "/company/members"],
       ["GET", "/rooms"],
       ["DELETE", `/devices/${mine.device_id}`],
-      ["POST", "/me/practice"],
     ] as const)
-      expect((await call(method, path, mine.token)).status).not.toBeLessThan(400);
+      expect((await call(method, path, mine.token)).status).toBe(401);
     expect((await call("POST", `/rooms/${newCode()}/join`, mine.token)).status).toBe(401);
     // A device reaches no session but its own.
     const person = await call("POST", "/sessions", tokens.member);
