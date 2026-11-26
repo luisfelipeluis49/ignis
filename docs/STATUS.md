@@ -13,7 +13,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M4 It remembers | built (not yet seen working) |
 | M5 It practises | built (not yet seen working) |
 | M6 It knows the company | built (not yet seen working) |
-| M7 The room | planned |
+| M7 The room | building (rooms, sessions, seats, Boardroom, interpreter, device service, phone page merged; voice recognition, demo, gate left) |
 | M8 The company sees | planned |
 | M9 Enterprise ready | planned |
 
