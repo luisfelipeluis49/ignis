@@ -143,7 +143,16 @@ describe("scene limits", () => {
   it("never counts a target that Ignis said earlier, and logs that it did", async () => {
     const scene = request();
     const logs: string[] = [];
-    const t = setUp({ request: scene, log: createPracticeLog((line) => logs.push(line)) });
+    const t = setUp({
+      request: scene,
+      log: createPracticeLog((line) => logs.push(line)),
+      model: new ScriptedModel([
+        { text: "Tell me more", practice: { answer: "Did you bring an umbrella?" } },
+        { text: "My umbrella, we should postpone", practice: { answer: "Go on." } },
+        { text: "And then", practice: { answer: "I see." } },
+      ]),
+    });
+    const lastLine = () => loop.history.findLast((line) => line.role === "ignis")?.text;
     expect(loop.final("Tell me more", "a", true)).toEqual({ recalled: [] });
     await eventually(() => expect(t.interrupted.length).toBe(1));
     // Ignis just said "umbrella".
@@ -151,10 +160,11 @@ describe("scene limits", () => {
       recalled: ["postpone"],
     });
     expect(scene.said_targets).toEqual(["postpone"]);
-    // Nor later, after another line of Ignis's.
-    await eventually(() => expect(t.interrupted.length).toBeGreaterThan(1));
+    // Nor later, after other lines of Ignis's.
+    await eventually(() => expect(lastLine()).toBe("Go on."));
+    await eventually(() => expect(t.interrupted.length).toBe(2));
     loop.final("And then", "x", true);
-    await Bun.sleep(30);
+    await eventually(() => expect(lastLine()).toBe("I see."));
     expect(loop.final("Where is my umbrella now", "d", true)).toEqual({ recalled: [] });
     const leaks = logs.filter((line) => line.includes('"stage":"target_leak"'));
     expect(leaks.length).toBe(1);
@@ -245,6 +255,12 @@ describe("how a practice ends", () => {
     const again = await Client.open(mine.stream_url, token());
     again.send(PRACTICE_START);
     await again.next("session.state");
+    // A session that is over takes no place, though its socket stays open.
+    again.send({ type: "session.stop", reason: "user" });
+    await t.stopped(again);
+    const next = await Client.open(bens.stream_url, token("usr_ben"));
+    next.send(PRACTICE_START);
+    await next.next("session.state");
     await t.close();
   });
 

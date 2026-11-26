@@ -112,6 +112,11 @@ class Connection {
     }
   }
 
+  /** The session is over, though its socket may still be open. */
+  get over(): boolean {
+    return this.ended;
+  }
+
   /** A dev sentence, as if the fake recogniser had heard it. */
   say(text: string): boolean {
     if (!this.loop || !(this.recogniser instanceof FakeAsrStream)) return false;
@@ -385,6 +390,12 @@ export function createPracticeServer(options: PracticeServerOptions) {
   const { env, signingKey, sessions, log } = options;
   const live = new Map<string, Connection>();
   const { maxSessions = MAX_SESSIONS } = options;
+  /** Admitted, and their socket not open yet. */
+  const opening = new Set<string>();
+  const full = (sessionId: string) =>
+    !live.has(sessionId) &&
+    [...live.values()].filter((connection) => !connection.over).length + opening.size >=
+      maxSessions;
   // The targets Ignis said, per session, so that a reconnect to this task still knows them.
   const prompted = new Map<string, Set<string>>();
   const promptedIn = (sessionId: string) => {
@@ -436,11 +447,14 @@ export function createPracticeServer(options: PracticeServerOptions) {
     if (typeof identity === "number") return status(identity);
     await sessions.connected(sessionId);
     // A reconnect replaces its own socket, so it is never refused. No await up to the upgrade.
-    if (!live.has(sessionId) && live.size >= maxSessions) {
+    if (full(sessionId)) {
       log("practice_full", { session_id: sessionId, status: 503 });
       return status(503);
     }
-    return server.upgrade(request, { data: { identity, sessionId } }) ? undefined : status(400);
+    if (!live.has(sessionId)) opening.add(sessionId);
+    if (server.upgrade(request, { data: { identity, sessionId } })) return undefined;
+    opening.delete(sessionId);
+    return status(400);
   }
 
   let server: Bun.Server<SocketData> | undefined;
@@ -495,6 +509,7 @@ export function createPracticeServer(options: PracticeServerOptions) {
             const words = promptedIn(sessionId);
             socket.data.connection = new Connection(options, identity, sessionId, socket, words);
             live.set(sessionId, socket.data.connection);
+            opening.delete(sessionId);
             log("socket_opened", { session_id: sessionId });
           },
           message(socket, data) {
