@@ -6,6 +6,7 @@ import { Home } from "./screens/Home.tsx";
 import { ConfirmLink, RequestLink, SessionCode } from "./screens/SignIn.tsx";
 import type { SessionStore } from "./session.ts";
 import { TEXT } from "./text.ts";
+import type { VoiceDevices } from "./voice.ts";
 
 export interface AppProps {
   apiUrl: string;
@@ -16,6 +17,8 @@ export interface AppProps {
   joinCode?: string | null;
   /** How a joined phone opens the stream; the browser's WebSocket unless given. */
   openRoomSocket?: OpenRoomSocket;
+  /** The microphone and socket of voice enrolment; the browser's unless given. */
+  voiceDevices?: VoiceDevices;
   navigate: (url: string) => void;
   fetch?: typeof fetch;
   language?: UiLanguage;
@@ -101,6 +104,7 @@ export function App(props: AppProps) {
           navigate={props.navigate}
           joinCode={props.joinCode ?? null}
           openRoomSocket={props.openRoomSocket}
+          voiceDevices={props.voiceDevices}
           token={session.token}
           onSignOut={() => {
             session.clear();

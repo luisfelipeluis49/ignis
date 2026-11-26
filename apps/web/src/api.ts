@@ -4,6 +4,8 @@ import type {
   CompanySettings,
   DevicePaired,
   DevicePairRequest,
+  GuestCreated,
+  GuestCreateRequest,
   IntegrationProvider,
   IntegrationRedirect,
   IntegrationsList,
@@ -18,11 +20,13 @@ import type {
   RoomCreateRequest,
   RoomsList,
   RoomUpdateRequest,
+  SessionCreated,
   Term,
   TermCreateRequest,
   TermStatus,
   TermsImportResult,
   TermsPage,
+  Voiceprint,
 } from "@ignis/contracts";
 import type { SessionStore } from "./session.ts";
 
@@ -129,6 +133,12 @@ export function createApi(options: ApiOptions) {
     pairRoom: (pair: DevicePairRequest) =>
       call<DevicePaired>("POST", "/devices/room/pair", { json: pair }),
     revokeDevice: (id: string) => call<void>("DELETE", `/devices/${one(id)}`),
+    addGuest: (guest: GuestCreateRequest) =>
+      call<GuestCreated>("POST", "/company/guests", { json: guest }),
+    voiceprint: () => call<Voiceprint>("GET", "/me/voiceprint"),
+    enrolVoice: (consent_text_version: string) =>
+      call<SessionCreated>("POST", "/me/voiceprint", { json: { consent_text_version } }),
+    deleteVoiceprint: () => call<void>("DELETE", "/me/voiceprint"),
     settings: () => call<CompanySettings>("GET", "/company/settings"),
     saveSettings: (settings: CompanySettings) =>
       call<CompanySettings>("PUT", "/company/settings", { json: settings }),
