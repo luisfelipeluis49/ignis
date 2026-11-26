@@ -2,6 +2,10 @@
 -- the backend under a key of its own (so `embedding` is bytes, not vector(192) as in 11.3). Never
 -- audio. The application has no grant on `voiceprints`: only the functions below reach it.
 
+-- A sentence attributed by voice, not by a microphone or a seat: what a withdrawal can later find
+-- (D-018).
+ALTER TABLE utterances ADD COLUMN recognised boolean NOT NULL DEFAULT false;
+
 CREATE TABLE consents (
   company_id uuid NOT NULL,
   id uuid PRIMARY KEY,

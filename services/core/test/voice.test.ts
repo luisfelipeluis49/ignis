@@ -359,6 +359,7 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     if (job?.type !== "sentence") throw new Error("no sentence");
     expect(await gil.saveSentence(job.session_id, job.sentence)).toBe("stored");
     expect(await gil.sentences(job.session_id)).toHaveLength(1);
+    expect(await rows("utterances", people.gil as Scope)).toMatchObject([{ recognised: true }]);
     expect(await storage.forUser(people.ana as Scope).sentences(job.session_id)).toEqual([]);
 
     // Withdrawn: a sentence still queued is not written, and the voice is not matched again.
