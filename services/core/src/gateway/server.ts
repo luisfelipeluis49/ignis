@@ -218,6 +218,8 @@ const OLD_CONSENT: ErrorBody = {
 interface Route {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   raw?: RawBody;
+  /** A DELETE that takes a body; the others ignore one. */
+  reads?: boolean;
   /** The pattern is what gets logged, never the path a client sent. */
   pattern: string;
   handle(
@@ -603,7 +605,11 @@ export function createGateway(options: GatewayOptions) {
         mine(me.sharedTranscript(who.identity, body)),
       ),
       userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body)),
-      userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body)),
+      {
+        // It carries its confirmation.
+        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body)),
+        reads: true,
+      },
       userRoute("POST", "/v1/company/members/:id/delete-data", (who, id, body) =>
         data.deleteMember(who, id, body),
       ),
@@ -834,10 +840,8 @@ export function createGateway(options: GatewayOptions) {
     try {
       if (!found) response = fail(404);
       else {
-        // DELETE /me/data carries its confirmation.
-        const read = ["POST", "PATCH", "PUT", "DELETE"].includes(request.method)
-          ? await readBody(request, found.route.raw)
-          : { body: undefined };
+        const sends = ["POST", "PATCH", "PUT"].includes(request.method) || found.route.reads;
+        const read = sends ? await readBody(request, found.route.raw) : { body: undefined };
         if ("status" in read) {
           log("http_error", {
             status: read.status,
