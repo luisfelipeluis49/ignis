@@ -5,7 +5,7 @@
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "SessionMode".
  */
-export type SessionMode = "meeting" | "practice";
+export type SessionMode = "meeting" | "practice" | "voice_enrol";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Profile".
@@ -15,7 +15,7 @@ export type Profile = "team" | "boardroom";
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "AudioSource".
  */
-export type AudioSource = "mic" | "system";
+export type AudioSource = "mic" | "system" | "room";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "FeedbackVerdict".
@@ -26,7 +26,13 @@ export type FeedbackVerdict = "helpful" | "wrong" | "dismissed";
  * via the `definition` "ClientMessage".
  */
 export type ClientMessage =
-  SessionStartMessage | SessionStopMessage | VadMessage | DoaMessage | CardFeedbackMessage | InterruptMessage;
+  | SessionStartMessage
+  | SessionStopMessage
+  | VadMessage
+  | DoaMessage
+  | CardFeedbackMessage
+  | InterruptMessage
+  | SeatClaimMessage;
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Language".
@@ -36,7 +42,7 @@ export type Language = "en" | "pt-BR" | "es-419";
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Role".
  */
-export type Role = "admin" | "member";
+export type Role = "admin" | "member" | "guest";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Signal".
@@ -145,7 +151,8 @@ export type ServerEvent =
   | IgnisSpeakingEndedEvent
   | LearningEventUpdatedEvent
   | ReportReadyEvent
-  | ServerErrorEvent;
+  | ServerErrorEvent
+  | SeatStateEvent;
 
 export interface ContractsRoot {}
 /**
@@ -220,6 +227,13 @@ export interface CardFeedbackMessage {
  */
 export interface InterruptMessage {
   type: "interrupt";
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SeatClaimMessage".
+ */
+export interface SeatClaimMessage {
+  type: "seat.claim";
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
@@ -584,6 +598,129 @@ export interface CompanySettings {
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "RoomCreateRequest".
+ */
+export interface RoomCreateRequest {
+  name: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Room".
+ */
+export interface Room {
+  room_id: string;
+  name: string;
+  profile: Profile;
+  interpreter_allowed: boolean;
+  greeting_on: boolean;
+  join_code: string;
+  device_id: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "RoomsList".
+ */
+export interface RoomsList {
+  items: Room[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "RoomUpdateRequest".
+ */
+export interface RoomUpdateRequest {
+  name?: string;
+  profile?: Profile;
+  interpreter_allowed?: boolean;
+  greeting_on?: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DevicePairRequest".
+ */
+export interface DevicePairRequest {
+  room_id: string;
+  pairing_code: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DevicePaired".
+ */
+export interface DevicePaired {
+  device_id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DeviceTokenRequest".
+ */
+export interface DeviceTokenRequest {
+  serial: string;
+  secret: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DeviceToken".
+ */
+export interface DeviceToken {
+  device_token: string;
+  room_id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DeviceSessionRequest".
+ */
+export interface DeviceSessionRequest {
+  mode: "meeting";
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "RoomJoinRequest".
+ */
+export interface RoomJoinRequest {}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeetingSessionCreated".
+ */
+export interface MeetingSessionCreated {
+  session_id: string;
+  stream_url: string;
+  meeting_id: string;
+  profile: Profile;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "GuestCreateRequest".
+ */
+export interface GuestCreateRequest {
+  email: string;
+  display_name: string;
+  native_language: Language;
+  learning_language: Language;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "GuestCreated".
+ */
+export interface GuestCreated {
+  user_id: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Voiceprint".
+ */
+export interface Voiceprint {
+  enrolled: boolean;
+  consent_at: string | null;
+  delete_after: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "VoiceprintEnrolRequest".
+ */
+export interface VoiceprintEnrolRequest {
+  consent_text_version: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Participant".
  */
 export interface Participant {
@@ -817,4 +954,25 @@ export interface ServerErrorEvent {
   session_id: string;
   at: string;
   payload: ErrorBody;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SeatStatePayload".
+ */
+export interface SeatStatePayload {
+  bound: boolean;
+  angle_deg: number | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "SeatStateEvent".
+ */
+export interface SeatStateEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "seat.state";
+  session_id: string;
+  at: string;
+  payload: SeatStatePayload;
 }

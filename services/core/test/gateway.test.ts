@@ -49,6 +49,22 @@ async function open(auth = ana) {
   return { session, client: await Client.open(session.stream_url, auth) };
 }
 
+describe("M7 contract values not served yet", () => {
+  it("refuses voice_enrol, the room source and seat.claim as before", async () => {
+    const { client } = await open();
+    const unserved = [
+      { ...START(), mode: "voice_enrol" },
+      { ...START(), sources: ["room"] },
+      { type: "seat.claim" },
+    ];
+    for (const message of unserved) {
+      client.send(JSON.stringify(message));
+      expect((await client.next("error")).payload.code).toBe("invalid_message");
+    }
+    await client.start();
+  });
+});
+
 describe("HTTP", () => {
   it("answers health and ready", async () => {
     expect((await fetch(`${gateway.base}/v1/health`)).status).toBe(200);

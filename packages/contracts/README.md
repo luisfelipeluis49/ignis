@@ -75,6 +75,12 @@ socket the client sends `session.start` with `mode` `practice`, `profile` `team`
 `meeting_hint` fields null. A spoken line starts with `ignis.speaking` and ends with
 `ignis.speaking.ended`, where `interrupted` says whether it was cut off.
 
+## Room and voice (M7, `docs/plans/M7-formats.md`)
+
+A device's `POST /v1/sessions` takes `DeviceSessionRequest`; it and `POST /v1/rooms/{join_code}/join`
+reply `MeetingSessionCreated`. `POST /v1/me/voiceprint` replies `SessionCreated`. A phone that only
+listens sends `session.start` with `sources: []`. Role `guest` has no member or admin rights.
+
 ## Audio frames
 
 `[1 byte source][4 bytes sequence][Opus packet]`; sources `0x01` microphone, `0x02` system audio,

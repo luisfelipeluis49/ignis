@@ -2,6 +2,7 @@
 // with the framing and envelope of 13.1. Microphone audio goes to the recogniser and the turn
 // detector and is never kept; development mode is off and failures are logged by code only.
 import {
+  type ClientMessage,
   type DevSayRequest,
   decodeFrame,
   encodeFrame,
@@ -25,7 +26,7 @@ import { devLanguage } from "../gateway/devlanguage.ts";
 import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
 import type { Person } from "../gateway/participants.ts";
-import { SESSION_SWEEP_MS } from "../gateway/sessions.ts";
+import { notServedYet, SESSION_SWEEP_MS } from "../gateway/sessions.ts";
 import { Source } from "../gateway/source.ts";
 import { errorCode, type Log } from "../log.ts";
 import { recalledInPractice } from "../memory/index.ts";
@@ -238,7 +239,7 @@ class Connection {
     } catch {
       return this.error("invalid_message", "not valid JSON");
     }
-    if (!validateClientMessage(data))
+    if (!validateClientMessage(data) || notServedYet(data as ClientMessage))
       return this.error("invalid_message", "not a client message of the contract");
     switch (data.type) {
       case "session.start":

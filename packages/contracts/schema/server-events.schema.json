@@ -507,6 +507,49 @@
         }
       }
     },
+    "SeatStatePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bound", "angle_deg"],
+      "properties": {
+        "bound": {
+          "type": "boolean"
+        },
+        "angle_deg": {
+          "type": ["number", "null"]
+        }
+      }
+    },
+    "SeatStateEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "seat.state"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/SeatStatePayload"
+        }
+      }
+    },
     "ServerEvent": {
       "oneOf": [
         {
@@ -541,6 +584,9 @@
         },
         {
           "$ref": "#/$defs/ServerErrorEvent"
+        },
+        {
+          "$ref": "#/$defs/SeatStateEvent"
         }
       ]
     }

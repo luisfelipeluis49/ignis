@@ -34,6 +34,7 @@ struct SourceState {
 struct Sources {
     mic: SourceState,
     system: SourceState,
+    room: SourceState,
 }
 
 impl Sources {
@@ -41,6 +42,7 @@ impl Sources {
         match kind {
             SourceKind::Mic => &mut self.mic,
             SourceKind::System => &mut self.system,
+            SourceKind::Room => &mut self.room,
         }
     }
 }
@@ -49,6 +51,7 @@ fn frame_source(kind: SourceKind) -> FrameSource {
     match kind {
         SourceKind::Mic => FrameSource::Mic,
         SourceKind::System => FrameSource::System,
+        SourceKind::Room => FrameSource::Room,
     }
 }
 

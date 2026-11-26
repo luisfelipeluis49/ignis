@@ -5,6 +5,7 @@ import {
   type AudioSource,
   type Card,
   type ClientInfo,
+  type ClientMessage,
   decodeFrame,
   encodeFrame,
   FRAME_SOURCE,
@@ -158,6 +159,12 @@ const defaultCards = (): CardOptions => ({
   settings: DEFAULT_SETTINGS,
   log: createFastLog(),
 });
+
+/** Contract values no code serves yet (M7): refused as before they were in the contract. */
+export const notServedYet = (message: ClientMessage): boolean =>
+  message.type === "seat.claim" ||
+  (message.type === "session.start" &&
+    (message.mode === "voice_enrol" || message.sources.includes("room")));
 
 function expired(session: Session, now: number): boolean {
   const { stoppedAt, unconnectedSince } = session;
@@ -338,7 +345,7 @@ export class Connection {
       // The parser's message quotes the input: it is discarded.
       return this.error("invalid_message", "not valid JSON");
     }
-    if (!validateClientMessage(data))
+    if (!validateClientMessage(data) || notServedYet(data as ClientMessage))
       return this.error("invalid_message", "not a client message of the contract");
     if (data.type === "session.stop") {
       this.context.log("session_stopped", { session_id: this.session.id });

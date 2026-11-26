@@ -1,13 +1,13 @@
 // The fast path's log (AGENTS.md 16.3, 17.6): the line shape of ../log.ts, whose field list has
 // no room for these. Ids, fixed codes and timings only: never a sentence, an expression or
 // anything a client typed.
-import type { CardKind, Signal } from "@ignis/contracts";
+import type { AudioSource, CardKind, Signal } from "@ignis/contracts";
 
 export interface FastLogFields {
   session_id?: string;
   segment_id?: string;
   intervention_id?: string;
-  source?: "mic" | "system";
+  source?: AudioSource;
   stage?: FastStage;
   kind?: CardKind | "suggestion" | "translation";
   signal?: Signal | null;

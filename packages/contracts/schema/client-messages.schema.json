@@ -137,6 +137,16 @@
         }
       }
     },
+    "SeatClaimMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "const": "seat.claim"
+        }
+      }
+    },
     "ClientMessage": {
       "oneOf": [
         {
@@ -156,6 +166,9 @@
         },
         {
           "$ref": "#/$defs/InterruptMessage"
+        },
+        {
+          "$ref": "#/$defs/SeatClaimMessage"
         }
       ]
     }

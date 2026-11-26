@@ -1,0 +1,6 @@
+{
+  "session_id": "ses_001",
+  "stream_url": "wss://api.example.com/v1/stream?session=ses_001",
+  "meeting_id": "0190c0a0-0000-7000-8000-000000000003",
+  "profile": "team"
+}

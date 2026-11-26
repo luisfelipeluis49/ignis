@@ -291,6 +291,8 @@ impl Pipeline {
                     }
                     echo.render(&mixed);
                 }
+                // The desktop opens no room source: the array cancels its own echo.
+                SourceKind::Room => {}
             }
         }
         for sample in ready {
