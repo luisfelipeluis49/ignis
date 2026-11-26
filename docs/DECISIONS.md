@@ -200,3 +200,5 @@ M6 mail and infrastructure (provisional): new dependency `@aws-sdk/client-sesv2`
 M6 gate fixes: a person's own calendar counts only when they are the `self` attendee (Google) or calendar owner (Microsoft; an alias address stops own-calendar grouping); the webhook binds company and user; rate-limit keys are HMACs; only session holders end or reopen meetings; a deactivated person's practice ends. A team integration connection binds to any admin of the company (no starter stored).
 
 D-047 as built: `companies.email_domains`; `scripts/create-company.sh --domain`; `scripts/add-member.sh` for contractors; companies created earlier took their active admins' domains. D-048 as built: gateway count is at most `gateway_desired_count` (1); a rolling deploy briefly runs two, so grouping can miss during a deploy.
+
+M7 rooms (provisional): table `room_units` (company null until paired), migration 0008; device tokens last 12 h; pairing and join codes carry 80 bits; limits 120 per IP and 20 pairings per admin per 15 minutes, none per serial (lockout risk); re-pairing after revoke needs a new code (`scripts/register-device.sh --new-code`).
