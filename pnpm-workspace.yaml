@@ -6,3 +6,4 @@ packages:
   - "scripts"
 allowBuilds:
   bun: true
+  onnxruntime-node: false
