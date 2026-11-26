@@ -70,6 +70,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-064 | 2026-11-26 | The voice model is chosen with the legal review; a stand-in meanwhile, recognition off | 8.5, D-014 |
 | D-065 | 2026-11-26 | Deleting a voiceprint (withdrawing voice consent) also deletes the lines attributed by recognising that voice | D-018, 8.4 |
 | D-066 | 2026-11-26 | A guest invitation never reserves an email: when the owning company (verified domain) adds the person, the guest account is closed and its guest data deleted | D-041, D-047, D-054 |
+| D-067 | 2026-11-26 | A phone joining a room is **admitted by a press of the room button** within 30 s: the device is told `join.requested {count}` and answers `join.accept`; otherwise 403 | 13, D-053 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
@@ -217,3 +218,5 @@ M7 device: crate `ignis-roomd` (`device/roomd`), `tokio` signal handling, and tw
 M7 voice recognition (provisional): variables `IGNIS_VOICEPRINTS` (off by default), `IGNIS_VOICEPRINT_KEY`, `IGNIS_VOICEPRINTS_LEGAL_REVIEW=completed` (required outside dev), `IGNIS_VOICE_MATCH_THRESHOLD` (0.75); voiceprints stored as encrypted bytes, not `vector(192)`; new column `utterances.recognised`; error codes `consent_version`, `consent_missing`, `not_enough_speech`; enrolment 8–30 s, matching on 1.5 s, guest invites rate limited. SpeechBrain ECAPA not shipped: Apache-2.0 weights but VoxCeleb research training data; commercial use not clearly allowed.
 
 D-065 and D-066 as built (migration 0013): `recognised_lines` keeps ids and times of sentences attributed by voice; withdrawal deletes those sentences, any cards about them, their word moments, the learning-state steps they caused (a card with no other moment goes, with practice scenes built on it) and the reports of those sessions; anonymous term counts are kept. Deactivation withdraws the consent and does the same; the three-year expiry of a voiceprint does not. A guest invitation to an address in use answers 201 with an id that names nobody.
+
+M7 gate fixes: company domains are unique and public webmail domains refused (migration 0014); guest release applies only to a company's own non-public domain; room invitees count only from calendar events that name the room; voice matching needs current consent. Pilot: one gateway instance (D-048) also keeps room state in one place.

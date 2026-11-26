@@ -29,3 +29,11 @@ AudioSource                = mic | system | room        (binary source 0x03, alr
 ```
 
 Phones that only listen send `session.start` with `sources: []`.
+
+## Admission (D-067)
+
+```text
+POST /rooms/{join_code}/join {}   waits up to 30 s for the room to admit → reply as above, or 403 not_admitted
+event to the device socket        join.requested { count }          phones waiting
+device → server                   { type: "join.accept" }           admits every phone waiting at that moment
+```
