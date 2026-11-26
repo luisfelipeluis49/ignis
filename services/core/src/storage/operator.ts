@@ -54,6 +54,8 @@ type NewMember = NewPerson & { role: Role; team?: string | undefined };
 
 async function insertPerson(client: pg.Client, company_id: string, person: NewMember) {
   const user_id = newUuid();
+  // A guest elsewhere does not reserve an address of this company's domains (D-066).
+  await client.query("SELECT ignis_release_guest($1, $2)", [company_id, person.email]);
   const { email, display_name, native_language, learning_language, role, team } = person;
   await client.query(
     `INSERT INTO users (company_id, id, email, display_name, native_language,

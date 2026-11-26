@@ -81,6 +81,8 @@ export interface Repository {
    * retention of 0 days nothing is written ("not_stored").
    */
   saveSentence(session_id: string, sentence: SentenceToStore): Promise<"stored" | "not_stored">;
+  /** Those of these sentences that withdrawing voice consent has taken back (D-065). */
+  forgotten(segment_ids: readonly string[]): Promise<Set<string>>;
   /** The user's unexpired sentences of one session, oldest first. */
   sentences(session_id: string): Promise<StoredSentence[]>;
   /**
@@ -293,6 +295,19 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         );
         return "stored";
       });
+    },
+
+    async forgotten(segment_ids) {
+      const ids = segment_ids.map((id) => uuid(id, "segment_id"));
+      if (!ids.length) return new Set<string>();
+      const found = await run((tx) =>
+        tx.query<{ segment_id: string }>(
+          `SELECT segment_id FROM recognised_lines
+            WHERE forgotten_at IS NOT NULL AND segment_id = ANY ($1::uuid[])`,
+          [ids],
+        ),
+      );
+      return new Set(found.rows.map((row) => row.segment_id));
     },
 
     async sentences(session_id) {

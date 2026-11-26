@@ -28,12 +28,20 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
       return;
     }
 
-    const cards = await repository.applyLearning(session_id, job.proposals, new Map(job.heard));
+    // Nothing comes of a sentence taken back since it was queued (D-065).
+    const sentences = job.type === "stopped" ? job.sentences.map((s) => s.segment_id) : [];
+    const used = [...job.proposals.map((p) => p.segment_id), ...sentences];
+    const gone = await repository.forgotten(used);
+    const proposals = job.proposals.filter((p) => !gone.has(p.segment_id.toLowerCase()));
+    const cards = await repository.applyLearning(session_id, proposals, new Map(job.heard));
     // To that user's own sockets, if any is open (D-019: otherwise they fetch).
     for (const card of cards)
       await notify({ ...scope, type: "learning_event.updated", payload: toLearningEvent(card) });
     // Practice has no report here (7.5 gives spoken feedback).
     if (job.type !== "stopped" || job.mode !== "meeting") return;
+    // Nor a report of a session that had one: it would have been deleted with the others.
+    const takenBack = async () => (await repository.forgotten(sentences)).size > 0;
+    if (await takenBack()) return;
 
     // A second delivery must not ask the model again.
     let report_id = (await repository.reports()).find(
@@ -51,7 +59,8 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
         },
         { model, enabled: reports_enabled, log },
       );
-      if (!body) return;
+      // Asked again: consent may have been withdrawn while the model was writing.
+      if (!body || (await takenBack())) return;
       report_id = (await repository.saveReport(session_id, body)).report_id;
     }
     await notify({ ...scope, type: "report.ready", payload: { report_id, session_id } });

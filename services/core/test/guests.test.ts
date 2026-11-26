@@ -1,7 +1,7 @@
 // Guests (D-054) through the gateway against a real Postgres: any member adds one on any domain,
 // and a guest is refused everything not made for them. Skipped without DATABASE_URL, except in CI.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { validateGuestCreated } from "@ignis/contracts";
+import { validateGuestCreated, validateMember } from "@ignis/contracts";
 import pg from "pg";
 import { signToken } from "../src/auth.ts";
 import { storagePeople } from "../src/gateway/auth.ts";
@@ -9,7 +9,7 @@ import { GUESTS_PER_PERSON } from "../src/gateway/company.ts";
 import { memoryRateLimiter } from "../src/gateway/ratelimit.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
-import { createCompany } from "../src/storage/operator.ts";
+import { addMember, createCompany } from "../src/storage/operator.ts";
 import { type Gateway, KEY, startGateway } from "./helpers.ts";
 
 const adminUrl = process.env.DATABASE_URL;
@@ -115,9 +115,15 @@ describe.skipIf(!enabled)("guests", () => {
       email: "gil@outside.test",
       status: "active",
     });
-    expect((await call("POST", "/company/guests", member, person("gil@outside.test"))).status).toBe(
-      409,
-    );
+    // An address in use, a guest's or a member's: the same reply, and nothing made (D-066).
+    for (const taken of ["gil@outside.test", "boss@acme.test"]) {
+      const again = await call("POST", "/company/guests", member, person(taken));
+      expect(again.status).toBe(201);
+      expect(Object.keys(again.body)).toEqual(Object.keys(made.body));
+      expect(validateGuestCreated(again.body)).toBe(true);
+      expect(await storage.forCompany(member).colleagues([again.body.user_id])).toEqual([]);
+    }
+    expect(await storage.forCompany(admin).account()).toMatchObject({ role: "admin" });
     expect((await call("POST", "/company/guests", member, person("not an address"))).status).toBe(
       422,
     );
@@ -183,6 +189,97 @@ describe.skipIf(!enabled)("guests", () => {
     });
     expect(changed.status).toBe(422);
   });
+
+  it("give way to the company that owns their address (D-066)", async () => {
+    const other = await createCompany(urlFor(database), {
+      name: "outside",
+      plan: "team",
+      region: "sa-east-1",
+      domains: ["outside.test"],
+      admin: person("root@outside.test"),
+    });
+    const invited = async (email: string) => {
+      const made = await storage.forCompany(member).addGuest(person(email));
+      const scope = { company_id: admin.company_id, user_id: made.user_id };
+      await storage.forVoice(scope).consent("v");
+      await storage.forVoice(scope).enrol({
+        embedding: Buffer.alloc(8),
+        model: "tone",
+        version: "v",
+      });
+      await storage.forUser(scope).saveSentence(newUuid(), {
+        segment_id: newUuid(),
+        source: "mic",
+        user_id: scope.user_id,
+        text: "hello",
+        language: "en",
+        started_at: Date.now() - 1000,
+        ended_at: Date.now(),
+        asr_confidence: 1,
+      });
+      return scope;
+    };
+    const left = async (user_id: string) => {
+      let total = 0;
+      for (const [table, column] of [
+        ["users", "id"],
+        ["utterances", "user_id"],
+        ["consents", "user_id"],
+        ["voiceprints", "user_id"],
+      ])
+        total += (
+          await query(urlFor(database), `SELECT 1 FROM ${table} WHERE ${column} = '${user_id}'`)
+        ).rows.length;
+      return total;
+    };
+    const first = await invited("pat@outside.test");
+    const second = await invited("sam@outside.test");
+    expect(await left(first.user_id)).toBe(4);
+    // A company that does not own the domain cannot take a guest's place.
+    const body = { ...person("pat@outside.test"), role: "member" };
+    expect((await call("POST", "/company/members", admin, body)).status).toBe(422);
+    await expect(
+      addMember(urlFor(database), (await acmeLike()).company_id, {
+        ...person("pat@outside.test"),
+        role: "member",
+      }),
+    ).rejects.toThrow();
+    expect(await left(first.user_id)).toBe(4);
+
+    // The owner's admin: the same reply as for any new member, and the guest is gone.
+    const added = await call("POST", "/company/members", other, body);
+    expect(added.status).toBe(201);
+    expect(validateMember(added.body)).toBe(true);
+    expect(await left(first.user_id)).toBe(0);
+
+    // The operator script of the owning company too.
+    await addMember(urlFor(database), other.company_id, {
+      ...person("sam@outside.test"),
+      role: "member",
+    });
+    expect(await left(second.user_id)).toBe(0);
+
+    // A member elsewhere is not a guest: still taken.
+    const third = { ...person("ana@acme.test"), role: "member" as const };
+    await expect(addMember(urlFor(database), other.company_id, third)).rejects.toThrow();
+    // The application cannot name a company to release in.
+    const direct = new pg.Client({ connectionString: urlFor(database, login) });
+    await direct.connect();
+    await expect(
+      direct.query("SELECT ignis_release_guest($1, $2)", [other.company_id, "x@outside.test"]),
+    ).rejects.toThrow("permission denied");
+    await direct.end();
+  });
+
+  /** A company that owns neither address. */
+  const acmeLike = () =>
+    createCompany(urlFor(database), {
+      name: "third",
+      plan: "team",
+      region: "sa-east-1",
+      domains: ["third.test"],
+      admin: person("root@third.test"),
+    });
 
   it("are limited per person", async () => {
     let last = 0;

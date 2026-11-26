@@ -822,6 +822,7 @@ export class Connection {
         learning_language,
         on_ignis: true,
       },
+      session_id: id,
       invitees: capture.plan?.meeting?.invitees ?? new Set(),
       own: (heard) => {
         if (!current()) return;
@@ -947,6 +948,7 @@ export class Connection {
       const found = await voice.recognise(scope, { user_ids: [], emails }, audio);
       if (!found || found === userId) return;
       if (!this.context.keeps(this.session, meeting.meeting_id, found)) return;
+      if (!(await this.mark(scope, found, heard, id))) return;
       this.keepFor(found, heard, "system", meeting.meeting_id);
     } catch (error) {
       log("voice_failed", { session_id: id, code: errorCode(error) });
@@ -970,8 +972,12 @@ export class Connection {
       const [first] = joined;
       if (!voice || !first) return null;
       const among = { user_ids: joined, emails: [...room.invitees()] };
-      const found = await voice.recognise({ company_id, user_id: first }, among, audio);
-      if (found && !room.ended && !room.participants().some((p) => p.user_id === found))
+      const scope = { company_id, user_id: first };
+      const found = await voice.recognise(scope, among, audio);
+      if (!found) return null;
+      // Before anything comes of it: the sentence must be findable again (D-065).
+      if (!(await this.mark(scope, found, heard, room.sessionOf(found) ?? id))) return null;
+      if (!room.ended && !room.participants().some((p) => p.user_id === found))
         this.keepFor(found, heard, "room", room.meetingId);
       return found;
     } catch (error) {
@@ -980,6 +986,17 @@ export class Connection {
     } finally {
       audio.fill(0);
     }
+  }
+
+  private async mark(
+    scope: { company_id: string; user_id: string },
+    user_id: string,
+    heard: Heard,
+    session_id: string,
+  ): Promise<boolean> {
+    const { segment_id } = heard.line;
+    const line = { user_id, segment_id, session_id, ended_at: endedAt(heard) };
+    return (await this.context.voice?.mark(scope, line)) === true;
   }
 
   /** Hands a recognised person's sentence on to be stored as theirs (D-015, D-056). */

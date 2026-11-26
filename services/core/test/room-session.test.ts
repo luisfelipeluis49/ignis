@@ -59,6 +59,7 @@ describe("whose sentence it is", () => {
     });
     const got: string[] = [];
     room.listen({
+      session_id: "phone",
       participant: {
         user_id: "ana",
         display_name: "Ana",

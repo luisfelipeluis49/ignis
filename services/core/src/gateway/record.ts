@@ -100,6 +100,7 @@ export class SessionRecord {
       sentence: {
         ...said,
         ...(heard.unrecognised ? { unrecognised_command: true } : {}),
+        ...(heard.recognised ? { recognised: true } : {}),
         meeting_id: this.meetingId,
         started_at: ended_at - length,
         asr_confidence: words.length

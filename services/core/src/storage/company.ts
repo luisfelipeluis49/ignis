@@ -354,6 +354,8 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
 
     addMember: (m) =>
       asAdmin(async (tx) => {
+        // A guest elsewhere does not reserve an address of this company's domains (D-066).
+        await tx.query("SELECT ignis_release_guest_here($1)", [m.email]);
         const found = await tx.query<Member>(
           `INSERT INTO users (company_id, id, email, display_name, role, native_language,
              learning_language, team)

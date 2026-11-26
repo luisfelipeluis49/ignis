@@ -19,6 +19,7 @@ import { migrate } from "../src/storage/migrate.ts";
 import { createCompany, registerRoomUnit } from "../src/storage/operator.ts";
 import { createVoice, VOICE_CONSENT_VERSION } from "../src/voice/index.ts";
 import type { Job } from "../src/workers/queue.ts";
+import { slowPath } from "../src/workers/slowpath.ts";
 import {
   Client,
   eventually,
@@ -426,11 +427,135 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     await eventually(() => expect(lines()).toBe(1));
     // Nothing goes back to the room's own socket.
     expect(device.events.map((e) => e.type)).not.toContain("transcript.line");
-    expect(kept()).toHaveLength(1);
+    // Kept from her phone, and marked as recognised, so that she can take it back (D-065).
+    await eventually(() => expect(kept()).toHaveLength(2));
+    expect(kept()[1]).toMatchObject({
+      who: (people.ana as Scope).user_id,
+      session_id: joined.session_id,
+      sentence: { source: "room", recognised: true },
+    });
+    expect(await rows("recognised_lines", people.ana as Scope)).toMatchObject([
+      { session_id: joined.session_id, forgotten_at: null },
+    ]);
     device.send(STOP);
     phone.socket.close();
     device.socket.close();
   }, 20_000);
+
+  it("takes back what came of recognising a voice, and nothing else (D-065)", async () => {
+    const scope = people.boss as Scope;
+    const mine = storage.forUser(scope);
+    await enrolled("boss", 1600);
+    const [session, other] = [newUuid(), newUuid()];
+    const now = Date.now();
+    const sentence = (recognised: boolean, ended_at: number) => ({
+      segment_id: newUuid(),
+      source: recognised ? ("room" as const) : ("mic" as const),
+      user_id: scope.user_id,
+      text: "umbrella",
+      language: "en" as const,
+      started_at: ended_at - 1000,
+      ended_at,
+      asr_confidence: 1,
+      ...(recognised ? { recognised: true } : {}),
+    });
+    const own = sentence(false, now - 60_000);
+    const heard = sentence(true, now);
+    const used = sentence(true, now + 5000);
+    for (const line of [heard, used])
+      expect(
+        await storage.forVoice(scope).mark({
+          user_id: scope.user_id,
+          segment_id: line.segment_id,
+          session_id: session,
+          ended_at: line.ended_at,
+        }),
+      ).toBe(true);
+    await mine.saveSentence(other, own);
+    for (const line of [heard, used]) await mine.saveSentence(session, line);
+
+    const hint = (segment_id: string, expression: string, at: number) => ({
+      kind: "hint_shown" as const,
+      user_id: scope.user_id,
+      segment_id,
+      language: "en" as const,
+      expression,
+      meaning: "x",
+      signal: "code_switch" as const,
+      at: new Date(at).toISOString(),
+    });
+    // One card of the user's own, moved on by a recognised line; one that came of such a line.
+    await mine.applyLearning(other, [hint(own.segment_id, "receipt", own.ended_at)]);
+    await mine.applyLearning(session, [
+      { ...hint(used.segment_id, "receipt", used.ended_at), kind: "used_on_your_own" },
+      hint(heard.segment_id, "umbrella", heard.ended_at),
+    ]);
+    const report = {
+      my_sentences: [],
+      mistakes: [],
+      words_needed: [],
+      went_well: ["ok"],
+      focus_next: "x",
+    };
+    await mine.saveReport(session, report);
+    await mine.saveReport(other, report);
+    const scene = {
+      language: "en" as const,
+      person_name: "P",
+      person_role: "r",
+      topic_id: "t",
+    };
+    await mine.saveScene({ ...scene, session_id: session, targets: ["umbrella"] });
+    await mine.saveScene({ ...scene, session_id: other, targets: ["receipt"] });
+    expect((await mine.cards()).map((c) => c.learning_state).sort()).toEqual([
+      "DISCOVERED",
+      "USED_INDEPENDENTLY",
+    ]);
+
+    expect((await call("DELETE", "/me/voiceprint", "boss")).status).toBe(204);
+
+    expect((await rows("utterances", scope)).map((r) => r.id)).toEqual([own.segment_id]);
+    expect(await mine.cards()).toMatchObject([
+      { expression: "receipt", learning_state: "DISCOVERED", moments: 1 },
+    ]);
+    expect((await mine.moments()).map((m) => m.segment_id)).toEqual([own.segment_id]);
+    expect((await mine.reports()).map((r) => r.session_id)).toEqual([other]);
+    expect((await mine.recentScenes()).map((s) => s.session_id)).toEqual([other]);
+
+    // Still queued when it was withdrawn: nothing comes back.
+    expect(await mine.forgotten([own.segment_id, heard.segment_id])).toEqual(
+      new Set([heard.segment_id]),
+    );
+    const jobsLeft = slowPath({ storage, model: { report: async () => report }, log: () => {} });
+    await jobsLeft(
+      {
+        scope,
+        session_id: session,
+        type: "stopped",
+        mode: "meeting",
+        native_language: "pt-BR",
+        learning_language: "en",
+        proposals: [hint(heard.segment_id, "umbrella", heard.ended_at)],
+        heard: [],
+        sentences: [{ segment_id: heard.segment_id, text: "x", language: "en", words: [] }],
+        words_needed: [],
+      },
+      async () => {},
+    );
+    await mine.saveSentence(session, { ...heard, recognised: false, source: "mic" });
+    expect(await mine.cards()).toHaveLength(1);
+    expect(await mine.reports()).toHaveLength(1);
+    expect(await rows("utterances", scope)).toHaveLength(1);
+    // And without a consent nothing more is marked.
+    expect(
+      await storage.forVoice(scope).mark({
+        user_id: scope.user_id,
+        segment_id: newUuid(),
+        session_id: session,
+        ended_at: now,
+      }),
+    ).toBe(false);
+  });
 
   it("gives the application no way to read the table", async () => {
     const direct = new pg.Client({ connectionString: urlFor(database, login) });
