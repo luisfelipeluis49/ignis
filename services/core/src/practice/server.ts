@@ -209,8 +209,7 @@ class Connection {
       profile !== "team" ||
       meeting_hint.calendar_event_id !== null ||
       meeting_hint.join_code !== null ||
-      sources.length !== 1 ||
-      sources[0] !== "mic"
+      !sources.includes("mic")
     )
       return this.error("invalid_message", "not the session.start of a practice");
     if (this.ended) return this.error("session_stopped", "the session was stopped");

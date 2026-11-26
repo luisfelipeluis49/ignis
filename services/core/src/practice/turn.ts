@@ -12,14 +12,17 @@ const COMPLETE = 0.5;
 /** Silence that ends a turn whatever Smart Turn said (pipecat's default). */
 export const END_AFTER_MS = 3000;
 /** No audio for this long counts as silence. */
-const GAP_MS = 250;
+const GAP_MS = ASK_AFTER_MS;
 /** Samples kept from before the speech was noticed. */
 const PRE_ROLL = 8000;
 
 export interface TurnEvents {
   speechStarted(): void;
-  /** `silenceMs` since the last speech; `askMs` the time Smart Turn took, when it ended it. */
-  turnEnded(silenceMs: number, askMs: number | null): void;
+  /**
+   * `speechEndAt` is when the last speech arrived (performance.now()); `askMs` the time Smart
+   * Turn took, when it ended the turn.
+   */
+  turnEnded(speechEndAt: number, askMs: number | null): void;
   /** A model call failed: the caller stops relying on this detector. */
   failed(): void;
 }
@@ -47,6 +50,9 @@ export class SmartTurnDetector implements TurnDetector {
   private chain: Promise<void> = Promise.resolve();
   private gap: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
+  /** When audio last arrived or silence was last made up. */
+  private fedAt = 0;
+  private lastSpeechAt = 0;
 
   constructor(models: VoiceModels, events: TurnEvents, gapMs = GAP_MS) {
     this.models = models;
@@ -60,7 +66,8 @@ export class SmartTurnDetector implements TurnDetector {
     const samples = new Float32Array(Math.floor(pcm16.byteLength / 2));
     for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
     clearTimeout(this.gap);
-    this.feed(samples);
+    this.fedAt = performance.now();
+    this.feed(samples, this.fedAt);
     this.watch(this.gapMs);
   }
 
@@ -80,16 +87,18 @@ export class SmartTurnDetector implements TurnDetector {
     this.gap = setTimeout(() => {
       void this.chain.then(() => {
         if (this.closed || !this.speaking) return;
-        // Four windows of silence, then again for as long as the turn is open.
-        this.feed(new Float32Array(4 * VAD_WINDOW));
+        // As much silence as has really passed, again for as long as the turn is open.
+        const now = performance.now();
+        this.feed(new Float32Array(Math.round((now - this.fedAt) * 16)), now);
+        this.fedAt = now;
         this.watch(4 * WINDOW_MS);
       });
     }, ms);
   }
 
-  private feed(samples: Float32Array): void {
+  private feed(samples: Float32Array, at: number): void {
     this.chain = this.chain
-      .then(() => this.process(samples))
+      .then(() => this.process(samples, at))
       .catch(() => {
         if (this.closed) return;
         this.close();
@@ -97,7 +106,7 @@ export class SmartTurnDetector implements TurnDetector {
       });
   }
 
-  private async process(samples: Float32Array): Promise<void> {
+  private async process(samples: Float32Array, at: number): Promise<void> {
     for (let offset = 0; offset < samples.length && !this.closed; ) {
       const part = samples.subarray(offset, offset + VAD_WINDOW - this.filled);
       this.window.set(part, VAD_CONTEXT + this.filled);
@@ -109,6 +118,7 @@ export class SmartTurnDetector implements TurnDetector {
       this.window.copyWithin(0, VAD_WINDOW);
       const { probability, state } = await this.models.vad(input, this.state);
       this.state = state;
+      if (probability >= SPEECH) this.lastSpeechAt = at;
       await this.hear(input.subarray(VAD_CONTEXT), probability >= SPEECH);
     }
   }
@@ -145,12 +155,11 @@ export class SmartTurnDetector implements TurnDetector {
   }
 
   private end(askMs: number | null): void {
-    const silence = Math.round(this.silenceMs);
     this.speaking = false;
     this.silenceMs = 0;
     this.asked = false;
     this.audio = [];
     this.length = 0;
-    this.events.turnEnded(silence, askMs);
+    this.events.turnEnded(this.lastSpeechAt, askMs);
   }
 }

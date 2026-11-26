@@ -20,7 +20,7 @@ import { PracticeLoop, type PracticeLoopOptions } from "../src/practice/loop.ts"
 import { MemoryPracticeSessions } from "../src/practice/registry.ts";
 import { buildScene } from "../src/practice/scene.ts";
 import { createPracticeServer } from "../src/practice/server.ts";
-import { SmartTurnDetector, type TurnEvents } from "../src/practice/turn.ts";
+import { ASK_AFTER_MS, SmartTurnDetector, type TurnEvents } from "../src/practice/turn.ts";
 import {
   DEFAULT_MODELS_DIR,
   modelPaths,
@@ -128,7 +128,7 @@ describe("turn detector", () => {
     const seen: string[] = [];
     const handlers: TurnEvents = {
       speechStarted: () => seen.push("start"),
-      turnEnded: (_silence, askMs) => seen.push(askMs === null ? "end:silence" : "end:model"),
+      turnEnded: (_at, askMs) => seen.push(askMs === null ? "end:silence" : "end:model"),
       failed: () => seen.push("failed"),
     };
     return { seen, handlers };
@@ -144,6 +144,24 @@ describe("turn detector", () => {
     detector.close();
     expect(seen).toEqual(["start", "end:model"]);
     expect(voice.asked.length).toBe(1);
+  });
+
+  it("ends soon after audio stops arriving, and says when the speech ended", async () => {
+    let ended: { speechEndAt: number; at: number } | undefined;
+    const handlers: TurnEvents = {
+      speechStarted: () => {},
+      turnEnded: (speechEndAt) => {
+        ended = { speechEndAt, at: performance.now() };
+      },
+      failed: () => {},
+    };
+    const detector = new SmartTurnDetector(fakeVoice(() => 0.9).models, handlers);
+    const pushed = performance.now();
+    detector.push(pcm(320, 20_000));
+    await eventually(() => expect(ended).toBeDefined());
+    detector.close();
+    expect(Math.abs((ended?.speechEndAt ?? 0) - pushed)).toBeLessThan(30);
+    expect((ended?.at ?? 0) - pushed).toBeLessThan(ASK_AFTER_MS + 200);
   });
 
   it("ends an unfinished turn after a long silence, also when audio stops arriving", async () => {
@@ -289,7 +307,7 @@ describe("practice loop", () => {
     loop.final("We shipped it late", "seg-1");
     await Bun.sleep(30);
     expect(t.types()).toEqual([]);
-    events.turnEnded(200, 80);
+    events.turnEnded(performance.now() - 200, 80);
     await eventually(() => expect(t.spoken().length).toBeGreaterThan(0));
   });
 
@@ -460,8 +478,12 @@ describe.skipIf(!downloaded)("the real models in the worker thread", () => {
     );
     expect(silent.probability).toBeLessThan(0.5);
     expect(silent.state.length).toBe(VAD_STATE);
-    const turn = await models.turn(
-      Float32Array.from({ length: 32_000 }, (_, i) => 0.3 * Math.sin(i / 5)),
+    const eight = Float32Array.from({ length: 128_000 }, (_, i) => 0.3 * Math.sin(i / 5));
+    await models.turn(eight);
+    const started = performance.now();
+    const turn = await models.turn(eight);
+    console.log(
+      `smart turn on 8 s, features included: ${Math.round(performance.now() - started)} ms`,
     );
     expect(turn).toBeGreaterThanOrEqual(0);
     expect(turn).toBeLessThanOrEqual(1);

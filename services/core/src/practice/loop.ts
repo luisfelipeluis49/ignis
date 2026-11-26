@@ -122,7 +122,7 @@ export class PracticeLoop {
     this.detector =
       options.detector?.({
         speechStarted: () => this.speechStarted(),
-        turnEnded: (silenceMs, askMs) => this.turnEnded(silenceMs, askMs),
+        turnEnded: (speechEndAt, askMs) => this.turnEnded(speechEndAt, askMs),
         failed: () => {
           this.log({ stage: "end_of_turn", outcome: "detector_failed" });
           this.detector = null;
@@ -214,14 +214,15 @@ export class PracticeLoop {
     }
   }
 
-  private turnEnded(silenceMs: number, askMs: number | null): void {
+  private turnEnded(speechEndAt: number, askMs: number | null): void {
     if (this.closed) return;
     this.turnOver = true;
-    this.speechEndedAt = performance.now() - silenceMs;
+    this.speechEndedAt = speechEndAt;
+    if (askMs !== null) this.log({ stage: "smart_turn", ms: askMs });
     this.log({
       stage: "end_of_turn",
       outcome: askMs === null ? "silence" : "smart_turn",
-      ms: silenceMs,
+      ms: Math.round(performance.now() - speechEndAt),
     });
     if (this.pending && this.finalSinceSpeech && !this.partialOpen) this.respond();
     else this.arm(this.options.finalWaitMs ?? FINAL_WAIT_MS);

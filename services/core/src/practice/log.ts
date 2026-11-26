@@ -5,6 +5,7 @@ export interface PracticeLogFields {
   segment_id?: string;
   stage?:
     | "end_of_turn"
+    | "smart_turn"
     | "asr_final"
     | "echo"
     | "model_first_clause"
