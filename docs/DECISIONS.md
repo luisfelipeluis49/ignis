@@ -47,6 +47,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-041 | 2026-11-26 | One email belongs to one company | 11.1 |
 | D-042 | 2026-11-26 | Listener-help cap (off by default): hours per person per calendar month; when several users share a meeting, its time is **split between them** (a new counter table) | 5.3, 11 |
 | D-043 | 2026-11-26 | Added requests: `PATCH /company/members/{id}` (role, status; never remove the last admin), `POST /company/terms/{id}/reject`, `GET /integrations`, `DELETE /integrations/{provider}`, `POST /integrations/webhook` (signature checked), `POST/GET/DELETE /me/integrations/…`. Admin and CSV terms are approved at once; Slack terms are proposed | 13.5 |
+| D-044 | 2026-11-26 | **No server sign-in page.** The emailed link opens the web app, which asks for a click and then calls `POST /auth/magic-link/exchange`; the desktop receives the session code from there | 10.9, D-036 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
