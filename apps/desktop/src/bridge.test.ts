@@ -33,6 +33,8 @@ describe("Tauri bridge", () => {
   it("invokes the shell's commands with one request argument", async () => {
     await tauriBridge.signIn({ server_url: "https://x.test", token: "t" });
     await tauriBridge.start({ cross_language: true, sources: ["mic"] });
+    await tauriBridge.practice();
+    await tauriBridge.setSayAskedWords({ on: true });
     await tauriBridge.stop();
     await tauriBridge.status();
     await tauriBridge.feedback({ intervention_id: "int_1", verdict: "wrong" });
@@ -44,6 +46,8 @@ describe("Tauri bridge", () => {
     expect(tauri.invoked).toEqual([
       ["sign_in", { request: { server_url: "https://x.test", token: "t" } }],
       ["start_session", { request: { cross_language: true, sources: ["mic"] } }],
+      ["start_practice"],
+      ["set_say_asked_words", { request: { on: true } }],
       ["stop_session"],
       ["get_status"],
       ["send_feedback", { request: { intervention_id: "int_1", verdict: "wrong" } }],
@@ -62,6 +66,7 @@ describe("Tauri bridge", () => {
     tauri.handlers.get("ignis://call-detected")?.({ payload: { app: "Zoom" } });
     tauri.handlers.get("ignis://call-ended")?.({ payload: null });
     tauri.handlers.get("ignis://stopped-by-person")?.({ payload: null });
+    tauri.handlers.get("ignis://speaking")?.({ payload: true });
     tauri.handlers.get("ignis://card-shown")?.({ payload: { seq: 1 } });
     tauri.handlers.get("ignis://card-cleared")?.({ payload: { intervention_id: "int_1" } });
     tauri.handlers.get("ignis://suggestion-shown")?.({ payload: { seq: 2 } });
@@ -69,6 +74,7 @@ describe("Tauri bridge", () => {
       { type: "call_detected", call: { app: "Zoom" } },
       { type: "call_ended" },
       { type: "stopped_by_person" },
+      { type: "speaking", speaking: true },
       { type: "card", event: { seq: 1 } },
       { type: "card_cleared", cleared: { intervention_id: "int_1" } },
       { type: "suggestion", event: { seq: 2 } },

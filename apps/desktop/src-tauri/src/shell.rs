@@ -17,9 +17,10 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
 
 use crate::controller::{Controller, Sink};
 use crate::engine::Desktop;
+use crate::settings::Marker;
 use crate::ui::{
-    error, names, CapturePhase, FeedbackRequest, ReportRequest, ReportsRequest, ShellStatus,
-    SignInRequest, StartRequest, UiEvent, WordsRequest,
+    error, names, CapturePhase, EarRequest, FeedbackRequest, ReportRequest, ReportsRequest,
+    ShellStatus, SignInRequest, StartRequest, UiEvent, WordsRequest,
 };
 use crate::vault::Keychain;
 
@@ -56,6 +57,19 @@ async fn start_session(
     request: StartRequest,
 ) -> Result<(), ErrorBody> {
     blocking(controller, move |c| c.start(request)).await?
+}
+
+#[tauri::command]
+async fn start_practice(controller: State<'_, Shared>) -> Result<(), ErrorBody> {
+    blocking(controller, |c| c.start_practice()).await?
+}
+
+#[tauri::command]
+async fn set_say_asked_words(
+    controller: State<'_, Shared>,
+    request: EarRequest,
+) -> Result<(), ErrorBody> {
+    blocking(controller, move |c| c.set_say_asked_words(request)).await?
 }
 
 #[tauri::command]
@@ -231,6 +245,7 @@ fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
             UiEvent::Card(card) => app.emit(names::CARD, card),
             UiEvent::CardCleared(cleared) => app.emit(names::CARD_CLEARED, cleared),
             UiEvent::Suggestion(suggestion) => app.emit(names::SUGGESTION, suggestion),
+            UiEvent::Speaking(speaking) => app.emit(names::SPEAKING, speaking),
         };
     }
 }
@@ -249,7 +264,9 @@ pub fn run() {
             get_words,
             get_reports,
             get_report,
-            get_digest
+            get_digest,
+            start_practice,
+            set_say_asked_words
         ])
         .setup(move |app| {
             let (queue, events) = channel();
@@ -258,6 +275,7 @@ pub fn run() {
                 Box::new(Keychain),
                 Box::new(Queue(queue)),
                 app.package_info().version.to_string(),
+                Box::new(Marker(app.path().app_config_dir().ok())),
             );
             app.manage(controller.clone());
             // On Linux the tray library panics when libayatana-appindicator is missing.

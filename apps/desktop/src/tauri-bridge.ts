@@ -1,7 +1,8 @@
 // The bridge over Tauri. The shell (src-tauri) implements these commands and emits these events.
 // A command with a body takes one argument named `request`. Event payloads are the bare values:
 // CaptureState, TranscriptLinePayload, ErrorBody, DetectedCall, CardClearedPayload, null for call
-// ended and stopped by person, and for card shown and suggestion shown the whole server event.
+// ended and stopped by person, a boolean for speaking, and for card shown and suggestion shown the
+// whole server event.
 import type {
   CardClearedPayload,
   CardShownEvent,
@@ -35,6 +36,8 @@ export const COMMANDS = {
   reports: "get_reports",
   report: "get_report",
   digest: "get_digest",
+  practice: "start_practice",
+  setSayAskedWords: "set_say_asked_words",
 } as const;
 
 export const EVENTS = {
@@ -47,6 +50,7 @@ export const EVENTS = {
   card: "ignis://card-shown",
   cardCleared: "ignis://card-cleared",
   suggestion: "ignis://suggestion-shown",
+  speaking: "ignis://speaking",
 } as const;
 
 async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
@@ -64,6 +68,7 @@ async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
       listener({ type: "card_cleared", cleared }),
     ),
     on<SuggestionShownEvent>(EVENTS.suggestion, (event) => listener({ type: "suggestion", event })),
+    on<boolean>(EVENTS.speaking, (speaking) => listener({ type: "speaking", speaking })),
   ]);
   const unlisten = () => {
     for (const result of results) if (result.status === "fulfilled") result.value();
@@ -80,6 +85,8 @@ export const tauriBridge: IgnisBridge = {
   signIn: (request) => invoke(COMMANDS.signIn, { request }),
   signOut: () => invoke(COMMANDS.signOut),
   start: (request) => invoke(COMMANDS.start, { request }),
+  practice: () => invoke(COMMANDS.practice),
+  setSayAskedWords: (request) => invoke(COMMANDS.setSayAskedWords, { request }),
   stop: () => invoke(COMMANDS.stop),
   feedback: (request) => invoke(COMMANDS.feedback, { request }),
   status: () => invoke<ShellStatus>(COMMANDS.status),

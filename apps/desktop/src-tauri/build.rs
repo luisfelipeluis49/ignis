@@ -11,6 +11,8 @@ fn main() {
         "get_reports",
         "get_report",
         "get_digest",
+        "start_practice",
+        "set_say_asked_words",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

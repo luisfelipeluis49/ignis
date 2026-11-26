@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { errorText, type Messages, type UiLanguage } from "../i18n/index.ts";
 import type { Resource, ReviewState } from "../use-review.ts";
 
-export type View = "home" | "words" | "reports" | "digest";
+export type View = "home" | "practice" | "words" | "reports" | "digest";
 
 const STATES: LearningState[] = ["DISCOVERED", "ASSISTED", "REINFORCED", "USED_INDEPENDENTLY"];
 
@@ -21,6 +21,7 @@ export function Views(props: { messages: Messages; view: View; onView: (view: Vi
   const { messages: t } = props;
   const views: [View, string][] = [
     ["home", t.viewHome],
+    ["practice", t.viewPractice],
     ["words", t.viewWords],
     ["reports", t.viewReports],
     ["digest", t.viewDigest],

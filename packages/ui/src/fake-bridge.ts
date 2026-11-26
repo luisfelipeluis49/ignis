@@ -19,6 +19,8 @@ export type FakeCall =
   | { command: "signIn"; request: SignInRequest }
   | { command: "signOut" }
   | { command: "start"; request: StartRequest }
+  | { command: "practice" }
+  | { command: "setSayAskedWords"; request: { on: boolean } }
   | { command: "stop" }
   | { command: "feedback"; request: FeedbackRequest };
 
@@ -125,6 +127,7 @@ export class FakeBridge implements IgnisBridge {
       server_url: null,
       capture: IDLE_CAPTURE,
       call: null,
+      say_asked_words: false,
       ...options.status,
     };
   }
@@ -173,6 +176,21 @@ export class FakeBridge implements IgnisBridge {
         }),
       );
     });
+  }
+
+  async practice(): Promise<void> {
+    this.calls.push({ command: "practice" });
+    for (const phase of ["starting", "active"] as const) {
+      this.emit({
+        type: "capture",
+        capture: { phase, sources: ["mic"], warnings: [], practice: true },
+      });
+    }
+  }
+
+  async setSayAskedWords(request: { on: boolean }): Promise<void> {
+    this.calls.push({ command: "setSayAskedWords", request });
+    this.state = { ...this.state, say_asked_words: request.on };
   }
 
   async stop(): Promise<void> {
