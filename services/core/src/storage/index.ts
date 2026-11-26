@@ -8,6 +8,7 @@ import { type Repository, repository } from "./repository.ts";
 export type { SignInLink, SignInRepository } from "./auth.ts";
 export {
   type Account,
+  type Colleague,
   type CompanyIntegration,
   type CompanyPlan,
   type CompanyRepository,

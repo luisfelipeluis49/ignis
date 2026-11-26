@@ -38,6 +38,12 @@ export interface NewTerm extends TermCreateRequest {
   source: TermSource;
 }
 
+/** What a meeting needs to know of another person (9.1). */
+export type Colleague = Pick<
+  Me,
+  "user_id" | "display_name" | "native_language" | "learning_language"
+>;
+
 export interface CompanyIntegration extends Integration {
   /** Our id of the connection: what the integration service sends back in its webhook. */
   integration_id: string;
@@ -54,6 +60,9 @@ export interface CompanyRepository {
   settings(): Promise<CompanySettings>;
   /** Admin. */
   saveSettings(settings: CompanySettings): Promise<CompanySettings>;
+
+  /** Anyone: those of `user_ids` who are active people of the company. */
+  colleagues(user_ids: readonly string[]): Promise<Colleague[]>;
 
   /** Admin. Oldest first. */
   members(page?: PageRequest): Promise<MembersPage>;
@@ -268,6 +277,17 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
         ]);
         return settings;
       }),
+
+    async colleagues(user_ids) {
+      const ids = user_ids.map((id) => uuid(id, "user_id"));
+      return run(async (tx) => {
+        const found = await tx.query<Colleague>(
+          "SELECT * FROM ignis_colleagues($1) ORDER BY user_id",
+          [ids],
+        );
+        return found.rows;
+      });
+    },
 
     members: (request = {}) =>
       asAdmin((tx) =>

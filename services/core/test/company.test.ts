@@ -117,6 +117,17 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     expect(second).toMatchObject({ items: [{ email: "ana@acme.test" }], next_cursor: null });
   });
 
+  it("tells a member their colleagues' names and languages, never across companies", async () => {
+    expect(await repo(ana).colleagues([boss.user_id, other.user_id])).toEqual([
+      {
+        user_id: boss.user_id,
+        display_name: "Boss",
+        native_language: "pt-BR",
+        learning_language: "en",
+      },
+    ]);
+  });
+
   it("keeps an email to one company", async () => {
     for (const scope of [boss, other])
       await expect(repo(scope).addMember(person("ANA"))).rejects.toMatchObject({
@@ -379,6 +390,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     await repo(other).updateMember(added.user_id, { status: "deactivated" });
     expect(await storage.signIn.exchangeSignIn(theirs)).toBeNull();
     expect(await storage.signIn.issueSignIn("gone@acme.test")).toBeNull();
+    expect(await repo(other).colleagues([added.user_id])).toEqual([]);
   });
 
   it("upgrades a database with M4 rows, then seeds the development company over it", async () => {

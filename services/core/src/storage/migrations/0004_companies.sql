@@ -342,6 +342,16 @@ CREATE POLICY own_or_company ON integration_connections TO ignis_app
 GRANT SELECT, INSERT, UPDATE (status, external_id, updated_at), DELETE
   ON integration_connections TO ignis_app;
 
+-- Who else is in a meeting: names and languages of active people of the company, no email. The
+-- policy on users shows a member their own row only.
+CREATE FUNCTION ignis_colleagues(ids uuid[])
+  RETURNS TABLE (user_id uuid, display_name text, native_language text, learning_language text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT u.id, u.display_name, u.native_language, u.learning_language FROM public.users u
+   WHERE u.company_id = current_setting('app.company_id')::uuid AND u.id = ANY (ids)
+     AND u.status = 'active'
+$$;
+
 -- The team's shared calendars (D-039), which the system reads for any member of the company.
 CREATE FUNCTION ignis_team_calendars() RETURNS TABLE (id uuid, provider text, external_id text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -391,7 +401,7 @@ $$;
 DO $$
 DECLARE name text;
 BEGIN
-  FOREACH name IN ARRAY ARRAY['ignis_is_admin()', 'ignis_team_calendars()',
+  FOREACH name IN ARRAY ARRAY['ignis_is_admin()', 'ignis_colleagues(uuid[])', 'ignis_team_calendars()',
     'ignis_integration_event(uuid, text, text)', 'ignis_issue_sign_in(text, bytea)',
     'ignis_exchange_sign_in(bytea)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', name);
