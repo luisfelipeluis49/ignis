@@ -10,11 +10,12 @@ import type {
   ReportSentence,
 } from "@ignis/contracts";
 import type { JudgeSignal } from "../intelligence/types.ts";
-import type { Completion, JsonSchema, Task } from "./provider.ts";
+import type { Completion, JsonSchema, Message, StreamRequest, Task } from "./provider.ts";
 import type {
   ExplainRequest,
   JudgeRequest,
   JudgeResult,
+  PracticeRequest,
   ReportRequest,
   SuggestRequest,
 } from "./types.ts";
@@ -26,8 +27,8 @@ export const PROMPT_VERSIONS: Record<Task, number> = {
   report: 1,
 };
 
-function prompt(task: Task): string {
-  const file = `../intelligence/prompts/${task}.v${PROMPT_VERSIONS[task]}.md`;
+function prompt(task: Task | "practice", version = PROMPT_VERSIONS[task as Task]): string {
+  const file = `../intelligence/prompts/${task}.v${version}.md`;
   return readFileSync(new URL(file, import.meta.url), "utf8").trim();
 }
 
@@ -37,6 +38,9 @@ const PROMPTS: Record<Task, string> = {
   suggest: prompt("suggest"),
   report: prompt("report"),
 };
+
+export const PRACTICE_PROMPT_VERSION = 1;
+const PRACTICE_PROMPT = prompt("practice", PRACTICE_PROMPT_VERSION);
 
 // Records, so that a value added to one of these types is a type error here.
 const SIGNALS = Object.keys({
@@ -191,6 +195,52 @@ export function reportCompletion(req: ReportRequest): Completion {
   const { learning_language, native_language } = req;
   const input = { learning_language, native_language, words_needed, sentences };
   return { ...completion("report", input), maxOutputTokens: REPORT_MAX_OUTPUT_TOKENS };
+}
+
+// A turn of ours that the learner did not say. Their words cannot pass for one.
+const APP = "[app]";
+
+/**
+ * The practice turn as a conversation: the learner is "user", Ignis "assistant", and the app's
+ * own notes are lines of "user" turns that start with [app]. The context is fixed for the whole
+ * session, so that it can be cached. No ids of ours go to a vendor.
+ */
+export function practiceStream(req: PracticeRequest): StreamRequest {
+  const { learning_language, native_language, scene, targets, background } = req;
+  const { person_name, person_role, premise, kind } = scene;
+  const context = JSON.stringify({
+    learning_language,
+    native_language,
+    you: { name: person_name, role: person_role },
+    scene: { kind, premise },
+    target_words: targets,
+    background,
+  });
+  const messages: Message[] = [];
+  const add = (role: Message["role"], text: string) => {
+    const last = messages.at(-1);
+    if (last?.role === role) last.text += `\n${text}`;
+    else messages.push({ role, text });
+  };
+  const note = (text: string) => add("user", `${APP} ${text}`);
+  note("The session starts. Say your first line.");
+  for (const line of req.history) {
+    if (line.role === "learner") add("user", line.text.replace(/\[\s*app\s*\]/gi, ""));
+    else {
+      add("assistant", line.text);
+      if (line.interrupted) note("The learner talked over your last line and did not hear it all.");
+    }
+  }
+  if (req.phase === "feedback") {
+    const used = new Set(req.said_targets);
+    const unused = targets.map((t) => t.expression).filter((e) => !used.has(e));
+    note(
+      `End the scene now and give your spoken feedback. Target words they said: ${JSON.stringify([
+        ...used,
+      ])}. Target words they did not say: ${JSON.stringify(unused)}.`,
+    );
+  } else if (messages.at(-1)?.role === "assistant") note("The learner has not answered. Go on.");
+  return { instructions: PRACTICE_PROMPT, context, messages };
 }
 
 /** A valid answer; the wrapper tells "the answer is nothing" apart from "no valid answer". */

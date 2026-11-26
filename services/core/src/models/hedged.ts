@@ -5,7 +5,13 @@
 import type { Card, ReportBody } from "@ignis/contracts";
 import { BaseModel, type CardOptions } from "./base.ts";
 import { createModelLog, type ModelLog } from "./log.ts";
-import type { Completion, Provider, Reply } from "./provider.ts";
+import {
+  type Completion,
+  ModelStreamError,
+  type Provider,
+  type Reply,
+  type Usage,
+} from "./provider.ts";
 import {
   explainCompletion,
   judgeCompletion,
@@ -14,6 +20,7 @@ import {
   parseJudge,
   parseReport,
   parseSuggest,
+  practiceStream,
   reportCompletion,
   suggestCompletion,
 } from "./tasks.ts";
@@ -21,6 +28,7 @@ import type {
   ExplainRequest,
   JudgeRequest,
   JudgeResult,
+  PracticeRequest,
   ReportRequest,
   SuggestRequest,
 } from "./types.ts";
@@ -35,12 +43,15 @@ export interface HedgedOptions extends CardOptions {
   suggestTimeoutMs?: number;
   /** Nor has `report`, which runs in the background after the stop. */
   reportTimeoutMs?: number;
+  /** The longest wait for the next piece of a practice turn. */
+  practiceIdleMs?: number;
 }
 
 // The judge's p95 target (16.3). Not measured: the bake-off sets it.
 const HEDGE_AFTER_MS = 900;
 const SUGGEST_TIMEOUT_MS = 5000;
 const REPORT_TIMEOUT_MS = 60_000;
+const PRACTICE_IDLE_MS = 10_000;
 
 export class HedgedModel extends BaseModel {
   readonly #primary: Provider;
@@ -49,6 +60,7 @@ export class HedgedModel extends BaseModel {
   readonly #hedgeAfterMs: number;
   readonly #suggestTimeoutMs: number;
   readonly #reportTimeoutMs: number;
+  readonly #practiceIdleMs: number;
 
   constructor(options: HedgedOptions) {
     super(options);
@@ -58,6 +70,7 @@ export class HedgedModel extends BaseModel {
     this.#hedgeAfterMs = options.hedgeAfterMs ?? HEDGE_AFTER_MS;
     this.#suggestTimeoutMs = options.suggestTimeoutMs ?? SUGGEST_TIMEOUT_MS;
     this.#reportTimeoutMs = options.reportTimeoutMs ?? REPORT_TIMEOUT_MS;
+    this.#practiceIdleMs = options.practiceIdleMs ?? PRACTICE_IDLE_MS;
   }
 
   async judge(req: JudgeRequest, deadlineMs: number): Promise<JudgeResult | null> {
@@ -94,6 +107,62 @@ export class HedgedModel extends BaseModel {
       budget,
     );
     return answer?.value ?? null;
+  }
+
+  // The primary only: a line already being spoken cannot be taken over by another vendor, and
+  // there is no variable for a second practice model (AGENTS.md 14).
+  async *practiceTurn(req: PracticeRequest, signal: AbortSignal): AsyncGenerator<string> {
+    if (signal.aborted) return;
+    const provider = this.#primary;
+    const idle = new AbortController();
+    const started = performance.now();
+    let usage: Usage = {};
+    let status: number | undefined;
+    // Stays "lost" when the caller stops reading.
+    let outcome = "lost";
+    const stream = provider.stream?.(practiceStream(req), AbortSignal.any([signal, idle.signal]));
+    try {
+      if (!stream) throw new ModelStreamError("invalid_output");
+      for (;;) {
+        // The clock runs only while the vendor is awaited, not while the caller speaks.
+        const timer = setTimeout(() => idle.abort(), this.#practiceIdleMs);
+        let next: IteratorResult<string, Usage>;
+        try {
+          next = await stream.next();
+        } finally {
+          clearTimeout(timer);
+        }
+        if (signal.aborted) return;
+        if (next.done) {
+          usage = next.value;
+          outcome = "ok";
+          return;
+        }
+        yield next.value;
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      const failure = idle.signal.aborted
+        ? new ModelStreamError("timeout")
+        : error instanceof ModelStreamError
+          ? error
+          : new ModelStreamError("network_error");
+      outcome = failure.failure;
+      status = failure.status;
+      throw failure;
+    } finally {
+      void stream?.return({}).catch(() => {});
+      this.#log("model_result", {
+        task: "practice",
+        session_id: req.session_id,
+        vendor: provider.vendor,
+        model: provider.model,
+        outcome: signal.aborted ? "aborted" : outcome,
+        status,
+        ms: Math.round(performance.now() - started),
+        ...usage,
+      });
+    }
   }
 
   #race<T>(

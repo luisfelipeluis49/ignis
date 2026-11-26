@@ -1,5 +1,5 @@
-// What the models of M3 share: the shape of an explanation card, and the tasks of later
-// milestones, which are not implemented (translate: M7, practice: M5).
+// What the models share: the shape of an explanation card, and the task of a later milestone,
+// which is not implemented (translate: M7).
 
 import type { Card, ReportBody } from "@ignis/contracts";
 import { newUuid } from "../ids.ts";
@@ -60,8 +60,6 @@ export abstract class BaseModel implements ModelPort {
   async translate(_req: TranslateRequest, _deadlineMs: number): Promise<string | null> {
     throw new Error("translate is not implemented (M7)");
   }
-  // biome-ignore lint/correctness/useYield: there is nothing to yield until M5
-  async *practiceTurn(_req: PracticeRequest, _signal: AbortSignal): AsyncGenerator<string> {
-    throw new Error("practiceTurn is not implemented (M5)");
-  }
+
+  abstract practiceTurn(req: PracticeRequest, signal: AbortSignal): AsyncIterable<string>;
 }

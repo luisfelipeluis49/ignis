@@ -14,18 +14,25 @@ export function loadReportModelConfig(
   env: Record<string, string | undefined>,
   ignisEnv: IgnisEnv,
 ): ModelConfig {
-  const value = env.IGNIS_REPORT_MODEL || (ignisEnv === "dev" ? "fake" : "");
-  if (!value) throw new ConfigError("IGNIS_REPORT_MODEL is not set");
+  return loadSingleModelConfig("IGNIS_REPORT_MODEL", env, ignisEnv);
+}
+
+/** A task with one model and no fallback variable: the rules above, for the variable `name`. */
+export function loadSingleModelConfig(
+  name: string,
+  env: Record<string, string | undefined>,
+  ignisEnv: IgnisEnv,
+): ModelConfig {
+  const value = env[name] || (ignisEnv === "dev" ? "fake" : "");
+  if (!value) throw new ConfigError(`${name} is not set`);
   if (value === "fake" || value.startsWith("fake:")) {
     if (ignisEnv !== "dev")
-      throw new ConfigError("IGNIS_REPORT_MODEL must not be fake unless IGNIS_ENV is dev");
+      throw new ConfigError(`${name} must not be fake unless IGNIS_ENV is dev`);
     return { fake: true, script: value.slice("fake:".length) || null };
   }
   const [, vendor, model] = /^([a-z]+):([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(value) ?? [];
   if (!vendor || !model || !Object.hasOwn(MODEL_KEY_VARIABLES, vendor))
-    throw new ConfigError(
-      "IGNIS_REPORT_MODEL must be <vendor>:<model>, vendor anthropic, google or openai",
-    );
+    throw new ConfigError(`${name} must be <vendor>:<model>, vendor anthropic, google or openai`);
   const variable = MODEL_KEY_VARIABLES[vendor as ModelVendor];
   const apiKey = env[variable];
   if (!apiKey) throw new ConfigError(`${variable} is not set`);

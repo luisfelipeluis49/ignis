@@ -7,6 +7,7 @@ export { isUuid, newUuid, type Scope, StorageError } from "./db.ts";
 export type {
   ReportSummary,
   Repository,
+  SceneSummary,
   SentenceToStore,
   StoredReport,
   StoredSentence,
@@ -31,8 +32,9 @@ export interface Storage {
   /** `scope` comes from the verified token. Throws when its ids are not UUIDs. */
   forUser(scope: Scope): Repository;
   /**
-   * Deletes expired sentences and interventions (the same retention) and reports (12 months), of
-   * every company. Returns counts only. A worker calls it on a timer.
+   * Deletes expired sentences and interventions (the same retention), reports (12 months) and
+   * practice scenes (30 days), of every company. Returns counts only, none of scenes. A worker
+   * calls it on a timer.
    */
   purgeExpired(): Promise<{ utterances: number; reports: number; interventions: number }>;
   close(): Promise<void>;

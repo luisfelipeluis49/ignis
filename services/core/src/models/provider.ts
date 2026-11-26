@@ -42,6 +42,39 @@ export interface Provider {
   model: string;
   /** Rejects only when `signal` aborts. */
   complete(request: Completion, signal: AbortSignal): Promise<Reply>;
+  /**
+   * Plain text as it is written; returns the usage. Throws ModelStreamError when the answer
+   * does not end well, and the abort error when `signal` aborts.
+   */
+  stream?(request: StreamRequest, signal: AbortSignal): AsyncGenerator<string, Usage>;
+}
+
+export interface Message {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface StreamRequest {
+  instructions: string;
+  /** What is stable within a session. */
+  context: string;
+  /** Starts and ends with "user"; roles alternate. It carries what people said: never log it. */
+  messages: Message[];
+  maxOutputTokens?: number;
+}
+
+export type StreamFailure = Failure | "timeout";
+
+/** Carries a code only: never text or a vendor's message. */
+export class ModelStreamError extends Error {
+  override name = "ModelStreamError";
+  readonly failure: StreamFailure;
+  readonly status: number | undefined;
+  constructor(failure: StreamFailure, status?: number) {
+    super(failure);
+    this.failure = failure;
+    this.status = status;
+  }
 }
 
 export interface ProviderOptions {
@@ -102,5 +135,64 @@ export async function postJson(
     if (signal.aborted) throw error;
     if (status === undefined) return { ok: false, failure: "network_error", usage: {} };
     return { ok: false, failure: "invalid_output", status, usage: {} };
+  }
+}
+
+/** One server-sent event's data as JSON, or null for a line that is not one. */
+function eventData(lines: string[]): Json | null {
+  const data = lines.join("\n");
+  if (!data || data === "[DONE]") return null;
+  try {
+    return record(JSON.parse(data));
+  } catch {
+    // The parser's message would quote the data.
+    throw new ModelStreamError("invalid_output");
+  }
+}
+
+/**
+ * POSTs JSON and reads server-sent events, giving the `data` of each (the vendors repeat the
+ * event's type inside it). The same rules as postJson. Leaving the loop ends the request.
+ */
+export async function* postSse(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal,
+): AsyncGenerator<Json> {
+  const request = new AbortController();
+  let status: number | undefined;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any([signal, request.signal]),
+      redirect: "error",
+    });
+    status = response.status;
+    if (!response.ok || !response.body) throw new ModelStreamError("http_error", status);
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let data: string[] = [];
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const raw of lines) {
+        const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+        if (line.startsWith("data:")) data.push(line.slice(line.startsWith("data: ") ? 6 : 5));
+        else if (line === "") {
+          const event = eventData(data);
+          data = [];
+          if (event) yield event;
+        }
+      }
+    }
+  } catch (error) {
+    if (signal.aborted || error instanceof ModelStreamError) throw error;
+    throw new ModelStreamError("network_error", status);
+  } finally {
+    request.abort();
   }
 }
