@@ -16,6 +16,11 @@
         }
       }
     },
+    "PracticeStartRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
     "DevSayRequest": {
       "type": "object",
       "additionalProperties": false,

@@ -107,6 +107,7 @@ export type ServerEvent =
   | SuggestionShownEvent
   | TranslationEvent
   | IgnisSpeakingEvent
+  | IgnisSpeakingEndedEvent
   | LearningEventUpdatedEvent
   | ReportReadyEvent
   | ServerErrorEvent;
@@ -301,6 +302,11 @@ export interface SessionCreated {
   session_id: string;
   stream_url: string;
 }
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "PracticeStartRequest".
+ */
+export interface PracticeStartRequest {}
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "DevSayRequest".
@@ -533,6 +539,27 @@ export interface IgnisSpeakingEvent {
   session_id: string;
   at: string;
   payload: IgnisSpeakingPayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IgnisSpeakingEndedPayload".
+ */
+export interface IgnisSpeakingEndedPayload {
+  reason: SpeakingReason;
+  interrupted: boolean;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IgnisSpeakingEndedEvent".
+ */
+export interface IgnisSpeakingEndedEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "ignis.speaking.ended";
+  session_id: string;
+  at: string;
+  payload: IgnisSpeakingEndedPayload;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema

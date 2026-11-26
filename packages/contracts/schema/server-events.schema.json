@@ -361,6 +361,49 @@
         }
       }
     },
+    "IgnisSpeakingEndedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason", "interrupted"],
+      "properties": {
+        "reason": {
+          "$ref": "common.schema.json#/$defs/SpeakingReason"
+        },
+        "interrupted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "IgnisSpeakingEndedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "ignis.speaking.ended"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/IgnisSpeakingEndedPayload"
+        }
+      }
+    },
     "LearningEventUpdatedEvent": {
       "type": "object",
       "additionalProperties": false,
@@ -486,6 +529,9 @@
         },
         {
           "$ref": "#/$defs/IgnisSpeakingEvent"
+        },
+        {
+          "$ref": "#/$defs/IgnisSpeakingEndedEvent"
         },
         {
           "$ref": "#/$defs/LearningEventUpdatedEvent"

@@ -127,6 +127,7 @@ export const validateLearningEvent = validator("domain", "LearningEvent");
 export const validateReportBody = validator("domain", "ReportBody");
 export const validateErrorBody = validator("domain", "ErrorBody");
 export const validateSessionCreated = validator("http", "SessionCreated");
+export const validatePracticeStartRequest = validator("http", "PracticeStartRequest");
 export const validateDevSayRequest = validator("http", "DevSayRequest");
 export const validateWordsPage = validator("http", "WordsPage");
 export const validateReportsPage = validator("http", "ReportsPage");

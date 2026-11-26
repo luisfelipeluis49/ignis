@@ -13,6 +13,7 @@ const EVENT_TYPES = [
   "suggestion.shown",
   "translation",
   "ignis.speaking",
+  "ignis.speaking.ended",
   "learning_event.updated",
   "report.ready",
   "error",
@@ -33,6 +34,7 @@ const cases: Case[] = [
   ["report-body", contracts.validateReportBody],
   ["error-body", contracts.validateErrorBody],
   ["session-created", contracts.validateSessionCreated],
+  ["practice-start-request", contracts.validatePracticeStartRequest],
   ["dev-say-request", contracts.validateDevSayRequest],
   ["frame-header", contracts.validateFrameHeader],
   ["words-page", contracts.validateWordsPage],
@@ -130,6 +132,7 @@ describe("enums", () => {
     ["events/suggestion.shown", ["payload", "language"]],
     ["events/translation", ["payload", "language"]],
     ["events/ignis.speaking", ["payload", "reason"]],
+    ["events/ignis.speaking.ended", ["payload", "reason"]],
     ["events/learning_event.updated", ["payload", "learning_state"]],
     ["events/learning_event.updated", ["payload", "first_signal"]],
     ["events/learning_event.updated", ["payload", "state_history", 0, "learning_state"]],
@@ -185,7 +188,7 @@ describe("enums", () => {
 describe("canonical names and constants", () => {
   const words = (s: string) => s.split(" ");
 
-  it("has exactly the six client messages and ten events", () => {
+  it("has exactly the six client messages and eleven events", () => {
     expect([...contracts.CLIENT_MESSAGE_TYPES]).toEqual(CLIENT_TYPES);
     expect([...contracts.SERVER_EVENT_TYPES]).toEqual(EVENT_TYPES);
   });
