@@ -24,7 +24,15 @@ export async function startGateway(
   options: Partial<
     Pick<
       GatewayOptions,
-      "asr" | "systemAsr" | "limits" | "model" | "decision" | "slow" | "pageSize"
+      | "asr"
+      | "systemAsr"
+      | "limits"
+      | "model"
+      | "decision"
+      | "slow"
+      | "pageSize"
+      | "speech"
+      | "practice"
     >
   > = {},
 ) {
@@ -104,16 +112,23 @@ export class Client {
   readonly socket: WebSocket;
   /** The close code, once closed. */
   readonly closed: Promise<number>;
+  /** The binary messages: Ignis's voice (13.1). */
+  readonly down: Uint8Array[] = [];
   private waiting: (() => void)[] = [];
   private seen = new Set<ServerEvent>();
 
   private constructor(url: string, auth: string) {
     this.socket = new WebSocket(url, { headers: { authorization: `Bearer ${auth}` } });
+    this.socket.binaryType = "arraybuffer";
     this.closed = new Promise((resolve) => {
       this.socket.addEventListener("close", ({ code }) => resolve(code));
     });
     this.socket.addEventListener("message", ({ data }) => {
-      const event: unknown = JSON.parse(String(data));
+      if (typeof data !== "string") {
+        this.down.push(new Uint8Array(data as ArrayBuffer));
+        return;
+      }
+      const event: unknown = JSON.parse(data);
       if (!validateServerEvent(event)) throw new Error("event breaks the contract");
       this.events.push(event as ServerEvent);
       for (const wake of this.waiting.splice(0)) wake();
