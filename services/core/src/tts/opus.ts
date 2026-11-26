@@ -1,6 +1,9 @@
 // PCM (16 kHz, mono, signed 16-bit little-endian) to the 20 ms Opus packets sent down the
 // socket (13.1). Neither vendor returns Opus in that format, so it is encoded here.
-import OpusScript from "opusscript";
+//
+// libopus-wasm, not opusscript: opusscript keeps views of the WASM memory, which come loose when
+// the memory grows, and fails with a few hundred encoders alive.
+import { Application, createEncoder, type OpusEncoderHandle } from "libopus-wasm";
 
 export const SAMPLE_RATE = 16_000;
 export const FRAME_MS = 20;
@@ -9,11 +12,26 @@ export const FRAME_BYTES = FRAME_SAMPLES * 2;
 
 /** One per utterance: the encoder keeps state from one packet to the next. */
 export class OpusFramer {
-  private readonly encoder = new OpusScript(SAMPLE_RATE, 1, OpusScript.Application.VOIP);
+  private readonly encoder: OpusEncoderHandle;
   /** The part of a frame not filled yet; a chunk may end anywhere, even inside a sample. */
-  private readonly rest = Buffer.alloc(FRAME_BYTES);
+  private readonly rest = new Uint8Array(FRAME_BYTES);
   private filled = 0;
-  private closed = false;
+
+  private constructor(encoder: OpusEncoderHandle) {
+    this.encoder = encoder;
+  }
+
+  static async create(): Promise<OpusFramer> {
+    return new OpusFramer(
+      await createEncoder({
+        sampleRate: SAMPLE_RATE,
+        channels: 1,
+        application: Application.Voip,
+        bitrate: "auto",
+        frameSize: FRAME_SAMPLES,
+      }),
+    );
+  }
 
   *push(pcm: Uint8Array): Generator<Uint8Array> {
     for (let offset = 0; offset < pcm.length; ) {
@@ -32,14 +50,13 @@ export class OpusFramer {
     yield this.encode();
   }
 
+  /** May be called more than once. */
   close(): void {
-    if (this.closed) return;
-    this.closed = true;
-    this.encoder.delete();
+    this.encoder.free();
   }
 
   private encode(): Uint8Array {
     this.filled = 0;
-    return new Uint8Array(this.encoder.encode(this.rest, FRAME_SAMPLES));
+    return this.encoder.encode(this.rest);
   }
 }

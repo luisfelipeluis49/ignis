@@ -93,7 +93,7 @@ async function expectSpeech(frames: Uint8Array[]) {
 describe("Opus framing", () => {
   it("keeps what is left over between chunks and pads the last frame", async () => {
     const pcm = tone(320 * 10 + 50);
-    const framer = new OpusFramer();
+    const framer = await OpusFramer.create();
     const frames: Uint8Array[] = [];
     for (let i = 0; i < pcm.length; i += 333) frames.push(...framer.push(pcm.subarray(i, i + 333)));
     frames.push(...framer.flush());
@@ -102,21 +102,25 @@ describe("Opus framing", () => {
     await expectSpeech(frames.slice(0, 10));
   });
 
-  it("gives the same packets when other utterances are encoded at the same time", () => {
+  /** Encodes 20 frames in each of `count` encoders, a frame at a time in each in turn. */
+  async function interleaved(count: number): Promise<Uint8Array[][]> {
     const pcm = tone(320 * 20);
-    const encode = (framers: OpusFramer[]) => {
-      const out = framers.map(() => [] as Uint8Array[]);
-      for (let i = 0; i < pcm.length; i += FRAME_BYTES) {
-        const part = pcm.subarray(i, i + FRAME_BYTES);
-        framers.forEach((framer, n) => void out[n]?.push(...framer.push(part)));
-      }
-      for (const framer of framers) framer.close();
-      return out;
-    };
-    const [alone] = encode([new OpusFramer()]);
-    for (const together of encode(Array.from({ length: 50 }, () => new OpusFramer())))
-      expect(together).toEqual(alone as Uint8Array[]);
-  });
+    const framers = await Promise.all(Array.from({ length: count }, () => OpusFramer.create()));
+    const out = framers.map(() => [] as Uint8Array[]);
+    for (let i = 0; i < pcm.length; i += FRAME_BYTES) {
+      const part = pcm.subarray(i, i + FRAME_BYTES);
+      framers.forEach((framer, n) => void out[n]?.push(...framer.push(part)));
+    }
+    for (const framer of framers) framer.close();
+    return out;
+  }
+
+  it("gives the same packets with 300 encoders at once, and one after another", async () => {
+    const [alone] = (await interleaved(1)) as [Uint8Array[]];
+    for (const together of await interleaved(300)) expect(together).toEqual(alone);
+    for (let n = 0; n < 1000; n++) expect((await interleaved(1))[0]).toEqual(alone);
+    await expectSpeech(alone);
+  }, 60_000);
 });
 
 describe("the fake", () => {

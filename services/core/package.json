@@ -17,6 +17,7 @@
   "dependencies": {
     "@ignis/contracts": "workspace:*",
     "iovalkey": "0.4.0",
+    "libopus-wasm": "0.4.1",
     "opus-decoder": "0.7.12",
     "pg": "8.23.1"
   },

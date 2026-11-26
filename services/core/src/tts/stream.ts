@@ -19,7 +19,7 @@ export async function* speakPcm(
     chars: text.length,
     ms: Math.round(performance.now() - started),
   });
-  const framer = new OpusFramer();
+  const framer = await OpusFramer.create();
   let count = 0;
   // Stays "aborted" when the listener stops early.
   let outcome: "done" | "failed" | "aborted" = "aborted";
