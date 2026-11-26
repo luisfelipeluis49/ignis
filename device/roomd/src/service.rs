@@ -136,7 +136,8 @@ impl Room {
         self.auth.tick(self.is_idle());
 
         // While the ring pulses the button lets phones in; otherwise it stops.
-        let admitted = pressed && self.admit();
+        // A press that lets phones in does nothing else, whatever happens next.
+        let pressed = pressed && !self.admit_on(pressed);
         match &self.state {
             State::Idle if muted => {}
             State::Idle => {
@@ -145,14 +146,17 @@ impl Room {
                     self.start();
                 }
             }
-            _ if pressed && !admitted => self.end(StopReason::User),
+            _ if pressed => self.end(StopReason::User),
             State::Starting { .. } => self.starting(),
             State::Active { .. } => self.active(),
         }
     }
 
     /// True when the press was for waiting phones.
-    fn admit(&mut self) -> bool {
+    fn admit_on(&mut self, pressed: bool) -> bool {
+        if !pressed {
+            return false;
+        }
         let State::Active { handle, knock, .. } = &mut self.state else {
             return false;
         };
