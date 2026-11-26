@@ -13,6 +13,8 @@ pub enum SourceMessage {
         sample_rate: u32,
         samples: Vec<f32>,
     },
+    /// What Ignis itself is playing, at 16 kHz mono: the echo canceller's reference.
+    Played(Vec<f32>),
     /// The device went away or its stream failed.
     Lost(SourceKind),
     /// The source runs but only silence arrives while there should be sound: the operating

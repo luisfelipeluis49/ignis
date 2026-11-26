@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use ignis_capture::contracts::{decode_frame, ClientMessage, FrameSource};
+use ignis_capture::contracts::{decode_frame, encode_frame, ClientMessage, FrameSource};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -66,6 +66,24 @@ pub struct Script {
     pub refuse_create: Option<u16>,
     /// Called just before the server answers active.
     pub before_active: Option<Box<dyn Fn() + Send>>,
+    /// After active, announces a spoken line of this reason and sends its audio; it ends when the
+    /// client interrupts, after some frames that were already on their way.
+    pub speak: Option<&'static str>,
+}
+
+/// Packets of a spoken line: 20 ms of a tone each.
+pub const SPOKEN_PACKETS: u32 = 25;
+
+fn down_frames(first: u32, count: u32) -> Vec<Message> {
+    let mut encoder =
+        opus::Encoder::new(16_000, opus::Channels::Mono, opus::Application::Voip).unwrap();
+    let tone: Vec<f32> = (0..320).map(|i| (i as f32 * 0.17).sin() * 0.5).collect();
+    (first..first + count)
+        .map(|sequence| {
+            let packet = encoder.encode_vec_float(&tone, 1275).unwrap();
+            Message::binary(encode_frame(FrameSource::Down, sequence, &packet).unwrap())
+        })
+        .collect()
 }
 
 type Log = Arc<Mutex<Vec<Entry>>>;
@@ -157,11 +175,16 @@ async fn http(mut stream: TcpStream, host: String, refuse_create: Option<u16>, l
     log.lock().unwrap().push(Entry::Post(path.clone()));
     let (status, body) = if !authorised {
         (401, String::new())
-    } else if path == "/v1/sessions" {
+    } else if path == "/v1/sessions" || path == "/v1/me/practice" {
         match refuse_create {
             Some(status) => (status, String::new()),
             None => {
-                let url = format!("ws://{host}/v1/stream?session={SESSION}");
+                let stream = if path == "/v1/sessions" {
+                    "stream"
+                } else {
+                    "practice/stream"
+                };
+                let url = format!("ws://{host}/v1/{stream}?session={SESSION}");
                 (
                     200,
                     json!({ "session_id": SESSION, "stream_url": url }).to_string(),
@@ -283,6 +306,14 @@ async fn socket(
                 let _ = socket.send(repeated.clone()).await;
                 let _ = socket.send(repeated).await;
                 let _ = socket.send(event(next(), "card.shown", card())).await;
+                let speak = script.lock().unwrap().speak;
+                if let Some(reason) = speak {
+                    let payload = json!({ "text": "umbrella", "language": "en", "reason": reason });
+                    let _ = socket.send(event(next(), "ignis.speaking", payload)).await;
+                    for frame in down_frames(0, SPOKEN_PACKETS) {
+                        let _ = socket.send(frame).await;
+                    }
+                }
                 continue;
             }
         };
@@ -300,6 +331,15 @@ async fn socket(
                         } else {
                             ack_at = Some(Instant::now() + ack_delay);
                         }
+                    }
+                    Some("interrupt") => {
+                        for frame in down_frames(SPOKEN_PACKETS, 5) {
+                            let _ = socket.send(frame).await;
+                        }
+                        let reason = script.lock().unwrap().speak.unwrap_or("practice");
+                        let payload = json!({ "reason": reason, "interrupted": true });
+                        let ended = event(next(), "ignis.speaking.ended", payload);
+                        let _ = socket.send(ended).await;
                     }
                     Some("session.stop") => {
                         active = false;

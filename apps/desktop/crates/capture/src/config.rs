@@ -1,7 +1,9 @@
 use std::fmt;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Duration;
 
-use ignis_contracts::{ClientInfo, MeetingHint, Profile};
+use ignis_contracts::{ClientInfo, MeetingHint, Profile, SessionMode};
 
 /// A bearer token. Never printed, never written anywhere by this library.
 #[derive(Clone)]
@@ -57,6 +59,11 @@ pub struct SessionConfig {
     /// `https://host[:port]`; `http://` is accepted for this machine only. `/v1` is appended.
     pub server_url: String,
     pub token: Token,
+    /// A meeting, or a practice (7.5): microphone only, and Ignis's voice is played.
+    pub mode: SessionMode,
+    /// "Say asked words in my ear" (D-032, D-033): off unless the person switched it on. Shared,
+    /// so that the switch works during a meeting.
+    pub ear: Arc<AtomicBool>,
     pub profile: Profile,
     pub meeting_hint: MeetingHint,
     pub client: ClientInfo,
@@ -69,6 +76,8 @@ impl SessionConfig {
         Self {
             server_url: server_url.into(),
             token,
+            mode: SessionMode::Meeting,
+            ear: Arc::default(),
             profile: Profile::Team,
             meeting_hint: MeetingHint {
                 calendar_event_id: None,
