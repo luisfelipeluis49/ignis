@@ -67,7 +67,25 @@ Before the first apply, a human must:
    - confirm the vendor is set to zero or minimal data retention (`AGENTS.md` 8.4);
    - for Gemini, use the paid tier;
    - list the vendor in the subprocessor list.
-5. Practice (the `practice` service) has no tasks until `practice_model` and `tts_engine` are
+5. Sign-in mail and integrations (M6). Until these are done, sign-in and the integration routes
+   answer 503:
+   - register the domain (D-023), set `email_domain` and `sign_in_url`, and apply. Publish the
+     DKIM records of the `email_dkim_tokens` output in the domain's DNS, and SPF and DMARC;
+   - request SES production access for the region: a new account is in the sandbox and sends only
+     to verified addresses (the task policy allows the sender's identity only, so check what a
+     sandbox send to a verified address needs). Confirm SES is offered in the region;
+   - list AWS SES in the subprocessor list. Mail is the only place a sign-in link goes;
+   - for calendars and Slack, set `ignis-staging/NANGO_SECRET_KEY` and
+     `ignis-staging/NANGO_WEBHOOK_SIGNING_KEY`, then apply with `integrations_enabled = true`.
+     Point Nango's webhook at `https://<api>/v1/integrations/webhook`, and list Nango as a
+     subprocessor (D-024). Glossary extraction uses `report_model`, in the gateway too.
+6. The web app (`apps/web`) has no hosting in Terraform. Build it with
+   `VITE_API_URL=https://<api> corepack pnpm --filter @ignis/web build` and serve `dist/`
+   from any static host over HTTPS that answers `index.html` for unknown paths, so that
+   `/sign-in` (the emailed link, `sign_in_url`) opens it. For example a private S3 bucket behind
+   CloudFront with 403 and 404 mapped to `/index.html` with status 200. The API then needs
+   `certificate_arn`: a browser blocks plain HTTP from an HTTPS page.
+7. Practice (the `practice` service) has no tasks until `practice_model` and `tts_engine` are
    both set; neither has a default, and no vendor is chosen (D-001, M5):
    - `practice_model` as `<vendor>:<model>`; set the value of its vendor's secret;
    - `tts_engine` (`cartesia` or `elevenlabs`) with `tts_voice_en` and `tts_voice_pt_br`; set
@@ -76,7 +94,7 @@ Before the first apply, a human must:
      `elevenlabs_zero_retention = true`; for Cartesia, zero retention is an account setting that a
      human must confirm;
    - before real data, confirm each vendor's retention terms and list it as a subprocessor.
-6. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
+8. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
    run the database migration below, then set `desired_count` (and `service_commands` if needed).
 
 ### Database migration
@@ -117,7 +135,7 @@ What is deliberately absent:
 
 - **Audio storage.** There is no audio bucket, not even for the benchmark audio that
   `AGENTS.md` 10.10 mentions. The only bucket holds data exports, deleted after 7 days.
-- SES, Route 53, autoscaling, alarms, tracing, the production account and CI deployment.
+- Web app hosting, Route 53, autoscaling, alarms, tracing, the production account and CI deployment.
 
 Known limits:
 

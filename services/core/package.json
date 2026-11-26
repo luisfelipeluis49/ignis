@@ -16,6 +16,7 @@
     "models": "bun --no-env-file --no-install src/practice/fetch-models.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "3.1166.0",
     "@ignis/contracts": "workspace:*",
     "iovalkey": "0.4.0",
     "libopus-wasm": "0.4.1",

@@ -26,7 +26,8 @@ import {
   LINKS_PER_EMAIL,
   LINKS_PER_IP,
 } from "../src/gateway/signin.ts";
-import { createEmail, type Email } from "../src/integrations/email.ts";
+import { createEmail, type Email, FileEmail } from "../src/integrations/email.ts";
+import { SesEmail } from "../src/integrations/ses.ts";
 import { createLog } from "../src/log.ts";
 import { FakeModel } from "../src/models/fake.ts";
 import { MemoryPracticeSessions } from "../src/practice/registry.ts";
@@ -84,13 +85,70 @@ const company = (name: string) =>
 const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
 const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
 
-describe("the development sender", () => {
-  it("exists only in dev, with a file to write to", () => {
-    const file = { IGNIS_DEV_MAIL_FILE: "mail.jsonl" };
-    expect(createEmail({ IGNIS_ENV: "dev", ...file })).not.toBeNull();
-    expect(createEmail({ IGNIS_ENV: "staging", ...file })).toBeNull();
-    expect(createEmail({ IGNIS_ENV: "prod", ...file })).toBeNull();
-    expect(createEmail({ IGNIS_ENV: "dev" })).toBeNull();
+describe("the mail sender", () => {
+  const file = { IGNIS_DEV_MAIL_FILE: "mail.jsonl" };
+  const ses = { IGNIS_EMAIL_FROM: "no-reply@ignis.invalid", AWS_REGION: "sa-east-1" };
+
+  it("only writes to a file in dev, whatever else is set", () => {
+    expect(createEmail({ IGNIS_ENV: "dev", ...file, ...ses })).toBeInstanceOf(FileEmail);
+    expect(createEmail({ IGNIS_ENV: "dev", ...ses })).toBeNull();
+  });
+
+  it("is SES outside dev, once it has a sender and a region", () => {
+    for (const IGNIS_ENV of ["staging", "prod"]) {
+      expect(createEmail({ IGNIS_ENV, ...ses })).toBeInstanceOf(SesEmail);
+      expect(createEmail({ IGNIS_ENV, ...file })).toBeNull();
+      expect(createEmail({ IGNIS_ENV, IGNIS_EMAIL_FROM: ses.IGNIS_EMAIL_FROM })).toBeNull();
+    }
+    expect(createEmail({ ...ses })).toBeNull();
+  });
+
+  it("asks SES to send as its API describes, against a local imitation", async () => {
+    const asked: { method: string; path: string; signed: string; body: unknown }[] = [];
+    let status = 200;
+    const imitation = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        asked.push({
+          method: request.method,
+          path: new URL(request.url).pathname,
+          signed: request.headers.get("authorization") ?? "",
+          body: await request.json(),
+        });
+        return status === 200
+          ? Response.json({ MessageId: "m-1" })
+          : Response.json(
+              { message: "no" },
+              { status, headers: { "x-amzn-errortype": "MessageRejected" } },
+            );
+      },
+    });
+    const sender = new SesEmail(ses.IGNIS_EMAIL_FROM, ses.AWS_REGION, {
+      endpoint: `http://127.0.0.1:${imitation.port}`,
+      credentials: { accessKeyId: "test", secretAccessKey: "test" },
+      maxAttempts: 1,
+    });
+    const email = { to: "ana@acme.invalid", subject: "Entrar", text: "link" };
+    await sender.send(email);
+    expect(asked[0]).toMatchObject({
+      method: "POST",
+      path: "/v2/email/outbound-emails",
+      body: {
+        FromEmailAddress: ses.IGNIS_EMAIL_FROM,
+        Destination: { ToAddresses: [email.to] },
+        Content: {
+          Simple: {
+            Subject: { Data: "Entrar", Charset: "UTF-8" },
+            Body: { Text: { Data: "link", Charset: "UTF-8" } },
+          },
+        },
+      },
+    });
+    expect(asked[0]?.signed).toContain("/sa-east-1/ses/aws4_request");
+    status = 400;
+    await expect(sender.send(email)).rejects.toMatchObject({ name: "MessageRejected" });
+    await imitation.stop(true);
   });
 });
 

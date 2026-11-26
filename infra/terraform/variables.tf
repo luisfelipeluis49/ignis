@@ -50,7 +50,7 @@ variable "judge_model" {
 }
 
 variable "report_model" {
-  description = "The workers' report model as <vendor>:<model>, vendor anthropic, google or openai (IGNIS_REPORT_MODEL). Needed before any task runs."
+  description = "The report model (workers' reports, the gateway's glossary extraction) as <vendor>:<model>, vendor anthropic, google or openai (IGNIS_REPORT_MODEL). Needed before any task runs."
   type        = string
   default     = null
 
@@ -187,4 +187,41 @@ variable "export_expiry_days" {
   description = "Days after which objects in the exports bucket are deleted."
   type        = number
   default     = 7
+}
+
+# Sign-in mail (D-023): the domain is not registered yet, so the default is a placeholder, and
+# while it stands there is no SES identity and sign-in answers 503.
+variable "email_domain" {
+  description = "Domain that sends sign-in mail through SES, from no-reply@<domain>. ignis.example is the placeholder."
+  type        = string
+  default     = "ignis.example"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+([.][a-z0-9-]+)+$", var.email_domain))
+    error_message = "email_domain must be a domain name in lower case."
+  }
+
+  # The gateway refuses to start with a sender and nowhere for the link to lead.
+  validation {
+    condition     = var.email_domain == "ignis.example" || var.sign_in_url != null
+    error_message = "Sending sign-in mail needs sign_in_url."
+  }
+}
+
+variable "sign_in_url" {
+  description = "The web app's sign-in page, https://<host>/sign-in (IGNIS_SIGN_IN_URL): the emailed link and the allowed browser origin."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.sign_in_url == null || can(regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$", var.sign_in_url))
+    error_message = "sign_in_url must be an https address without query or fragment."
+  }
+}
+
+# A task cannot start with a secret that has no value: set the values first.
+variable "integrations_enabled" {
+  description = "Give the gateway the Nango secrets, once both have values. Off: the integration routes answer 503."
+  type        = bool
+  default     = false
 }

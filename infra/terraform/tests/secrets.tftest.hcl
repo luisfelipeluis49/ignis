@@ -51,6 +51,22 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_sesv2_email_identity.sender
+  override_during = plan
+  values = {
+    arn = "arn:aws:ses:sa-east-1:123456789012:identity/mail.test"
+  }
+}
+
+override_resource {
+  target          = aws_secretsmanager_secret.nango
+  override_during = plan
+  values = {
+    arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:nango-test"
+  }
+}
+
+override_resource {
   target          = aws_ecr_repository.core
   override_during = plan
   values = {
@@ -136,11 +152,14 @@ run "judge_anthropic" {
   }
 
   assert {
-    condition = !contains(
+    condition = contains(
       [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
       "GEMINI_API_KEY",
+      ) && contains(
+      [for e in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment : e.name],
+      "IGNIS_REPORT_MODEL",
     )
-    error_message = "The gateway must not receive the report vendor's key."
+    error_message = "The gateway extracts glossary terms: it needs the report model and its vendor key."
   }
 
   assert {
@@ -204,11 +223,14 @@ run "judge_google" {
   }
 
   assert {
-    condition = !contains(
+    condition = contains(
       [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
       "OPENAI_API_KEY",
+      ) && contains(
+      [for e in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment : e.name],
+      "IGNIS_REPORT_MODEL",
     )
-    error_message = "The gateway must not receive the report vendor's key."
+    error_message = "The gateway extracts glossary terms: it needs the report model and its vendor key."
   }
 
   assert {
@@ -272,11 +294,14 @@ run "judge_openai" {
   }
 
   assert {
-    condition = !contains(
+    condition = contains(
       [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
       "ANTHROPIC_API_KEY",
+      ) && contains(
+      [for e in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment : e.name],
+      "IGNIS_REPORT_MODEL",
     )
-    error_message = "The gateway must not receive the report vendor's key."
+    error_message = "The gateway extracts glossary terms: it needs the report model and its vendor key."
   }
 
   assert {
@@ -524,4 +549,84 @@ run "refuses_an_engine_without_voices" {
   }
 
   expect_failures = [var.tts_engine]
+}
+
+run "m6_defaults" {
+  command = plan
+
+  assert {
+    condition     = length(aws_sesv2_email_identity.sender) == 0 && length(aws_iam_role_policy.gateway_email) == 0
+    error_message = "No mail identity or permission while the domain is the placeholder."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers", "practice"] : length(setintersection(
+        concat(
+          [for x in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].secrets : x.name],
+          [for e in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment : e.name],
+        ),
+        ["IGNIS_EMAIL_FROM", "IGNIS_SIGN_IN_URL", "NANGO_SECRET_KEY", "NANGO_WEBHOOK_SIGNING_KEY"],
+      )) == 0
+    ])
+    error_message = "Sign-in mail and integrations are off by default."
+  }
+
+  assert {
+    condition     = toset([for s in aws_secretsmanager_secret.nango : s.name]) == toset(["ignis-staging/NANGO_SECRET_KEY", "ignis-staging/NANGO_WEBHOOK_SIGNING_KEY"])
+    error_message = "The Nango secrets are made, empty."
+  }
+}
+
+run "m6_sign_in_and_integrations" {
+  command = plan
+
+  variables {
+    email_domain         = "mail.test"
+    sign_in_url          = "https://app.test/sign-in"
+    integrations_enabled = true
+  }
+
+  assert {
+    condition = alltrue([
+      for wanted in [
+        { name = "IGNIS_EMAIL_FROM", value = "no-reply@mail.test" },
+        { name = "IGNIS_SIGN_IN_URL", value = "https://app.test/sign-in" },
+      ] : contains(jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment, wanted)
+    ])
+    error_message = "The gateway must be told the sender and the sign-in page."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.gateway_email[0].policy).Statement[0].Action == "ses:SendEmail" && jsondecode(aws_iam_role_policy.gateway_email[0].policy).Statement[0].Condition.StringEquals["ses:FromAddress"] == "no-reply@mail.test"
+    error_message = "The gateway may only send, and only from the one address."
+  }
+
+  assert {
+    condition = length(setintersection(
+      [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
+      ["NANGO_SECRET_KEY", "NANGO_WEBHOOK_SIGNING_KEY"],
+    )) == 2
+    error_message = "The gateway receives the Nango secrets."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["workers", "practice"] : !contains(
+        [for x in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].secrets : x.name],
+        "NANGO_SECRET_KEY",
+      )
+    ])
+    error_message = "Only the gateway calls the integration service."
+  }
+}
+
+run "refuses_mail_without_a_sign_in_page" {
+  command = plan
+
+  variables {
+    email_domain = "mail.test"
+  }
+
+  expect_failures = [var.email_domain]
 }

@@ -39,3 +39,8 @@ output "private_subnet_ids" {
 output "workers_security_group_id" {
   value = aws_security_group.service["workers"].id
 }
+
+output "email_dkim_tokens" {
+  description = "Publish each as CNAME <token>._domainkey.<domain> -> <token>.dkim.amazonses.com."
+  value       = flatten([for identity in aws_sesv2_email_identity.sender : identity.dkim_signing_attributes[*].tokens])
+}

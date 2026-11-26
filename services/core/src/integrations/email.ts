@@ -1,9 +1,10 @@
-// Mail out (D-023, D-036). The only sender is the development fake, which appends to a local file
-// readable by its owner: never the application log, which must not see an address, a link or a
-// token. A real sender (SES) comes with the infrastructure.
+// Mail out (D-023, D-036). In development a fake appends to a local file readable by its owner;
+// elsewhere the sender is Amazon SES (ses.ts). Never the application log, which must not see an
+// address, a link or a token.
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Language } from "@ignis/contracts";
+import { SesEmail } from "./ses.ts";
 
 export interface Email {
   to: string;
@@ -31,12 +32,15 @@ export class FileEmail implements EmailPort {
 }
 
 /**
- * Null when there is no sender: outside dev (none is built yet), or in dev without
- * IGNIS_DEV_MAIL_FILE. Sign-in then answers 503.
+ * Null when there is no sender, and sign-in then answers 503: in dev without IGNIS_DEV_MAIL_FILE
+ * (dev never sends mail), elsewhere without IGNIS_EMAIL_FROM and AWS_REGION.
  */
 export function createEmail(env: Record<string, string | undefined>): EmailPort | null {
-  if (env.IGNIS_ENV !== "dev" || !env.IGNIS_DEV_MAIL_FILE) return null;
-  return new FileEmail(env.IGNIS_DEV_MAIL_FILE);
+  if (env.IGNIS_ENV === "dev")
+    return env.IGNIS_DEV_MAIL_FILE ? new FileEmail(env.IGNIS_DEV_MAIL_FILE) : null;
+  const { IGNIS_ENV, IGNIS_EMAIL_FROM: from, AWS_REGION: region } = env;
+  if ((IGNIS_ENV !== "staging" && IGNIS_ENV !== "prod") || !from || !region) return null;
+  return new SesEmail(from, region);
 }
 
 const TEXTS = {
