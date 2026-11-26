@@ -8,6 +8,7 @@
 //                               "expression": "postpone", "language": "en", "confidence": 0.95 },
 //                   "delay_ms": 400 },
 //      "suggest": { "answer": "We need to postpone it." },
+//      "translate": { "answer": "Precisamos adiar." },
 //      "explain": { "answer": { "expression": "...", "said": "...", "meaning": "...",
 //                               "plain": "..." } },
 //      "report":  { "answer": { "better": "...", "mistakes": [{ "kind": "grammar",
@@ -34,6 +35,7 @@ import type {
   ReportRequest,
   SuggestRequest,
   TermExtractionRequest,
+  TranslateRequest,
 } from "./types.ts";
 
 export interface ScriptedCorrection {
@@ -53,6 +55,7 @@ export interface ScriptEntry {
   text: string;
   judge?: Scripted<Partial<JudgeResult> & { intervene: boolean }>;
   suggest?: Scripted<string | null>;
+  translate?: Scripted<string | null>;
   /** With `expression` and `said` when the request asks the model to find one. */
   explain?: Scripted<{ expression?: string; said?: string; meaning: string; plain: string }>;
   report?: Scripted<ScriptedCorrection>;
@@ -65,6 +68,7 @@ export type ScriptedCall =
   | { task: "judge"; request: JudgeRequest; deadlineMs: number }
   | { task: "explain"; request: ExplainRequest; deadlineMs: number }
   | { task: "suggest"; request: SuggestRequest }
+  | { task: "translate"; request: TranslateRequest; deadlineMs: number }
   | { task: "report"; request: ReportRequest }
   | { task: "terms"; request: TermExtractionRequest }
   | { task: "practice"; request: PracticeRequest };
@@ -137,6 +141,12 @@ export class ScriptedModel extends BaseModel {
     this.calls.push({ task: "suggest", request: req });
     const scripted = this.#entries.get(key(req.text))?.suggest;
     return scripted ? this.#answer(scripted) : null;
+  }
+
+  async translate(req: TranslateRequest, deadlineMs: number): Promise<string | null> {
+    this.calls.push({ task: "translate", request: req, deadlineMs });
+    const scripted = this.#entries.get(key(req.text))?.translate;
+    return scripted ? this.#answer(scripted, deadlineMs) : null;
   }
 
   async report(req: ReportRequest): Promise<ReportBody | null> {

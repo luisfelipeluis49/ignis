@@ -21,12 +21,14 @@ import type {
   ReportRequest,
   SuggestRequest,
   TermExtractionRequest,
+  TranslateRequest,
 } from "./types.ts";
 
 export const PROMPT_VERSIONS: Record<Task, number> = {
   judge: 1,
   explain: 2,
   suggest: 1,
+  translate: 1,
   report: 1,
   terms: 1,
 };
@@ -40,6 +42,7 @@ const PROMPTS: Record<Task, string> = {
   judge: prompt("judge"),
   explain: prompt("explain"),
   suggest: prompt("suggest"),
+  translate: prompt("translate"),
   report: prompt("report"),
   terms: prompt("terms"),
 };
@@ -130,6 +133,7 @@ export const SCHEMAS: Record<Task, JsonSchema> = {
     plain: nullable(text),
   }),
   suggest: object({ sentence: nullable(text) }),
+  translate: object({ translation: nullable(text) }),
   report: object({
     corrections: arrayOf(
       object({
@@ -209,6 +213,11 @@ export function suggestCompletion(req: SuggestRequest): Completion {
     meaning: req.meaning,
     text: req.text,
   });
+}
+
+export function translateCompletion(req: TranslateRequest): Completion {
+  const { text: sentence, language: guessed_language, languages } = req;
+  return completion("translate", { languages, guessed_language, sentence });
 }
 
 /** A report is long (5.3: about 1.5k tokens out), and thinking counts against the cap. */
@@ -363,6 +372,14 @@ export function parseSuggest(raw: string): Parsed<string | null> {
   if (answer.sentence === null) return { value: null };
   const sentence = filled(answer.sentence);
   return sentence ? { value: sentence } : null;
+}
+
+export function parseTranslate(raw: string): Parsed<string | null> {
+  const answer = json(raw);
+  if (!answer) return null;
+  if (answer.translation === null) return { value: null };
+  const translation = filled(answer.translation);
+  return translation ? { value: translation } : null;
 }
 
 const entry = (value: unknown): Record<string, unknown> =>

@@ -99,6 +99,7 @@ export class SessionRecord {
       type: "sentence",
       sentence: {
         ...said,
+        ...(heard.unrecognised ? { unrecognised_command: true } : {}),
         meeting_id: this.meetingId,
         started_at: ended_at - length,
         asr_confidence: words.length

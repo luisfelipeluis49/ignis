@@ -323,14 +323,18 @@ export function createGateway(options: GatewayOptions) {
     const meeting_id = newId("mtg");
     const stream_url = streamUrl(request, session_id);
     if (!stream_url || !devices) return fail(400);
-    const profile = await devices.startSession(device.token, session_id, meeting_id, "en__pt-BR");
-    if (!profile) return fail(401);
+    const pair = "en__pt-BR";
+    const settings = await devices.startSession(device.token, session_id, meeting_id, pair);
+    if (!settings) return fail(401);
+    const { profile } = settings;
     const { company_id, device_id, room_id } = device;
     const room = new RoomMeeting({
       companyId: company_id,
       roomId: room_id,
       meetingId: meeting_id,
       profile,
+      interpreterAllowed: settings.interpreter_allowed,
+      greetingOn: settings.greeting_on,
     });
     sessions.createRoom(device_id, session_id, room);
     log("session_created", { session_id, company_id });

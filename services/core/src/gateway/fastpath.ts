@@ -78,6 +78,8 @@ export interface FastPathContext {
   recorded?(intervention: Intervention): void;
   /** What this listener has had in this session. It outlives the capture, like `shown`. */
   listened?: Listened;
+  /** Whether the room is interpreting: no hints then (7.9). */
+  interpreting?(): boolean;
 }
 
 /** One transcript of one source, as the recogniser gave it. */
@@ -87,6 +89,10 @@ export interface Heard {
   words: AsrWord[];
   /** A colleague's sentence that got a hint, or may get one: no listener help (7.6). */
   helped?: boolean;
+  /** Said to Ignis about itself: no hint (7.9). */
+  command?: boolean;
+  /** Names Ignis and was not understood: kept with its owner's own sentence (7.9). */
+  unrecognised?: boolean;
   /** How long ago the audio at this offset arrived; undefined when it cannot be traced. */
   ago(endMs: number): number | undefined;
 }
@@ -517,7 +523,7 @@ export class FastPath {
       settings,
       history,
       interventions: this.interventions,
-      interpreter_on: false,
+      interpreter_on: this.context.interpreting?.() === true,
     };
     const [intervention] = decide(sentence, judged, ctx);
     if (!intervention) return undefined;

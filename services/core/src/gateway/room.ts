@@ -2,9 +2,10 @@
 // hears it, the phones that joined and whose words are whose. Speech goes only where it is
 // attributed: a sentence of a claimed seat is its owner's, and context for the others, never a
 // line of their panels (D-038). Unattributed speech goes to nobody and nothing of it is kept.
-import type { Profile } from "@ignis/contracts";
+import type { Profile, TranslationPayload } from "@ignis/contracts";
 import type { Participant } from "../intelligence/types.ts";
 import type { Heard } from "./fastpath.ts";
+import type { RoomVoice } from "./roomvoice.ts";
 import { LIVE_MS, Seats } from "./seats.ts";
 
 /** Readings this much before and after a sentence count as during it. Provisional. */
@@ -19,6 +20,8 @@ export interface Phone {
   invitees: ReadonlySet<string>;
   /** A sentence of this person's seat, partial or final. */
   own(heard: Heard): void;
+  /** A sentence of theirs, put into the other language (7.9). */
+  translation?(translation: TranslationPayload): void;
   /** Another person's finished sentence. */
   context(heard: Heard): void;
   /** Somebody joined or left. */
@@ -30,7 +33,13 @@ export class RoomMeeting {
   readonly roomId: string;
   readonly meetingId: string;
   readonly profile: Profile;
+  readonly interpreterAllowed: boolean;
+  readonly greetingOn: boolean;
   readonly seats = new Seats();
+  /** What the device says and what is said to Ignis, while it captures. */
+  voice: RoomVoice | null = null;
+  /** Once a meeting, however often the device reconnects. */
+  greeted = false;
   /** The device has started: phones may join. */
   started = false;
   ended = false;
@@ -43,11 +52,15 @@ export class RoomMeeting {
     roomId: string;
     meetingId: string;
     profile: Profile;
+    interpreterAllowed?: boolean;
+    greetingOn?: boolean;
   }) {
     this.companyId = meeting.companyId;
     this.roomId = meeting.roomId;
     this.meetingId = meeting.meetingId;
     this.profile = meeting.profile;
+    this.interpreterAllowed = meeting.interpreterAllowed ?? false;
+    this.greetingOn = meeting.greetingOn ?? false;
   }
 
   /** Returns what takes this phone out again. */
@@ -74,10 +87,21 @@ export class RoomMeeting {
 
   heard(heard: Heard): void {
     if (this.ended) return;
+    // Before anything: Ignis's own voice reaches no seat.
+    if (this.voice?.isEcho(heard)) {
+      this.open.delete(heard.line.segment_id);
+      return;
+    }
     const user_id = this.attribute(heard);
+    const phone = user_id === null ? undefined : this.phones.get(user_id);
+    const requester = phone?.translation?.bind(phone);
+    // Interpreter mode takes every sentence, whoever's it is (7.9).
+    const taken = this.voice?.hear(heard, requester);
     if (user_id === null) return;
     const theirs: Heard = {
       ...heard,
+      ...(taken?.command ? { command: true } : {}),
+      ...(taken?.unrecognised ? { unrecognised: true } : {}),
       source: "room",
       line: { ...heard.line, speaker: { user_id, label: user_id } },
     };

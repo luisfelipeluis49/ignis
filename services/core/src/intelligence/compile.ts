@@ -1,5 +1,7 @@
 // What is built once from a context pack and cached by the pack object (9.1).
+
 import type { Language } from "@ignis/contracts";
+import { INTERPRETER_DATA } from "./data/interpreter.ts";
 import { LANGUAGE_DATA } from "./data/languages.ts";
 import { AhoCorasick, compilePattern, type Pattern } from "./matcher.ts";
 import { words } from "./text.ts";
@@ -85,6 +87,9 @@ export function compile(pack: ContextPack): Compiled {
     compiled.homographs.set(language, new Set(words(data?.homographs ?? "")));
     compiled.filled_pauses.set(language, (pack.filled_pauses[language] ?? []).map(words));
     for (const phrase of pack.asking_phrases[language] ?? []) add(phrase, { type: "asking" });
+    // "Ignis, can you translate fila?" asks for a word (7.9): only after the name.
+    for (const phrase of INTERPRETER_DATA[language]?.asks_word ?? [])
+      for (const name of pack.name_variants) add(`${name} ${phrase}`, { type: "asking" });
     for (const phrase of pack.filled_pauses[language] ?? []) add(phrase, { type: "opener" });
     if (!data) continue;
     for (const phrase of data.unknown_word_phrases) add(phrase, { type: "unknown_word" });
