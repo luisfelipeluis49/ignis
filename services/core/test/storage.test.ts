@@ -30,7 +30,19 @@ const TABLES = [
   "conversation_reports",
   "feedback",
   "practice_scenes",
+  "companies",
+  "users",
+  "devices",
+  "meetings",
+  "sessions",
+  "terms",
+  "term_senses",
+  "integration_connections",
+  "sign_in_tokens",
+  "listener_help_usage",
 ];
+/** What the person's own repository holds. */
+const PERSONAL = TABLES.slice(0, 7);
 
 const suffix = newUuid().replaceAll("-", "").slice(-12);
 const database = `ignis_test_${suffix}`;
@@ -55,6 +67,27 @@ async function query(url: string, sql: string, values: unknown[] = []) {
   } finally {
     await client.end();
   }
+}
+
+/** Companies and people, as the database's superuser. */
+async function addPeople(
+  url: string,
+  company_id: string,
+  ids: string[],
+  role: "admin" | "member" = "member",
+) {
+  await query(
+    url,
+    "INSERT INTO companies (id, name, plan, region) VALUES ($1, 'c', 'pilot', 'r') ON CONFLICT DO NOTHING",
+    [company_id],
+  );
+  for (const id of ids)
+    await query(
+      url,
+      `INSERT INTO users (company_id, id, email, display_name, native_language, learning_language,
+         role) VALUES ($1, $2, $3, 'p', 'pt-BR', 'en', $4)`,
+      [company_id, id, `${id}@test.invalid`, role],
+    );
 }
 
 const company = newUuid();
@@ -180,7 +213,11 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0001_personal_data.sql",
       "0002_intervention_retention.sql",
       "0003_practice_scenes.sql",
+      "0004_companies.sql",
     ]);
+    await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
+    await addPeople(urlFor(database), company, [admin.user_id], "admin");
+    await addPeople(urlFor(database), elsewhere.company_id, [newUuid()]);
     await query(
       adminUrl as string,
       `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
@@ -243,7 +280,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         relrowsecurity: true,
         relforcerowsecurity: true,
         owner: "ignis_owner",
-        company: true,
+        company: row.relname !== "companies",
       });
   });
 
@@ -289,7 +326,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       expect(await repo.recentScenes()).toEqual([]);
       expect(await repo.recentMistakes(5)).toEqual([]);
       expect(await repo.saveFeedback(card.intervention_id, "wrong")).toBe(false);
-      for (const table of TABLES) {
+      for (const table of PERSONAL) {
         const rows = await asApp(
           { company: scope.company_id, user: scope.user_id },
           `SELECT * FROM ${table}`,
@@ -324,7 +361,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
   });
 
   it("fails closed without a company or a user", async () => {
-    for (const table of TABLES) {
+    for (const table of PERSONAL) {
       await expect(asApp({ user: ana.user_id }, `SELECT * FROM ${table}`)).rejects.toMatchObject({
         code: "42704",
       });
@@ -421,6 +458,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
 
   it("learns idempotently by segment and never moves a state down", async () => {
     const user_id = newUuid();
+    await addPeople(urlFor(database), company, [user_id]);
     const person = storage.forUser({ company_id: company, user_id });
     const mine = (p: LearningProposal): LearningProposal => ({ ...p, user_id });
     const segment = newUuid();
@@ -529,6 +567,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       expect(await migrate(urlFor(old))).toEqual([
         "0002_intervention_retention.sql",
         "0003_practice_scenes.sql",
+        "0004_companies.sql",
       ]);
       const rows = await query(
         urlFor(old),
@@ -539,7 +578,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     } finally {
       await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
     }
-  });
+  }, 30_000);
 
   // As on RDS: the owner is no superuser, and its URL has no credentials (PGUSER, PGPASSWORD).
   it("migrates as a CREATEROLE database owner and makes the backend's login", async () => {

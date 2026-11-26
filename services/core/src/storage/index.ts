@@ -1,8 +1,21 @@
 // Postgres storage (AGENTS.md 8.4, 9.1, 11). The backend connects as a member of ignis_app; the
 // migrations (migrate.ts) are run separately by the database's owner.
+import { type SignInRepository, signInRepository } from "./auth.ts";
+import { type CompanyRepository, companyRepository } from "./company.ts";
 import { openDb, type Scope, StorageError } from "./db.ts";
 import { type Repository, repository } from "./repository.ts";
 
+export type { SignInLink, SignInRepository } from "./auth.ts";
+export {
+  type Account,
+  type CompanyIntegration,
+  type CompanyPlan,
+  type CompanyRepository,
+  type NewTerm,
+  type PageRequest,
+  settingsDefaults,
+  type TermSource,
+} from "./company.ts";
 export { isUuid, newUuid, type Scope, StorageError } from "./db.ts";
 export type {
   ReportSummary,
@@ -31,9 +44,13 @@ function retention(days: number): number {
 export interface Storage {
   /** `scope` comes from the verified token. Throws when its ids are not UUIDs. */
   forUser(scope: Scope): Repository;
+  /** The company as the scope's person may see and change it. Same rule for `scope`. */
+  forCompany(scope: Scope): CompanyRepository;
+  /** Sign-in and webhooks: there is no person yet. */
+  signIn: SignInRepository;
   /**
    * Deletes expired sentences and interventions (the same retention), reports (12 months) and
-   * practice scenes (30 days), of every company. Returns counts only, none of scenes. A worker
+   * practice scenes (30 days) and sign-in links, of every company. Returns counts only, none of scenes. A worker
    * calls it on a timer.
    */
   purgeExpired(): Promise<{ utterances: number; reports: number; interventions: number }>;
@@ -52,6 +69,8 @@ export function openStorage(options: {
   const db = openDb(options);
   return {
     forUser: (scope) => repository(db, scope, days),
+    forCompany: (scope) => companyRepository(db, scope, days),
+    signIn: signInRepository(db),
     async purgeExpired() {
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
       const row = found.rows[0];

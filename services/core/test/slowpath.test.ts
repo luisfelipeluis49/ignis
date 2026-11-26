@@ -28,6 +28,7 @@ import { startScene } from "../src/practice/scene.ts";
 import { createPracticeServer } from "../src/practice/server.ts";
 import { newUuid, openStorage, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
+import { seedDev } from "../src/storage/operator.ts";
 import { FakeTts } from "../src/tts/fake.ts";
 import {
   type Consumer,
@@ -106,6 +107,14 @@ describe.skipIf(!enabled)("slow path and /me", () => {
   beforeAll(async () => {
     await query(adminUrl as string, `CREATE DATABASE ${database}`);
     await migrate(urlFor(database));
+    await seedDev(urlFor(database));
+    for (const name of ["usr_boss", "usr_carla", "usr_rec"])
+      await query(
+        urlFor(database),
+        `INSERT INTO users (company_id, id, email, display_name, native_language,
+           learning_language, role) VALUES ('${devId("cmp_dev")}', '${devId(name)}',
+           '${name}@test.invalid', 'p', 'pt-BR', 'en', 'member')`,
+      );
     await query(
       urlFor(database),
       `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
