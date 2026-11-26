@@ -52,7 +52,8 @@ const occurrence = (event: CalendarEvent) => `${event.uid}|${event.occurrence_st
 
 /**
  * The one event the person at `email` is invited to and holding now; null when there is none, or
- * several and the hint names none of them.
+ * several and the hint names none of them. In their own calendar the address must also be that
+ * calendar's owner: whoever connects some other calendar writes its attendee lists.
  */
 export function resolveMeeting(
   found: readonly Found[],
@@ -65,7 +66,8 @@ export function resolveMeeting(
   for (const { event, own } of found) {
     if (event.end <= now || event.start > now + LOOK_AHEAD_MS) continue;
     const invitee = event.invitees.find((i) => i.email === address);
-    if (!invitee || invitee.declined || (own && event.owner_declined)) continue;
+    if (!invitee || invitee.declined) continue;
+    if (own && (!invitee.self || event.owner_declined)) continue;
     // The same event in two calendars: the first (the person's own) wins.
     if (!candidates.has(occurrence(event))) candidates.set(occurrence(event), event);
   }

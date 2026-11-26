@@ -1,6 +1,6 @@
 // Fixed-window counters for the requests that need no token (D-036). In Valkey, because the
-// gateway runs more than one task. Keys carry hashes, never an address or a token.
-import { createHash } from "node:crypto";
+// gateway runs more than one task. Keys carry keyed hashes, never an address or a token.
+import { createHmac } from "node:crypto";
 import { Redis } from "iovalkey";
 import { errorCode, type Log } from "../log.ts";
 
@@ -12,8 +12,14 @@ export interface RateLimiter {
   close(): Promise<void>;
 }
 
-export const rateKey = (kind: string, value: string): string =>
-  `${kind}:${createHash("sha256").update(value).digest("hex")}`;
+/**
+ * HMAC with a subkey of the server's key: without it, whoever reads Valkey cannot find an address
+ * or an IP by hashing guesses.
+ */
+export const rateKey = (secret: string, kind: string, value: string): string => {
+  const key = createHmac("sha256", secret).update("ignis.rate").digest();
+  return `${kind}:${createHmac("sha256", key).update(value).digest("hex")}`;
+};
 
 /** One process only: for tests. */
 export function memoryRateLimiter(now: () => number = Date.now): RateLimiter {

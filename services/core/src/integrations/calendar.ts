@@ -1,11 +1,15 @@
 // Calendars behind a port (AGENTS.md 10.8, D-024, D-039), read through the integration service's
 // proxy. Checked on 2026-11-26 against:
 //   https://developers.google.com/workspace/calendar/api/v3/reference/events/list and .../events
-//     (`timeMin` bounds an event's end, `timeMax` its start; every occurrence of a series has the
+//     (`attendees[].self` and `organizer.self`: whether it is the calendar this copy of the event
+//     appears on; `timeMin` bounds an event's end, `timeMax` its start; every occurrence of a series has the
 //     same `iCalUID`, and `originalStartTime` identifies one even when moved)
 //   https://learn.microsoft.com/en-us/graph/api/calendar-list-calendarview and
 //   https://learn.microsoft.com/en-us/graph/api/resources/event
 //     (`iCalUId` differs per occurrence; times are UTC without an offset unless asked otherwise)
+//   https://learn.microsoft.com/en-us/graph/api/calendar-get and .../resources/calendar
+//     (`GET /me/calendar` needs a Calendars.Read* permission; its `owner` is the user who created
+//     or added the calendar. Attendees carry no such mark of their own)
 //   https://github.com/NangoHQ/nango/blob/master/packages/providers/providers.yaml
 //     (proxy base: www.googleapis.com for google-calendar, graph.microsoft.com for outlook)
 // Never called live. Titles and addresses are never logged.
@@ -16,6 +20,8 @@ export interface Invitee {
   /** Lower case. */
   email: string;
   declined: boolean;
+  /** The owner of the calendar this copy was read from. Absent: not. */
+  self?: boolean;
 }
 
 /** One occurrence of a timed, not cancelled event. */
@@ -48,6 +54,14 @@ export interface CalendarPort {
 
 const MAX_EVENTS = 25;
 
+/** The person's Graph calendar, for the address of its owner. */
+export const OWNER_REQUEST = "/v1.0/me/calendar?$select=owner";
+
+/** Lower case; null when the answer does not name one. */
+export function parseOwner(answer: unknown): string | null {
+  return text(object(object(answer).owner).address).toLowerCase() || null;
+}
+
 /** The provider's own path and query. */
 export function eventsRequest(provider: CalendarProvider, from: Date, to: Date): string {
   if (provider === "google") {
@@ -59,7 +73,7 @@ export function eventsRequest(provider: CalendarProvider, from: Date, to: Date):
       timeMax: to.toISOString(),
       fields:
         "items(id,iCalUID,status,summary,start,end,originalStartTime," +
-        "attendees(email,self,responseStatus,resource),organizer(email))",
+        "attendees(email,self,responseStatus,resource),organizer(email,self))",
     });
     return `/calendar/v3/calendars/primary/events?${query}`;
   }
@@ -88,14 +102,17 @@ function utc(value: unknown): number {
 
 const iso = (at: number): string => (Number.isNaN(at) ? "" : new Date(at).toISOString());
 
-function invitees(entries: { email: unknown; declined: boolean }[]): Invitee[] {
-  const found = new Map<string, boolean>();
+function invitees(entries: { email: unknown; declined: boolean; self?: boolean }[]): Invitee[] {
+  const found = new Map<string, Invitee>();
   // The attendee entry comes first: the organizer's added one must not undo a decline.
-  for (const { email, declined } of entries) {
+  for (const { email, declined, self } of entries) {
     const address = text(email).toLowerCase();
-    if (address && !found.has(address)) found.set(address, declined);
+    if (!address) continue;
+    const entry = found.get(address) ?? { email: address, declined };
+    if (self) entry.self = true;
+    found.set(address, entry);
   }
-  return [...found].map(([email, declined]) => ({ email, declined }));
+  return [...found.values()];
 }
 
 function google(item: Fields): CalendarEvent | null {
@@ -114,14 +131,22 @@ function google(item: Fields): CalendarEvent | null {
     invitees: invitees([
       ...attendees
         .filter((a) => a.resource !== true)
-        .map((a) => ({ email: a.email, declined: a.responseStatus === "declined" })),
-      { email: object(item.organizer).email, declined: false },
+        .map((a) => ({
+          email: a.email,
+          declined: a.responseStatus === "declined",
+          self: a.self === true,
+        })),
+      {
+        email: object(item.organizer).email,
+        declined: false,
+        self: object(item.organizer).self === true,
+      },
     ]),
     owner_declined: attendees.some((a) => a.self === true && a.responseStatus === "declined"),
   };
 }
 
-function microsoft(item: Fields): CalendarEvent | null {
+function microsoft(item: Fields, owner: string | null): CalendarEvent | null {
   if (item.isCancelled === true || item.isAllDay === true) return null;
   const zoned = (value: unknown) => {
     const { dateTime, timeZone } = object(value);
@@ -137,24 +162,31 @@ function microsoft(item: Fields): CalendarEvent | null {
     start,
     end: zoned(item.end),
     title: text(item.subject),
-    invitees: invitees([
-      ...list(item.attendees)
-        .filter((a) => a.type !== "resource")
-        .map((a) => ({
-          email: object(a.emailAddress).address,
-          declined: object(a.status).response === "declined",
-        })),
-      { email: object(object(item.organizer).emailAddress).address, declined: false },
-    ]),
+    invitees: invitees(
+      [
+        ...list(item.attendees)
+          .filter((a) => a.type !== "resource")
+          .map((a) => ({
+            email: object(a.emailAddress).address,
+            declined: object(a.status).response === "declined",
+          })),
+        { email: object(object(item.organizer).emailAddress).address, declined: false },
+      ].map((e) => ({ ...e, self: owner !== null && text(e.email).toLowerCase() === owner })),
+    ),
     owner_declined: object(item.responseStatus).response === "declined",
   };
 }
 
 /** The events of an answer; what cannot be read is left out. */
-export function parseEvents(provider: CalendarProvider, answer: unknown): CalendarEvent[] {
+export function parseEvents(
+  provider: CalendarProvider,
+  answer: unknown,
+  /** Microsoft only: the calendar's owner (parseOwner). */
+  owner: string | null = null,
+): CalendarEvent[] {
   const items = list(object(answer)[provider === "google" ? "items" : "value"]);
   return items.flatMap((item) => {
-    const event = provider === "google" ? google(item) : microsoft(item);
+    const event = provider === "google" ? google(item) : microsoft(item, owner);
     const usable = event?.uid && event.occurrence_start && Number.isFinite(event.start + event.end);
     return event && usable ? [event] : [];
   });

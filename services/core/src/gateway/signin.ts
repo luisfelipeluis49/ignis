@@ -53,8 +53,9 @@ export function signInRoutes(
       if (!validateMagicLinkRequest(body)) return 422;
       const address = (body as MagicLinkRequest).email.trim().toLowerCase();
       if (!address.includes("@") || address.length > MAX_EMAIL) return 422;
-      if (!(await limiter.take(rateKey("link-ip", ip), LINKS_PER_IP))) return 429;
-      if (!(await limiter.take(rateKey("link-email", address), LINKS_PER_EMAIL))) return 429;
+      if (!(await limiter.take(rateKey(signingKey, "link-ip", ip), LINKS_PER_IP))) return 429;
+      if (!(await limiter.take(rateKey(signingKey, "link-email", address), LINKS_PER_EMAIL)))
+        return 429;
       if (!email) return 503;
       const work: Promise<void> = send(address, email)
         // The code only: a message may quote the address.
@@ -68,8 +69,10 @@ export function signInRoutes(
     async exchange(body: unknown, ip: string) {
       if (!validateMagicLinkExchangeRequest(body)) return 422;
       const token = (body as MagicLinkExchangeRequest).token.trim();
-      if (!(await limiter.take(rateKey("exchange-ip", ip), EXCHANGES_PER_IP))) return 429;
-      if (!(await limiter.take(rateKey("exchange-token", token), EXCHANGES_PER_TOKEN))) return 429;
+      if (!(await limiter.take(rateKey(signingKey, "exchange-ip", ip), EXCHANGES_PER_IP)))
+        return 429;
+      if (!(await limiter.take(rateKey(signingKey, "exchange-token", token), EXCHANGES_PER_TOKEN)))
+        return 429;
       const person = await signIn.exchangeSignIn(token);
       return person ? sessionToken(person, signingKey) : 401;
     },
