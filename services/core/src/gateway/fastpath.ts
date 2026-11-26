@@ -269,7 +269,10 @@ export class FastPath {
       patterns.some((pattern) => findPattern(pattern, said)) &&
       this.hasOwner(update, "context", earlier);
     // 7.6: listener help only for a sentence that gets no hint.
-    if (!lost) return this.explain(heard, update, earlier);
+    if (!lost) {
+      this.explain(heard, update, earlier);
+      return;
+    }
     const old = this.sameTalk(this.pending.get(update.source), update);
     if (old) old.stale = true;
     this.call(heard, update, "context", old, earlier);
@@ -291,7 +294,10 @@ export class FastPath {
     // The gap cannot be kept in time: nothing is asked of a model.
     if (this.listened.lastAt + this.gap() > deadline) return;
     const known = explanationFromGlossary(update, listener, pack, this.listened.explained);
-    if (known) return this.offer(known, segment_id, trigger, deadline);
+    if (known) {
+      this.offer(known, segment_id, trigger, deadline);
+      return;
+    }
     const budget = deadline - Date.now();
     if (budget <= 0) {
       this.log("late_drop", { stage: "explain", segment_id, source });
