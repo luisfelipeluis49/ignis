@@ -493,6 +493,35 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     expect(await repo(other).colleagues([added.user_id])).toEqual([]);
   });
 
+  it("gives an earlier company the domains of its active admins (D-047)", async () => {
+    const old = `${database}_domains`;
+    await query(adminUrl as string, `CREATE DATABASE ${old}`);
+    try {
+      await migrate(urlFor(old), { until: "0006_gate_m6.sql" });
+      const earlier = newUuid();
+      await query(
+        urlFor(old),
+        `INSERT INTO companies (id, name, plan, region)
+         VALUES ('${earlier}', 'Earlier', 'team', 'sa-east-1')`,
+      );
+      await query(
+        urlFor(old),
+        `INSERT INTO users (company_id, id, email, display_name, native_language,
+           learning_language, role, status)
+         VALUES
+           ('${earlier}', '${newUuid()}', 'a@earlier.test', 'a', 'en', 'pt-BR', 'admin', 'active'),
+           ('${earlier}', '${newUuid()}', 'b@gone.test', 'b', 'en', 'pt-BR', 'admin',
+            'deactivated'),
+           ('${earlier}', '${newUuid()}', 'c@con.test', 'c', 'en', 'pt-BR', 'member', 'active')`,
+      );
+      expect(await migrate(urlFor(old))).toEqual(["0007_domains.sql"]);
+      const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
+      expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
+    } finally {
+      await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
+    }
+  });
+
   it("upgrades a database with M4 rows, then seeds the development company over it", async () => {
     const old = `${database}_up`;
     await query(adminUrl as string, `CREATE DATABASE ${old}`);
