@@ -56,3 +56,39 @@ export function useLoad<T>(read: () => Promise<T>) {
 
   return { data, setData, error, reload };
 }
+
+/**
+ * Keeps the screen on while `active`, where the browser can. False when it will not: the person
+ * is then told to do it. The browser drops the lock when the page is hidden, so it is taken again.
+ */
+export function useWakeLock(active: boolean): boolean {
+  const [held, setHeld] = useState(true);
+
+  useEffect(() => {
+    if (!active) return;
+    let over = false;
+    let lock: WakeLockSentinel | null = null;
+    const take = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const next = await navigator.wakeLock.request("screen");
+        if (over) return void next.release().catch(() => {});
+        lock = next;
+        setHeld(true);
+      } catch {
+        // Not supported, or refused (low battery).
+        if (!over) setHeld(false);
+      }
+    };
+    const shown = () => void take();
+    document.addEventListener("visibilitychange", shown);
+    take();
+    return () => {
+      over = true;
+      document.removeEventListener("visibilitychange", shown);
+      lock?.release().catch(() => {});
+    };
+  }, [active]);
+
+  return held;
+}

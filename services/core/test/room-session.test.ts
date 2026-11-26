@@ -548,6 +548,22 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     device.client.send({ type: "session.stop", reason: "user" });
   }, 30_000);
 
+  it("ends the room on a spoken stop, for its device and its phones", async () => {
+    const made = await room("Peroba");
+    const device = await startDevice(made);
+    const ana = await join(made.join_code, "ana");
+    await device.say("Ignis, stop");
+    expect((await device.client.next("session.state")).payload.status).toBe("stopped");
+    expect((await ana.client.next("session.state")).payload.status).toBe("stopped");
+    const late = await call("POST", `/rooms/${made.join_code}/join`, ana.auth, {});
+    expect(late.status).toBe(409);
+    await eventually(async () =>
+      expect(
+        await query(urlFor(database), "SELECT 1 FROM sessions WHERE stop_reason = 'spoken'"),
+      ).toHaveLength(1),
+    );
+  }, 30_000);
+
   it("says nothing aloud in a boardroom unless the interpreter was allowed", async () => {
     const made = await room("Diretoria");
     const path = `/rooms/${made.room_id}`;

@@ -1,4 +1,5 @@
-//! What the ring shows (8.3): green while listening, amber while muted or paused, off otherwise.
+//! What the ring shows (8.3): green while listening, amber while muted or paused, a faint light
+//! while only listening here for the wake phrase (D-062), off when not listening at all.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -6,11 +7,15 @@ use crate::ports::{Rgb, Ring};
 
 pub const GREEN: Rgb = [0, 255, 0];
 pub const AMBER: Rgb = [255, 140, 0];
+/// Faint, and no shade of green: nothing leaves the device. Provisional until seen on hardware.
+pub const WAITING: Rgb = [12, 12, 24];
 pub const OFF: Rgb = [0, 0, 0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Light {
     Off,
+    /// The array is open for the wake phrase, on the device only.
+    Waiting,
     Listening,
     /// A session that cannot send for now.
     Paused,
@@ -29,6 +34,7 @@ impl State {
         let colour = match (self.muted, self.session) {
             (true, _) | (false, Light::Paused) => AMBER,
             (false, Light::Listening) => GREEN,
+            (false, Light::Waiting) => WAITING,
             (false, Light::Off) => OFF,
         };
         if self.shown == Some(colour) {

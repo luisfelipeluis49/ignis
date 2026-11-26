@@ -19,7 +19,7 @@ use ignis_capture::contracts::{DeviceTokenRequest, FrameSource};
 use ignis_capture::{Vad, VAD_WINDOW};
 use ignis_roomd::auth::{Auth, AuthTiming};
 use ignis_roomd::fake::{self, Controls};
-use ignis_roomd::light::{AMBER, GREEN, OFF};
+use ignis_roomd::light::{AMBER, GREEN, OFF, WAITING};
 use ignis_roomd::service::{Room, Settings};
 use serde_json::Value;
 
@@ -234,7 +234,7 @@ fn a_muted_room_reads_and_sends_nothing() {
     rig.controls.mute.store(false, Ordering::SeqCst);
     rig.run_for(Duration::from_millis(200));
     assert_eq!(rig.sessions_created(), 0);
-    assert_eq!(rig.controls.colour(), Some(OFF));
+    assert_eq!(rig.controls.colour(), Some(WAITING));
     assert!(rig
         .controls
         .ring
@@ -354,12 +354,48 @@ fn the_wake_phrase_is_listened_for_here_and_starts_a_session() {
     });
     assert_eq!(rig.sessions_created(), 0);
     assert_eq!(rig.audio(), 0);
-    assert_eq!(rig.controls.colour(), Some(OFF));
+    assert_eq!(rig.controls.colour(), Some(WAITING));
     rig.controls.wake.store(true, Ordering::SeqCst);
     rig.run_until("audio", |rig| rig.audio() > 5);
     assert_eq!(rig.controls.colour(), Some(GREEN));
+    // After the session the room waits again.
+    rig.controls.press();
+    rig.run_until("waiting again", |rig| {
+        rig.room.is_idle() && rig.controls.colour() == Some(WAITING)
+    });
+    assert!(rig.controls.array_open());
+    // Muted is not waiting.
+    rig.controls.mute.store(true, Ordering::SeqCst);
+    rig.room.tick();
+    assert_eq!(rig.controls.colour(), Some(AMBER));
+    assert!(!rig.controls.array_open());
     rig.room.shutdown();
-    rig.assert_stopped();
+    assert!(!rig.controls.array_open());
+}
+
+#[test]
+fn a_ring_that_cannot_show_waiting_keeps_the_wake_phrase_unheard() {
+    let server = FakeServer::start(Script {
+        room: true,
+        ..Script::default()
+    });
+    let dir = state_dir();
+    let (hardware, controls) = fake::hardware(12, tone(), true);
+    controls.ring_fault.store(true, Ordering::SeqCst);
+    let mut room = Room::new(settings(&server.url), auth(&server.url, &dir), hardware);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !room.is_paired() {
+        assert!(Instant::now() < deadline);
+        room.tick();
+        sleep(Duration::from_millis(5));
+    }
+    for _ in 0..20 {
+        room.tick();
+        sleep(Duration::from_millis(5));
+    }
+    assert_eq!(controls.array_plays(), 0);
+    assert_eq!(controls.wake_heard.load(Ordering::SeqCst), 0);
+    assert!(!controls.array_open());
 }
 
 #[test]

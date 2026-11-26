@@ -487,6 +487,13 @@ export class Connection {
       emit: (event) => this.emit(event),
       toRequester: (user_id, payload) => room.translation(user_id, payload),
       frame: (packet) => this.sendAudio(packet),
+      // After the sentence has been dealt with: stopping takes the room apart.
+      stopRoom: () =>
+        queueMicrotask(() => {
+          if (this.capture !== capture) return;
+          log("session_stopped", { session_id: id });
+          this.stop("spoken");
+        }),
       log,
     });
     room.voice = voice;

@@ -2,15 +2,22 @@
 import type {
   AuthToken,
   CompanySettings,
+  DevicePaired,
+  DevicePairRequest,
   IntegrationProvider,
   IntegrationRedirect,
   IntegrationsList,
   Me,
+  MeetingSessionCreated,
   Member,
   MemberCreateRequest,
   MembersPage,
   MemberUpdateRequest,
   MeUpdateRequest,
+  Room,
+  RoomCreateRequest,
+  RoomsList,
+  RoomUpdateRequest,
   Term,
   TermCreateRequest,
   TermStatus,
@@ -113,6 +120,15 @@ export function createApi(options: ApiOptions) {
       call<IntegrationRedirect>("POST", `${integrations(owner)}/${provider}/connect`),
     disconnect: (owner: Owner, provider: IntegrationProvider) =>
       call<void>("DELETE", `${integrations(owner)}/${provider}`),
+    joinRoom: (code: string) =>
+      call<MeetingSessionCreated>("POST", `/rooms/${one(code)}/join`, { json: {} }),
+    rooms: () => call<RoomsList>("GET", "/rooms"),
+    addRoom: (room: RoomCreateRequest) => call<Room>("POST", "/rooms", { json: room }),
+    updateRoom: (id: string, change: RoomUpdateRequest) =>
+      call<Room>("PATCH", `/rooms/${one(id)}`, { json: change }),
+    pairRoom: (pair: DevicePairRequest) =>
+      call<DevicePaired>("POST", "/devices/room/pair", { json: pair }),
+    revokeDevice: (id: string) => call<void>("DELETE", `/devices/${one(id)}`),
     settings: () => call<CompanySettings>("GET", "/company/settings"),
     saveSettings: (settings: CompanySettings) =>
       call<CompanySettings>("PUT", "/company/settings", { json: settings }),

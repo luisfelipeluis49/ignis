@@ -3,6 +3,7 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { pendingJoinCode, takeJoinCode } from "./join.ts";
 import { createSessionStore, takeLinkToken } from "./session.ts";
 
 const root = document.getElementById("root");
@@ -23,14 +24,17 @@ const render = (linkToken: string | null) =>
         apiUrl={apiUrl}
         session={session}
         linkToken={linkToken}
+        joinCode={pendingJoinCode()}
         navigate={(url) => window.location.assign(url)}
       />
     </StrictMode>,
   );
 let linkToken = takeLinkToken(window.location, window.history);
+takeJoinCode(window.location, window.history);
 render(linkToken);
 
 window.addEventListener("hashchange", () => {
   linkToken = takeLinkToken(window.location, window.history) ?? linkToken;
+  takeJoinCode(window.location, window.history);
   render(linkToken);
 });
