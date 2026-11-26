@@ -20,9 +20,12 @@ fn localise(node: &mut Value) {
                 let name = target.rsplit('/').next().unwrap_or_default();
                 *target = format!("#/definitions/{name}");
             }
-            // Timestamps stay strings, as in the TypeScript types: no date library, and a value
-            // is written back exactly as it was read.
-            if object.get("format").is_some_and(|f| f == "date-time") {
+            // Timestamps and ids stay strings, as in the TypeScript types: no date or uuid
+            // library, and a value is written back exactly as it was read.
+            if object
+                .get("format")
+                .is_some_and(|f| f == "date-time" || f == "uuid")
+            {
                 object.remove("format");
             }
             // The same for patterns: typify would check them with a regex crate.

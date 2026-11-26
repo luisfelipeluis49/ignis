@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "http.schema.json",
-  "title": "HTTP bodies that AGENTS.md 13.5 defines (errors use ErrorBody)",
+  "title": "HTTP bodies of AGENTS.md 13.5 and docs/plans/M6-formats.md (errors use ErrorBody)",
   "$defs": {
     "SessionCreated": {
       "type": "object",
@@ -158,6 +158,359 @@
         },
         "encouragement": {
           "type": "string"
+        }
+      }
+    },
+    "MagicLinkRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email"],
+      "properties": {
+        "email": {
+          "type": "string"
+        }
+      }
+    },
+    "MagicLinkAccepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "MagicLinkExchangeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token"],
+      "properties": {
+        "token": {
+          "type": "string"
+        }
+      }
+    },
+    "AuthToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token", "expires_at"],
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Me": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user_id",
+        "company_id",
+        "email",
+        "display_name",
+        "role",
+        "native_language",
+        "learning_language",
+        "team"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "company_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "email": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "common.schema.json#/$defs/Role"
+        },
+        "native_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "learning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "team": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "MeUpdateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "display_name": {
+          "type": "string"
+        },
+        "native_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "learning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        }
+      }
+    },
+    "Member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "email", "display_name", "role", "team", "status"],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "email": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "common.schema.json#/$defs/Role"
+        },
+        "team": {
+          "type": ["string", "null"]
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/MemberStatus"
+        }
+      }
+    },
+    "MembersPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "MemberCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email", "display_name", "role", "native_language", "learning_language"],
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "common.schema.json#/$defs/Role"
+        },
+        "native_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "learning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "team": {
+          "type": "string"
+        }
+      }
+    },
+    "MemberUpdateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "$ref": "common.schema.json#/$defs/Role"
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/MemberStatus"
+        }
+      }
+    },
+    "Term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "term_id",
+        "surface",
+        "language",
+        "kind",
+        "status",
+        "meaning",
+        "meaning_language",
+        "plain"
+      ],
+      "properties": {
+        "term_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "surface": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "kind": {
+          "$ref": "common.schema.json#/$defs/TermKind"
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/TermStatus"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "meaning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "plain": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "TermsPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Term"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "TermCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface", "language", "kind", "meaning", "meaning_language"],
+      "properties": {
+        "surface": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "kind": {
+          "$ref": "common.schema.json#/$defs/TermKind"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "meaning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "plain": {
+          "type": "string"
+        }
+      }
+    },
+    "TermsImportSkipped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "reason"],
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "TermsImportResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["imported", "skipped"],
+      "properties": {
+        "imported": {
+          "type": "integer"
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TermsImportSkipped"
+          }
+        }
+      }
+    },
+    "IntegrationRedirect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["redirect_url"],
+      "properties": {
+        "redirect_url": {
+          "type": "string"
+        }
+      }
+    },
+    "Integration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "status"],
+      "properties": {
+        "provider": {
+          "$ref": "common.schema.json#/$defs/IntegrationProvider"
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/IntegrationStatus"
+        }
+      }
+    },
+    "IntegrationsList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Integration"
+          }
+        }
+      }
+    },
+    "CompanySettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reports_enabled",
+        "notice_required",
+        "retention_days",
+        "listener_help_enabled",
+        "listener_help_hours_cap"
+      ],
+      "properties": {
+        "reports_enabled": {
+          "type": "boolean"
+        },
+        "notice_required": {
+          "type": "boolean"
+        },
+        "retention_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "listener_help_enabled": {
+          "type": "boolean"
+        },
+        "listener_help_hours_cap": {
+          "type": ["number", "null"],
+          "minimum": 0
         }
       }
     }

@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "user_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e01",
+      "email": "ana@example.com",
+      "display_name": "Ana",
+      "role": "admin",
+      "team": "delivery",
+      "status": "active"
+    }
+  ],
+  "next_cursor": null
+}

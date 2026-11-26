@@ -1,0 +1,7 @@
+{
+  "reports_enabled": true,
+  "notice_required": false,
+  "retention_days": 30,
+  "listener_help_enabled": true,
+  "listener_help_hours_cap": 20
+}

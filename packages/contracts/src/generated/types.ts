@@ -97,6 +97,36 @@ export type SessionStatus = "active" | "stopped";
 export type SpeakingReason = "asked_word" | "interpreter" | "practice" | "greeting";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TermKind".
+ */
+export type TermKind = "acronym" | "product" | "client" | "jargon" | "idiom" | "used_as_is";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TermStatus".
+ */
+export type TermStatus = "proposed" | "approved" | "rejected";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MemberStatus".
+ */
+export type MemberStatus = "active" | "deactivated";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IntegrationProvider".
+ */
+export type IntegrationProvider = "google" | "microsoft" | "slack";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "PersonalIntegrationProvider".
+ */
+export type PersonalIntegrationProvider = "google" | "microsoft";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IntegrationStatus".
+ */
+export type IntegrationStatus = "connected" | "pending" | "error";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "ServerEvent".
  */
 export type ServerEvent =
@@ -371,6 +401,179 @@ export interface Digest {
   words_needed: ReportWordNeeded[];
   moved: DigestMove[];
   encouragement: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MagicLinkRequest".
+ */
+export interface MagicLinkRequest {
+  email: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MagicLinkAccepted".
+ */
+export interface MagicLinkAccepted {}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MagicLinkExchangeRequest".
+ */
+export interface MagicLinkExchangeRequest {
+  token: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "AuthToken".
+ */
+export interface AuthToken {
+  token: string;
+  expires_at: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Me".
+ */
+export interface Me {
+  user_id: string;
+  company_id: string;
+  email: string;
+  display_name: string;
+  role: Role;
+  native_language: Language;
+  learning_language: Language;
+  team: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeUpdateRequest".
+ */
+export interface MeUpdateRequest {
+  display_name?: string;
+  native_language?: Language;
+  learning_language?: Language;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Member".
+ */
+export interface Member {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: Role;
+  team: string | null;
+  status: MemberStatus;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MembersPage".
+ */
+export interface MembersPage {
+  items: Member[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MemberCreateRequest".
+ */
+export interface MemberCreateRequest {
+  email: string;
+  display_name: string;
+  role: Role;
+  native_language: Language;
+  learning_language: Language;
+  team?: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MemberUpdateRequest".
+ */
+export interface MemberUpdateRequest {
+  role?: Role;
+  status?: MemberStatus;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Term".
+ */
+export interface Term {
+  term_id: string;
+  surface: string;
+  language: Language;
+  kind: TermKind;
+  status: TermStatus;
+  meaning: string;
+  meaning_language: Language;
+  plain: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TermsPage".
+ */
+export interface TermsPage {
+  items: Term[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TermCreateRequest".
+ */
+export interface TermCreateRequest {
+  surface: string;
+  language: Language;
+  kind: TermKind;
+  meaning: string;
+  meaning_language: Language;
+  plain?: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TermsImportSkipped".
+ */
+export interface TermsImportSkipped {
+  line: number;
+  reason: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "TermsImportResult".
+ */
+export interface TermsImportResult {
+  imported: number;
+  skipped: TermsImportSkipped[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IntegrationRedirect".
+ */
+export interface IntegrationRedirect {
+  redirect_url: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "Integration".
+ */
+export interface Integration {
+  provider: IntegrationProvider;
+  status: IntegrationStatus;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "IntegrationsList".
+ */
+export interface IntegrationsList {
+  items: Integration[];
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "CompanySettings".
+ */
+export interface CompanySettings {
+  reports_enabled: boolean;
+  notice_required: boolean;
+  retention_days: number;
+  listener_help_enabled: boolean;
+  listener_help_hours_cap: number | null;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema

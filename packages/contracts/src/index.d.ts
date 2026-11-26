@@ -2,19 +2,36 @@
 import type { ErrorObject } from "ajv";
 import type {
   AudioSource,
+  AuthToken,
   Card,
   CardKind,
   ClientMessage,
+  CompanySettings,
   DevSayRequest,
   Digest,
   ErrorBody,
   FeedbackVerdict,
   FrameHeader,
+  IntegrationProvider,
+  IntegrationRedirect,
+  IntegrationStatus,
+  IntegrationsList,
   Language,
   LearningEvent,
   LearningState,
+  MagicLinkAccepted,
+  MagicLinkExchangeRequest,
+  MagicLinkRequest,
+  Me,
+  Member,
+  MemberCreateRequest,
+  MemberStatus,
+  MembersPage,
+  MemberUpdateRequest,
+  MeUpdateRequest,
   MistakeKind,
   MistakeTopic,
+  PersonalIntegrationProvider,
   PracticeStartRequest,
   Profile,
   Report,
@@ -27,6 +44,12 @@ import type {
   SessionStatus,
   Signal,
   SpeakingReason,
+  Term,
+  TermCreateRequest,
+  TermKind,
+  TermStatus,
+  TermsImportResult,
+  TermsPage,
   WordsPage,
 } from "./generated/types.ts";
 
@@ -90,6 +113,12 @@ export declare const FEEDBACK_VERDICTS: readonly FeedbackVerdict[];
 export declare const AUDIO_SOURCES: readonly AudioSource[];
 export declare const SESSION_STATUSES: readonly SessionStatus[];
 export declare const SPEAKING_REASONS: readonly SpeakingReason[];
+export declare const TERM_KINDS: readonly TermKind[];
+export declare const TERM_STATUSES: readonly TermStatus[];
+export declare const MEMBER_STATUSES: readonly MemberStatus[];
+export declare const INTEGRATION_PROVIDERS: readonly IntegrationProvider[];
+export declare const PERSONAL_INTEGRATION_PROVIDERS: readonly PersonalIntegrationProvider[];
+export declare const INTEGRATION_STATUSES: readonly IntegrationStatus[];
 
 export declare const LEARNING_STATE_LABELS: Readonly<Record<LearningState, string>>;
 
@@ -109,4 +138,21 @@ export declare const validateWordsPage: Validator<WordsPage>;
 export declare const validateReportsPage: Validator<ReportsPage>;
 export declare const validateReport: Validator<Report>;
 export declare const validateDigest: Validator<Digest>;
+export declare const validateMagicLinkRequest: Validator<MagicLinkRequest>;
+export declare const validateMagicLinkAccepted: Validator<MagicLinkAccepted>;
+export declare const validateMagicLinkExchangeRequest: Validator<MagicLinkExchangeRequest>;
+export declare const validateAuthToken: Validator<AuthToken>;
+export declare const validateMe: Validator<Me>;
+export declare const validateMeUpdateRequest: Validator<MeUpdateRequest>;
+export declare const validateMember: Validator<Member>;
+export declare const validateMembersPage: Validator<MembersPage>;
+export declare const validateMemberCreateRequest: Validator<MemberCreateRequest>;
+export declare const validateMemberUpdateRequest: Validator<MemberUpdateRequest>;
+export declare const validateTerm: Validator<Term>;
+export declare const validateTermsPage: Validator<TermsPage>;
+export declare const validateTermCreateRequest: Validator<TermCreateRequest>;
+export declare const validateTermsImportResult: Validator<TermsImportResult>;
+export declare const validateIntegrationRedirect: Validator<IntegrationRedirect>;
+export declare const validateIntegrationsList: Validator<IntegrationsList>;
+export declare const validateCompanySettings: Validator<CompanySettings>;
 export declare const validateFrameHeader: Validator<FrameHeader>;

@@ -62,6 +62,26 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("reports-page", through::<ReportsPage>),
         ("report", through::<Report>),
         ("digest", through::<Digest>),
+        ("magic-link-request", through::<MagicLinkRequest>),
+        ("magic-link-accepted", through::<MagicLinkAccepted>),
+        (
+            "magic-link-exchange-request",
+            through::<MagicLinkExchangeRequest>,
+        ),
+        ("auth-token", through::<AuthToken>),
+        ("me", through::<Me>),
+        ("me-update-request", through::<MeUpdateRequest>),
+        ("member", through::<Member>),
+        ("members-page", through::<MembersPage>),
+        ("member-create-request", through::<MemberCreateRequest>),
+        ("member-update-request", through::<MemberUpdateRequest>),
+        ("term", through::<Term>),
+        ("terms-page", through::<TermsPage>),
+        ("term-create-request", through::<TermCreateRequest>),
+        ("terms-import-result", through::<TermsImportResult>),
+        ("integration-redirect", through::<IntegrationRedirect>),
+        ("integrations-list", through::<IntegrationsList>),
+        ("company-settings", through::<CompanySettings>),
     ]
 }
 
@@ -120,6 +140,17 @@ fn every_example_round_trips() {
     }
 }
 
+/// Fields a request may leave out (docs/plans/M6-formats.md).
+fn optional(name: &str) -> &'static [&'static str] {
+    match name {
+        "me-update-request" => &["display_name", "native_language", "learning_language"],
+        "member-create-request" => &["team"],
+        "member-update-request" => &["role", "status"],
+        "term-create-request" => &["plain"],
+        _ => &[],
+    }
+}
+
 /// At the top level of every example. A missing field that is required but may be null is
 /// refused too, not read as null.
 #[test]
@@ -132,7 +163,12 @@ fn unknown_and_missing_fields_are_rejected() {
         for field in original.as_object().unwrap().keys() {
             let mut missing = original.clone();
             missing.as_object_mut().unwrap().remove(field);
-            assert!(round_trip(&missing).is_err(), "{name}: without {field}");
+            let allowed = optional(name).contains(&field.as_str());
+            assert_eq!(
+                round_trip(&missing).is_ok(),
+                allowed,
+                "{name}: without {field}"
+            );
         }
     }
 }

@@ -1,0 +1,10 @@
+{
+  "user_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e01",
+  "company_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e02",
+  "email": "ana@example.com",
+  "display_name": "Ana",
+  "role": "member",
+  "native_language": "pt-BR",
+  "learning_language": "en",
+  "team": "delivery"
+}
