@@ -9,6 +9,7 @@ import type {
   Language,
   LearningState,
   ReportBody,
+  ReportMistake,
   SessionMode,
   Signal,
 } from "@ignis/contracts";
@@ -56,6 +57,17 @@ export interface StoredReport extends ReportSummary {
   body: ReportBody;
 }
 
+/** What is kept of a practice scene (7.5): no line anybody said. */
+export interface SceneSummary {
+  session_id: string;
+  language: Language;
+  person_name: string;
+  person_role: string;
+  topic_id: string;
+  /** The target expressions. */
+  targets: string[];
+}
+
 export interface Repository {
   /**
    * Keeps one sentence of the user's own microphone, and refuses any other (`not_own`). With a
@@ -99,12 +111,19 @@ export interface Repository {
   /** The user's reports of the last 12 months, newest first. */
   reports(): Promise<ReportSummary[]>;
   report(report_id: string): Promise<StoredReport | null>;
+  /** The mistakes of the user's newest `reports` reports, newest report first. */
+  recentMistakes(reports: number): Promise<ReportMistake[]>;
+  /** Kept for 30 days. One scene per session: a second one is not written. */
+  saveScene(scene: SceneSummary, created_at?: Date): Promise<void>;
+  /** The user's scenes of the last 30 days, newest first. */
+  recentScenes(): Promise<SceneSummary[]>;
   /** False when the user has no such intervention. */
   saveFeedback(intervention_id: string, verdict: FeedbackVerdict): Promise<boolean>;
 }
 
 const iso = (at: Date): string => at.toISOString();
 const DAY_MS = 86_400_000;
+const SCENE_DAYS = 30;
 
 interface CardRow {
   id: string;
@@ -474,6 +493,53 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         created_at: iso(row.created_at),
         body: row.body,
       };
+    },
+
+    async recentMistakes(reports) {
+      const found = await run((tx) =>
+        tx.query<{ body: ReportBody }>(
+          `SELECT body FROM conversation_reports
+            WHERE created_at > now() - interval '12 months'
+            ORDER BY created_at DESC, id DESC LIMIT $1`,
+          [reports],
+        ),
+      );
+      return found.rows.flatMap((row) => row.body.mistakes);
+    },
+
+    async saveScene(scene, created_at = new Date()) {
+      const session = uuid(scene.session_id, "session_id");
+      await run((tx) =>
+        tx.query(
+          `INSERT INTO practice_scenes (company_id, id, user_id, session_id, language,
+             person_name, person_role, topic_id, targets, created_at, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           ON CONFLICT (company_id, user_id, session_id) DO NOTHING`,
+          [
+            company,
+            newUuid(),
+            user,
+            session,
+            scene.language,
+            scene.person_name,
+            scene.person_role,
+            scene.topic_id,
+            JSON.stringify(scene.targets),
+            created_at,
+            new Date(created_at.getTime() + SCENE_DAYS * DAY_MS),
+          ],
+        ),
+      );
+    },
+
+    async recentScenes() {
+      const found = await run((tx) =>
+        tx.query<SceneSummary>(
+          `SELECT session_id, language, person_name, person_role, topic_id, targets
+             FROM practice_scenes WHERE expires_at > now() ORDER BY created_at DESC, id DESC`,
+        ),
+      );
+      return found.rows;
     },
 
     async saveFeedback(intervention_id, verdict) {

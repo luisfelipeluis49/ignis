@@ -11,6 +11,7 @@ import {
   loadRetentionDays,
   newUuid,
   openStorage,
+  type SceneSummary,
   type SentenceToStore,
   type Storage,
 } from "../src/storage/index.ts";
@@ -28,6 +29,7 @@ const TABLES = [
   "learning_events",
   "conversation_reports",
   "feedback",
+  "practice_scenes",
 ];
 
 const suffix = newUuid().replaceAll("-", "").slice(-12);
@@ -146,6 +148,16 @@ const report: ReportBody = {
   focus_next: "past tense",
 };
 
+const scene = (over: Partial<SceneSummary> = {}): SceneSummary => ({
+  session_id: session,
+  language: "en",
+  person_name: "Priya",
+  person_role: "product manager",
+  topic_id: "release_delay",
+  targets: ["umbrella"],
+  ...over,
+});
+
 describe("retention setting", () => {
   it("is 30 days by default and accepts 0 to 90", () => {
     expect(loadRetentionDays({})).toBe(30);
@@ -167,6 +179,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     expect(await migrate(urlFor(database))).toEqual([
       "0001_personal_data.sql",
       "0002_intervention_retention.sql",
+      "0003_practice_scenes.sql",
     ]);
     await query(
       adminUrl as string,
@@ -179,6 +192,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     await repo.saveIntervention(card);
     await repo.applyLearning(session, [hint(own.segment_id)], new Map([[own.segment_id, "x"]]));
     reportId = (await repo.saveReport(session, report)).report_id;
+    await repo.saveScene(scene());
     expect(await repo.saveFeedback(card.intervention_id, "helpful")).toBe(true);
   });
 
@@ -272,6 +286,8 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       expect(await repo.moments()).toEqual([]);
       expect(await repo.reports()).toEqual([]);
       expect(await repo.report(reportId)).toBeNull();
+      expect(await repo.recentScenes()).toEqual([]);
+      expect(await repo.recentMistakes(5)).toEqual([]);
       expect(await repo.saveFeedback(card.intervention_id, "wrong")).toBe(false);
       for (const table of TABLES) {
         const rows = await asApp(
@@ -470,6 +486,28 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     expect(reports.rows).toEqual([{ id: reportId }]);
   });
 
+  it("keeps a practice scene for 30 days, for the person only", async () => {
+    const repo = storage.forUser(ana);
+    expect(await repo.recentScenes()).toEqual([scene()]);
+    // One per session.
+    await repo.saveScene(scene({ person_name: "Other" }));
+    const old = scene({ session_id: newUuid() });
+    await repo.saveScene(old, new Date(NOW - 31 * DAY));
+    expect(await repo.recentScenes()).toEqual([scene()]);
+    await expect(
+      asApp(
+        { company, user: ben.user_id },
+        `INSERT INTO practice_scenes (company_id, id, user_id, session_id, language, person_name,
+           person_role, topic_id, targets, expires_at)
+         VALUES ('${company}', '${newUuid()}', '${ana.user_id}', '${newUuid()}', 'en', 'a', 'b',
+           'c', '[]', now())`,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await storage.purgeExpired();
+    const left = await query(urlFor(database), "SELECT session_id FROM practice_scenes");
+    expect(left.rows).toEqual([{ session_id: session }]);
+  });
+
   it("migrates once", async () => {
     expect(await migrate(urlFor(database))).toEqual([]);
   });
@@ -487,7 +525,10 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
            VALUES ($1, $2, $3, $4, 'word_hint', $5, 1, 1, false, now())`,
           [company, newUuid(), session, newUuid(), target],
         );
-      expect(await migrate(urlFor(old))).toEqual(["0002_intervention_retention.sql"]);
+      expect(await migrate(urlFor(old))).toEqual([
+        "0002_intervention_retention.sql",
+        "0003_practice_scenes.sql",
+      ]);
       const rows = await query(
         urlFor(old),
         `SELECT target_user_id, expires_at - created_at = interval '30 days' AS month
