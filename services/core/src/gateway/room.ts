@@ -1,0 +1,127 @@
+// One room's meeting (AGENTS.md F15, 7.3, 8.5), in this process only (D-048): the device that
+// hears it, the phones that joined and whose words are whose. Speech goes only where it is
+// attributed: a sentence of a claimed seat is its owner's, and context for the others, never a
+// line of their panels (D-038). Unattributed speech goes to nobody and nothing of it is kept.
+import type { Profile } from "@ignis/contracts";
+import type { Participant } from "../intelligence/types.ts";
+import type { Heard } from "./fastpath.ts";
+import { LIVE_MS, Seats } from "./seats.ts";
+
+/** Readings this much before and after a sentence count as during it. Provisional. */
+const SLACK_MS = 300;
+/** Sentences in progress remembered at once. */
+const MAX_OPEN_SEGMENTS = 32;
+
+/** A joined phone that is listening now. */
+export interface Phone {
+  participant: Participant;
+  /** Addresses invited to the event of this person's calendar (D-060). */
+  invitees: ReadonlySet<string>;
+  /** A sentence of this person's seat, partial or final. */
+  own(heard: Heard): void;
+  /** Another person's finished sentence. */
+  context(heard: Heard): void;
+  /** Somebody joined or left. */
+  changed(): void;
+}
+
+export class RoomMeeting {
+  readonly companyId: string;
+  readonly roomId: string;
+  readonly meetingId: string;
+  readonly profile: Profile;
+  readonly seats = new Seats();
+  /** The device has started: phones may join. */
+  started = false;
+  ended = false;
+  private readonly phones = new Map<string, Phone>();
+  /** Whose each unfinished sentence is. */
+  private readonly open = new Map<string, string | null>();
+
+  constructor(meeting: {
+    companyId: string;
+    roomId: string;
+    meetingId: string;
+    profile: Profile;
+  }) {
+    this.companyId = meeting.companyId;
+    this.roomId = meeting.roomId;
+    this.meetingId = meeting.meetingId;
+    this.profile = meeting.profile;
+  }
+
+  /** Returns what takes this phone out again. */
+  listen(phone: Phone): () => void {
+    const { user_id } = phone.participant;
+    this.phones.set(user_id, phone);
+    this.tell(user_id);
+    return () => {
+      if (this.phones.get(user_id) !== phone) return;
+      this.phones.delete(user_id);
+      this.tell(user_id);
+    };
+  }
+
+  /** The people listening now. */
+  participants(): Participant[] {
+    return [...this.phones.values()].map((phone) => phone.participant);
+  }
+
+  /** Who was invited, as far as the joined people's calendars say (D-060). Never stored. */
+  invitees(): Set<string> {
+    return new Set([...this.phones.values()].flatMap((phone) => [...phone.invitees]));
+  }
+
+  heard(heard: Heard): void {
+    if (this.ended) return;
+    const user_id = this.attribute(heard);
+    if (user_id === null) return;
+    const theirs: Heard = {
+      ...heard,
+      source: "room",
+      line: { ...heard.line, speaker: { user_id, label: user_id } },
+    };
+    this.phones.get(user_id)?.own(theirs);
+    if (!heard.line.final) return;
+    for (const [other, phone] of this.phones) if (other !== user_id) phone.context(theirs);
+  }
+
+  /** Whose seat the sentence came from; null when that is not clear. */
+  private attribute(heard: Heard): string | null {
+    const { segment_id, final } = heard.line;
+    let user_id = this.speakerOf(heard);
+    // A sentence that changed hands is nobody's from then on.
+    if (this.open.has(segment_id) && this.open.get(segment_id) !== user_id) user_id = null;
+    if (final) this.open.delete(segment_id);
+    // An early partial may precede its first readings: only an owned one is remembered.
+    else if (user_id !== null || this.open.has(segment_id)) {
+      this.open.set(segment_id, user_id);
+      if (this.open.size > MAX_OPEN_SEGMENTS)
+        this.open.delete(this.open.keys().next().value as string);
+    }
+    return user_id;
+  }
+
+  private speakerOf(heard: Heard): string | null {
+    const { words } = heard;
+    // The recogniser told two voices apart within it.
+    const voices = new Set(words.flatMap((w) => (w.speaker === undefined ? [] : [w.speaker])));
+    if (voices.size > 1) return null;
+    const first = words[0];
+    const last = words.at(-1);
+    const ago = last && heard.ago(last.endMs);
+    const now = performance.now();
+    // Without a time for its audio, the sentence is what is heard now.
+    let from = now - LIVE_MS;
+    let to = now;
+    if (first && last && ago !== undefined) {
+      to = now - ago + SLACK_MS;
+      from = now - ago - (last.endMs - first.startMs) - SLACK_MS;
+    }
+    return this.seats.owner(this.seats.during(from, to));
+  }
+
+  private tell(but: string): void {
+    for (const [user_id, phone] of this.phones) if (user_id !== but) phone.changed();
+  }
+}

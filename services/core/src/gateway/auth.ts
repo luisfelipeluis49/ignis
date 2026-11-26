@@ -53,6 +53,10 @@ export async function authenticateDevice(
   authorization: string | null,
   devices: Storage["devices"],
 ): Promise<DeviceIdentity | null> {
-  const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? "")?.[1];
+  const token = deviceBearer(authorization);
   return token ? devices.identify(token) : null;
 }
+
+/** The opaque device token of the header, if it has that shape. */
+export const deviceBearer = (authorization: string | null): string | null =>
+  /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? "")?.[1] ?? null;

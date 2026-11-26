@@ -514,7 +514,11 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
             'deactivated'),
            ('${earlier}', '${newUuid()}', 'c@con.test', 'c', 'en', 'pt-BR', 'member', 'active')`,
       );
-      expect(await migrate(urlFor(old))).toEqual(["0007_domains.sql", "0008_rooms.sql"]);
+      expect(await migrate(urlFor(old))).toEqual([
+        "0007_domains.sql",
+        "0008_rooms.sql",
+        "0009_room_sessions.sql",
+      ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
     } finally {
@@ -553,6 +557,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0006_gate_m6.sql",
         "0007_domains.sql",
         "0008_rooms.sql",
+        "0009_room_sessions.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);

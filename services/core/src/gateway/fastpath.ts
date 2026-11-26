@@ -4,8 +4,8 @@
 //
 // System audio (the far end of a desktop call) is never the user's own word: it gets no gate card
 // and no hint, and only "I did not understand" (7.1 case 9) goes to the judge; any other of its
-// sentences may be explained to the user as a listener (7.6). Rooms send "room"
-// audio, to which the rules of 7.3 apply as they are.
+// sentences may be explained to the user as a listener (7.6). "room" audio reaches a fast path
+// only as its user's claimed seat (room.ts), and only a card for that user is kept.
 //
 // Everything said here is held in memory only and forgotten when the capture ends (8.4). Of other
 // people's sentences only the judge's window of six is kept (record.ts keeps the session's).
@@ -521,6 +521,8 @@ export class FastPath {
     };
     const [intervention] = decide(sentence, judged, ctx);
     if (!intervention) return undefined;
+    // In a room, what is not this person's is nobody's: not shown, not recorded (7.3, 8.5).
+    if (sentence.source === "room" && intervention.target_user_id !== userId) return undefined;
     this.record(intervention);
     const { intervention_id, segment_id, kind, signal, tier, latency_ms, card } = intervention;
     const fields = { intervention_id, segment_id, kind, signal, tier, source: sentence.source };

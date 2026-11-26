@@ -30,7 +30,13 @@ const MAX_FIELD = 128;
 const NOT_FOUND: Reply = { status: 404 };
 const validName = (name: string) => name.trim().length > 0 && name.length <= MAX_NAME;
 
-export function roomRoutes(storage: Storage, signingKey: string, limiter: RateLimiter) {
+export function roomRoutes(
+  storage: Storage,
+  signingKey: string,
+  limiter: RateLimiter,
+  /** A device lost its pairing: its sockets are closed. */
+  revoked: (company_id: string, device_id: string) => void,
+) {
   const of = ({ identity }: Caller) => storage.forRooms(identity);
   const within = (kind: string, value: string, max: number) =>
     limiter.take(rateKey(signingKey, kind, value), max);
@@ -74,7 +80,9 @@ export function roomRoutes(storage: Storage, signingKey: string, limiter: RateLi
     revoke: (caller: Caller, id: string) =>
       adminOnly(caller, async () => {
         if (!isUuid(id)) return NOT_FOUND;
-        return (await of(caller).revoke(id)) ? { status: 204 } : NOT_FOUND;
+        if (!(await of(caller).revoke(id))) return NOT_FOUND;
+        revoked(caller.identity.company_id, id.toLowerCase());
+        return { status: 204 };
       }),
 
     /** The device's token, or the status that refuses. */

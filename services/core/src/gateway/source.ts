@@ -272,7 +272,8 @@ export class Source {
   // recogniser's numbering tells them apart (D-010).
   private speaker(result: AsrResult): TranscriptLinePayload["speaker"] {
     const { source, userId } = this.context;
-    if (source !== "system") return { user_id: userId, label: userId };
+    // A room's voices are told apart the same way; whose they are is the room's to say (room.ts).
+    if (source === "mic") return { user_id: userId, label: userId };
     const counts = new Map<number, number>();
     for (const { speaker } of result.words)
       if (speaker !== undefined) counts.set(speaker, (counts.get(speaker) ?? 0) + 1);
