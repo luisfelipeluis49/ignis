@@ -4,6 +4,14 @@ import type { PanelState } from "../state.ts";
 
 type Answer = (intervention_id: string, verdict: FeedbackVerdict) => void;
 
+const KIND_LABEL = {
+  word_hint: "cardWordHint",
+  asked_answer: "cardAnswer",
+  listener_explain: "cardListener",
+  // Not shown yet (state.ts).
+  misread_alert: "cardListener",
+} as const;
+
 /** Nothing here takes the focus: no autofocus, and new cards are only announced politely. */
 function Verdicts(props: { messages: Messages; id: string; onAnswer: Answer }) {
   const { messages: t } = props;
@@ -55,7 +63,7 @@ export function Cards(props: {
         );
         return (
           <article key={card.intervention_id} className="card hint-card" data-testid="card">
-            <p className="hint">{card.kind === "asked_answer" ? t.cardAnswer : t.cardWordHint}</p>
+            <p className="hint">{t[KIND_LABEL[card.kind]]}</p>
             {card.expression !== null && (
               <p className="expression" lang={card.language}>
                 {card.expression}
@@ -85,6 +93,12 @@ export function Cards(props: {
                   <p lang={card.language}>{card.example}</p>
                 </>
               )
+            )}
+            {/* Whose explanation it is (7.6, D-045). */}
+            {card.meaning_source !== null && (
+              <p className="hint" data-testid="meaning-source">
+                {card.meaning_source === "glossary" ? t.cardFromGlossary : t.cardFromModel}
+              </p>
             )}
             <Verdicts messages={t} id={card.intervention_id} onAnswer={onAnswer} />
           </article>

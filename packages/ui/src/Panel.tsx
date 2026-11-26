@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { IgnisBridge } from "./bridge.ts";
 import { Cards } from "./components/Cards.tsx";
 import { ChatNotice } from "./components/ChatNotice.tsx";
+import { MyProfile } from "./components/MyProfile.tsx";
 import { OnBadge } from "./components/OnBadge.tsx";
 import { EarSwitch, PracticeRunning, PracticeStart } from "./components/Practice.tsx";
 import { ReviewView, type View, Views } from "./components/Review.tsx";
@@ -100,7 +101,13 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
 
       {state.signedIn === null && !state.error && <p className="hint">{t.loading}</p>}
       {state.signedIn === false && (
-        <SignIn messages={t} busy={pending.has("signIn")} onSignIn={panel.signIn} />
+        <SignIn
+          messages={t}
+          busy={pending.has("signIn") || pending.has("link")}
+          onSignIn={panel.signIn}
+          linkSent={panel.linkSent}
+          onLink={panel.requestSignInLink}
+        />
       )}
 
       {/* Unmounted while capturing, and keyed by the call: a mark is for one meeting. */}
@@ -120,7 +127,10 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
           onStart={panel.practice}
         />
       )}
-      {state.signedIn && !home && view !== "practice" && (
+      {state.signedIn && idle && view === "profile" && (
+        <MyProfile bridge={props.bridge} messages={t} />
+      )}
+      {state.signedIn && !home && view !== "practice" && view !== "profile" && (
         <ReviewView messages={t} language={language} view={view} review={review} />
       )}
 

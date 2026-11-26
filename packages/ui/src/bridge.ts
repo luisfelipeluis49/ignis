@@ -10,6 +10,8 @@ import type {
   Digest,
   ErrorBody,
   LearningState,
+  Me,
+  MeUpdateRequest,
   Report,
   ReportsPage,
   SuggestionShownEvent,
@@ -58,8 +60,16 @@ export interface ShellStatus {
 
 export interface SignInRequest {
   server_url: string;
-  /** A pasted development token (D-009). The shell keeps it in the OS keychain. */
+  /**
+   * A pasted code (D-044): a session code from the web app, or the one in the sign-in email, which
+   * the shell exchanges. The shell keeps the session token in the OS keychain.
+   */
   token: string;
+}
+
+export interface SignInLinkRequest {
+  server_url: string;
+  email: string;
 }
 
 /**
@@ -128,6 +138,11 @@ export type Unsubscribe = () => void;
  */
 export interface IgnisBridge {
   signIn(request: SignInRequest): Promise<void>;
+  /** Asks the server to email a sign-in link (D-036). Says nothing about the address. */
+  requestSignInLink(request: SignInLinkRequest): Promise<void>;
+  /** The person's own profile (D-036). */
+  me(): Promise<Me>;
+  updateMe(request: MeUpdateRequest): Promise<Me>;
   /** Stops capture if on, then forgets the token. */
   signOut(): Promise<void>;
   start(request: StartRequest): Promise<void>;
@@ -155,6 +170,7 @@ export interface IgnisBridge {
 /** Error codes the UI has its own text for. Any other code shows a general message. */
 export const KNOWN_ERROR_CODES = [
   "unauthorized",
+  "rate_limited",
   "forbidden",
   "not_found",
   "not_ready",

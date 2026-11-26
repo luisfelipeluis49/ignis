@@ -13,6 +13,9 @@ fn main() {
         "get_digest",
         "start_practice",
         "set_say_asked_words",
+        "request_sign_in_link",
+        "get_me",
+        "update_me",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

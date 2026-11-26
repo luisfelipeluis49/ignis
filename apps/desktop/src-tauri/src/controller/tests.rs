@@ -211,6 +211,23 @@ impl Engine for FakeEngine {
         }
         self.script.replies.lock().unwrap().remove(0)
     }
+
+    fn send(
+        &self,
+        server_url: &str,
+        token: Option<&str>,
+        verb: Verb,
+        segments: &[&str],
+        json: Vec<u8>,
+    ) -> Result<Vec<u8>, FetchError> {
+        self.log.push(format!(
+            "{verb:?} {server_url} {} token={} {}",
+            segments.join("/"),
+            token.unwrap_or("none"),
+            String::from_utf8(json).unwrap()
+        ));
+        self.script.replies.lock().unwrap().remove(0)
+    }
 }
 
 impl Attempt for FakeAttempt {
@@ -760,6 +777,85 @@ fn sign_in_keeps_the_token_in_the_vault_and_refuses_a_weak_server() {
     let status = serde_json::to_string(&rig.controller.status()).unwrap();
     assert!(status.contains("\"signed_in\":true") && status.contains("https://x.test"));
     assert!(!status.contains(TOKEN));
+}
+
+#[test]
+fn the_code_of_the_sign_in_email_is_exchanged_for_a_session_token() {
+    let rig = Rig::signed_out();
+    // The shape of 32 random bytes in base64url.
+    let code = "a".repeat(40) + "-_9";
+    let request = || SignInRequest {
+        server_url: "https://x.test".into(),
+        token: format!(" {code}\n"),
+    };
+    let replies = &rig.script.replies;
+    replies.lock().unwrap().push(Err(FetchError::Unauthorized));
+    let refused = rig.controller.sign_in(request()).unwrap_err();
+    assert_eq!(refused.code, "unauthorized");
+    assert!(rig.vault.stored.lock().unwrap().is_none());
+
+    replies.lock().unwrap().push(Ok(
+        br#"{"token":"body.mac","expires_at":"2026-11-27T00:00:00.000Z"}"#.to_vec(),
+    ));
+    rig.controller.sign_in(request()).unwrap();
+    assert_eq!(
+        rig.vault.stored.lock().unwrap().as_ref().unwrap().token,
+        "body.mac"
+    );
+    assert_eq!(
+        rig.log.all().last().unwrap(),
+        &format!(
+            "Post https://x.test auth/magic-link/exchange token=none {{\"token\":\"{code}\"}}"
+        )
+    );
+}
+
+#[test]
+fn a_sign_in_link_and_the_profile_go_through_the_shell() {
+    let rig = Rig::signed_out();
+    let replies = &rig.script.replies;
+    let link = |url: &str| SignInLinkRequest {
+        server_url: url.into(),
+        email: " ana@example.test ".into(),
+    };
+    assert!(rig
+        .controller
+        .request_sign_in_link(link("http://api.example.test"))
+        .is_err());
+    assert!(rig.log.all().is_empty());
+    replies.lock().unwrap().push(Ok(b"{}".to_vec()));
+    rig.controller
+        .request_sign_in_link(link("https://x.test"))
+        .unwrap();
+    assert_eq!(
+        rig.log.all().last().unwrap(),
+        "Post https://x.test auth/magic-link token=none {\"email\":\"ana@example.test\"}"
+    );
+    replies.lock().unwrap().push(Err(FetchError::RateLimited));
+    let slow_down = rig
+        .controller
+        .request_sign_in_link(link("https://x.test"))
+        .unwrap_err();
+    assert_eq!(slow_down.code, "rate_limited");
+
+    let signed_out = rig.controller.update_me(MeUpdateRequest::default());
+    assert_eq!(signed_out.unwrap_err().code, "unauthorized");
+    rig.controller
+        .sign_in(sign_in_request("https://x.test"))
+        .unwrap();
+    replies.lock().unwrap().push(Err(FetchError::Forbidden));
+    let change = MeUpdateRequest {
+        display_name: Some("Ana".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        rig.controller.update_me(change).unwrap_err().code,
+        "forbidden"
+    );
+    assert_eq!(
+        rig.log.all().last().unwrap(),
+        &format!("Patch https://x.test me token={TOKEN} {{\"display_name\":\"Ana\"}}")
+    );
 }
 
 #[test]

@@ -1,5 +1,13 @@
 // A shell that captures nothing, for tests and for running the UI in a browser.
-import type { Digest, LearningEvent, Report, ReportsPage, WordsPage } from "@ignis/contracts";
+import type {
+  Digest,
+  LearningEvent,
+  Me,
+  MeUpdateRequest,
+  Report,
+  ReportsPage,
+  WordsPage,
+} from "@ignis/contracts";
 import type {
   BridgeEvent,
   BridgeListener,
@@ -8,6 +16,7 @@ import type {
   ReportRequest,
   ReportsRequest,
   ShellStatus,
+  SignInLinkRequest,
   SignInRequest,
   StartRequest,
   Unsubscribe,
@@ -18,6 +27,8 @@ import { IDLE_CAPTURE } from "./bridge.ts";
 export type FakeCall =
   | { command: "signIn"; request: SignInRequest }
   | { command: "signOut" }
+  | { command: "requestSignInLink"; request: SignInLinkRequest }
+  | { command: "updateMe"; request: MeUpdateRequest }
   | { command: "start"; request: StartRequest }
   | { command: "practice" }
   | { command: "setSayAskedWords"; request: { on: boolean } }
@@ -28,22 +39,37 @@ export type FakeFetch =
   | { command: "words"; request: WordsRequest }
   | { command: "reports"; request: ReportsRequest }
   | { command: "report"; request: ReportRequest }
-  | { command: "digest" };
+  | { command: "digest" }
+  | { command: "me" };
 
 /** What the fake server holds for the person. Tests may change it at any time. */
 export interface FakeData {
   words: LearningEvent[];
   reports: Report[];
   digest: Digest;
+  me: Me;
 }
+
+const NO_ONE: Me = {
+  user_id: "00000000-0000-7000-8000-000000000001",
+  company_id: "00000000-0000-7000-8000-000000000002",
+  email: "demo@example.test",
+  display_name: "Demo",
+  role: "member",
+  native_language: "pt-BR",
+  learning_language: "en",
+  team: null,
+};
 
 const NO_DATA: FakeData = {
   words: [],
   reports: [],
   digest: { week: "2026-W48", meetings: 0, words_needed: [], moved: [], encouragement: "" },
+  me: NO_ONE,
 };
 
 const DEMO_DATA: FakeData = {
+  me: NO_ONE,
   words: [
     {
       learning_event_id: "le_demo",
@@ -145,6 +171,21 @@ export class FakeBridge implements IgnisBridge {
     this.state = { ...this.state, signed_in: true, server_url: request.server_url };
     if (this.demo)
       this.later(1500, () => this.emit({ type: "call_detected", call: { app: null } }));
+  }
+
+  async requestSignInLink(request: SignInLinkRequest): Promise<void> {
+    this.calls.push({ command: "requestSignInLink", request });
+  }
+
+  async me(): Promise<Me> {
+    this.fetches.push({ command: "me" });
+    return this.data.me;
+  }
+
+  async updateMe(request: MeUpdateRequest): Promise<Me> {
+    this.calls.push({ command: "updateMe", request });
+    this.data.me = { ...this.data.me, ...request };
+    return this.data.me;
   }
 
   async signOut(): Promise<void> {

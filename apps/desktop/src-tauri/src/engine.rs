@@ -8,7 +8,7 @@ use ignis_capture::contracts::FeedbackVerdict;
 use ignis_capture::platform::{default_output_device_id, AudioSource, SourceKind};
 use ignis_capture::{
     desktop_sources, Event, FetchError, SessionConfig, SessionHandle, StartError, StopReason,
-    Stopper, Token,
+    Stopper, Token, Verb,
 };
 
 /// A started session.
@@ -48,6 +48,16 @@ pub trait Engine: Send + Sync {
         segments: &[&str],
         query: &[(&str, &str)],
     ) -> Result<Vec<u8>, FetchError>;
+
+    /// One request with a JSON body. Blocks. No token: a sign-in request.
+    fn send(
+        &self,
+        server_url: &str,
+        token: Option<&str>,
+        verb: Verb,
+        segments: &[&str],
+        json: Vec<u8>,
+    ) -> Result<Vec<u8>, FetchError>;
 }
 
 /// The real devices of this machine.
@@ -70,6 +80,17 @@ impl Engine for Desktop {
         query: &[(&str, &str)],
     ) -> Result<Vec<u8>, FetchError> {
         ignis_capture::fetch(server_url, Token::new(token), segments, query)
+    }
+
+    fn send(
+        &self,
+        server_url: &str,
+        token: Option<&str>,
+        verb: Verb,
+        segments: &[&str],
+        json: Vec<u8>,
+    ) -> Result<Vec<u8>, FetchError> {
+        ignis_capture::send(server_url, token.map(Token::new), verb, segments, json)
     }
 }
 

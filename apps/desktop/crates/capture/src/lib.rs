@@ -19,7 +19,7 @@ mod voice;
 
 pub use config::*;
 pub use echo::*;
-pub use net::{check_server_url, fetch, FetchError};
+pub use net::{check_server_url, fetch, send, FetchError, Verb};
 pub use pipeline::{Output, Pipeline, OPUS_FRAME};
 pub use resample::{To16k, SAMPLE_RATE};
 pub use session::{

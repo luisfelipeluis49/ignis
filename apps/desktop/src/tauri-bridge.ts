@@ -8,6 +8,7 @@ import type {
   CardShownEvent,
   Digest,
   ErrorBody,
+  Me,
   Report,
   ReportsPage,
   SuggestionShownEvent,
@@ -38,6 +39,9 @@ export const COMMANDS = {
   digest: "get_digest",
   practice: "start_practice",
   setSayAskedWords: "set_say_asked_words",
+  requestSignInLink: "request_sign_in_link",
+  me: "get_me",
+  updateMe: "update_me",
 } as const;
 
 export const EVENTS = {
@@ -84,6 +88,9 @@ async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
 export const tauriBridge: IgnisBridge = {
   signIn: (request) => invoke(COMMANDS.signIn, { request }),
   signOut: () => invoke(COMMANDS.signOut),
+  requestSignInLink: (request) => invoke(COMMANDS.requestSignInLink, { request }),
+  me: () => invoke<Me>(COMMANDS.me),
+  updateMe: (request) => invoke<Me>(COMMANDS.updateMe, { request }),
   start: (request) => invoke(COMMANDS.start, { request }),
   practice: () => invoke(COMMANDS.practice),
   setSayAskedWords: (request) => invoke(COMMANDS.setSayAskedWords, { request }),

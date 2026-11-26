@@ -1,10 +1,10 @@
 // Connects the reducer to a bridge. No command here is ever called except from a person's click.
 import type { ErrorBody, FeedbackVerdict } from "@ignis/contracts";
 import { useEffect, useReducer, useRef, useState } from "react";
-import type { IgnisBridge, SignInRequest, StartRequest } from "./bridge.ts";
+import type { IgnisBridge, SignInLinkRequest, SignInRequest, StartRequest } from "./bridge.ts";
 import { INITIAL_STATE, reduce } from "./state.ts";
 
-export type Command = "signIn" | "signOut" | "start" | "stop" | "ear";
+export type Command = "signIn" | "signOut" | "link" | "start" | "stop" | "ear";
 
 export function toErrorBody(error: unknown): ErrorBody {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -18,6 +18,7 @@ export function usePanel(bridge: IgnisBridge) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const [pending, setPending] = useState<ReadonlySet<Command>>(new Set());
   const [attempt, setAttempt] = useState(0);
+  const [linkSent, setLinkSent] = useState(false);
   const running = useRef(new Set<Command>());
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks to connect again
@@ -81,6 +82,7 @@ export function usePanel(bridge: IgnisBridge) {
   return {
     state,
     pending,
+    linkSent,
     reconnect: () => {
       dispatch({ type: "clear_error" });
       setAttempt((n) => n + 1);
@@ -97,6 +99,12 @@ export function usePanel(bridge: IgnisBridge) {
       run("signIn", async () => {
         await bridge.signIn(request);
         dispatch({ type: "signed_in", serverUrl: request.server_url });
+      }),
+    requestSignInLink: (request: SignInLinkRequest) =>
+      run("link", async () => {
+        setLinkSent(false);
+        await bridge.requestSignInLink(request);
+        setLinkSent(true);
       }),
     signOut: () =>
       run("signOut", async () => {
