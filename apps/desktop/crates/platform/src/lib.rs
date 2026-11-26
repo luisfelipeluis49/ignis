@@ -7,6 +7,7 @@
 mod calls;
 mod device;
 mod fake;
+mod output;
 mod source;
 // Used by macOS only; built everywhere so that Linux tests it.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -24,6 +25,7 @@ pub use device::*;
 pub use fake::*;
 #[cfg(target_os = "macos")]
 pub use macos_tap::SystemSource;
+pub use output::*;
 pub use source::*;
 
 /// The contract's `mic` / `system` (13.1). Named apart from the [`AudioSource`] trait of 10.4.

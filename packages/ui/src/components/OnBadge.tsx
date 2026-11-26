@@ -15,9 +15,11 @@ export function OnBadge(props: {
       ? t.phaseStarting
       : capture.phase === "stopping"
         ? t.phaseStopping
-        : capture.sources.includes("system")
-          ? t.listeningBoth
-          : t.listeningMic;
+        : capture.practice
+          ? t.listeningPractice
+          : capture.sources.includes("system")
+            ? t.listeningBoth
+            : t.listeningMic;
 
   return (
     <div className="on">

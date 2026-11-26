@@ -3,19 +3,23 @@
 
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ignis_capture_platform::SourceKind;
 use ignis_contracts::{
-    encode_frame, CardFeedbackMessage, FrameSource, ServerEvent, SessionStartMessage, VadMessage,
-    VadMessageType,
+    encode_frame, CardFeedbackMessage, FrameSource, ServerEvent, SessionMode, SessionStartMessage,
+    VadMessage, VadMessageType,
 };
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
 use tokio::time::{interval, sleep, Instant, MissedTickBehavior};
 
 use crate::config::Timing;
-use crate::net::{Api, Failure, Streaming};
+use crate::net::{Api, Failure, Incoming, Streaming};
 use crate::pipeline::Output;
 use crate::session::{Capture, ConnectionState, Event, StopCause, StopReason, Warning};
+
+/// How long a practice that the server ended may still play what it already has.
+const LAST_WORDS: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct SourceState {
@@ -97,6 +101,7 @@ impl Driver {
                 }
                 Ended::Failed(_) => drop(streaming),
             }
+            self.capture.voice().reset();
             let _ = self
                 .events
                 .send(Event::Connection(ConnectionState::Reconnecting));
@@ -112,6 +117,15 @@ impl Driver {
 
     /// Capture stops first, then the socket says `session.stop`, then `POST .../stop`.
     async fn finish(mut self, streaming: Option<Streaming>, cause: StopCause) {
+        // The server ends a practice after its spoken feedback: the microphone goes at once, the
+        // last of the voice is heard out. A stop by the person cuts it.
+        if self.start.mode == SessionMode::Practice && cause == StopCause::ServerStopped {
+            self.capture.release_sources();
+            let deadline = Instant::now() + LAST_WORDS;
+            while self.capture.voice().pending() > 0 && Instant::now() < deadline {
+                sleep(Duration::from_millis(20)).await;
+            }
+        }
         self.capture.release();
         self.outputs.close();
         if let Some(streaming) = streaming {
@@ -149,11 +163,19 @@ impl Driver {
                 command = self.commands.recv() => {
                     return Ended::Requested(command.unwrap_or(StopReason::User));
                 }
-                event = streaming.next() => match event {
-                    Ok(event) => {
+                incoming = streaming.next() => match incoming {
+                    Ok(Incoming::Event(event)) => {
                         let ended = Streaming::ended_by(&event);
-                        forward(&self.events)(event);
+                        self.capture.voice().event(&event);
+                        forward(&self.events)(*event);
                         ended.map_or(Ok(()), Err)
+                    }
+                    Ok(Incoming::Audio(packet)) => {
+                        let played = self.capture.voice().packet(&packet);
+                        if played.is_err() {
+                            let _ = self.events.send(Event::Warning(Warning::OutputUnavailable));
+                        }
+                        Ok(())
                     }
                     Err(failure) => Err(failure),
                 },
@@ -208,6 +230,15 @@ impl Driver {
             } => {
                 sources.of(kind).speaking_since = speaking.then_some(at_ms);
                 streaming.send_vad(vad(kind, speaking, at_ms)).await
+            }
+            Output::Talking => {
+                // Playback stops here, before the server knows.
+                let cut = self.capture.voice().talked_over();
+                if cut {
+                    streaming.send_interrupt().await
+                } else {
+                    Ok(())
+                }
             }
             Output::Lost(kind) => {
                 let _ = self.events.send(Event::Warning(Warning::CaptureLost(kind)));
@@ -266,7 +297,7 @@ impl Driver {
                 // Not kept for the next socket.
                 Some(_) = feedback.recv() => {}
                 Some(output) = outputs.recv() => match output {
-                    Output::Packet { .. } => {}
+                    Output::Packet { .. } | Output::Talking => {}
                     Output::Vad { kind, speaking, at_ms } => {
                         sources.of(kind).speaking_since = speaking.then_some(at_ms);
                     }

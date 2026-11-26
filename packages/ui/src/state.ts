@@ -24,6 +24,11 @@ export interface PanelState {
   serverUrl: string | null;
   capture: CaptureState;
   call: DetectedCall | null;
+  sayAskedWords: boolean;
+  /** In a practice, whether Ignis is speaking. */
+  speaking: boolean;
+  /** A practice has ended since the panel opened. */
+  practised: boolean;
   offerDismissed: boolean;
   /** The call ended while it was being offered or heard. */
   endedWithCall: boolean;
@@ -45,6 +50,9 @@ export const INITIAL_STATE: PanelState = {
   serverUrl: null,
   capture: IDLE_CAPTURE,
   call: null,
+  sayAskedWords: false,
+  speaking: false,
+  practised: false,
   offerDismissed: false,
   endedWithCall: false,
   onDuringCall: false,
@@ -71,7 +79,8 @@ export type PanelAction =
   | { type: "signed_out" }
   | { type: "dismiss_offer" }
   | { type: "failed"; error: ErrorBody }
-  | { type: "clear_error" };
+  | { type: "clear_error" }
+  | { type: "ear"; on: boolean };
 
 const NO_CARDS = { cards: [], suggestions: [], gone: [] } satisfies Partial<PanelState>;
 
@@ -134,9 +143,12 @@ function withCapture(state: PanelState, capture: CaptureState): PanelState {
     // Cards go as soon as a stop begins.
     ...(starts || stops || capture.phase === "stopping" ? NO_CARDS : {}),
     capture,
+    speaking: starts || stops ? false : state.speaking,
+    practised: state.practised || (stops && state.capture.practice === true),
     // Sentences live only during their session (8.4).
     lines: starts || stops ? [] : state.lines,
-    onDuringCall: state.onDuringCall || (!stops && state.call !== null),
+    // A practice belongs to no call.
+    onDuringCall: state.onDuringCall || (!stops && !capture.practice && state.call !== null),
     endedWithCall: starts ? false : state.endedWithCall,
     stoppedByPerson: starts ? false : state.stoppedByPerson,
     error: starts ? null : state.error,
@@ -159,7 +171,12 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       const next = skip.capture
         ? { ...state, call }
         : withCapture({ ...state, call }, status.capture);
-      return { ...next, signedIn: status.signed_in, serverUrl: status.server_url };
+      return {
+        ...next,
+        signedIn: status.signed_in,
+        serverUrl: status.server_url,
+        sayAskedWords: status.say_asked_words,
+      };
     }
     case "capture":
       return withCapture(state, action.capture);
@@ -188,7 +205,7 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         call: action.call,
         offerDismissed: false,
         endedWithCall: false,
-        onDuringCall: state.capture.phase !== "idle",
+        onDuringCall: state.capture.phase !== "idle" && !state.capture.practice,
         stoppedByPerson: false,
       };
     case "call_ended":
@@ -209,5 +226,9 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return { ...state, offerDismissed: true };
     case "clear_error":
       return { ...state, error: null };
+    case "speaking":
+      return state.capture.practice ? { ...state, speaking: action.speaking } : state;
+    case "ear":
+      return { ...state, sayAskedWords: action.on };
   }
 }

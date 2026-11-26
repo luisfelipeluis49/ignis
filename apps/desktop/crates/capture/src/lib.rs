@@ -15,6 +15,7 @@ mod pipeline;
 mod resample;
 mod session;
 mod vad;
+mod voice;
 
 pub use config::*;
 pub use echo::*;

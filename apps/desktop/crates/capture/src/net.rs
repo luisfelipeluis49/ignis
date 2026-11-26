@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use ignis_contracts::{
-    CardFeedbackMessage, ClientMessage, ServerEvent, SessionCreated, SessionStartMessage,
+    decode_frame, CardFeedbackMessage, ClientMessage, FrameSource, InterruptMessage,
+    InterruptMessageType, ServerEvent, SessionCreated, SessionMode, SessionStartMessage,
     SessionStatus, SessionStopMessage, SessionStopMessageType, VadMessage,
 };
 use tokio::net::TcpStream;
@@ -21,7 +22,7 @@ use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStre
 
 use crate::config::{Timing, Token};
 
-/// A server event is small text; audio down is not used by meetings.
+/// A server event is small text, and a down frame is one Opus packet.
 const MAX_SERVER_MESSAGE: usize = 256 * 1024;
 /// A socket that cannot take a message within this time is treated as gone.
 const SEND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -29,6 +30,7 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_ACK: Duration = Duration::from_secs(1);
 const CLOSE_NORMAL: u16 = 1000;
 const CLOSE_REPLACED: u16 = 4001;
+const PRACTICE_PATH: &str = "/v1/practice/stream";
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -109,6 +111,17 @@ pub fn fetch(
         .block_on(api.get(segments, query))
 }
 
+fn is_practice_path(stream: &str) -> bool {
+    reqwest::Url::parse(stream).is_ok_and(|url| url.path().ends_with(PRACTICE_PATH))
+}
+
+/// What a socket delivers.
+pub(crate) enum Incoming {
+    Event(Box<ServerEvent>),
+    /// The Opus packet of a down frame (13.1).
+    Audio(Vec<u8>),
+}
+
 pub(crate) struct Api {
     http: reqwest::Client,
     base: String,
@@ -168,11 +181,21 @@ impl Api {
         })
     }
 
-    async fn post(&self, path: &str) -> Result<reqwest::Response, Failure> {
-        let response = self
+    async fn post(
+        &self,
+        path: &str,
+        json: Option<&'static str>,
+    ) -> Result<reqwest::Response, Failure> {
+        let mut request = self
             .http
             .post(format!("{}/v1/{path}", self.base))
-            .bearer_auth(self.token.secret())
+            .bearer_auth(self.token.secret());
+        if let Some(json) = json {
+            request = request
+                .header("content-type", "application/json")
+                .body(json);
+        }
+        let response = request
             .send()
             .await
             .map_err(|_| Failure::Retry("unreachable".into()))?;
@@ -217,9 +240,20 @@ impl Api {
         Ok(body)
     }
 
-    pub(crate) async fn create_session(&self) -> Result<SessionCreated, Failure> {
+    /// `POST /v1/sessions` for a meeting, `POST /v1/me/practice` for a practice. The stream URL
+    /// must be on the configured server either way; a practice's is `/v1/practice/stream` (D-035).
+    pub(crate) async fn create_session(
+        &self,
+        mode: SessionMode,
+    ) -> Result<SessionCreated, Failure> {
+        let practice = mode == SessionMode::Practice;
+        let (path, json) = if practice {
+            ("me/practice", Some("{}"))
+        } else {
+            ("sessions", None)
+        };
         let body = self
-            .post("sessions")
+            .post(path, json)
             .await?
             .bytes()
             .await
@@ -227,11 +261,14 @@ impl Api {
         let mut created: SessionCreated = serde_json::from_slice(&body)
             .map_err(|_| Failure::Retry("bad_session_response".into()))?;
         created.stream_url = check_stream_url(&self.base, &created.stream_url)?;
+        if practice && !is_practice_path(&created.stream_url) {
+            return Err(Failure::Retry("insecure_stream_url".into()));
+        }
         Ok(created)
     }
 
     pub(crate) async fn stop_session(&self, session_id: &str) -> Result<(), Failure> {
-        self.post(&format!("sessions/{session_id}/stop"))
+        self.post(&format!("sessions/{session_id}/stop"), None)
             .await
             .map(|_| ())
     }
@@ -289,8 +326,8 @@ impl Inner {
         self.send(Message::text(text)).await
     }
 
-    /// The next server event not seen before. Cancel safe.
-    async fn next(&mut self) -> Result<ServerEvent, Failure> {
+    /// The next server event not seen before, or down frame. Cancel safe.
+    async fn next(&mut self) -> Result<Incoming, Failure> {
         loop {
             let message = match self.socket.next().await {
                 Some(Ok(message)) => message,
@@ -308,6 +345,12 @@ impl Inner {
                         _ => Failure::Retry("socket_closed".into()),
                     })
                 }
+                Message::Binary(data) => match decode_frame(&data) {
+                    Ok(frame) if frame.source == FrameSource::Down => {
+                        return Ok(Incoming::Audio(frame.packet.to_vec()))
+                    }
+                    _ => continue,
+                },
                 _ => continue,
             };
             // The parser's message could quote what was said: it is dropped.
@@ -321,7 +364,7 @@ impl Inner {
             self.seq = seq;
             // An event of a type this version does not know is skipped.
             if let Ok(event) = serde_json::from_value(value) {
-                return Ok(event);
+                return Ok(Incoming::Event(Box::new(event)));
             }
         }
     }
@@ -352,9 +395,14 @@ impl Link {
             .await?;
         let deadline = Instant::now() + limit;
         loop {
-            let event = tokio::time::timeout_at(deadline, self.inner.next())
+            let incoming = tokio::time::timeout_at(deadline, self.inner.next())
                 .await
                 .map_err(|_| Failure::Retry("start_timeout".into()))??;
+            // Nothing is played before the session is active.
+            let Incoming::Event(event) = incoming else {
+                continue;
+            };
+            let event = *event;
             let status = status_of(&event);
             let refused = match &event {
                 ServerEvent::ServerErrorEvent(error) => Some(error.payload.code.clone()),
@@ -378,9 +426,8 @@ pub(crate) struct Streaming {
 }
 
 impl Streaming {
-    pub(crate) async fn next(&mut self) -> Result<ServerEvent, Failure> {
-        let event = self.inner.next().await?;
-        Ok(event)
+    pub(crate) async fn next(&mut self) -> Result<Incoming, Failure> {
+        self.inner.next().await
     }
 
     pub(crate) fn ended_by(event: &ServerEvent) -> Option<Failure> {
@@ -408,6 +455,16 @@ impl Streaming {
             .await
     }
 
+    /// The person talked over Ignis's voice (13.1).
+    pub(crate) async fn send_interrupt(&mut self) -> Result<(), Failure> {
+        let message = InterruptMessage {
+            type_: InterruptMessageType::Interrupt,
+        };
+        self.inner
+            .send_json(&ClientMessage::InterruptMessage(message))
+            .await
+    }
+
     pub(crate) async fn ping(&mut self) -> Result<(), Failure> {
         self.inner.send(Message::Ping(Default::default())).await
     }
@@ -426,7 +483,11 @@ impl Streaming {
             return;
         }
         let _ = timeout(STOP_ACK, async {
-            while let Ok(event) = self.inner.next().await {
+            while let Ok(incoming) = self.inner.next().await {
+                let Incoming::Event(event) = incoming else {
+                    continue;
+                };
+                let event = *event;
                 let stopped = status_of(&event) == Some(SessionStatus::Stopped);
                 on_event(event);
                 if stopped {
@@ -498,6 +559,14 @@ mod tests {
             check_stream_url(https, r"wss://api.example.com\@evil.test/v1").unwrap(),
             "wss://api.example.com/@evil.test/v1"
         );
+    }
+
+    #[test]
+    fn a_practice_streams_on_its_own_path() {
+        assert!(is_practice_path(
+            "wss://a.test/v1/practice/stream?session=s"
+        ));
+        assert!(!is_practice_path("wss://a.test/v1/stream?session=s"));
     }
 
     #[test]

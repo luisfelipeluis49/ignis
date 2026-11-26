@@ -4,7 +4,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import type { IgnisBridge, SignInRequest, StartRequest } from "./bridge.ts";
 import { INITIAL_STATE, reduce } from "./state.ts";
 
-export type Command = "signIn" | "signOut" | "start" | "stop";
+export type Command = "signIn" | "signOut" | "start" | "stop" | "ear";
 
 export function toErrorBody(error: unknown): ErrorBody {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -104,6 +104,13 @@ export function usePanel(bridge: IgnisBridge) {
         dispatch({ type: "signed_out" });
       }),
     start: (request: StartRequest) => run("start", () => bridge.start(request)),
+    practice: () => run("start", () => bridge.practice()),
+    /** Shown as switched once the shell has taken it. */
+    setSayAskedWords: (on: boolean) =>
+      run("ear", async () => {
+        await bridge.setSayAskedWords({ on });
+        dispatch({ type: "ear", on });
+      }),
     stop: () =>
       run("stop", async () => {
         await bridge.stop();

@@ -76,7 +76,13 @@ describe("state", () => {
   it("does not let an older snapshot undo a newer event", () => {
     const state = reduce(active, {
       type: "status",
-      status: { signed_in: true, server_url: null, capture: IDLE_CAPTURE, call: null },
+      status: {
+        signed_in: true,
+        server_url: null,
+        capture: IDLE_CAPTURE,
+        call: null,
+        say_asked_words: false,
+      },
       skip: { capture: true, call: false },
     });
     expect(state.capture.phase).toBe("active");

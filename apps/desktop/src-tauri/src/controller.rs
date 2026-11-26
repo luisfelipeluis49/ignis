@@ -4,6 +4,7 @@
 //! Events are handed to the [`Sink`] while the state is locked, so their order is the order of the
 //! changes. A sink must therefore only queue them.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -13,13 +14,14 @@ use ignis_capture::{
     StopReason, Token, Warning,
 };
 use ignis_contracts::{
-    AudioSource, Digest, ErrorBody, Report, ReportsPage, ServerEvent, WordsPage,
+    AudioSource, Digest, ErrorBody, Report, ReportsPage, ServerEvent, SessionMode, WordsPage,
 };
 use serde::de::DeserializeOwned;
 
 use crate::engine::{Attempt, Engine, Running};
+use crate::settings::Settings;
 use crate::ui::{
-    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, FeedbackRequest,
+    error, CapturePhase, CaptureState, CaptureWarning, DetectedCall, EarRequest, FeedbackRequest,
     ReportRequest, ReportsRequest, ShellStatus, SignInRequest, StartRequest, UiEvent, WordsRequest,
 };
 use crate::vault::{Credentials, Vault};
@@ -35,6 +37,8 @@ struct Session {
     running: Option<Arc<dyn Running>>,
     /// Set by whoever stops it first; that one, or the pending start, finishes it.
     stopping: Option<StopReason>,
+    /// A practice (F11): no call starts or ends it, and the server ending it is its normal end.
+    practice: bool,
     /// The output device the system audio is taken from; `None` is the default one.
     output_device: Option<String>,
 }
@@ -63,6 +67,9 @@ pub struct Controller {
     vault: Box<dyn Vault>,
     sink: Box<dyn Sink>,
     version: String,
+    settings: Box<dyn Settings>,
+    /// "Say asked words in my ear", shared with the running session.
+    ear: Arc<AtomicBool>,
 }
 
 fn detected(app: &CallApp) -> DetectedCall {
@@ -89,7 +96,7 @@ fn start_error(failure: &StartError) -> ErrorBody {
         StartError::Capture(SourceKind::System, CaptureError::PermissionDenied) => {
             "system_audio_denied"
         }
-        StartError::Capture(..) => "device_error",
+        StartError::Capture(..) | StartError::Output(_) => "device_error",
         StartError::Unauthorized => "unauthorized",
         StartError::TooManySessions => "too_many_sessions",
         StartError::Server(code) => match code.as_str() {
@@ -123,8 +130,12 @@ impl Controller {
         vault: Box<dyn Vault>,
         sink: Box<dyn Sink>,
         version: impl Into<String>,
+        settings: Box<dyn Settings>,
     ) -> Arc<Self> {
+        let ear = Arc::new(AtomicBool::new(settings.say_asked_words()));
         Arc::new(Self {
+            settings,
+            ear,
             state: Mutex::new(State::default()),
             ended: Condvar::new(),
             engine,
@@ -162,7 +173,21 @@ impl Controller {
             server_url: credentials.map(|c| c.server_url.clone()),
             capture: state.capture.clone(),
             call: state.call.as_ref().map(detected),
+            say_asked_words: self.ear.load(Ordering::SeqCst),
         }
+    }
+
+    /// The person's switch. It holds from now, also in a running meeting.
+    pub fn set_say_asked_words(&self, request: EarRequest) -> Result<(), ErrorBody> {
+        // Off takes effect whether or not it can be kept.
+        if !request.on {
+            self.ear.store(false, Ordering::SeqCst);
+        }
+        self.settings
+            .set_say_asked_words(request.on)
+            .map_err(|_| error("internal"))?;
+        self.ear.store(request.on, Ordering::SeqCst);
+        Ok(())
     }
 
     /// Whether the phase is anything but idle: the "Ignis on" indicator must show.
@@ -216,16 +241,33 @@ impl Controller {
             return Err(error("internal"));
         }
 
+        self.begin(SessionMode::Meeting, kinds)
+    }
+
+    /// A practice, on the person's click only: the microphone and nothing else (7.5). Another can
+    /// start as soon as one has ended.
+    pub fn start_practice(self: &Arc<Self>) -> Result<(), ErrorBody> {
+        self.begin(SessionMode::Practice, vec![AudioSource::Mic])
+    }
+
+    fn begin(
+        self: &Arc<Self>,
+        mode: SessionMode,
+        kinds: Vec<AudioSource>,
+    ) -> Result<(), ErrorBody> {
+        let practice = mode == SessionMode::Practice;
         let (id, attempt, config, output_device) = {
             let mut state = self.with_credentials();
             let Some(Some(credentials)) = &state.credentials else {
                 return Err(error("unauthorized"));
             };
-            let config = SessionConfig::new(
+            let mut config = SessionConfig::new(
                 credentials.server_url.clone(),
                 Token::new(credentials.token.clone()),
                 &self.version,
             );
+            config.mode = mode;
+            config.ear = self.ear.clone();
             if state.session.is_some() {
                 return Err(error("not_ready"));
             }
@@ -241,12 +283,14 @@ impl Controller {
                 attempt: attempt.clone(),
                 running: None,
                 stopping: None,
+                practice,
                 output_device: choice.device_id.clone(),
             });
             state.capture = CaptureState {
                 phase: CapturePhase::Starting,
                 sources: kinds.clone(),
                 warnings: Vec::new(),
+                practice,
             };
             set_warning(
                 &mut state.capture,
@@ -484,13 +528,22 @@ impl Controller {
     /// hold what was said.
     fn on_session_event(&self, id: u64, event: Event) -> bool {
         if let Event::Stopped(cause) = event {
-            self.end(id, end_error(cause));
+            let practice = self
+                .lock()
+                .current(id)
+                .is_some_and(|session| session.practice);
+            // The server ends a practice after its feedback: nothing went wrong.
+            let failure = match cause {
+                StopCause::ServerStopped if practice => None,
+                cause => end_error(cause),
+            };
+            self.end(id, failure);
             return true;
         }
         let mut state = self.lock();
-        if state.current(id).is_none() {
+        let Some(practice) = state.current(id).map(|session| session.practice) else {
             return true;
-        }
+        };
         match event {
             Event::Server(event) => match *event {
                 ServerEvent::TranscriptLineEvent(line) => {
@@ -507,6 +560,13 @@ impl Controller {
                 }
                 ServerEvent::SuggestionShownEvent(suggestion) => {
                     self.sink.emit(UiEvent::Suggestion(Box::new(suggestion)));
+                }
+                // Only that Ignis is speaking: what it says is heard, not written (7.5).
+                ServerEvent::IgnisSpeakingEvent(_) if practice => {
+                    self.sink.emit(UiEvent::Speaking(true));
+                }
+                ServerEvent::IgnisSpeakingEndedEvent(_) if practice => {
+                    self.sink.emit(UiEvent::Speaking(false));
                 }
                 _ => {}
             },
@@ -542,6 +602,10 @@ impl Controller {
                 self.sink.emit(UiEvent::Error(error("system_audio_denied")));
                 return;
             }
+            Warning::OutputUnavailable => {
+                self.sink.emit(UiEvent::Error(error("device_error")));
+                return;
+            }
             Warning::CaptureLost(kind) => {
                 if kind == SourceKind::Mic {
                     self.sink.emit(UiEvent::Error(error("device_error")));
@@ -571,8 +635,16 @@ impl Controller {
                 self.check_output(&mut state);
             }
             CallEvent::Ended => {
-                // Capture stops first, then the webview hears that the call ended.
-                self.stop(StopReason::CallEnded);
+                // Capture stops first, then the webview hears that the call ended. A practice
+                // belongs to no call and goes on.
+                let practice = self
+                    .lock()
+                    .session
+                    .as_ref()
+                    .is_some_and(|session| session.practice);
+                if !practice {
+                    self.stop(StopReason::CallEnded);
+                }
                 let mut state = self.lock();
                 state.call = None;
                 self.sink.emit(UiEvent::CallEnded);

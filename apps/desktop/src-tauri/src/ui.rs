@@ -31,6 +31,8 @@ pub struct CaptureState {
     pub phase: CapturePhase,
     pub sources: Vec<AudioSource>,
     pub warnings: Vec<CaptureWarning>,
+    /// A practice with Ignis, not a meeting.
+    pub practice: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -44,6 +46,12 @@ pub struct ShellStatus {
     pub server_url: Option<String>,
     pub capture: CaptureState,
     pub call: Option<DetectedCall>,
+    pub say_asked_words: bool,
+}
+
+#[derive(Deserialize)]
+pub struct EarRequest {
+    pub on: bool,
 }
 
 /// No `Debug`: it holds the token.
@@ -90,6 +98,8 @@ pub enum UiEvent {
     CardCleared(CardClearedPayload),
     Suggestion(Box<SuggestionShownEvent>),
     Capture(CaptureState),
+    /// In a practice: Ignis started or stopped speaking.
+    Speaking(bool),
     Line(Box<TranscriptLinePayload>),
     Error(ErrorBody),
     CallDetected(DetectedCall),
@@ -109,6 +119,7 @@ pub mod names {
     pub const CARD: &str = "ignis://card-shown";
     pub const CARD_CLEARED: &str = "ignis://card-cleared";
     pub const SUGGESTION: &str = "ignis://suggestion-shown";
+    pub const SPEAKING: &str = "ignis://speaking";
 }
 
 /// A failure as the webview gets it. The message stays empty: the UI has its own text per code.

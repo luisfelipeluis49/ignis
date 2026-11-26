@@ -8,8 +8,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use ignis_capture_platform::{
-    source_queue, AudioSink, AudioSource, CaptureError, MicSource, SourceKind, SourceMessage,
-    SystemSource,
+    source_queue, AudioOutput, AudioSink, AudioSource, CaptureError, DeviceOutput, MicSource,
+    ReferenceSink, SourceKind, SourceMessage, SystemSource,
 };
 use ignis_contracts::{
     CardFeedbackMessage, CardFeedbackMessageType, FeedbackVerdict, ServerEvent, SessionMode,
@@ -25,6 +25,7 @@ use crate::echo::{default_echo_canceller, EchoCanceller};
 use crate::net::{Api, Failure};
 use crate::pipeline::{Output, Pipeline};
 use crate::vad::{SileroVad, Vad};
+use crate::voice::Voice;
 
 /// Packets waiting for the socket (about 2 s of two sources). When it is full, audio is dropped:
 /// nothing piles up.
@@ -81,6 +82,8 @@ pub enum Warning {
     /// The system audio is nothing but silence although a call app is playing: the permission to
     /// record it may be refused (macOS only). Capture goes on.
     SystemAudioSilent,
+    /// Ignis's voice cannot be played: there is no output device.
+    OutputUnavailable,
 }
 
 /// Everything the shell hears from a session. `Stopped` is the last one: until then the session
@@ -100,6 +103,8 @@ pub enum StartError {
     Cancelled,
     InvalidConfig(String),
     Capture(SourceKind, CaptureError),
+    /// A practice needs an output device, and there is none to open.
+    Output(CaptureError),
     /// The voice activity detector or the encoder could not be set up.
     Pipeline(String),
     Unauthorized,
@@ -114,6 +119,7 @@ impl fmt::Display for StartError {
             Self::Cancelled => f.write_str("stopped before the start finished"),
             Self::InvalidConfig(why) => write!(f, "invalid settings: {why}"),
             Self::Capture(kind, error) => write!(f, "cannot capture {kind}: {error}"),
+            Self::Output(error) => write!(f, "cannot play audio: {error}"),
             Self::Pipeline(why) => write!(f, "audio processing failed to start: {why}"),
             Self::Unauthorized => f.write_str("the token was refused"),
             Self::TooManySessions => f.write_str("too many open sessions"),
@@ -145,6 +151,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct Capture {
     stopped: AtomicBool,
     sources: Mutex<Vec<Box<dyn AudioSource>>>,
+    voice: Mutex<Voice>,
 }
 
 impl Capture {
@@ -152,9 +159,19 @@ impl Capture {
         self.stopped.load(Ordering::SeqCst)
     }
 
-    /// Releases every device. Nothing captured afterwards can exist, and nothing still queued is
-    /// processed.
+    pub(crate) fn voice(&self) -> MutexGuard<'_, Voice> {
+        lock(&self.voice)
+    }
+
+    /// Releases every device. Nothing captured afterwards can exist, nothing still queued is
+    /// processed, and nothing more is played.
     pub(crate) fn release(&self) {
+        self.release_sources();
+        self.voice().close();
+    }
+
+    /// Releases what captures. Playback is left to finish.
+    pub(crate) fn release_sources(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         for mut source in lock(&self.sources).drain(..) {
             source.close();
@@ -242,6 +259,8 @@ pub struct Processing {
     /// Makes one detector per source.
     pub vad: Box<dyn FnMut() -> Result<Box<dyn Vad>, String>>,
     pub echo: Box<dyn EchoCanceller>,
+    /// Where Ignis's voice is played. Opened for a practice, or for the first asked word.
+    pub output: Box<dyn AudioOutput>,
 }
 
 impl Default for Processing {
@@ -250,6 +269,7 @@ impl Default for Processing {
         Self {
             vad: Box::new(|| Ok(Box::new(SileroVad::new()?) as Box<dyn Vad>)),
             echo: default_echo_canceller(),
+            output: Box::new(DeviceOutput::new()),
         }
     }
 }
@@ -343,11 +363,29 @@ pub fn start_with(
     }
     let (events, received) = channel();
     let (queue, audio) = source_queue();
+    let practice = config.mode == SessionMode::Practice;
+    // 7.5: a practice is the person and Ignis; the call's audio has no part in it.
+    if practice
+        && sources
+            .iter()
+            .any(|source| source.kind() != SourceKind::Mic)
+    {
+        return Err(StartError::InvalidConfig(
+            "a practice takes the microphone only".into(),
+        ));
+    }
+    let voice = Voice::new(
+        processing.output,
+        ReferenceSink::new(queue.clone()),
+        practice,
+        config.ear.clone(),
+    );
     let sources = open(sources, queue, &events)?;
     let kinds: Vec<SourceKind> = sources.iter().map(|source| source.kind()).collect();
     let capture = Arc::new(Capture {
         stopped: AtomicBool::new(false),
         sources: Mutex::new(sources),
+        voice: Mutex::new(voice),
     });
     if !stopper.hold(&capture) {
         return Err(StartError::Cancelled);
@@ -359,7 +397,9 @@ pub fn start_with(
     for kind in &kinds {
         detectors.push((*kind, (processing.vad)().map_err(StartError::Pipeline)?));
     }
-    let cancels = processing.echo.cancels_echo() && kinds.contains(&SourceKind::System);
+    // The reference is the system audio in a meeting, and Ignis's own voice in a practice.
+    let cancels =
+        processing.echo.cancels_echo() && (practice || kinds.contains(&SourceKind::System));
     if kinds.contains(&SourceKind::Mic) && !cancels {
         let _ = events.send(Event::Warning(Warning::NoEchoCancellation));
     }
@@ -368,7 +408,7 @@ pub fn start_with(
     let start = SessionStartMessage {
         client: config.client.clone(),
         meeting_hint: config.meeting_hint.clone(),
-        mode: SessionMode::Meeting,
+        mode: config.mode,
         profile: config.profile,
         sources: kinds,
         type_: SessionStartMessageType::SessionStart,
@@ -380,6 +420,7 @@ pub fn start_with(
     let io = {
         let capture = capture.clone();
         let timing = config.timing.clone();
+        let mode = config.mode;
         thread::Builder::new()
             .name("ignis-socket".into())
             .spawn(move || {
@@ -395,7 +436,7 @@ pub fn start_with(
                 };
                 runtime.block_on(async move {
                     // Not abandoned on a stop: the id is needed to stop the session.
-                    let created = match api.create_session().await {
+                    let created = match api.create_session(mode).await {
                         Ok(created) => created,
                         Err(failure) => {
                             let _ = ready.send(Err(failure.into()));
@@ -462,6 +503,14 @@ pub fn start_with(
     // The handle now owns the stop: dropping it on an error tells the server too.
     guard.disarm();
     lock(&handle.threads).push(processor?);
+    // Before the microphone: a practice with no way to be heard does not start.
+    if practice && !stopper.is_requested() {
+        let opened = capture.voice().open();
+        if let Err(error) = opened {
+            handle.stop(StopReason::User);
+            return Err(StartError::Output(error));
+        }
+    }
     let played = capture.play();
     if stopper.is_requested() {
         // Dropping the handle waits for the server to be told.

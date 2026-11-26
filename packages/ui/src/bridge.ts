@@ -35,6 +35,8 @@ export interface CaptureState {
   /** The sources actually being captured. */
   sources: AudioSource[];
   warnings: CaptureWarning[];
+  /** A practice with Ignis (F11), not a meeting. */
+  practice?: boolean;
 }
 
 export const IDLE_CAPTURE: CaptureState = { phase: "idle", sources: [], warnings: [] };
@@ -50,6 +52,8 @@ export interface ShellStatus {
   capture: CaptureState;
   /** A call already using the microphone, if any. */
   call: DetectedCall | null;
+  /** "Say asked words in my ear" (D-032): off unless the person switched it on. */
+  say_asked_words: boolean;
 }
 
 export interface SignInRequest {
@@ -98,7 +102,9 @@ export type BridgeEvent =
   | { type: "call_detected"; call: DetectedCall }
   | { type: "call_ended" }
   /** The person stopped it themselves, in the panel or outside it (the tray). */
-  | { type: "stopped_by_person" };
+  | { type: "stopped_by_person" }
+  /** In a practice: Ignis started or stopped speaking. */
+  | { type: "speaking"; speaking: boolean };
 
 export type BridgeListener = (event: BridgeEvent) => void;
 export type Unsubscribe = () => void;
@@ -125,6 +131,13 @@ export interface IgnisBridge {
   /** Stops capture if on, then forgets the token. */
   signOut(): Promise<void>;
   start(request: StartRequest): Promise<void>;
+  /**
+   * A practice, on the person's click only. The shell captures the microphone alone and plays
+   * Ignis's voice itself. `stop` ends it; the server also ends it after its spoken feedback.
+   */
+  practice(): Promise<void>;
+  /** The local switch of D-032. With it off, no asked word is played. */
+  setSayAskedWords(request: { on: boolean }): Promise<void>;
   stop(): Promise<void>;
   /** The person's verdict on a card. Rejects when there is no session to send it on. */
   feedback(request: FeedbackRequest): Promise<void>;
@@ -152,6 +165,9 @@ export const KNOWN_ERROR_CODES = [
   "microphone_denied",
   "system_audio_denied",
   "device_error",
+  "practice_unavailable",
+  "model_unavailable",
+  "tts_unavailable",
 ] as const;
 
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];

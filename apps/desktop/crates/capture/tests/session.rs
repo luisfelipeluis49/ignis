@@ -3,16 +3,17 @@
 
 mod fake_server;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use fake_server::{Entry, FakeServer, Plan, Script, TOKEN};
-use ignis_capture::contracts::{FeedbackVerdict, FrameSource, ServerEvent};
+use fake_server::{Entry, FakeServer, Plan, Script, SPOKEN_PACKETS, TOKEN};
+use ignis_capture::contracts::{FeedbackVerdict, FrameSource, ServerEvent, SessionMode};
 use ignis_capture::platform::{
-    AudioSink, AudioSource, CaptureError, FakeProbe, FakeSource, SourceKind,
+    AudioSink, AudioSource, CaptureError, FakeOutput, FakeOutputProbe, FakeProbe, FakeSource,
+    SourceKind,
 };
 use ignis_capture::{
     start_with, ConnectionState, Event, PassThrough, Processing, SessionConfig, SessionHandle,
@@ -31,7 +32,168 @@ fn processing() -> Processing {
     Processing {
         vad: Box::new(|| Ok(Box::new(AlwaysSpeech) as Box<dyn Vad>)),
         echo: Box::new(PassThrough),
+        output: Box::new(FakeOutput::new().0),
     }
+}
+
+/// Speech while the flag is up.
+struct Switched(Arc<AtomicBool>);
+
+impl Vad for Switched {
+    fn probability(&mut self, _window: &[f32; VAD_WINDOW]) -> f32 {
+        if self.0.load(Ordering::SeqCst) {
+            1.0
+        } else {
+            0.0
+        }
+    }
+}
+
+fn voiced(talking: &Arc<AtomicBool>, output: FakeOutput) -> Processing {
+    let talking = talking.clone();
+    Processing {
+        vad: Box::new(move || Ok(Box::new(Switched(talking.clone())) as Box<dyn Vad>)),
+        echo: Box::new(PassThrough),
+        output: Box::new(output),
+    }
+}
+
+fn speaking(reason: &'static str) -> FakeServer {
+    FakeServer::start(Script {
+        speak: Some(reason),
+        ..Script::default()
+    })
+}
+
+fn practice(url: &str) -> SessionConfig {
+    let mut config = config(url);
+    config.mode = SessionMode::Practice;
+    config
+}
+
+fn start_one(
+    config: SessionConfig,
+    talking: &Arc<AtomicBool>,
+    output: FakeOutput,
+) -> (SessionHandle, Receiver<Event>, FakeProbe) {
+    let (mic, probe) = source(SourceKind::Mic);
+    let processing = voiced(talking, output);
+    let (handle, events) = start_with(config, vec![mic], &Stopper::new(), processing).unwrap();
+    (handle, events, probe)
+}
+
+/// One 20 ms packet at 16 kHz.
+const PACKET: usize = 320;
+const LINE: usize = SPOKEN_PACKETS as usize * PACKET;
+
+fn texts(log: &[Entry], kind: &'static str) -> usize {
+    log.iter().filter(|e| text_of(kind)(e)).count()
+}
+
+#[test]
+fn a_practice_takes_the_microphone_only_and_plays_ignis() {
+    let server = speaking("practice");
+    let (output, heard): (FakeOutput, FakeOutputProbe) = FakeOutput::playing();
+    let talking = Arc::new(AtomicBool::new(false));
+    let (handle, _events, mic) = start_one(practice(&server.url), &talking, output);
+    wait_for("the line to be played", || heard.played() == LINE);
+    talking.store(true, Ordering::SeqCst);
+    wait_for("audio up", || !audio_on(&server.log(), 1).is_empty());
+    handle.stop(StopReason::User);
+    assert!(!heard.is_open(), "the output is still held");
+    assert_released(&[mic]);
+    sleep(Duration::from_millis(100));
+
+    let log = server.log();
+    assert_eq!(posts(&log), ["/v1/me/practice", "/v1/sessions/ses_1/stop"]);
+    let start = position(&log, text_of("session.start"));
+    let stop = position(&log, text_of("session.stop"));
+    assert_eq!(audio_bytes(&log[..start]), 0, "audio before session.start");
+    assert_eq!(audio_bytes(&log[stop..]), 0, "audio after session.stop");
+    assert!(audio_on(&log, 1).iter().all(|f| f.0 == FrameSource::Mic));
+    let Entry::Text(_, message) = &log[start] else {
+        unreachable!()
+    };
+    assert_eq!(message["mode"], "practice");
+    assert_eq!(message["profile"], "team");
+    assert_eq!(message["sources"], serde_json::json!(["mic"]));
+    assert_eq!(
+        message["meeting_hint"],
+        serde_json::json!({ "calendar_event_id": null, "join_code": null })
+    );
+    // The line was over for this client only when it was heard: no interrupt was due before.
+    assert_eq!(heard.opens(), 1);
+}
+
+#[test]
+fn a_practice_refuses_system_audio() {
+    let server = speaking("practice");
+    let (started, probes) = run(practice(&server.url));
+    assert!(matches!(started, Err(StartError::InvalidConfig(_))));
+    assert_eq!(probes[0].opens() + probes[1].opens(), 0);
+    assert!(posts(&server.log()).is_empty());
+}
+
+#[test]
+fn talking_over_ignis_drops_what_is_buffered_and_sends_one_interrupt() {
+    let server = speaking("practice");
+    // Holds what it is given: the line is still being said.
+    let (output, heard) = FakeOutput::new();
+    let talking = Arc::new(AtomicBool::new(false));
+    let (handle, _events, _) = start_one(practice(&server.url), &talking, output);
+    wait_for("the line to be buffered", || heard.pending() == LINE);
+    assert_eq!(texts(&server.log(), "interrupt"), 0);
+
+    talking.store(true, Ordering::SeqCst);
+    wait_for("the interrupt", || texts(&server.log(), "interrupt") == 1);
+    // The frames still on their way are not played, and talking on says nothing more.
+    sleep(Duration::from_millis(600));
+    assert_eq!(heard.pending(), 0);
+    assert_eq!(heard.played(), 0);
+    assert!(heard.cleared() >= 1);
+    assert_eq!(texts(&server.log(), "interrupt"), 1);
+    handle.stop(StopReason::User);
+}
+
+#[test]
+fn an_asked_word_is_played_only_with_the_switch_on() {
+    let talking = Arc::new(AtomicBool::new(false));
+    for (reason, ear, expected) in [
+        ("asked_word", false, 0),
+        ("asked_word", true, LINE),
+        // A meeting plays asked words and nothing else.
+        ("practice", true, 0),
+        ("interpreter", true, 0),
+    ] {
+        let server = speaking(reason);
+        let (output, heard) = FakeOutput::playing();
+        let config = config(&server.url);
+        config.ear.store(ear, Ordering::SeqCst);
+        let (handle, _events, _) = start_one(config, &talking, output);
+        sleep(Duration::from_millis(400));
+        assert_eq!(heard.played(), expected, "{reason}, switch {ear}");
+        assert_eq!(heard.opens(), usize::from(expected > 0), "{reason}, {ear}");
+        handle.stop(StopReason::User);
+        assert!(!heard.is_open());
+    }
+}
+
+#[test]
+fn a_practice_the_server_ends_stops_capture_and_the_voice() {
+    let server = FakeServer::start(Script {
+        speak: Some("practice"),
+        sockets: [Plan::Stopped(5)].into(),
+        ..Script::default()
+    });
+    let (output, heard) = FakeOutput::new();
+    let talking = Arc::new(AtomicBool::new(false));
+    let (_handle, events, mic) = start_one(practice(&server.url), &talking, output);
+    wait_for("the line to be buffered", || heard.pending() == LINE);
+    talking.store(true, Ordering::SeqCst);
+    let (_, cause) = until_stopped(&events);
+    assert_eq!(cause, StopCause::ServerStopped);
+    assert!(!heard.is_open());
+    assert_released(&[mic]);
 }
 
 fn source(kind: SourceKind) -> (Box<dyn AudioSource>, FakeProbe) {

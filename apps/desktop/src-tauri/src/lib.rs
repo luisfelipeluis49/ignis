@@ -6,8 +6,9 @@
 
 pub mod controller;
 pub mod engine;
+pub mod settings;
 mod shell;
 pub mod ui;
-pub mod vault;
+mod vault;
 
 pub use shell::run;

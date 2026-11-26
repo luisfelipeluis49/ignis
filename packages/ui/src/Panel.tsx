@@ -1,9 +1,11 @@
-// The small panel: sign-in, start and stop, the badge, cards, the chat notice and the transcript.
+// The small panel: sign-in, start and stop, the badge, cards, the chat notice, the transcript and
+// practice.
 import { useEffect, useState } from "react";
 import type { IgnisBridge } from "./bridge.ts";
 import { Cards } from "./components/Cards.tsx";
 import { ChatNotice } from "./components/ChatNotice.tsx";
 import { OnBadge } from "./components/OnBadge.tsx";
+import { EarSwitch, PracticeRunning, PracticeStart } from "./components/Practice.tsx";
 import { ReviewView, type View, Views } from "./components/Review.tsx";
 import { SignIn } from "./components/SignIn.tsx";
 import { StartCard } from "./components/StartCard.tsx";
@@ -31,12 +33,17 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
   const offer = state.offerDismissed ? null : state.call;
   const review = useReview(props.bridge, state.signedIn === true, state.capture.phase);
   const [view, setView] = useState<View>("home");
-  // An offer to start is never left behind another view, and neither is a meeting.
+  // An offer to start is never left behind another view, and neither is a meeting. After a
+  // practice the panel stays there, so that another can start at once.
   const offered = offer !== null;
+  const practising = !idle && state.capture.practice === true;
   useEffect(() => {
-    if (offered || !idle || state.signedIn !== true) setView("home");
-  }, [offered, idle, state.signedIn]);
+    if (practising && state.signedIn === true) setView("practice");
+    else if (offered || !idle || state.signedIn !== true) setView("home");
+  }, [offered, idle, practising, state.signedIn]);
   const home = !idle || view === "home";
+  const meeting = !idle && !practising;
+  const ear = <EarSwitch messages={t} on={state.sayAskedWords} onChange={panel.setSayAskedWords} />;
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -68,7 +75,7 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
           stopping={pending.has("stop") || state.capture.phase === "stopping"}
           onStop={panel.stop}
         />
-        {!idle && (
+        {meeting && (
           <Cards
             messages={t}
             cards={state.cards}
@@ -98,7 +105,22 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
 
       {/* Unmounted while capturing, and keyed by the call: a mark is for one meeting. */}
       {state.signedIn && idle && <Views messages={t} view={view} onView={setView} />}
-      {state.signedIn && !home && (
+      {practising && (
+        <PracticeRunning
+          messages={t}
+          active={state.capture.phase === "active"}
+          speaking={state.speaking}
+        />
+      )}
+      {state.signedIn && idle && view === "practice" && (
+        <PracticeStart
+          messages={t}
+          again={state.practised}
+          busy={pending.has("start")}
+          onStart={panel.practice}
+        />
+      )}
+      {state.signedIn && !home && view !== "practice" && (
         <ReviewView messages={t} language={language} view={view} review={review} />
       )}
 
@@ -114,6 +136,7 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
             onStart={panel.start}
             onDismiss={panel.dismissOffer}
           />
+          {ear}
           <footer>
             <span className="hint">{state.serverUrl}</span>
             <button
@@ -128,8 +151,9 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
         </>
       )}
 
-      {!idle && (
+      {meeting && (
         <>
+          {ear}
           <ChatNotice language={language} />
           <Transcript messages={t} lines={state.lines} />
         </>
