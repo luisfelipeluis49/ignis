@@ -21,7 +21,7 @@ import { FakeAsrStream } from "../asr/fake.ts";
 import type { AsrAdapter, AsrStream } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
 import type { IgnisEnv, TtsVoices } from "../config.ts";
-import { authenticate, type Caller, type People } from "../gateway/auth.ts";
+import { authenticate, type Caller, type People, socketCredentials } from "../gateway/auth.ts";
 import { devLanguage } from "../gateway/devlanguage.ts";
 import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
@@ -432,10 +432,13 @@ export function createPracticeServer(options: PracticeServerOptions) {
   };
 
   /** The session, for its owner only: 404 outside the company, 403 for a colleague. */
-  async function find(request: Request, sessionId: string): Promise<Caller | number> {
+  async function find(
+    request: Request,
+    sessionId: string,
+    header = request.headers.get("authorization"),
+  ): Promise<Caller | number> {
     let caller: Caller | null;
     try {
-      const header = request.headers.get("authorization");
       caller = await authenticate(header, signingKey, options.people);
     } catch (error) {
       log("auth_unavailable", { code: errorCode(error) });
@@ -473,7 +476,8 @@ export function createPracticeServer(options: PracticeServerOptions) {
     if (url.pathname !== PRACTICE_STREAM_PATH || !request.headers.has("upgrade"))
       return status(404);
     const sessionId = url.searchParams.get("session") ?? "";
-    const caller = await find(request, sessionId);
+    const { authorization, reply } = socketCredentials(request.headers);
+    const caller = await find(request, sessionId, authorization);
     if (typeof caller === "number") return status(caller);
     await sessions.connected(sessionId);
     // A reconnect replaces its own socket, so it is never refused. No await up to the upgrade.
@@ -482,7 +486,8 @@ export function createPracticeServer(options: PracticeServerOptions) {
       return status(503);
     }
     if (!live.has(sessionId)) opening.add(sessionId);
-    if (server.upgrade(request, { data: { caller, sessionId } })) return undefined;
+    const data = { caller, sessionId };
+    if (server.upgrade(request, { data, ...(reply ? { headers: reply } : {}) })) return undefined;
     opening.delete(sessionId);
     return status(400);
   }

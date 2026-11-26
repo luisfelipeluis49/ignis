@@ -112,7 +112,6 @@
   "roomEnded": "A reunião na sala terminou.",
   "roomLost": "A conexão com a sala caiu. Entre de novo.",
   "unknownCode": "Nenhuma sala tem esse código.",
-  "roomUnavailable": "Ainda não é possível entrar pelo navegador.",
   "error_no_active_meeting": "Não há reunião ativa nesta sala. Ligue o Ignis no aparelho da sala e depois entre.",
   "error_not_active": "Espere até entrar na reunião.",
   "addRoom": "Adicionar uma sala",

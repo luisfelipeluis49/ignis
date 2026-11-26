@@ -311,10 +311,22 @@ describe("a phone in a room", () => {
     expect(text()).toContain(en.keepAwake);
   });
 
-  it("does not join where there is no way to open the stream", async () => {
+  it("opens the browser's socket with the token as a subprotocol (D-063)", async () => {
+    const opened: unknown[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        constructor(url: string, protocols: string[]) {
+          opened.push([url, protocols]);
+        }
+        close() {}
+      },
+    );
+    replies["POST /rooms/ABCD1234/join"] = [200, JOINED];
     await signedIn(MEMBER, { code: "ABCD1234", socket: null });
-    expect(text()).toContain(en.roomUnavailable);
-    expect(get<HTMLButtonElement>('[data-form="join"] button').disabled).toBe(true);
+    await click('[data-form="join"] button');
+    const token = expect.stringMatching(/^ignis\.token\./);
+    expect(opened).toEqual([[expect.stringContaining("session="), ["ignis.v1", token]]]);
   });
 });
 

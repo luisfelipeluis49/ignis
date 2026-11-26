@@ -10,6 +10,9 @@ import type { ContextPack } from "./types.ts";
 
 export interface InterpreterCommand {
   command: "on" | "off" | null;
+  /** An off said with a stop word ("Ignis, stop"), not by declining translation: only such a
+   * one ends a room's meeting (F1). */
+  explicitStop: boolean;
   /** Of the command's words. */
   language: Language | null;
   /** Ignis's name is somewhere in the text: the sentence is for Ignis. */
@@ -100,15 +103,17 @@ function negated(clause: Said, data: InterpreterData): boolean {
   );
 }
 
-function asksToStop(clauses: readonly Said[], data: InterpreterData): boolean {
-  if (contains(clauses.flat(), data.stop_phrases)) return true;
-  if (clauses.some((clause) => negated(clause, data))) return true;
+/** "stop": a stop word. "decline": translation is refused ("don't translate"). */
+function asksToStop(clauses: readonly Said[], data: InterpreterData): "stop" | "decline" | null {
   // A short stop word counts only at the end, in a clause of words that add nothing.
   const fillers = new Set([...data.stop_fillers, ...data.fillers].flatMap(folded));
   const stops = new Set(data.stop_words.flatMap(folded));
   const said = clauses.map((clause) => trim(clause, data.fillers.map(folded)));
   const last = said.findLast((clause) => clause.length) ?? [];
-  return stops.has(last.at(-1) ?? "") && last.slice(0, -1).every((w) => fillers.has(w));
+  if (stops.has(last.at(-1) ?? "") && last.slice(0, -1).every((w) => fillers.has(w))) return "stop";
+  const declines =
+    contains(clauses.flat(), data.stop_phrases) || clauses.some((clause) => negated(clause, data));
+  return declines ? "decline" : null;
 }
 
 /** The text's sentences, each as its clauses of folded words. */
@@ -142,6 +147,7 @@ export function interpreterCommand(text: string, addressing: Addressing): Interp
   const openers = new Set(languages.flatMap(([, d]) => d.openers.flatMap(folded)));
   const result: InterpreterCommand = {
     command: null,
+    explicitStop: false,
     language: null,
     named: false,
     followUp: false,
@@ -167,7 +173,12 @@ export function interpreterCommand(text: string, addressing: Addressing): Interp
     const mayAsk = name
       ? !people.has(name)
       : !named && follows && body.length <= MAX_FOLLOW_UP_WORDS;
-    const stop = name ? languages.find(([, data]) => asksToStop(rest, data)) : undefined;
+    const stops = name
+      ? languages.map((entry) => ({ entry, kind: asksToStop(rest, entry[1]) }))
+      : [];
+    const explicit = stops.find(({ kind }) => kind === "stop");
+    const stop = (explicit ?? stops.find(({ kind }) => kind))?.entry;
+    result.explicitStop ||= explicit !== undefined;
     const on =
       !stop && mayAsk ? languages.find(([, data]) => asksForTheMode(body, data)) : undefined;
     if (stop || on) {

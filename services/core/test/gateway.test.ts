@@ -496,3 +496,45 @@ describe("privacy", () => {
     expect(filter).not.toMatch(/console\.error\(/);
   });
 });
+
+describe("a web page's socket (13.1, D-063)", () => {
+  /** The first event after session.start, or null when the upgrade is refused. */
+  const connect = async (protocols: string[]) => {
+    const { stream_url } = await gateway.createSession(ana);
+    const socket = new WebSocket(stream_url, protocols);
+    const first = await new Promise<{ type: string } | null>((resolve) => {
+      socket.addEventListener("open", () => socket.send(JSON.stringify(START(["mic"]))));
+      socket.addEventListener("message", ({ data }) => resolve(JSON.parse(String(data))));
+      socket.addEventListener("close", () => resolve(null));
+    });
+    return { socket, first };
+  };
+
+  it("takes the token from a subprotocol, answers ignis.v1 and logs neither", async () => {
+    for (const protocols of [
+      ["ignis.v1", `ignis.token.${ana}`],
+      [`ignis.token.${ana}`, "ignis.v1"],
+    ]) {
+      const { socket, first } = await connect(protocols);
+      expect(first?.type).toBe("session.state");
+      expect(socket.protocol).toBe("ignis.v1");
+      socket.close();
+    }
+    await eventually(() => expect(gateway.logs.join("")).toContain("socket_closed"));
+    const logs = gateway.logs.join("");
+    expect(logs).not.toContain(ana);
+    expect(logs).not.toContain("ignis.token");
+  });
+
+  it("refuses a bad token, an outsider's, and one offered without the version", async () => {
+    for (const protocols of [
+      ["ignis.v1", "ignis.token.nonsense"],
+      ["ignis.v1", `ignis.token.${outsider}`],
+      [`ignis.token.${ana}`],
+      ["ignis.v1"],
+    ]) {
+      expect((await connect(protocols)).first).toBeNull();
+    }
+    expect(gateway.logs.join("")).not.toContain(ana);
+  });
+});
