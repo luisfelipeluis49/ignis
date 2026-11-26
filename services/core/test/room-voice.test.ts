@@ -35,6 +35,7 @@ function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
   const logs: string[] = [];
   const requested: string[] = [];
   const frames = { count: 0 };
+  const stops = { count: 0 };
   const model = new ScriptedModel([
     { text: PT, translate: { answer: "We are going to send the report tomorrow", delay_ms: 30 } },
     { text: EN, translate: { answer: "Vamos enviar o relatório amanhã" } },
@@ -58,6 +59,7 @@ function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
     },
     frame: () => frames.count++,
     toRequester: (user_id) => requested.push(user_id),
+    stopRoom: () => stops.count++,
     log: (event, fields) => logs.push(`${event} ${JSON.stringify(fields)}`),
   });
   const of = <T extends ServerEvent["type"]>(type: T) =>
@@ -65,7 +67,7 @@ function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
       .filter((e) => e.type === type)
       .map((e) => e.payload as Extract<ServerEvent, { type: T }>["payload"]);
   const say = (text: string) => room.hear(sentence(text));
-  return { room, model, logs, requested, frames, of, say };
+  return { room, model, logs, requested, frames, stops, of, say };
 }
 
 describe("a room's voice", () => {
@@ -196,6 +198,56 @@ describe("a room's voice", () => {
     expect(v.room.hear(sentence("Ignis, can you translate fila?"), owner).unrecognised).toBe(false);
     v.say("Ignis, do the thing with the budget");
     expect(v.logs).toEqual(['ignis_unrecognised {"session_id":"ses","count":1}']);
+    v.room.close();
+  });
+
+  it("ends the room on a spoken stop only while the interpreter is off (F1, 7.9)", () => {
+    const variants = [
+      "Ignis, stop",
+      "Stop, Ignis",
+      "Ignis, pode parar",
+      "Ignis, para",
+      "Ignis, chega",
+      "Ignis, I'll speak myself",
+      // Taken as 7.9 lists it, though it names the interpreter.
+      "Ignis, don't translate",
+    ];
+    for (const text of variants) {
+      const v = voice();
+      expect(v.say(text)).toMatchObject({ command: true });
+      expect([text, v.stops.count]).toEqual([text, 1]);
+      v.room.close();
+    }
+
+    const v = voice();
+    v.say("Ignis, quando chega o relatório?");
+    v.room.hear(sentence("Ignis, stop", false));
+    v.say("Ignis, translate for us");
+    v.say("Ignis, stop");
+    expect(v.room.on).toBe(false);
+    expect(v.stops.count).toBe(0);
+    v.say("Ignis, stop");
+    expect(v.stops.count).toBe(1);
+    v.room.close();
+
+    const refused = voice({ profile: "boardroom" });
+    refused.say("Ignis, stop");
+    expect(refused.stops.count).toBe(1);
+    refused.room.close();
+  });
+
+  it("does not end the room on the echo of its own way out", async () => {
+    const v = voice();
+    v.say("Ignis, translate for us");
+    await eventually(() => expect(v.of("ignis.speaking")).toHaveLength(1));
+    v.say("Ignis, stop");
+    expect(v.room.on).toBe(false);
+    // The tail of "...say: Ignis, stop." arrives with the interpreter already off.
+    v.say("Ignis, stop.");
+    v.say("Agnes, stop.");
+    expect(v.stops.count).toBe(0);
+    v.say("Ignis, pode parar");
+    expect(v.stops.count).toBe(1);
     v.room.close();
   });
 });

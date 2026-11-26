@@ -47,6 +47,8 @@ export interface RoomVoiceContext {
   toRequester(user_id: string, translation: TranslationPayload): void;
   /** One Opus packet to the device. */
   frame(packet: Uint8Array): void;
+  /** "Ignis, stop" with the interpreter off: the room's session is to end (F1). */
+  stopRoom(): void;
   log: Log;
 }
 
@@ -163,7 +165,7 @@ export class RoomVoice {
     this.followUpUntil = found.followUp ? Date.now() + FOLLOW_UP_MS : 0;
     if (found.command) {
       if (found.command === "on") this.turnOn(found.language ?? heard.line.language, speaker);
-      else this.turnOff();
+      else this.turnOff(text);
       return { command: true, unrecognised: false };
     }
     // A sentence with Ignis's name is for Ignis: never translated.
@@ -184,6 +186,18 @@ export class RoomVoice {
     this.generation++;
     this.interrupt();
     this.said = [];
+  }
+
+  /** Whether Ignis said these words just now, or is saying them. */
+  private mayBeOwnWords(text: string): boolean {
+    const names = new Set(this.context.pack.name_variants.flatMap((name) => words(name)));
+    const plain = (said: string) =>
+      ` ${words(said)
+        .map((word) => (names.has(word) ? "ignis" : word))
+        .join(" ")} `;
+    const heard = plain(text);
+    const since = Date.now() - ECHO_TAIL_MS;
+    return this.said.some((line) => line.until >= since && plain(line.text).includes(heard));
   }
 
   private command(text: string) {
@@ -208,10 +222,15 @@ export class RoomVoice {
     if (line) this.spoken?.line(line, language, "interpreter");
   }
 
-  private turnOff(): void {
+  /** Turns the interpreter off when it is on (7.9); otherwise ends the room's session (F1). */
+  private turnOff(text: string): void {
     // What Ignis is saying stops either way.
     this.interrupt();
-    if (!this.interpreting) return;
+    if (!this.interpreting) {
+      // The confirmation ends in the stop phrase: its late echo must not end the meeting.
+      if (!this.mayBeOwnWords(text)) this.context.stopRoom();
+      return;
+    }
     this.interpreting = false;
     this.requester = null;
     this.generation++;
