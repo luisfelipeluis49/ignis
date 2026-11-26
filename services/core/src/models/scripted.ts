@@ -14,6 +14,10 @@
 //                               "went_well": ["..."], "focus_next": "..." } } }]
 // A report is put together from the entries of the request's sentences; if none has `report`,
 // the model "did not answer" (null). No mistakes means that sentence was looked at and is right.
+// A practice turn is the `practice` answer of the entry whose text is the learner's last
+// sentence; the opening and the feedback are looked up as "practice:opening" and
+// "practice:feedback". Without an entry it says a canned line, so that a practice can be run with
+// no script. It comes word by word.
 // `delay_ms` counts from the call. By default an answer later than the deadline is null, as with a real model. With "late": true
 // it is returned anyway after its delay, so the caller can record a `late_drop` with its content.
 import { readFileSync } from "node:fs";
@@ -24,6 +28,7 @@ import type {
   ExplainRequest,
   JudgeRequest,
   JudgeResult,
+  PracticeRequest,
   ReportRequest,
   SuggestRequest,
 } from "./types.ts";
@@ -47,13 +52,15 @@ export interface ScriptEntry {
   suggest?: Scripted<string | null>;
   explain?: Scripted<{ meaning: string; plain: string }>;
   report?: Scripted<ScriptedCorrection>;
+  practice?: { answer: string; delay_ms?: number };
 }
 
 export type ScriptedCall =
   | { task: "judge"; request: JudgeRequest; deadlineMs: number }
   | { task: "explain"; request: ExplainRequest; deadlineMs: number }
   | { task: "suggest"; request: SuggestRequest }
-  | { task: "report"; request: ReportRequest };
+  | { task: "report"; request: ReportRequest }
+  | { task: "practice"; request: PracticeRequest };
 
 export interface ScriptedOptions extends CardOptions {
   sleep?: (ms: number) => Promise<void>;
@@ -67,6 +74,18 @@ const key = (text: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+
+function canned(req: PracticeRequest): string {
+  if (req.phase === "feedback") {
+    const unused = req.targets
+      .map((target) => target.expression)
+      .filter((expression) => !req.said_targets.includes(expression));
+    const next = unused.map((word) => ` Next time you could try "${word}".`).join("");
+    return `Nice work today. You kept the conversation going.${next}`;
+  }
+  if (req.history.length) return "I see. Can you tell me a bit more about that?";
+  return `Hi, it's ${req.scene.person_name}. How is your work going today?`;
+}
 
 export class ScriptedModel extends BaseModel {
   /** Every call made, for tests. */
@@ -128,6 +147,23 @@ export class ScriptedModel extends BaseModel {
       focus_next: found.map((f) => f.answer.focus_next).find(Boolean) ?? "",
     };
     return parseReport(JSON.stringify(answer), req)?.value ?? null;
+  }
+
+  async *practiceTurn(req: PracticeRequest, signal: AbortSignal): AsyncGenerator<string> {
+    this.calls.push({ task: "practice", request: structuredClone(req) });
+    const heard = req.history.findLast((line) => line.role === "learner")?.text;
+    const at =
+      req.phase === "feedback"
+        ? "practice:feedback"
+        : req.history.length
+          ? (heard ?? "")
+          : "practice:opening";
+    const scripted = this.#entries.get(key(at))?.practice;
+    if (scripted?.delay_ms) await this.#sleep(scripted.delay_ms);
+    for (const piece of (scripted?.answer ?? canned(req)).split(/(?<= )/)) {
+      if (signal.aborted) return;
+      yield piece;
+    }
   }
 
   async #answer<T>(scripted: Scripted<T>, deadlineMs = Number.POSITIVE_INFINITY) {
