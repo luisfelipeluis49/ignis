@@ -13,7 +13,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M4 It remembers | built (not yet seen working) |
 | M5 It practises | built (not yet seen working) |
 | M6 It knows the company | built (not yet seen working) |
-| M7 The room | building (rooms, sessions, seats, Boardroom, interpreter, device service, phone page merged; voice recognition, demo, gate left) |
+| M7 The room | built (not yet seen working) |
 | M8 The company sees | planned |
 | M9 Enterprise ready | planned |
 
@@ -86,6 +86,14 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Never run:** Nango, calendars, Slack, SES, any live vendor; the web or desktop screens in a real browser or window.
 - **A human must:** register the domain and DNS, get SES production access, create the Nango account and integrations (with provider app reviews), list subprocessors, choose recogniser and model; then see a glossary term recognised and explained in a real meeting, and two members in one call each transcribed once.
 - **Known:** grouping needs both users on the one gateway instance (D-048) and does not join a Google and a Microsoft calendar; own-calendar grouping stops if the Microsoft owner address differs from the Ignis email; tokens last 12 hours with no sign-out (deactivation is the only revocation); web hosting for `/sign-in` is a note only.
+
+## M7 The room
+
+- **Built:** rooms, device pairing and tokens; room meetings, phones joining by web page, admission by room button (short press admits, hold 2 s stops); "This is me" seats; Boardroom rules; interpreter mode (room only); `device/roomd` (Rust) with simulated array, ring, button, mute sense and speaker; shared audio library in `crates/ignis-capture`; guests, consent and voice enrolment (off by default, stand-in model).
+- **Demo:** `scripts/demo-m7.sh` (simulated room: four people, private cards to the right phones, silent Boardroom, interpreter, "Ignis, stop").
+- **Not written / never run:** real hardware adapters (array audio and direction over USB, speaker, ring, button and mute wiring), wake-phrase model (button only), iOS/Android apps and push (deferred), any real browser microphone test, a voice-recognition model.
+- **A human must:** hire or contract a hardware engineer (5.10); bring up the Raspberry Pi and array (study steps 0–e); decide the voice model and consent text with a lawyer before turning voiceprints on; find a safe way to register a device in staging; then four people around a table: cards reach the right phones, ring and mute behave, interpreter works both ways.
+- **Known:** one gateway instance only (room state and grouping); recognition in rooms has only "Ignis" as keyterm; a claimed seat can be misattributed by direction errors.
 
 ## Open questions
 
