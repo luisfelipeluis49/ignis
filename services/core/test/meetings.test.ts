@@ -123,6 +123,25 @@ describe("the calendar readers", () => {
       ],
     });
     expect(booked[0]?.places).toEqual(["Atlantic", "2nd floor", "HQ-Pacific (8)"]);
+    const at = { dateTime: "2026-11-26T13:00:00", timeZone: "UTC" };
+    const resource = (name: string, response: string) => ({
+      type: "resource",
+      emailAddress: { address: `${name}@resource.test`, name },
+      status: { response },
+    });
+    const [graph] = parseEvents("microsoft", {
+      value: [
+        {
+          iCalUId: "m",
+          start: at,
+          end: { ...at, dateTime: "2026-11-26T14:00:00" },
+          location: { displayName: "Atlantic; Pacific" },
+          locations: [{ displayName: "Arctic" }],
+          attendees: [resource("Indian", "accepted"), resource("Southern", "declined")],
+        },
+      ],
+    });
+    expect(graph?.places).toEqual(["Atlantic", "Pacific", "Arctic", "Indian"]);
   });
 
   it("asks through the integration service's proxy", async () => {
