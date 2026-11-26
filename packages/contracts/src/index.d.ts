@@ -15,6 +15,7 @@ import type {
   LearningState,
   MistakeKind,
   MistakeTopic,
+  PracticeStartRequest,
   Profile,
   Report,
   ReportBody,
@@ -102,6 +103,7 @@ export declare const validateLearningEvent: Validator<LearningEvent>;
 export declare const validateReportBody: Validator<ReportBody>;
 export declare const validateErrorBody: Validator<ErrorBody>;
 export declare const validateSessionCreated: Validator<SessionCreated>;
+export declare const validatePracticeStartRequest: Validator<PracticeStartRequest>;
 export declare const validateDevSayRequest: Validator<DevSayRequest>;
 export declare const validateWordsPage: Validator<WordsPage>;
 export declare const validateReportsPage: Validator<ReportsPage>;

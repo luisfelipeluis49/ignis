@@ -751,6 +751,128 @@ impl<'de> ::serde::Deserialize<'de> for FrameHeaderSource {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
+///`IgnisSpeakingEndedEvent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct IgnisSpeakingEndedEvent {
+    pub at: ::std::string::String,
+    pub event_id: ::std::string::String,
+    pub payload: IgnisSpeakingEndedPayload,
+    pub seq: u64,
+    pub session_id: ::std::string::String,
+    #[serde(rename = "type")]
+    pub type_: IgnisSpeakingEndedEventType,
+    pub v: IgnisSpeakingEndedEventV,
+}
+///`IgnisSpeakingEndedEventType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum IgnisSpeakingEndedEventType {
+    #[serde(rename = "ignis.speaking.ended")]
+    IgnisSpeakingEnded,
+}
+impl ::std::fmt::Display for IgnisSpeakingEndedEventType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::IgnisSpeakingEnded => f.write_str("ignis.speaking.ended"),
+        }
+    }
+}
+impl ::std::str::FromStr for IgnisSpeakingEndedEventType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ignis.speaking.ended" => Ok(Self::IgnisSpeakingEnded),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for IgnisSpeakingEndedEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IgnisSpeakingEndedEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`IgnisSpeakingEndedEventV`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum IgnisSpeakingEndedEventV {
+    #[serde(rename = "1.0")]
+    X10,
+}
+impl ::std::fmt::Display for IgnisSpeakingEndedEventV {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X10 => f.write_str("1.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for IgnisSpeakingEndedEventV {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "1.0" => Ok(Self::X10),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for IgnisSpeakingEndedEventV {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IgnisSpeakingEndedEventV {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`IgnisSpeakingEndedPayload`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct IgnisSpeakingEndedPayload {
+    pub interrupted: bool,
+    pub reason: SpeakingReason,
+}
 ///`IgnisSpeakingEvent`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1350,6 +1472,10 @@ pub struct Participant {
     pub on_ignis: bool,
     pub user_id: ::std::string::String,
 }
+///`PracticeStartRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PracticeStartRequest {}
 ///`Profile`
 #[derive(
     ::serde::Deserialize,
@@ -1771,6 +1897,7 @@ pub enum ServerEvent {
     SuggestionShownEvent(SuggestionShownEvent),
     TranslationEvent(TranslationEvent),
     IgnisSpeakingEvent(IgnisSpeakingEvent),
+    IgnisSpeakingEndedEvent(IgnisSpeakingEndedEvent),
     LearningEventUpdatedEvent(LearningEventUpdatedEvent),
     ReportReadyEvent(ReportReadyEvent),
     ServerErrorEvent(ServerErrorEvent),
@@ -1808,6 +1935,11 @@ impl ::std::convert::From<TranslationEvent> for ServerEvent {
 impl ::std::convert::From<IgnisSpeakingEvent> for ServerEvent {
     fn from(value: IgnisSpeakingEvent) -> Self {
         Self::IgnisSpeakingEvent(value)
+    }
+}
+impl ::std::convert::From<IgnisSpeakingEndedEvent> for ServerEvent {
+    fn from(value: IgnisSpeakingEndedEvent) -> Self {
+        Self::IgnisSpeakingEndedEvent(value)
     }
 }
 impl ::std::convert::From<LearningEventUpdatedEvent> for ServerEvent {

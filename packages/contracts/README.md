@@ -66,6 +66,13 @@ if let ServerEvent::TranscriptLineEvent(event) = serde_json::from_str(text)? {
   the pattern of `Digest.week`.
 - The crate depends only on `serde`; the generator's libraries are development dependencies.
 
+## Practice (M5)
+
+`POST /v1/me/practice` takes `{}` (`PracticeStartRequest`) and replies `SessionCreated`. On that
+socket the client sends `session.start` with `mode` `practice`, `profile` `team` and both
+`meeting_hint` fields null. A spoken line starts with `ignis.speaking` and ends with
+`ignis.speaking.ended`, where `interrupted` says whether it was cut off.
+
 ## Audio frames
 
 `[1 byte source][4 bytes sequence][Opus packet]`; sources `0x01` microphone, `0x02` system audio,

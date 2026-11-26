@@ -41,6 +41,10 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         union!("events/translation", ServerEvent::TranslationEvent),
         union!("events/ignis.speaking", ServerEvent::IgnisSpeakingEvent),
         union!(
+            "events/ignis.speaking.ended",
+            ServerEvent::IgnisSpeakingEndedEvent
+        ),
+        union!(
             "events/learning_event.updated",
             ServerEvent::LearningEventUpdatedEvent
         ),
@@ -51,6 +55,7 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("report-body", through::<ReportBody>),
         ("error-body", through::<ErrorBody>),
         ("session-created", through::<SessionCreated>),
+        ("practice-start-request", through::<PracticeStartRequest>),
         ("dev-say-request", through::<DevSayRequest>),
         ("frame-header", through::<FrameHeader>),
         ("words-page", through::<WordsPage>),
