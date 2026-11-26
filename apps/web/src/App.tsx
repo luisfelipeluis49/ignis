@@ -1,6 +1,7 @@
 import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useEffect, useMemo, useState } from "react";
 import { createApi } from "./api.ts";
+import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
 import { ConfirmLink, RequestLink, SessionCode } from "./screens/SignIn.tsx";
 import type { SessionStore } from "./session.ts";
@@ -11,6 +12,10 @@ export interface AppProps {
   session: SessionStore;
   /** The token of the emailed link, already removed from the address. */
   linkToken: string | null;
+  /** From a room's join link, also across signing in. */
+  joinCode?: string | null;
+  /** How a joined phone opens the stream; none yet (room.ts). */
+  openRoomSocket?: OpenRoomSocket;
   navigate: (url: string) => void;
   fetch?: typeof fetch;
   language?: UiLanguage;
@@ -94,6 +99,9 @@ export function App(props: AppProps) {
           api={api}
           t={t}
           navigate={props.navigate}
+          joinCode={props.joinCode ?? null}
+          openRoomSocket={props.openRoomSocket}
+          token={session.token}
           onSignOut={() => {
             session.clear();
             setScreen({ name: "request" });

@@ -168,7 +168,7 @@ describe("roles", () => {
     for (const view of ["profile", "calendar"]) {
       expect(find(`[data-view="${view}"]`)).not.toBeNull();
     }
-    for (const view of ["members", "terms", "integrations", "settings"]) {
+    for (const view of ["members", "terms", "integrations", "rooms", "settings"]) {
       expect(find(`[data-view="${view}"]`)).toBeNull();
     }
     expect(routes()).toEqual(["GET /me"]);
