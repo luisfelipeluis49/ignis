@@ -1,0 +1,91 @@
+// The signed-in person's screens. Admin screens exist only for an admin; the server decides again.
+import type { Me, MeUpdateRequest } from "@ignis/contracts";
+import { Profile } from "@ignis/ui";
+import { useCallback, useState } from "react";
+import type { Api } from "../api.ts";
+import { useAction, useLoad } from "../hooks.ts";
+import { Failure } from "../parts.tsx";
+import type { Text } from "../text.ts";
+import { Settings } from "./CompanySettings.tsx";
+import { Connections } from "./Connections.tsx";
+import { Members } from "./Members.tsx";
+import { Terms } from "./Terms.tsx";
+
+const OWN = ["profile", "calendar"] as const;
+const ADMIN = ["members", "terms", "integrations", "settings"] as const;
+type View = (typeof OWN)[number] | (typeof ADMIN)[number];
+
+function MyProfile(props: { api: Api; t: Text; me: Me; onSaved: (me: Me) => void }) {
+  const { api, t, me } = props;
+  const [saved, setSaved] = useState(false);
+  const { busy, error, run } = useAction();
+  const save = (change: MeUpdateRequest) => {
+    setSaved(false);
+    run(async () => {
+      props.onSaved(await api.updateMe(change));
+      setSaved(true);
+    });
+  };
+  return (
+    <>
+      <Failure t={t} code={error} />
+      <Profile messages={t} me={me} busy={busy} saved={saved} onSave={save} />
+    </>
+  );
+}
+
+export function Home(props: {
+  api: Api;
+  t: Text;
+  navigate: (url: string) => void;
+  onSignOut: () => void;
+}) {
+  const { api, t } = props;
+  const { data: me, setData: setMe, error, reload } = useLoad(useCallback(() => api.me(), [api]));
+  const [view, setView] = useState<View>("profile");
+  const admin = me?.role === "admin";
+  const shown: View = !admin && (ADMIN as readonly string[]).includes(view) ? "profile" : view;
+  /** Read again without blanking the screen: the person's role may have changed. */
+  const refreshMe = useCallback(() => {
+    api.me().then(setMe, () => {});
+  }, [api, setMe]);
+
+  return (
+    <>
+      <nav className="views" aria-label={t.nav}>
+        {me &&
+          [...OWN, ...(admin ? ADMIN : [])].map((name) => (
+            <button
+              key={name}
+              type="button"
+              data-view={name}
+              aria-current={shown === name ? "page" : undefined}
+              onClick={() => {
+                setView(name);
+                refreshMe();
+              }}
+            >
+              {t[`nav_${name}`]}
+            </button>
+          ))}
+        <button type="button" data-action="sign-out" onClick={props.onSignOut}>
+          {t.signOut}
+        </button>
+      </nav>
+      <Failure t={t} code={error} onRetry={reload} />
+      {!me && !error && <p className="hint">{t.loading}</p>}
+      {me && shown === "profile" && <MyProfile api={api} t={t} me={me} onSaved={setMe} />}
+      {me && shown === "calendar" && (
+        <Connections key="me" api={api} t={t} owner="me" navigate={props.navigate} />
+      )}
+      {me && shown === "members" && (
+        <Members api={api} t={t} selfId={me.user_id} onSelfChanged={refreshMe} />
+      )}
+      {me && shown === "terms" && <Terms api={api} t={t} />}
+      {me && shown === "integrations" && (
+        <Connections key="company" api={api} t={t} owner="company" navigate={props.navigate} />
+      )}
+      {me && shown === "settings" && <Settings api={api} t={t} />}
+    </>
+  );
+}

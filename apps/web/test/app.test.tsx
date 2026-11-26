@@ -1,0 +1,344 @@
+import type { Me } from "@ignis/contracts";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App.tsx";
+import { safeRedirect } from "../src/api.ts";
+import en from "../src/i18n/en.json";
+import ptBR from "../src/i18n/pt-BR.json";
+import { createSessionStore, takeLinkToken } from "../src/session.ts";
+
+const API = "https://api.example.test";
+const LATER = "2099-01-01T00:00:00.000Z";
+const MEMBER: Me = {
+  user_id: "00000000-0000-7000-8000-000000000001",
+  company_id: "00000000-0000-7000-8000-000000000002",
+  email: "ana@example.test",
+  display_name: "Ana",
+  role: "member",
+  native_language: "pt-BR",
+  learning_language: "en",
+  team: null,
+};
+const ADMIN: Me = { ...MEMBER, role: "admin" };
+
+interface Asked {
+  route: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+let host: HTMLDivElement;
+let root: Root;
+let asked: Asked[];
+let replies: Record<string, [number, unknown]>;
+const navigate = vi.fn();
+const writes: Storage[] = [];
+
+const fakeFetch = (async (input: string, init: RequestInit) => {
+  const route = `${init.method} ${input.slice(`${API}/v1`.length)}`;
+  const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
+  asked.push({ route, headers: init.headers as Record<string, string>, body });
+  const [status, reply] = replies[route] ?? [404, { code: "not_found" }];
+  return new Response(status === 204 ? null : JSON.stringify(reply), { status });
+}) as typeof fetch;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    writes.push(this);
+    setItem.call(this, key, value);
+  });
+  asked = [];
+  replies = {};
+  writes.length = 0;
+  navigate.mockReset();
+  sessionStorage.clear();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  // The token is never written anywhere that outlives the tab.
+  expect(writes.every((storage) => storage === sessionStorage)).toBe(true);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const show = (linkToken: string | null = null) =>
+  act(async () =>
+    root.render(
+      <App
+        apiUrl={API}
+        session={createSessionStore()}
+        linkToken={linkToken}
+        navigate={navigate}
+        fetch={fakeFetch}
+        language="en"
+      />,
+    ),
+  );
+
+async function signedIn(me: Me) {
+  createSessionStore().save({ token: "body.mac", expires_at: LATER });
+  replies["GET /me"] = [200, me];
+  await show();
+}
+
+const find = <T extends Element>(selector: string) => host.querySelector<T>(selector);
+const get = <T extends Element = HTMLElement>(selector: string): T => {
+  const element = find<T>(selector);
+  if (!element) throw new Error(`nothing matches ${selector}`);
+  return element;
+};
+const click = (selector: string) => act(async () => get<HTMLElement>(selector).click());
+const type = (selector: string, value: string) =>
+  act(async () => {
+    const input = get<HTMLInputElement>(selector);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const routes = () => asked.map((request) => request.route);
+const last = () => asked.at(-1) as Asked;
+const text = () => host.textContent ?? "";
+
+describe("sign-in (D-036, D-044)", () => {
+  it("takes the token from the fragment and removes it from the history", () => {
+    const history = { replaceState: vi.fn() } as unknown as History;
+    const at = (pathname: string, hash: string) => ({ pathname, hash }) as Location;
+    expect(takeLinkToken(at("/sign-in", "#token=abc-_1"), history)).toBe("abc-_1");
+    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/sign-in");
+    expect(takeLinkToken(at("/", "#token=abc"), history)).toBeNull();
+    expect(takeLinkToken(at("/sign-in", ""), history)).toBeNull();
+  });
+
+  it("exchanges only on a click, then shows the code to copy", async () => {
+    replies["POST /auth/magic-link/exchange"] = [200, { token: "body.mac", expires_at: LATER }];
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText }, languages: ["en"] });
+    await show("emailed-token");
+    expect(asked).toEqual([]);
+    await click('[data-action="confirm"]');
+    expect(last().body).toEqual({ token: "emailed-token" });
+    expect(last().headers.authorization).toBeUndefined();
+    expect(get<HTMLTextAreaElement>('textarea[name="code"]').value).toBe("body.mac");
+    await click('[data-action="copy"]');
+    expect(writeText).toHaveBeenCalledWith("body.mac");
+    expect(createSessionStore().token()).toBe("body.mac");
+  });
+
+  it("says a used link was not accepted, and offers another", async () => {
+    replies["POST /auth/magic-link/exchange"] = [401, { code: "unauthorized" }];
+    await show("old");
+    await click('[data-action="confirm"]');
+    expect(text()).toContain("was not accepted");
+    await click('[data-action="other-link"]');
+    expect(find('input[name="email"]')).not.toBeNull();
+  });
+
+  it("asks for a link and says nothing about the address", async () => {
+    replies["POST /auth/magic-link"] = [202, {}];
+    await show();
+    await type('input[name="email"]', " ana@example.test ");
+    await click('[data-form="link"] button[type="submit"]');
+    expect(last().body).toEqual({ email: "ana@example.test" });
+    expect(text()).toContain("If that address has an account");
+  });
+
+  it("forgets a session the server no longer accepts, and an expired one", async () => {
+    createSessionStore().save({ token: "body.mac", expires_at: LATER });
+    replies["GET /me"] = [401, { code: "unauthorized" }];
+    await show();
+    expect(find('input[name="email"]')).not.toBeNull();
+    expect(sessionStorage.length).toBe(0);
+    const store = createSessionStore();
+    store.save({ token: "body.mac", expires_at: "2000-01-01T00:00:00.000Z" });
+    expect(store.token()).toBeNull();
+  });
+});
+
+describe("roles", () => {
+  it("shows a member their own screens only", async () => {
+    await signedIn(MEMBER);
+    for (const view of ["profile", "calendar"]) {
+      expect(find(`[data-view="${view}"]`)).not.toBeNull();
+    }
+    for (const view of ["members", "terms", "integrations", "settings"]) {
+      expect(find(`[data-view="${view}"]`)).toBeNull();
+    }
+    expect(routes()).toEqual(["GET /me"]);
+  });
+
+  it("saves the profile", async () => {
+    await signedIn(MEMBER);
+    replies["PATCH /me"] = [200, { ...MEMBER, display_name: "Ana B" }];
+    await type('input[name="display_name"]', "Ana B");
+    await click('[data-form="profile"] button[type="submit"]');
+    expect(last().body).toEqual({
+      display_name: "Ana B",
+      native_language: "pt-BR",
+      learning_language: "en",
+    });
+    expect(last().headers.authorization).toBe("Bearer body.mac");
+    expect(text()).toContain("Saved");
+  });
+});
+
+describe("administration", () => {
+  const row = {
+    user_id: "u2",
+    email: "ben@example.test",
+    display_name: "<img src=x onerror=alert(1)>",
+    role: "member",
+    team: null,
+    status: "active",
+  };
+
+  it("adds a member, changes a role and deactivates after a second click", async () => {
+    await signedIn(ADMIN);
+    replies["GET /company/members"] = [200, { items: [row], next_cursor: null }];
+    await click('[data-view="members"]');
+    // The company's data is text, never markup.
+    expect(find("img")).toBeNull();
+    expect(text()).toContain("<img src=x");
+
+    replies["POST /company/members"] = [409, { code: "email_taken", message: "server words" }];
+    await type('[data-form="member"] input[name="email"]', "ben@example.test");
+    await type('[data-form="member"] input[name="display_name"]', "Ben");
+    await click('[data-form="member"] button[type="submit"]');
+    expect(last().body).toEqual({
+      email: "ben@example.test",
+      display_name: "Ben",
+      role: "member",
+      native_language: "pt-BR",
+      learning_language: "en",
+    });
+    expect(text()).toContain("already in use");
+    expect(text()).not.toContain("server words");
+
+    replies["PATCH /company/members/u2"] = [200, { ...row, role: "admin" }];
+    await act(async () => {
+      const select = get<HTMLSelectElement>('[data-testid="member"] select');
+      select.value = "admin";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(last().body).toEqual({ role: "admin" });
+
+    replies["PATCH /company/members/u2"] = [200, { ...row, status: "deactivated" }];
+    const before = asked.length;
+    await click('[data-action="deactivate"]');
+    expect(asked).toHaveLength(before);
+    await click('[data-action="deactivate-yes"]');
+    expect(last().body).toEqual({ status: "deactivated" });
+    expect(find('[data-action="reactivate"]')).not.toBeNull();
+  });
+
+  it("approves a term and uploads a CSV as text/csv, listing the skipped lines", async () => {
+    await signedIn(ADMIN);
+    const term = {
+      term_id: "t1",
+      surface: "churn",
+      language: "en",
+      kind: "jargon",
+      status: "proposed",
+      meaning: "cancelamento",
+      meaning_language: "pt-BR",
+      plain: null,
+    };
+    replies["GET /company/terms"] = [200, { items: [term], next_cursor: null }];
+    await click('[data-view="terms"]');
+    replies["POST /company/terms/t1/approve"] = [200, { ...term, status: "approved" }];
+    await click('[data-action="approve"]');
+    expect(routes()).toContain("POST /company/terms/t1/approve");
+    replies["POST /company/terms/t1/reject"] = [200, { ...term, status: "rejected" }];
+    await click('[data-action="reject"]');
+    expect(routes()).toContain("POST /company/terms/t1/reject");
+
+    replies["POST /company/terms/import"] = [
+      200,
+      { imported: 2, skipped: [{ line: 4, reason: "exists" }] },
+    ];
+    const file = new File(["a,en,jargon,b,pt-BR,"], "terms.csv", {
+      type: "application/vnd.ms-excel",
+    });
+    Object.defineProperty(get('input[type="file"]'), "files", { value: [file] });
+    await click('[data-form="csv"] button[type="submit"]');
+    const upload = asked.find((request) => request.route === "POST /company/terms/import");
+    expect(upload?.headers["content-type"]).toBe("text/csv");
+    expect(upload?.body).toBe(file);
+    expect(text()).toContain("Imported: 2");
+    expect(text()).toContain("Line 4: already in the glossary");
+  });
+
+  it("sends the whole settings object, refusing numbers out of range", async () => {
+    await signedIn(ADMIN);
+    const settings = {
+      reports_enabled: true,
+      notice_required: false,
+      retention_days: 30,
+      listener_help_enabled: false,
+      listener_help_hours_cap: 20,
+    };
+    replies["GET /company/settings"] = [200, settings];
+    replies["PUT /company/settings"] = [200, settings];
+    await click('[data-view="settings"]');
+    await type('input[name="retention_days"]', "91");
+    await click('[data-form="settings"] button[type="submit"]');
+    expect(routes()).not.toContain("PUT /company/settings");
+    await type('input[name="retention_days"]', "0");
+    await type('input[name="listener_help_hours_cap"]', "");
+    await click('input[name="notice_required"]');
+    await click('[data-form="settings"] button[type="submit"]');
+    expect(last().body).toEqual({
+      ...settings,
+      notice_required: true,
+      retention_days: 0,
+      listener_help_hours_cap: null,
+    });
+  });
+
+  it("connects and disconnects the team's and one's own connections", async () => {
+    await signedIn(ADMIN);
+    replies["GET /integrations"] = [200, { items: [{ provider: "slack", status: "connected" }] }];
+    await click('[data-view="integrations"]');
+    replies["DELETE /integrations/slack"] = [204, null];
+    await click('[data-provider="slack"] [data-action="disconnect"]');
+    expect(routes()).toContain("DELETE /integrations/slack");
+    replies["POST /integrations/google/connect"] = [403, { code: "enterprise_only" }];
+    await click('[data-provider="google"] [data-action="connect"]');
+    expect(text()).toContain("Enterprise plan");
+
+    replies["GET /me/integrations"] = [200, { items: [] }];
+    await click('[data-view="calendar"]');
+    expect(find('[data-provider="slack"]')).toBeNull();
+    replies["POST /me/integrations/google/connect"] = [
+      200,
+      { redirect_url: "javascript:alert(1)" },
+    ];
+    await click('[data-provider="google"] [data-action="connect"]');
+    expect(navigate).not.toHaveBeenCalled();
+    replies["POST /me/integrations/google/connect"] = [
+      200,
+      { redirect_url: "https://connect.example.test/x" },
+    ];
+    await click('[data-provider="google"] [data-action="connect"]');
+    expect(navigate).toHaveBeenCalledWith("https://connect.example.test/x");
+  });
+});
+
+describe("text and addresses", () => {
+  it("has the same keys in both languages", () => {
+    expect(Object.keys(ptBR).sort()).toEqual(Object.keys(en).sort());
+  });
+
+  it("follows only https, or http on this machine", () => {
+    expect(safeRedirect("http://localhost:3003/x")).toBe("http://localhost:3003/x");
+    for (const bad of ["http://example.test", "data:text/html,x", "/relative"]) {
+      expect(safeRedirect(bad)).toBeNull();
+    }
+  });
+});
