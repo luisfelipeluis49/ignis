@@ -21,7 +21,10 @@ interface Base {
 }
 
 export type Job =
-  /** One final sentence of the user's own microphone. Idempotent by its segment_id. */
+  /**
+   * One final sentence of the user's own voice: their microphone or seat, or recognised as theirs
+   * with their consent (D-056). Idempotent by its segment_id.
+   */
   | (Base & { type: "sentence"; sentence: SentenceToStore })
   /** One record of a card, shown or dropped. */
   | (Base & { type: "intervention"; intervention: Intervention })

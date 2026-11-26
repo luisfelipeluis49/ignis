@@ -5,7 +5,7 @@
 import type { Profile, TranslationPayload } from "@ignis/contracts";
 import type { Participant } from "../intelligence/types.ts";
 import type { Heard } from "./fastpath.ts";
-import type { RoomVoice } from "./roomvoice.ts";
+import type { RoomVoice, Taken } from "./roomvoice.ts";
 import { LIVE_MS, Seats } from "./seats.ts";
 
 /** Readings this much before and after a sentence count as during it. Provisional. */
@@ -38,6 +38,11 @@ export class RoomMeeting {
   readonly seats = new Seats();
   /** What the device says and what is said to Ignis, while it captures. */
   voice: RoomVoice | null = null;
+  /**
+   * Whose voice a sentence of no claimed seat is (D-014); set by the device's session only when
+   * voice recognition is on. Resolves to a consenting joined or invited person, or null.
+   */
+  recognise: ((heard: Heard) => Promise<string | null>) | null = null;
   /** Once a meeting, however often the device reconnects. */
   greeted = false;
   /** The device has started: phones may join. */
@@ -101,7 +106,21 @@ export class RoomMeeting {
     // Interpreter mode takes every sentence, whoever's it is (7.9).
     const speaker = user_id !== null && this.phones.has(user_id) ? user_id : null;
     const taken = this.voice?.hear(heard, speaker);
-    if (user_id === null) return;
+    if (user_id !== null) return this.deliver(user_id, heard, taken);
+    if (!heard.line.final || !this.recognise) return;
+    // 8.5: a recognised voice counts like a claimed seat; an unrecognised one is left out.
+    void this.recognise({
+      ...heard,
+      ...(taken?.unrecognised ? { unrecognised: true } : {}),
+    }).then((found) => {
+      // Without a phone here the sentence is stored and goes no further.
+      if (found !== null && !this.ended && this.phones.has(found))
+        this.deliver(found, heard, taken);
+    });
+  }
+
+  /** To that person's phone, if it is listening; for the others it is context. */
+  private deliver(user_id: string, heard: Heard, taken: Taken | undefined): void {
     const theirs: Heard = {
       ...heard,
       ...(taken?.command ? { command: true } : {}),

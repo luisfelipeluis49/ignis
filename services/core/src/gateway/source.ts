@@ -20,6 +20,8 @@ const COVERED_SILENCE_MS = 1000;
 const COVERED_KEEPALIVE_MS = 3000;
 /** How far back an audio offset can be traced to its arrival: about a minute of frames. */
 const MAX_ARRIVALS = 3000;
+/** Of audio held for voice recognition: the longest sentence it can take whole. */
+const KEPT_MS = 30_000;
 
 export interface SourceContext {
   sessionId: string;
@@ -35,6 +37,11 @@ export interface SourceContext {
    * transcribed (a grouped mic covers it, 9.4).
    */
   audio?(pcm: Uint8Array[], receivedAt: number): boolean;
+  /**
+   * Hold the last seconds in memory, so that a finished sentence's voice can be recognised
+   * (D-056). Only when IGNIS_VOICEPRINTS is on. Wiped with the stream; never written.
+   */
+  keep?: boolean;
   line(payload: TranscriptLinePayload): void;
   /** After `line`: the same sentence with its words, for the fast path. */
   heard(heard: Heard): void;
@@ -62,6 +69,7 @@ export class Source {
   private sentMs = 0;
   private arrivals: { endMs: number; at: number }[] = [];
   private reportedBadPacket = false;
+  private kept: { startMs: number; pcm: Uint8Array }[] = [];
 
   constructor(context: SourceContext) {
     this.context = context;
@@ -89,6 +97,7 @@ export class Source {
       if (stream.status === "rejected") throw stream.reason;
       this.sentMs = 0;
       this.arrivals = [];
+      this.forget();
       if (stream.value) void this.transcribe(stream.value);
     } finally {
       this.opening = false;
@@ -152,6 +161,7 @@ export class Source {
   private release(): void {
     this.queued = [];
     this.arrivals = [];
+    this.forget();
     this.dropStream();
     this.decoder?.free();
     this.decoder = null;
@@ -193,11 +203,31 @@ export class Source {
     for (const heard of decoded.pcm) {
       const pcm = covered ? this.silence(heard.byteLength) : heard;
       if (!pcm) continue;
+      if (this.context.keep) this.hold(pcm);
       this.sentMs += pcm.byteLength / BYTES_PER_MS;
       this.arrivals.push({ endMs: this.sentMs, at: performance.now() });
       if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.shift();
       void stream.send(pcm).catch((error) => this.log("asr_failed", { code: errorCode(error) }));
     }
+  }
+
+  private hold(pcm: Uint8Array): void {
+    this.kept.push({ startMs: this.sentMs, pcm: new Uint8Array(pcm) });
+    while ((this.kept[0]?.startMs ?? this.sentMs) < this.sentMs - KEPT_MS)
+      this.kept.shift()?.pcm.fill(0);
+  }
+
+  private forget(): void {
+    for (const { pcm } of this.kept) pcm.fill(0);
+    this.kept = [];
+  }
+
+  /** A copy of the held audio between two offsets of the stream; null when none is. */
+  private clip(fromMs: number, toMs: number): Uint8Array | null {
+    const wanted = this.kept.filter(
+      ({ startMs, pcm }) => startMs < toMs && startMs + pcm.byteLength / BYTES_PER_MS > fromMs,
+    );
+    return wanted.length ? new Uint8Array(Buffer.concat(wanted.map(({ pcm }) => pcm))) : null;
   }
 
   /** What goes to the recogniser in place of covered audio: silence, or nothing. */
@@ -244,6 +274,15 @@ export class Source {
         source: this.context.source,
         words: result.words,
         ago: (endMs) => this.since(endMs),
+        ...(this.context.keep && final
+          ? {
+              audio: () => {
+                const first = result.words[0];
+                const last = result.words.at(-1);
+                return first && last ? this.clip(first.startMs, last.endMs) : null;
+              },
+            }
+          : {}),
       });
     } catch (error) {
       // A fault of the fast path must not end recognition.

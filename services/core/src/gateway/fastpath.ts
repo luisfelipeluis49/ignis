@@ -95,6 +95,11 @@ export interface Heard {
   unrecognised?: boolean;
   /** How long ago the audio at this offset arrived; undefined when it cannot be traced. */
   ago(endMs: number): number | undefined;
+  /**
+   * The sentence's audio, while it is still held and only for voice recognition (D-056); call it
+   * at once. Absent unless the source keeps audio.
+   */
+  audio?: () => Uint8Array | null;
 }
 
 interface LiveCard {

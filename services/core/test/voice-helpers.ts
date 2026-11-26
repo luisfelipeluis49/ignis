@@ -32,16 +32,14 @@ export class ToneEmbedder implements VoiceEmbedder {
     this.heard++;
     const view = new DataView(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
     let crossings = 0;
-    let loudSamples = 0;
     let previous = 0;
     for (let i = 0; i + 1 < pcm16.byteLength; i += 2) {
       const sample = view.getInt16(i, true);
       if (Math.abs(sample) < 200) continue;
-      loudSamples++;
       if (previous && Math.sign(sample) !== Math.sign(previous)) crossings++;
       previous = sample;
     }
-    const hz = loudSamples ? (crossings / loudSamples) * 8000 : 0;
+    const hz = (crossings / (pcm16.byteLength / 2)) * 8000;
     const vector = new Float32Array(EMBEDDING_SIZE);
     vector[Math.round(hz / 200) % EMBEDDING_SIZE] = 1;
     return vector;

@@ -1,10 +1,11 @@
-// Voice consent and enrolment (D-055) through the gateway against a real Postgres, with fake
-// voices. Skipped without DATABASE_URL, except in CI.
+// Voice consent, enrolment (D-055) and matching (D-014, D-056) through the gateway against a real
+// Postgres, with fake voices. Skipped without DATABASE_URL, except in CI.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
   type ClientMessage,
   encodeFrame,
   FRAME_SOURCE,
+  type Room,
   validateSessionCreated,
   validateVoiceprint,
 } from "@ignis/contracts";
@@ -12,11 +13,22 @@ import pg from "pg";
 import { signToken } from "../src/auth.ts";
 import { storagePeople } from "../src/gateway/auth.ts";
 import { memoryRateLimiter } from "../src/gateway/ratelimit.ts";
+import { FakeIntegrations } from "../src/integrations/fake.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
-import { createCompany } from "../src/storage/operator.ts";
-import { VOICE_CONSENT_VERSION } from "../src/voice/index.ts";
-import { Client, type Gateway, KEY, refused, START, startGateway, STOP } from "./helpers.ts";
+import { createCompany, registerRoomUnit } from "../src/storage/operator.ts";
+import { createVoice, VOICE_CONSENT_VERSION } from "../src/voice/index.ts";
+import type { Job } from "../src/workers/queue.ts";
+import {
+  Client,
+  eventually,
+  type Gateway,
+  KEY,
+  refused,
+  START,
+  STOP,
+  startGateway,
+} from "./helpers.ts";
 import { tone, ToneEmbedder } from "./voice-helpers.ts";
 
 const adminUrl = process.env.DATABASE_URL;
@@ -64,7 +76,9 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
   let admin: Scope;
   const people: Record<string, Scope> = {};
   const embedder = new ToneEmbedder();
-  const jobs: unknown[] = [];
+  const jobs: Job[] = [];
+  const calendar = new FakeIntegrations();
+  const options = { embedder, key: Buffer.alloc(32, 7), threshold: 0.75 };
   const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
   const rows = async (table: string, user: Scope) =>
     (
@@ -131,23 +145,21 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     }
     const guest = await storage.forCompany(admin).addGuest(person("gil@outside.test"));
     people.gil = { company_id: admin.company_id, user_id: guest.user_id };
-    const options = {
+    const gatewayOptions = {
       people: storagePeople(storage),
+      calendar,
       slow: {
         storage,
         queue: {
-          publish: async (job: unknown) => void jobs.push(job),
+          publish: async (job: Job) => void jobs.push(job),
           subscribe: async () => {},
           close: async () => {},
         },
       },
       limiter: memoryRateLimiter(),
     };
-    gateway = await startGateway("dev", undefined, {
-      ...options,
-      voice: { embedder, key: Buffer.alloc(32, 7), threshold: 0.75 },
-    });
-    off = await startGateway("dev", undefined, options);
+    gateway = await startGateway("dev", undefined, { ...gatewayOptions, voice: options });
+    off = await startGateway("dev", undefined, gatewayOptions);
   });
 
   afterAll(async () => {
@@ -262,6 +274,158 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     await storage.purgeExpired();
     expect(await rows("voiceprints", people.ana as Scope)).toHaveLength(0);
   });
+
+  /** 2 s of a tone as the recogniser gets it. */
+  const pcm = (hz: number) => {
+    const samples = Int16Array.from({ length: 32_000 }, (_, i) =>
+      Math.round(9000 * Math.sin((2 * Math.PI * hz * i) / 16000)),
+    );
+    return new Uint8Array(samples.buffer);
+  };
+
+  async function enrolled(who: string, hz: number) {
+    const scope = people[who] as Scope;
+    await storage.forVoice(scope).consent(VOICE_CONSENT_VERSION);
+    expect(await createVoice(storage, options).enrol(scope, pcm(hz))).toBe(true);
+  }
+
+  const kept = () =>
+    jobs.flatMap((job) =>
+      job.type === "sentence" && job.sentence.recognised ? [{ ...job, who: job.scope.user_id }] : [],
+    );
+
+  /** Ana's calendar: a meeting with these people invited. */
+  async function invite(...names: string[]) {
+    const ana = people.ana as Scope;
+    const id = await storage.forCompany(ana).startIntegration("me", "google");
+    await storage.signIn.integrationEvent(id, ana.company_id, ana.user_id, "conn-ana", "connected");
+    const start = Date.now() - 60_000;
+    const addresses = ["ana", ...names].map((name) =>
+      name === "gil" ? "gil@outside.test" : `${name}@acme.test`,
+    );
+    calendar.events.set("conn-ana", [
+      {
+        event_id: "evt-1",
+        uid: `${newUuid()}@calendar.test`,
+        occurrence_start: new Date(start).toISOString(),
+        start,
+        end: start + 3_600_000,
+        title: "Sync",
+        invitees: addresses.map((email, i) => ({ email, declined: false, self: i === 0 })),
+        owner_declined: false,
+      },
+    ]);
+  }
+
+  /** One sentence in this voice: 2 s of its tone, then the quiet that ends it. */
+  async function speak(client: Client, source: 2 | 3, hz: number, from: number) {
+    tone(hz, 100).forEach((packet, i) => {
+      client.socket.send(encodeFrame(source, from + i, packet));
+    });
+    await client.settled();
+    await Bun.sleep(500);
+  }
+
+  it("keeps a recognised voice of the call for that person only", async () => {
+    await enrolled("gil", 1000);
+    await enrolled("boss", 1600); // not invited
+    await invite("gil", "ben");
+    jobs.length = 0;
+    const auth = tokenFor(people.ana as Scope);
+    const made = (await call("POST", "/sessions", "ana")).body;
+    const client = await Client.open(made.stream_url, auth);
+    client.send(START(["mic", "system"]));
+    await client.next("session.state");
+
+    // An enrolled person who was not invited, and a voice nobody enrolled.
+    await speak(client, FRAME_SOURCE.system, 1600, 1);
+    await speak(client, FRAME_SOURCE.system, 2400, 101);
+    expect(kept()).toEqual([]);
+
+    await speak(client, FRAME_SOURCE.system, 1000, 201);
+    await eventually(() => expect(kept()).toHaveLength(1));
+    const [job] = kept();
+    expect(job?.who).toBe((people.gil as Scope).user_id);
+    expect(job).toMatchObject({ session_id: made.session_id, sentence: { source: "system" } });
+    // Never a card or a word of it, and nothing in the owner's name.
+    expect(jobs.filter((j) => j.type !== "sentence")).toEqual([]);
+    expect(client.events.map((e) => e.type)).not.toContain("card.shown");
+
+    const gil = storage.forUser(people.gil as Scope);
+    if (job?.type !== "sentence") throw new Error("no sentence");
+    expect(await gil.saveSentence(job.session_id, job.sentence)).toBe("stored");
+    expect(await gil.sentences(job.session_id)).toHaveLength(1);
+    expect(await storage.forUser(people.ana as Scope).sentences(job.session_id)).toEqual([]);
+
+    // Withdrawn: a sentence still queued is not written, and the voice is not matched again.
+    expect((await call("DELETE", "/me/voiceprint", "gil")).status).toBe(204);
+    const late = { ...job.sentence, segment_id: newUuid() };
+    expect(await gil.saveSentence(job.session_id, late)).toBe("not_stored");
+    const analysed = embedder.heard;
+    await speak(client, FRAME_SOURCE.system, 1000, 301);
+    expect(kept()).toHaveLength(1);
+    // Nobody invited consents: the voice is not even analysed.
+    expect(embedder.heard).toBe(analysed);
+    client.send(STOP);
+    client.socket.close();
+  });
+
+  it("recognises voices of a room among the joined and the invited", async () => {
+    await enrolled("gil", 1000);
+    await enrolled("ana", 400);
+    await invite("gil");
+    jobs.length = 0;
+    const room = (await call("POST", "/rooms", "boss", { name: "Sala" })).body as Room;
+    const unit = await registerRoomUnit(urlFor(database), `IGN-${newUuid()}`);
+    await call("POST", "/devices/room/pair", "boss", {
+      room_id: room.room_id,
+      pairing_code: unit.pairing_code,
+    });
+    const post = async (path: string, auth: string, body: unknown) =>
+      (
+        await fetch(`${gateway.base}/v1${path}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).json() as Promise<Record<string, string>>;
+    const issued = await post("/devices/room/token", "", {
+      serial: unit.serial,
+      secret: unit.secret,
+    });
+    const token = issued.device_token as string;
+    const made = await post("/sessions", token, { mode: "meeting" });
+    const device = await Client.open(made.stream_url as string, token);
+    device.send({ ...(START([]) as object), sources: ["room"] } as ClientMessage);
+    await device.next("session.state");
+
+    // Nobody has joined: nobody's calendar says who was invited.
+    await speak(device, FRAME_SOURCE.room, 1000, 1);
+    expect(kept()).toEqual([]);
+
+    const auth = tokenFor(people.ana as Scope);
+    const joined = (await call("POST", `/rooms/${room.join_code}/join`, "ana", {})).body;
+    const phone = await Client.open(joined.stream_url, auth);
+    phone.send(START([]));
+    await phone.next("session.state");
+    const lines = () => phone.events.filter((e) => e.type === "transcript.line").length;
+
+    await speak(device, FRAME_SOURCE.room, 2400, 101); // nobody's
+    await speak(device, FRAME_SOURCE.room, 1000, 201); // the invited guest
+    await eventually(() => expect(kept()).toHaveLength(1));
+    expect(kept()[0]?.who).toBe((people.gil as Scope).user_id);
+    expect(kept()[0]).toMatchObject({ sentence: { source: "room" } });
+    expect(lines()).toBe(0);
+
+    await speak(device, FRAME_SOURCE.room, 400, 301); // Ana, who joined: as from her seat
+    await eventually(() => expect(lines()).toBe(1));
+    // Nothing goes back to the room's own socket.
+    expect(device.events.map((e) => e.type)).not.toContain("transcript.line");
+    expect(kept()).toHaveLength(1);
+    device.send(STOP);
+    phone.socket.close();
+    device.socket.close();
+  }, 20_000);
 
   it("gives the application no way to read the table", async () => {
     const direct = new pg.Client({ connectionString: urlFor(database, login) });
