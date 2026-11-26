@@ -43,6 +43,8 @@ export interface RoomVoiceContext {
   speech: AskedWordAudio | undefined;
   /** To the device's socket. */
   emit(event: Pick<ServerEvent, "type" | "payload">): void;
+  /** To the phone of whoever asked for the mode, if it is listening (13.2). */
+  toRequester(user_id: string, translation: TranslationPayload): void;
   /** One Opus packet to the device. */
   frame(packet: Uint8Array): void;
   log: Log;
@@ -62,6 +64,8 @@ export class RoomVoice {
   private said: { text: string; until: number }[] = [];
   private playingUntil = 0;
   private interpreting = false;
+  /** Who asked for the mode; null when that is not clear. */
+  private requester: string | null = null;
   /** Raised when the mode ends: translations still on their way are dropped. */
   private generation = 0;
   private translating = 0;
@@ -148,17 +152,17 @@ export class RoomVoice {
   }
 
   /**
-   * One sentence of the room, attributed or not; only finished ones are taken. `requester`
-   * reaches the phone of whoever said it, and is absent when that is not clear.
+   * One sentence of the room, attributed or not; only finished ones are taken. `speaker` is
+   * whoever said it, when that is clear and their phone is listening.
    */
-  hear(heard: Heard, requester?: (translation: TranslationPayload) => void): Taken {
+  hear(heard: Heard, speaker: string | null = null): Taken {
     const { text, final } = heard.line;
     const nothing = { command: false, unrecognised: false };
     if (!final || this.closed) return nothing;
     const found = this.command(text);
     this.followUpUntil = found.followUp ? Date.now() + FOLLOW_UP_MS : 0;
     if (found.command) {
-      if (found.command === "on") this.turnOn(found.language ?? heard.line.language);
+      if (found.command === "on") this.turnOn(found.language ?? heard.line.language, speaker);
       else this.turnOff();
       return { command: true, unrecognised: false };
     }
@@ -166,11 +170,11 @@ export class RoomVoice {
     if (found.named) {
       const unrecognised = !asksForAWord(text, this.context.pack);
       // 7.9: counted without its text when it is nobody's.
-      if (unrecognised && !requester)
+      if (unrecognised && speaker === null)
         this.context.log("ignis_unrecognised", { session_id: this.context.sessionId, count: 1 });
       return { command: false, unrecognised };
     }
-    if (this.interpreting) this.translate(heard, requester);
+    if (this.interpreting) this.translate(heard);
     return nothing;
   }
 
@@ -190,7 +194,7 @@ export class RoomVoice {
     });
   }
 
-  private turnOn(language: Language): void {
+  private turnOn(language: Language, speaker: string | null): void {
     const { profile, interpreterAllowed, sessionId, log } = this.context;
     // 6.2: a boardroom only when allowed. It says nothing about a refusal.
     if (profile === "boardroom" && !interpreterAllowed) {
@@ -199,6 +203,7 @@ export class RoomVoice {
     }
     if (!this.interpreting) log("interpreter_on", { session_id: sessionId });
     this.interpreting = true;
+    this.requester = speaker ?? this.requester;
     const line = INTERPRETER_DATA[language]?.confirmation;
     if (line) this.spoken?.line(line, language, "interpreter");
   }
@@ -208,12 +213,13 @@ export class RoomVoice {
     this.interrupt();
     if (!this.interpreting) return;
     this.interpreting = false;
+    this.requester = null;
     this.generation++;
     this.context.log("interpreter_off", { session_id: this.context.sessionId });
   }
 
   /** Into the other language of the pair, delivered in the order the sentences were said. */
-  private translate(heard: Heard, requester?: (translation: TranslationPayload) => void): void {
+  private translate(heard: Heard): void {
     const { sessionId, model, pack, speech, log, emit } = this.context;
     const { segment_id, text, language } = heard.line;
     const [first, second] = pack.languages;
@@ -238,7 +244,7 @@ export class RoomVoice {
         const spoken = speech?.has(target) === true;
         const payload = { segment_id, text: translated, language: target, spoken };
         emit({ type: "translation", payload });
-        requester?.(payload);
+        if (this.requester !== null) this.context.toRequester(this.requester, payload);
         if (spoken) this.spoken?.line(translated, target, "interpreter");
       })
       .catch((error) => void failed(error));

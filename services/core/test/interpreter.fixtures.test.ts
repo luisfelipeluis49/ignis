@@ -53,6 +53,9 @@ const OFF = {
     "Ignis, stop translating.",
     "Ignis, can you not translate?",
     "That was great. Ignis, stop.",
+    "Stop, Agnes",
+    "Ignis, don't speak for me",
+    "Ignis, don't translate for us",
   ],
   "pt-BR": [
     "Ignis, pode parar",
@@ -63,6 +66,10 @@ const OFF = {
     "Ignis, não precisa mais traduzir",
     "Ignis, para de traduzir",
     "Ignis, já chega, obrigado",
+    "Para, Ignis",
+    "Chega, Ignis",
+    "Ignis, não fala por mim",
+    "Ignis, não traduz pra gente",
   ],
 };
 

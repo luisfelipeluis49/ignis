@@ -33,6 +33,7 @@ const sentence = (text: string, final = true): Heard => ({
 function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
   const events: Pick<ServerEvent, "type" | "payload">[] = [];
   const logs: string[] = [];
+  const requested: string[] = [];
   const frames = { count: 0 };
   const model = new ScriptedModel([
     { text: PT, translate: { answer: "We are going to send the report tomorrow", delay_ms: 30 } },
@@ -56,6 +57,7 @@ function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
       events.push(event);
     },
     frame: () => frames.count++,
+    toRequester: (user_id) => requested.push(user_id),
     log: (event, fields) => logs.push(`${event} ${JSON.stringify(fields)}`),
   });
   const of = <T extends ServerEvent["type"]>(type: T) =>
@@ -63,7 +65,7 @@ function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
       .filter((e) => e.type === type)
       .map((e) => e.payload as Extract<ServerEvent, { type: T }>["payload"]);
   const say = (text: string) => room.hear(sentence(text));
-  return { room, model, logs, frames, of, say };
+  return { room, model, logs, requested, frames, of, say };
 }
 
 describe("a room's voice", () => {
@@ -102,6 +104,23 @@ describe("a room's voice", () => {
     expect(v.room.on).toBe(false);
     v.say(PT);
     expect(v.model.calls).toHaveLength(2);
+    v.room.close();
+  });
+
+  it("sends translations to whoever asked, whoever spoke", async () => {
+    const v = voice();
+    v.room.hear(sentence("Ignis, translate for us"), "ana");
+    v.room.hear(sentence(EN), "bia");
+    v.say(PT);
+    await eventually(() => expect(v.of("translation")).toHaveLength(2));
+    expect(v.requested).toEqual(["ana", "ana"]);
+    // Asked again by nobody known, it stays hers; after a stop it is forgotten.
+    v.say("Ignis, translate for us");
+    v.say("Ignis, stop");
+    v.say("Ignis, translate for us");
+    v.say(EN);
+    await eventually(() => expect(v.of("translation")).toHaveLength(3));
+    expect(v.requested).toHaveLength(2);
     v.room.close();
   });
 
@@ -170,7 +189,7 @@ describe("a room's voice", () => {
 
   it("marks an unrecognised sentence only for its owner, and counts the rest", () => {
     const v = voice();
-    const owner = () => {};
+    const owner = "ana";
     expect(v.room.hear(sentence("Ignis, me ajuda?"), owner).unrecognised).toBe(true);
     expect(v.logs).toHaveLength(0);
     expect(v.room.hear(sentence("Ignis, como se diz fila?"), owner).unrecognised).toBe(false);

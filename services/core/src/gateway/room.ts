@@ -20,7 +20,7 @@ export interface Phone {
   invitees: ReadonlySet<string>;
   /** A sentence of this person's seat, partial or final. */
   own(heard: Heard): void;
-  /** A sentence of theirs, put into the other language (7.9). */
+  /** An interpreted sentence, for whoever asked for the mode (7.9). */
   translation?(translation: TranslationPayload): void;
   /** Another person's finished sentence. */
   context(heard: Heard): void;
@@ -63,6 +63,11 @@ export class RoomMeeting {
     this.greetingOn = meeting.greetingOn ?? false;
   }
 
+  /** To that person's phone, if it is listening now. */
+  translation(user_id: string, payload: TranslationPayload): void {
+    this.phones.get(user_id)?.translation?.(payload);
+  }
+
   /** Returns what takes this phone out again. */
   listen(phone: Phone): () => void {
     const { user_id } = phone.participant;
@@ -93,10 +98,9 @@ export class RoomMeeting {
       return;
     }
     const user_id = this.attribute(heard);
-    const phone = user_id === null ? undefined : this.phones.get(user_id);
-    const requester = phone?.translation?.bind(phone);
     // Interpreter mode takes every sentence, whoever's it is (7.9).
-    const taken = this.voice?.hear(heard, requester);
+    const speaker = user_id !== null && this.phones.has(user_id) ? user_id : null;
+    const taken = this.voice?.hear(heard, speaker);
     if (user_id === null) return;
     const theirs: Heard = {
       ...heard,

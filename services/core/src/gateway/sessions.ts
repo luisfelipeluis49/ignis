@@ -485,6 +485,7 @@ export class Connection {
       model: this.context.cards.model,
       speech: this.context.speech,
       emit: (event) => this.emit(event),
+      toRequester: (user_id, payload) => room.translation(user_id, payload),
       frame: (packet) => this.sendAudio(packet),
       log,
     });

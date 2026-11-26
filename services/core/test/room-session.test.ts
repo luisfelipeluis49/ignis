@@ -506,7 +506,7 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     );
     expect(kept).toEqual([{ user_id: (people.ana as Scope).user_id, unrecognised_command: true }]);
 
-    // Anyone may ask: a direction nobody claimed turns it on and is translated.
+    // Anyone may ask: a direction nobody claimed turns it on, and no phone is the requester.
     device.client.send({ type: "interrupt" });
     await Bun.sleep(PAUSE);
     await device.doa(150);
@@ -524,14 +524,20 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     expect(translated()).toBe(before);
     expect(ana.client.events.length).toBe(panel);
 
-    // No hints while on, and whoever is known gets their own translation.
+    // Ana asks from her seat: what anybody says reaches her, and nobody else's phone.
+    const bia = await join(made.join_code, "bia");
     device.client.send({ type: "interrupt" });
     await Bun.sleep(PAUSE);
     await device.doa(40);
+    await device.say("Ignis, traduz pra gente");
+    // No hints while on.
     await device.say(SENTENCE);
+    await Bun.sleep(PAUSE);
+    await device.doa(150);
     await device.say(PORTUGUESE);
     expect((await ana.client.next("translation")).payload.text).toBe(ENGLISH);
     expect(ana.client.events.filter((e) => e.type === "card.shown")).toHaveLength(1);
+    expect(types(bia.client)).not.toContain("translation");
 
     await device.say("Ignis, pode parar");
     const stopped = translated();
