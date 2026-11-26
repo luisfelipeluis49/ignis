@@ -33,6 +33,7 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         union!("client/doa", ClientMessage::DoaMessage),
         union!("client/card.feedback", ClientMessage::CardFeedbackMessage),
         union!("client/interrupt", ClientMessage::InterruptMessage),
+        union!("client/seat.claim", ClientMessage::SeatClaimMessage),
         union!("events/session.state", ServerEvent::SessionStateEvent),
         union!("events/transcript.line", ServerEvent::TranscriptLineEvent),
         union!("events/card.shown", ServerEvent::CardShownEvent),
@@ -50,6 +51,7 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ),
         union!("events/report.ready", ServerEvent::ReportReadyEvent),
         union!("events/error", ServerEvent::ServerErrorEvent),
+        union!("events/seat.state", ServerEvent::SeatStateEvent),
         ("card", through::<Card>),
         ("learning-event", through::<LearningEvent>),
         ("report-body", through::<ReportBody>),
@@ -82,6 +84,21 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("integration-redirect", through::<IntegrationRedirect>),
         ("integrations-list", through::<IntegrationsList>),
         ("company-settings", through::<CompanySettings>),
+        ("room-create-request", through::<RoomCreateRequest>),
+        ("room", through::<Room>),
+        ("rooms-list", through::<RoomsList>),
+        ("room-update-request", through::<RoomUpdateRequest>),
+        ("device-pair-request", through::<DevicePairRequest>),
+        ("device-paired", through::<DevicePaired>),
+        ("device-token-request", through::<DeviceTokenRequest>),
+        ("device-token", through::<DeviceToken>),
+        ("device-session-request", through::<DeviceSessionRequest>),
+        ("room-join-request", through::<RoomJoinRequest>),
+        ("meeting-session-created", through::<MeetingSessionCreated>),
+        ("guest-create-request", through::<GuestCreateRequest>),
+        ("guest-created", through::<GuestCreated>),
+        ("voiceprint", through::<Voiceprint>),
+        ("voiceprint-enrol-request", through::<VoiceprintEnrolRequest>),
     ]
 }
 
@@ -147,6 +164,7 @@ fn optional(name: &str) -> &'static [&'static str] {
         "member-create-request" => &["team"],
         "member-update-request" => &["role", "status"],
         "term-create-request" => &["plain"],
+        "room-update-request" => &["name", "profile", "interpreter_allowed", "greeting_on"],
         _ => &[],
     }
 }
@@ -190,6 +208,13 @@ fn unknown_enum_values_are_rejected() {
     let mut start = example("client/session.start");
     start["mode"] = "not_a_value".into();
     assert!(serde_json::from_value::<ClientMessage>(start).is_err());
+}
+
+#[test]
+fn a_session_start_may_have_no_sources() {
+    let mut start = example("client/session.start");
+    start["sources"] = Value::Array(Vec::new());
+    assert!(serde_json::from_value::<ClientMessage>(start).is_ok());
 }
 
 #[test]

@@ -5,7 +5,7 @@
   "$defs": {
     "SessionMode": {
       "type": "string",
-      "enum": ["meeting", "practice"]
+      "enum": ["meeting", "practice", "voice_enrol"]
     },
     "Profile": {
       "type": "string",
@@ -17,7 +17,7 @@
     },
     "Role": {
       "type": "string",
-      "enum": ["admin", "member"]
+      "enum": ["admin", "member", "guest"]
     },
     "Signal": {
       "type": "string",
@@ -74,7 +74,7 @@
     },
     "AudioSource": {
       "type": "string",
-      "enum": ["mic", "system"]
+      "enum": ["mic", "system", "room"]
     },
     "SessionStatus": {
       "type": "string",

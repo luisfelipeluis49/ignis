@@ -4,7 +4,15 @@ import { generate, outputFile } from "../scripts/generate.js";
 import * as contracts from "../src/index.js";
 
 // Copied by hand from AGENTS.md section 13. Deliberately not derived from the schemas or files.
-const CLIENT_TYPES = ["session.start", "session.stop", "vad", "doa", "card.feedback", "interrupt"];
+const CLIENT_TYPES = [
+  "session.start",
+  "session.stop",
+  "vad",
+  "doa",
+  "card.feedback",
+  "interrupt",
+  "seat.claim",
+];
 const EVENT_TYPES = [
   "session.state",
   "transcript.line",
@@ -17,6 +25,7 @@ const EVENT_TYPES = [
   "learning_event.updated",
   "report.ready",
   "error",
+  "seat.state",
 ];
 
 type Json = Record<string, unknown>;
@@ -58,6 +67,21 @@ const cases: Case[] = [
   ["integration-redirect", contracts.validateIntegrationRedirect],
   ["integrations-list", contracts.validateIntegrationsList],
   ["company-settings", contracts.validateCompanySettings],
+  ["room-create-request", contracts.validateRoomCreateRequest],
+  ["room", contracts.validateRoom],
+  ["rooms-list", contracts.validateRoomsList],
+  ["room-update-request", contracts.validateRoomUpdateRequest],
+  ["device-pair-request", contracts.validateDevicePairRequest],
+  ["device-paired", contracts.validateDevicePaired],
+  ["device-token-request", contracts.validateDeviceTokenRequest],
+  ["device-token", contracts.validateDeviceToken],
+  ["device-session-request", contracts.validateDeviceSessionRequest],
+  ["room-join-request", contracts.validateRoomJoinRequest],
+  ["meeting-session-created", contracts.validateMeetingSessionCreated],
+  ["guest-create-request", contracts.validateGuestCreateRequest],
+  ["guest-created", contracts.validateGuestCreated],
+  ["voiceprint", contracts.validateVoiceprint],
+  ["voiceprint-enrol-request", contracts.validateVoiceprintEnrolRequest],
 ];
 
 // Fields a request may leave out (docs/plans/M6-formats.md).
@@ -66,6 +90,7 @@ const OPTIONAL: Record<string, string[]> = {
   "member-create-request": ["team"],
   "member-update-request": ["role", "status"],
   "term-create-request": ["plain"],
+  "room-update-request": ["name", "profile", "interpreter_allowed", "greeting_on"],
 };
 
 function validatorFor(name: string): contracts.Validator<unknown> {
@@ -186,6 +211,15 @@ describe("enums", () => {
     ["term-create-request", ["meaning_language"]],
     ["integrations-list", ["items", 0, "provider"]],
     ["integrations-list", ["items", 0, "status"]],
+    ["client/seat.claim", ["type"]],
+    ["events/seat.state", ["type"]],
+    ["room", ["profile"]],
+    ["rooms-list", ["items", 0, "profile"]],
+    ["room-update-request", ["profile"]],
+    ["device-session-request", ["mode"]],
+    ["meeting-session-created", ["profile"]],
+    ["guest-create-request", ["native_language"]],
+    ["guest-create-request", ["learning_language"]],
   ];
 
   it.each(enumCases)("%s rejects an unknown value at %j", (name, path) => {
@@ -227,6 +261,20 @@ describe("enums", () => {
     expect(settings({ listener_help_hours_cap: -1 })).toBe(false);
   });
 
+  it("takes a session.start with no sources, as a phone that only listens sends", () => {
+    const start = { ...example("client/session.start"), sources: [] };
+    expect(contracts.validateClientMessage(start)).toBe(true);
+  });
+
+  it("allows null where M7 does", () => {
+    const voiceprint = { enrolled: false, consent_at: null, delete_after: null };
+    expect(contracts.validateVoiceprint(voiceprint)).toBe(true);
+    expect(contracts.validateRoom({ ...example("room"), device_id: null })).toBe(true);
+    const unbound = { ...example("events/seat.state"), payload: { bound: false, angle_deg: null } };
+    expect(contracts.validateServerEvent(unbound)).toBe(true);
+    expect(contracts.validateRoomUpdateRequest({})).toBe(true);
+  });
+
   it("rejects an id that is not a uuid", () => {
     expect(contracts.validateMe({ ...example("me"), user_id: "usr_ana" })).toBe(false);
   });
@@ -240,7 +288,7 @@ describe("enums", () => {
 describe("canonical names and constants", () => {
   const words = (s: string) => s.split(" ");
 
-  it("has exactly the six client messages and eleven events", () => {
+  it("has exactly the seven client messages and twelve events", () => {
     expect([...contracts.CLIENT_MESSAGE_TYPES]).toEqual(CLIENT_TYPES);
     expect([...contracts.SERVER_EVENT_TYPES]).toEqual(EVENT_TYPES);
   });
@@ -263,10 +311,11 @@ describe("canonical names and constants", () => {
       "Recalled in practice",
       "Used on your own",
     ]);
-    expect(contracts.SESSION_MODES).toEqual(words("meeting practice"));
+    expect(contracts.SESSION_MODES).toEqual(words("meeting practice voice_enrol"));
     expect(contracts.PROFILES).toEqual(words("team boardroom"));
+    expect(contracts.AUDIO_SOURCES).toEqual(words("mic system room"));
     expect(contracts.LANGUAGES).toEqual(words("en pt-BR es-419"));
-    expect(contracts.ROLES).toEqual(words("admin member"));
+    expect(contracts.ROLES).toEqual(words("admin member guest"));
     expect(contracts.MISTAKE_KINDS).toEqual(words("grammar word_choice false_friend"));
     expect(contracts.MISTAKE_TOPICS).toEqual(
       words(

@@ -30,7 +30,8 @@ export async function authenticate(
   const claimed = bearer(authorization ?? undefined, signingKey);
   if (!claimed) return null;
   const account = await people(claimed);
-  if (account?.status !== "active") return null;
+  // A guest (D-054) has no member rights: refused until a route admits one by name.
+  if (account?.status !== "active" || account.role === "guest") return null;
   const { company_id, user_id } = claimed;
   return { identity: { company_id, user_id, role: account.role }, account };
 }

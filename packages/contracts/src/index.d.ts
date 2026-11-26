@@ -7,11 +7,18 @@ import type {
   CardKind,
   ClientMessage,
   CompanySettings,
+  DevicePaired,
+  DevicePairRequest,
+  DeviceSessionRequest,
+  DeviceToken,
+  DeviceTokenRequest,
   DevSayRequest,
   Digest,
   ErrorBody,
   FeedbackVerdict,
   FrameHeader,
+  GuestCreated,
+  GuestCreateRequest,
   IntegrationProvider,
   IntegrationRedirect,
   IntegrationStatus,
@@ -23,6 +30,7 @@ import type {
   MagicLinkExchangeRequest,
   MagicLinkRequest,
   Me,
+  MeetingSessionCreated,
   Member,
   MemberCreateRequest,
   MemberStatus,
@@ -38,6 +46,11 @@ import type {
   ReportBody,
   ReportsPage,
   Role,
+  Room,
+  RoomCreateRequest,
+  RoomJoinRequest,
+  RoomsList,
+  RoomUpdateRequest,
   ServerEvent,
   SessionCreated,
   SessionMode,
@@ -50,6 +63,8 @@ import type {
   TermStatus,
   TermsImportResult,
   TermsPage,
+  Voiceprint,
+  VoiceprintEnrolRequest,
   WordsPage,
 } from "./generated/types.ts";
 
@@ -155,4 +170,19 @@ export declare const validateTermsImportResult: Validator<TermsImportResult>;
 export declare const validateIntegrationRedirect: Validator<IntegrationRedirect>;
 export declare const validateIntegrationsList: Validator<IntegrationsList>;
 export declare const validateCompanySettings: Validator<CompanySettings>;
+export declare const validateRoomCreateRequest: Validator<RoomCreateRequest>;
+export declare const validateRoom: Validator<Room>;
+export declare const validateRoomsList: Validator<RoomsList>;
+export declare const validateRoomUpdateRequest: Validator<RoomUpdateRequest>;
+export declare const validateDevicePairRequest: Validator<DevicePairRequest>;
+export declare const validateDevicePaired: Validator<DevicePaired>;
+export declare const validateDeviceTokenRequest: Validator<DeviceTokenRequest>;
+export declare const validateDeviceToken: Validator<DeviceToken>;
+export declare const validateDeviceSessionRequest: Validator<DeviceSessionRequest>;
+export declare const validateRoomJoinRequest: Validator<RoomJoinRequest>;
+export declare const validateMeetingSessionCreated: Validator<MeetingSessionCreated>;
+export declare const validateGuestCreateRequest: Validator<GuestCreateRequest>;
+export declare const validateGuestCreated: Validator<GuestCreated>;
+export declare const validateVoiceprint: Validator<Voiceprint>;
+export declare const validateVoiceprintEnrolRequest: Validator<VoiceprintEnrolRequest>;
 export declare const validateFrameHeader: Validator<FrameHeader>;

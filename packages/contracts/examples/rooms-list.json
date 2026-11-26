@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "room_id": "0190c0a0-0000-7000-8000-000000000001",
+      "name": "Sala Ipê",
+      "profile": "team",
+      "interpreter_allowed": true,
+      "greeting_on": false,
+      "join_code": "IPE-4821",
+      "device_id": "0190c0a0-0000-7000-8000-000000000002"
+    }
+  ]
+}

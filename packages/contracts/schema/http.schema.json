@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "http.schema.json",
-  "title": "HTTP bodies of AGENTS.md 13.5 and docs/plans/M6-formats.md (errors use ErrorBody)",
+  "title": "HTTP bodies of AGENTS.md 13.5 docs/plans/M6-formats.md and M7-formats.md (errors use ErrorBody)",
   "$defs": {
     "SessionCreated": {
       "type": "object",
@@ -515,6 +515,229 @@
         "listener_help_hours_cap": {
           "type": ["number", "null"],
           "minimum": 0
+        }
+      }
+    },
+    "RoomCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "Room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "room_id",
+        "name",
+        "profile",
+        "interpreter_allowed",
+        "greeting_on",
+        "join_code",
+        "device_id"
+      ],
+      "properties": {
+        "room_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/$defs/Profile"
+        },
+        "interpreter_allowed": {
+          "type": "boolean"
+        },
+        "greeting_on": {
+          "type": "boolean"
+        },
+        "join_code": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        }
+      }
+    },
+    "RoomsList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Room"
+          }
+        }
+      }
+    },
+    "RoomUpdateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/$defs/Profile"
+        },
+        "interpreter_allowed": {
+          "type": "boolean"
+        },
+        "greeting_on": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DevicePairRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["room_id", "pairing_code"],
+      "properties": {
+        "room_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "pairing_code": {
+          "type": "string"
+        }
+      }
+    },
+    "DevicePaired": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_id"],
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "DeviceTokenRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serial", "secret"],
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        }
+      }
+    },
+    "DeviceToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_token", "room_id"],
+      "properties": {
+        "device_token": {
+          "type": "string"
+        },
+        "room_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "DeviceSessionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "const": "meeting"
+        }
+      }
+    },
+    "RoomJoinRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "MeetingSessionCreated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "stream_url", "meeting_id", "profile"],
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "stream_url": {
+          "type": "string"
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/$defs/Profile"
+        }
+      }
+    },
+    "GuestCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email", "display_name", "native_language", "learning_language"],
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "native_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        },
+        "learning_language": {
+          "$ref": "common.schema.json#/$defs/Language"
+        }
+      }
+    },
+    "GuestCreated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id"],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "Voiceprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enrolled", "consent_at", "delete_after"],
+      "properties": {
+        "enrolled": {
+          "type": "boolean"
+        },
+        "consent_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "delete_after": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "VoiceprintEnrolRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consent_text_version"],
+      "properties": {
+        "consent_text_version": {
+          "type": "string"
         }
       }
     }

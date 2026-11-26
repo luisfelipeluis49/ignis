@@ -1,12 +1,13 @@
 // Structured logs. No user text, ever (AGENTS.md 17.6): only the fields below are written, and
 // they carry ids, counts, lengths, timings and fixed codes. Never pass an error message, a header,
 // a raw URL or anything a client typed.
+import type { AudioSource } from "@ignis/contracts";
 
 export interface LogFields {
   service?: string;
   session_id?: string;
   segment_id?: string;
-  source?: "mic" | "system";
+  source?: AudioSource;
   user_id?: string;
   company_id?: string;
   method?: string;

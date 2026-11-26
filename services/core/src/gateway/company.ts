@@ -96,6 +96,8 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
       adminOnly(caller, async () => {
         if (!validateMemberCreateRequest(body)) return refusal(422);
         const member = body as MemberCreateRequest;
+        // Guests are not made here (D-054).
+        if (member.role === "guest") return refusal(422);
         if (!/^[^\s@]+@[^\s@]+$/.test(member.email.trim()) || !member.display_name.trim())
           return refusal(422);
         return { body: await of(caller).addMember(member), status: 201 };
@@ -104,6 +106,7 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
     updateMember: (caller: Caller, id: string, body: unknown) =>
       adminOnly(caller, async () => {
         if (!validateMemberUpdateRequest(body)) return refusal(422);
+        if ((body as MemberUpdateRequest).role === "guest") return refusal(422);
         // Another company's person does not exist here.
         if (!isUuid(id)) return refusal(404);
         const member = await of(caller).updateMember(id, body as MemberUpdateRequest);

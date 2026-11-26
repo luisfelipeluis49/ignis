@@ -19,12 +19,15 @@ pub enum AudioSource {
     Mic,
     #[serde(rename = "system")]
     System,
+    #[serde(rename = "room")]
+    Room,
 }
 impl ::std::fmt::Display for AudioSource {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Mic => f.write_str("mic"),
             Self::System => f.write_str("system"),
+            Self::Room => f.write_str("room"),
         }
     }
 }
@@ -36,6 +39,7 @@ impl ::std::str::FromStr for AudioSource {
         match value {
             "mic" => Ok(Self::Mic),
             "system" => Ok(Self::System),
+            "room" => Ok(Self::Room),
             _ => Err("invalid value".into()),
         }
     }
@@ -520,6 +524,7 @@ pub enum ClientMessage {
     DoaMessage(DoaMessage),
     CardFeedbackMessage(CardFeedbackMessage),
     InterruptMessage(InterruptMessage),
+    SeatClaimMessage(SeatClaimMessage),
 }
 impl ::std::convert::From<SessionStartMessage> for ClientMessage {
     fn from(value: SessionStartMessage) -> Self {
@@ -551,6 +556,11 @@ impl ::std::convert::From<InterruptMessage> for ClientMessage {
         Self::InterruptMessage(value)
     }
 }
+impl ::std::convert::From<SeatClaimMessage> for ClientMessage {
+    fn from(value: SeatClaimMessage) -> Self {
+        Self::SeatClaimMessage(value)
+    }
+}
 ///`CompanySettings`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -569,6 +579,90 @@ pub struct DevSayRequest {
     pub source: AudioSource,
     pub speaker_user_id: ::std::string::String,
     pub text: ::std::string::String,
+}
+///`DevicePairRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DevicePairRequest {
+    pub pairing_code: ::std::string::String,
+    pub room_id: ::std::string::String,
+}
+///`DevicePaired`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DevicePaired {
+    pub device_id: ::std::string::String,
+}
+///`DeviceSessionRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceSessionRequest {
+    pub mode: DeviceSessionRequestMode,
+}
+///`DeviceSessionRequestMode`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum DeviceSessionRequestMode {
+    #[serde(rename = "meeting")]
+    Meeting,
+}
+impl ::std::fmt::Display for DeviceSessionRequestMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Meeting => f.write_str("meeting"),
+        }
+    }
+}
+impl ::std::str::FromStr for DeviceSessionRequestMode {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "meeting" => Ok(Self::Meeting),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DeviceSessionRequestMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DeviceSessionRequestMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`DeviceToken`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceToken {
+    pub device_token: ::std::string::String,
+    pub room_id: ::std::string::String,
+}
+///`DeviceTokenRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceTokenRequest {
+    pub secret: ::std::string::String,
+    pub serial: ::std::string::String,
 }
 ///`Digest`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -770,6 +864,21 @@ impl<'de> ::serde::Deserialize<'de> for FrameHeaderSource {
         Self::try_from(<i64>::deserialize(deserializer)?)
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
+}
+///`GuestCreateRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GuestCreateRequest {
+    pub display_name: ::std::string::String,
+    pub email: ::std::string::String,
+    pub learning_language: Language,
+    pub native_language: Language,
+}
+///`GuestCreated`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GuestCreated {
+    pub user_id: ::std::string::String,
 }
 ///`IgnisSpeakingEndedEvent`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1568,6 +1677,15 @@ pub struct MeetingHint {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub join_code: ::std::option::Option<::std::string::String>,
 }
+///`MeetingSessionCreated`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MeetingSessionCreated {
+    pub meeting_id: ::std::string::String,
+    pub profile: Profile,
+    pub session_id: ::std::string::String,
+    pub stream_url: ::std::string::String,
+}
 ///`Member`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2139,12 +2257,15 @@ pub enum Role {
     Admin,
     #[serde(rename = "member")]
     Member,
+    #[serde(rename = "guest")]
+    Guest,
 }
 impl ::std::fmt::Display for Role {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Admin => f.write_str("admin"),
             Self::Member => f.write_str("member"),
+            Self::Guest => f.write_str("guest"),
         }
     }
 }
@@ -2156,6 +2277,7 @@ impl ::std::str::FromStr for Role {
         match value {
             "admin" => Ok(Self::Admin),
             "member" => Ok(Self::Member),
+            "guest" => Ok(Self::Guest),
             _ => Err("invalid value".into()),
         }
     }
@@ -2175,6 +2297,229 @@ impl ::std::convert::TryFrom<::std::string::String> for Role {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`Room`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Room {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub device_id: ::std::option::Option<::std::string::String>,
+    pub greeting_on: bool,
+    pub interpreter_allowed: bool,
+    pub join_code: ::std::string::String,
+    pub name: ::std::string::String,
+    pub profile: Profile,
+    pub room_id: ::std::string::String,
+}
+///`RoomCreateRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RoomCreateRequest {
+    pub name: ::std::string::String,
+}
+///`RoomJoinRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RoomJoinRequest {}
+///`RoomUpdateRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RoomUpdateRequest {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub greeting_on: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub interpreter_allowed: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile: ::std::option::Option<Profile>,
+}
+///`RoomsList`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RoomsList {
+    pub items: ::std::vec::Vec<Room>,
+}
+///`SeatClaimMessage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SeatClaimMessage {
+    #[serde(rename = "type")]
+    pub type_: SeatClaimMessageType,
+}
+///`SeatClaimMessageType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SeatClaimMessageType {
+    #[serde(rename = "seat.claim")]
+    SeatClaim,
+}
+impl ::std::fmt::Display for SeatClaimMessageType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::SeatClaim => f.write_str("seat.claim"),
+        }
+    }
+}
+impl ::std::str::FromStr for SeatClaimMessageType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "seat.claim" => Ok(Self::SeatClaim),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SeatClaimMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SeatClaimMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`SeatStateEvent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SeatStateEvent {
+    pub at: ::std::string::String,
+    pub event_id: ::std::string::String,
+    pub payload: SeatStatePayload,
+    pub seq: u64,
+    pub session_id: ::std::string::String,
+    #[serde(rename = "type")]
+    pub type_: SeatStateEventType,
+    pub v: SeatStateEventV,
+}
+///`SeatStateEventType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SeatStateEventType {
+    #[serde(rename = "seat.state")]
+    SeatState,
+}
+impl ::std::fmt::Display for SeatStateEventType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::SeatState => f.write_str("seat.state"),
+        }
+    }
+}
+impl ::std::str::FromStr for SeatStateEventType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "seat.state" => Ok(Self::SeatState),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SeatStateEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SeatStateEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`SeatStateEventV`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SeatStateEventV {
+    #[serde(rename = "1.0")]
+    X10,
+}
+impl ::std::fmt::Display for SeatStateEventV {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X10 => f.write_str("1.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for SeatStateEventV {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "1.0" => Ok(Self::X10),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SeatStateEventV {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SeatStateEventV {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`SeatStatePayload`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SeatStatePayload {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub angle_deg: ::std::option::Option<f64>,
+    pub bound: bool,
 }
 ///`ServerErrorEvent`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2306,6 +2651,7 @@ pub enum ServerEvent {
     LearningEventUpdatedEvent(LearningEventUpdatedEvent),
     ReportReadyEvent(ReportReadyEvent),
     ServerErrorEvent(ServerErrorEvent),
+    SeatStateEvent(SeatStateEvent),
 }
 impl ::std::convert::From<SessionStateEvent> for ServerEvent {
     fn from(value: SessionStateEvent) -> Self {
@@ -2362,6 +2708,11 @@ impl ::std::convert::From<ServerErrorEvent> for ServerEvent {
         Self::ServerErrorEvent(value)
     }
 }
+impl ::std::convert::From<SeatStateEvent> for ServerEvent {
+    fn from(value: SeatStateEvent) -> Self {
+        Self::SeatStateEvent(value)
+    }
+}
 ///`SessionCreated`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2387,12 +2738,15 @@ pub enum SessionMode {
     Meeting,
     #[serde(rename = "practice")]
     Practice,
+    #[serde(rename = "voice_enrol")]
+    VoiceEnrol,
 }
 impl ::std::fmt::Display for SessionMode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Meeting => f.write_str("meeting"),
             Self::Practice => f.write_str("practice"),
+            Self::VoiceEnrol => f.write_str("voice_enrol"),
         }
     }
 }
@@ -2404,6 +2758,7 @@ impl ::std::str::FromStr for SessionMode {
         match value {
             "meeting" => Ok(Self::Meeting),
             "practice" => Ok(Self::Practice),
+            "voice_enrol" => Ok(Self::VoiceEnrol),
             _ => Err("invalid value".into()),
         }
     }
@@ -3514,6 +3869,22 @@ impl ::std::convert::TryFrom<::std::string::String> for VadMessageType {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`Voiceprint`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Voiceprint {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub consent_at: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub delete_after: ::std::option::Option<::std::string::String>,
+    pub enrolled: bool,
+}
+///`VoiceprintEnrolRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceprintEnrolRequest {
+    pub consent_text_version: ::std::string::String,
 }
 ///`WordsPage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
