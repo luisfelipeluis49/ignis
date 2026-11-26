@@ -11,6 +11,14 @@ mock_provider "aws" {
 }
 
 override_resource {
+  target          = aws_secretsmanager_secret.tts_api_key
+  override_during = plan
+  values = {
+    arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:tts-test"
+  }
+}
+
+override_resource {
   target          = aws_secretsmanager_secret.database_url
   override_during = plan
   values = {
@@ -93,12 +101,12 @@ run "staging_recogniser" {
 
   assert {
     condition = alltrue([
-      for service in ["workers", "practice"] : !contains(
+      for service in ["workers"] : !contains(
         [for s in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].secrets : s.name],
         "DEEPGRAM_API_KEY",
       )
     ])
-    error_message = "Only the gateway receives the recogniser key."
+    error_message = "The workers must not receive the recogniser key."
   }
 
   assert {
@@ -426,4 +434,94 @@ run "migration_task" {
     condition     = !contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, "arn:aws:secretsmanager:sa-east-1:123456789012:secret:master-test")
     error_message = "The services must not be able to read the owner's secret."
   }
+}
+
+run "practice_without_choices" {
+  command = plan
+
+  variables {
+    desired_count = 1
+    judge_model   = "openai:some-model"
+    report_model  = "openai:report-model"
+  }
+
+  assert {
+    condition     = aws_ecs_service.service["practice"].desired_count == 0 && aws_ecs_service.service["gateway"].desired_count == 1
+    error_message = "Practice has no tasks until its model and a speech engine are named."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers", "practice"] : length(setintersection(
+        [for e in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment : e.name],
+        ["IGNIS_TTS_ENGINE", "IGNIS_PRACTICE_MODEL"],
+      )) == 0
+    ])
+    error_message = "No speech engine or practice model is chosen by default."
+  }
+}
+
+run "practice_with_choices" {
+  command = plan
+
+  variables {
+    desired_count   = 1
+    judge_model     = "openai:some-model"
+    report_model    = "openai:report-model"
+    practice_model  = "google:practice-model"
+    tts_engine      = "cartesia"
+    tts_voice_en    = "voice-en"
+    tts_voice_pt_br = "voice-pt"
+  }
+
+  assert {
+    condition     = aws_ecs_service.service["practice"].desired_count == 1 && one(aws_ecs_service.service["practice"].load_balancer).container_name == "practice"
+    error_message = "Practice runs behind the load balancer."
+  }
+
+  assert {
+    condition = toset([for x in jsondecode(aws_ecs_task_definition.service["practice"].container_definitions)[0].secrets : x.name]) == toset(
+      ["DATABASE_URL", "SESSION_SIGNING_KEY", "DEEPGRAM_API_KEY", "GEMINI_API_KEY", "CARTESIA_API_KEY"],
+    )
+    error_message = "Practice receives the keys of what it calls, and no other."
+  }
+
+  assert {
+    condition = alltrue([
+      for wanted in [
+        { name = "IGNIS_PRACTICE_MODEL", value = "google:practice-model" },
+        { name = "IGNIS_TTS_ENGINE", value = "cartesia" },
+        { name = "IGNIS_TTS_VOICE_EN", value = "voice-en" },
+        { name = "IGNIS_TTS_VOICE_PT_BR", value = "voice-pt" },
+      ] : contains(jsondecode(aws_ecs_task_definition.service["practice"].container_definitions)[0].environment, wanted)
+    ])
+    error_message = "Practice must be told its model, engine and voices."
+  }
+
+  assert {
+    condition     = one(one(aws_lb_listener_rule.practice.condition).path_pattern).values == toset(["/v1/practice/*"])
+    error_message = "Practice streams are routed by path."
+  }
+}
+
+run "refuses_the_fake_speech_engine" {
+  command = plan
+
+  variables {
+    tts_engine      = "fake"
+    tts_voice_en    = "a"
+    tts_voice_pt_br = "b"
+  }
+
+  expect_failures = [var.tts_engine]
+}
+
+run "refuses_an_engine_without_voices" {
+  command = plan
+
+  variables {
+    tts_engine = "cartesia"
+  }
+
+  expect_failures = [var.tts_engine]
 }

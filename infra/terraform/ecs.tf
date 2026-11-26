@@ -19,6 +19,17 @@ resource "aws_ecs_cluster" "this" {
   name = local.name
 }
 
+locals {
+  # The services the load balancer reaches; also those that hear and speak.
+  balanced = ["gateway", "practice"]
+  tts_environment = {
+    IGNIS_TTS_ENGINE                = var.tts_engine
+    IGNIS_TTS_VOICE_EN              = var.tts_engine == null ? null : var.tts_voice_en
+    IGNIS_TTS_VOICE_PT_BR           = var.tts_engine == null ? null : var.tts_voice_pt_br
+    IGNIS_ELEVENLABS_ZERO_RETENTION = var.tts_engine == "elevenlabs" ? tostring(var.elevenlabs_zero_retention) : null
+  }
+}
+
 resource "aws_ecs_task_definition" "service" {
   for_each = local.services
 
@@ -41,7 +52,7 @@ resource "aws_ecs_task_definition" "service" {
       image     = "${aws_ecr_repository.core.repository_url}:${var.image_tag}"
       essential = true
 
-      portMappings = [for p in [var.container_port] : { containerPort = p, protocol = "tcp" } if each.key == "gateway"]
+      portMappings = [for p in [var.container_port] : { containerPort = p, protocol = "tcp" } if contains(local.balanced, each.key)]
 
       # Names from AGENTS.md 14.
       environment = concat(
@@ -50,20 +61,22 @@ resource "aws_ecs_task_definition" "service" {
           { name = "AWS_REGION", value = var.region },
           { name = "REDIS_URL", value = "rediss://${aws_elasticache_replication_group.this.primary_endpoint_address}:6379" },
           { name = "IGNIS_ASR_ENGINE", value = "deepgram" },
-          { name = "IGNIS_TTS_ENGINE", value = "fake" },
         ],
         [for model in [var.judge_model] : { name = "IGNIS_JUDGE_MODEL", value = model } if model != null && each.key == "gateway"],
         [for model in [var.report_model] : { name = "IGNIS_REPORT_MODEL", value = model } if model != null && each.key == "workers"],
+        [for model in [var.practice_model] : { name = "IGNIS_PRACTICE_MODEL", value = model } if model != null && each.key == "practice"],
+        [for name, value in local.tts_environment : { name = name, value = value } if value != null && contains(local.balanced, each.key)],
       )
 
-      # Only the gateway calls the recogniser and the judge, and only the workers the report
-      # model: each gets only its own keys.
+      # The gateway and the practice service call the recogniser and speech synthesis, and each
+      # service its own model: each gets only its own keys.
       secrets = concat(
         [
           { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn },
           { name = "SESSION_SIGNING_KEY", valueFrom = aws_secretsmanager_secret.session_signing_key.arn },
         ],
-        [for arn in [aws_secretsmanager_secret.deepgram_api_key.arn] : { name = "DEEPGRAM_API_KEY", valueFrom = arn } if each.key == "gateway"],
+        [for arn in [aws_secretsmanager_secret.deepgram_api_key.arn] : { name = "DEEPGRAM_API_KEY", valueFrom = arn } if contains(local.balanced, each.key)],
+        [for name, secret in aws_secretsmanager_secret.tts_api_key : { name = name, valueFrom = secret.arn } if contains(local.balanced, each.key)],
         [for name, secret in aws_secretsmanager_secret.model_api_key : { name = name, valueFrom = secret.arn } if name == lookup(local.service_model_keys, each.key, null)],
       )
 
@@ -87,8 +100,9 @@ resource "aws_ecs_service" "service" {
   name            = each.key
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.service[each.key].arn
-  desired_count   = var.desired_count
-  launch_type     = "FARGATE"
+  # Without a practice model and a speech engine the practice service could not start.
+  desired_count = each.key == "practice" && (var.practice_model == null || var.tts_engine == null) ? 0 : var.desired_count
+  launch_type   = "FARGATE"
 
   network_configuration {
     subnets          = aws_subnet.private[*].id
@@ -96,17 +110,17 @@ resource "aws_ecs_service" "service" {
     assign_public_ip = false
   }
 
-  # Only the gateway is behind the load balancer.
+  # The gateway and the practice service are behind the load balancer (D-021).
   dynamic "load_balancer" {
-    for_each = each.key == "gateway" ? [1] : []
+    for_each = contains(local.balanced, each.key) ? [1] : []
 
     content {
-      target_group_arn = aws_lb_target_group.gateway.arn
+      target_group_arn = each.key == "gateway" ? aws_lb_target_group.gateway.arn : aws_lb_target_group.practice.arn
       container_name   = each.key
       container_port   = var.container_port
     }
   }
 
   # The target group must be attached to the load balancer before the service is created.
-  depends_on = [aws_lb_listener.http, aws_lb_listener.https]
+  depends_on = [aws_lb_listener.http, aws_lb_listener.https, aws_lb_listener_rule.practice]
 }

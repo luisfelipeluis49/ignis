@@ -65,8 +65,61 @@ variable "report_model" {
   }
 }
 
+# Practice and speech (AGENTS.md 7.11, 10.3): no model and no engine is chosen, so null means unset.
+# Until both are set the practice service has no tasks, whatever desired_count says.
+variable "practice_model" {
+  description = "The practice service's model as <vendor>:<model>, vendor anthropic, google or openai (IGNIS_PRACTICE_MODEL)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.practice_model == null || can(regex("^(anthropic|google|openai):[A-Za-z0-9][A-Za-z0-9._-]*$", var.practice_model))
+    error_message = "practice_model must be <vendor>:<model>, vendor anthropic, google or openai."
+  }
+}
+
+variable "tts_engine" {
+  description = "Speech synthesis engine of the gateway and the practice service: cartesia or elevenlabs (IGNIS_TTS_ENGINE)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.tts_engine == null || contains(["cartesia", "elevenlabs"], coalesce(var.tts_engine, "-"))
+    error_message = "tts_engine must be cartesia or elevenlabs."
+  }
+
+  validation {
+    condition     = var.tts_engine == null || (var.tts_voice_en != null && var.tts_voice_pt_br != null)
+    error_message = "A speech engine needs tts_voice_en and tts_voice_pt_br."
+  }
+
+  # ElevenLabs keeps text and audio unless told otherwise (AGENTS.md 8.4).
+  validation {
+    condition     = var.tts_engine != "elevenlabs" || var.elevenlabs_zero_retention
+    error_message = "elevenlabs needs elevenlabs_zero_retention = true (an Enterprise setting)."
+  }
+}
+
+variable "tts_voice_en" {
+  description = "The engine's voice id for English (IGNIS_TTS_VOICE_EN)."
+  type        = string
+  default     = null
+}
+
+variable "tts_voice_pt_br" {
+  description = "The engine's voice id for Brazilian Portuguese (IGNIS_TTS_VOICE_PT_BR)."
+  type        = string
+  default     = null
+}
+
+variable "elevenlabs_zero_retention" {
+  description = "Confirms that the ElevenLabs account may use zero retention (IGNIS_ELEVENLABS_ZERO_RETENTION)."
+  type        = bool
+  default     = false
+}
+
 variable "container_port" {
-  description = "Port the gateway listens on inside its container."
+  description = "Port the gateway and the practice service listen on inside their containers."
   type        = number
   default     = 8080
 }

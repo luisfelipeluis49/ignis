@@ -67,7 +67,16 @@ Before the first apply, a human must:
    - confirm the vendor is set to zero or minimal data retention (`AGENTS.md` 8.4);
    - for Gemini, use the paid tier;
    - list the vendor in the subprocessor list.
-5. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
+5. Practice (the `practice` service) has no tasks until `practice_model` and `tts_engine` are
+   both set; neither has a default, and no vendor is chosen (D-001, M5):
+   - `practice_model` as `<vendor>:<model>`; set the value of its vendor's secret;
+   - `tts_engine` (`cartesia` or `elevenlabs`) with `tts_voice_en` and `tts_voice_pt_br`; set
+     `ignis-staging/CARTESIA_API_KEY` or `ignis-staging/ELEVENLABS_API_KEY`. The gateway uses the
+     same engine to say asked words, and runs without speech while it is unset. ElevenLabs needs
+     `elevenlabs_zero_retention = true`; for Cartesia, zero retention is an account setting that a
+     human must confirm;
+   - before real data, confirm each vendor's retention terms and list it as a subprocessor.
+6. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
    run the database migration below, then set `desired_count` (and `service_commands` if needed).
 
 ### Database migration
@@ -119,5 +128,11 @@ Known limits:
   against AWS.
 - `REDIS_URL` is `rediss://` (TLS) in staging. The cache has no password; its security group
   admits only the three services.
-- Only `gateway` is behind the load balancer. How clients reach `practice` is not decided.
+- Behind the load balancer, `/v1/practice/*` (the practice sockets) goes to `practice` and the
+  rest to `gateway`; `POST /v1/me/practice` answers with a `stream_url` on that path (D-021).
+- `practice` runs the turn detector on `task_cpu` (512 by default). It was measured on 1 CPU
+  (about 80 ms a call): measure again, or raise it, before real use. Stopping a task ends its
+  sockets; a client that reconnects resumes the same scene and clock.
+- The image build downloads the two voice models from GitHub and Hugging Face (and the RDS
+  certificates from AWS): it needs that network access.
 - `db_multi_az` is off by default. Turn it on before the first pilot.

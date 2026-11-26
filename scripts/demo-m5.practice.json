@@ -1,0 +1,15 @@
+[
+  {
+    "text": "practice:opening",
+    "practice": { "answer": "Hi there. What is on your plate today?" }
+  },
+  {
+    "text": "I want to change our meeting.",
+    "practice": { "answer": "Did you bring your umbrella today?" }
+  },
+  {
+    "text": "Yes my umbrella is in the car.",
+    "practice": { "answer": "Good to know. And what about Friday?" }
+  },
+  { "text": "We should postpone it.", "practice": { "answer": "That works for me." } }
+]

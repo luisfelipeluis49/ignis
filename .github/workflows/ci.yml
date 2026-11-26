@@ -144,6 +144,8 @@ jobs:
         run: scripts/demo-m3.sh
       - name: M4 demo, a meeting to word cards and a report
         run: scripts/demo-m4.sh
+      - name: M5 demo, a word recalled in practice
+        run: scripts/demo-m5.sh
 
   # Build and test only: nothing is bundled, signed or published. These runners have no
   # microphone or system audio to speak of, so a green job is not "seen working".
