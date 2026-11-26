@@ -12,7 +12,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M3 It helps | built (not yet seen working) |
 | M4 It remembers | built (not yet seen working) |
 | M5 It practises | built (not yet seen working) |
-| M6 It knows the company | building (data, sign-in, glossary, grouping merged; listener help, screens, demo and infra left) |
+| M6 It knows the company | built (not yet seen working) |
 | M7 The room | planned |
 | M8 The company sees | planned |
 | M9 Enterprise ready | planned |
@@ -78,6 +78,14 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Never run:** any live speech or model vendor; real audio playback; macOS or Windows.
 - **A human must:** fetch the voice models (`corepack pnpm --filter @ignis/core models`); choose the speech engine by listening test (`bench/tts/`) and the practice model by blind test with learners; then do a five-minute practice by voice; test talking over Ignis (about 200 ms) and echo on real speakers and headphones.
 - **Known:** Windows has no echo cancellation, so practise with headphones there; macOS tap exclusion and Windows muting of asked words never run (Windows meetings mute the other side during an asked word plus 400 ms); speech-end features not compared with the reference implementation; practice CPU sizing unverified under load.
+
+## M6 It knows the company
+
+- **Built:** companies, members, roles and row-level security; magic-link sign-in (SES adapter, never sent); glossary with CSV upload and Slack extraction; Nango-based Google/Microsoft calendar and Slack connections; context packs; meeting grouping with each voice transcribed once; listener help; web app (`apps/web`) and desktop sign-in; Terraform (nothing applied).
+- **Demo:** `scripts/demo-m6.sh` (fakes: two members of one calendar meeting; a CSV glossary term passed as a keyterm and explained to the listener; each voice transcribed once).
+- **Never run:** Nango, calendars, Slack, SES, any live vendor; the web or desktop screens in a real browser or window.
+- **A human must:** register the domain and DNS, get SES production access, create the Nango account and integrations (with provider app reviews), list subprocessors, choose recogniser and model; then see a glossary term recognised and explained in a real meeting, and two members in one call each transcribed once.
+- **Known:** grouping needs both users on the one gateway instance (D-048) and does not join a Google and a Microsoft calendar; own-calendar grouping stops if the Microsoft owner address differs from the Ignis email; tokens last 12 hours with no sign-out (deactivation is the only revocation); web hosting for `/sign-in` is a note only.
 
 ## Open questions
 

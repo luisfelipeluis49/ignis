@@ -185,3 +185,5 @@ M6 mail and infrastructure (provisional): new dependency `@aws-sdk/client-sesv2`
 | 2026-11-26 | `@aws-sdk/client-sesv2` | 3.1166.0 | sign-in mail through SES behind `EmailPort` |
 
 M6 gate fixes: a person's own calendar counts only when they are the `self` attendee (Google) or calendar owner (Microsoft; an alias address stops own-calendar grouping); the webhook binds company and user; rate-limit keys are HMACs; only session holders end or reopen meetings; a deactivated person's practice ends. A team integration connection binds to any admin of the company (no starter stored).
+
+D-047 as built: `companies.email_domains`; `scripts/create-company.sh --domain`; `scripts/add-member.sh` for contractors; companies created earlier took their active admins' domains. D-048 as built: gateway count is at most `gateway_desired_count` (1); a rolling deploy briefly runs two, so grouping can miss during a deploy.
