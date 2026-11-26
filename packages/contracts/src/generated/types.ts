@@ -61,6 +61,11 @@ export type Signal =
 export type CardKind = "word_hint" | "asked_answer" | "listener_explain" | "misread_alert";
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "MeaningSource".
+ */
+export type MeaningSource = "glossary" | "model";
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "LearningState".
  */
 export type LearningState = "DISCOVERED" | "ASSISTED" | "REINFORCED" | "USED_INDEPENDENTLY";
@@ -237,6 +242,7 @@ export interface Card {
   meaning: string | null;
   language: Language;
   plain: string | null;
+  meaning_source: MeaningSource | null;
   example: string | null;
   said: string | null;
   candidates: CardCandidate[] | null;

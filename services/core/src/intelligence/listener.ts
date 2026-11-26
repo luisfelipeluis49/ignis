@@ -21,6 +21,8 @@ const MAX_EXPRESSION_WORDS = 8;
 
 export interface Explanation {
   source: "glossary" | "model";
+  /** Who found it (7.2): 1 the glossary automaton, 2 the model. */
+  tier: 1 | 2;
   expression: string;
   meaning: string;
   plain: string | null;
@@ -52,9 +54,10 @@ export function looksForListenerHelp(
 const explains = (term: GlossaryTerm): boolean =>
   term.kind !== "used_as_is" && term.meaning !== null;
 
-function fromTerm(term: GlossaryTerm, said: string): Explanation {
+function fromTerm(term: GlossaryTerm, said: string, tier: 1 | 2): Explanation {
   return {
     source: "glossary",
+    tier,
     expression: term.surface,
     meaning: term.meaning as string,
     plain: term.plain,
@@ -77,7 +80,7 @@ export function explanationFromGlossary(
     if (value.type !== "term" || !explains(value.term)) continue;
     const { term } = value;
     if (term.language === listener.native_language || explained.has(key(term.surface))) continue;
-    return fromTerm(term, term.surface);
+    return fromTerm(term, term.surface, 1);
   }
   return null;
 }
@@ -117,8 +120,8 @@ export function explanationFromModel(
   const term = terms.find(explains);
   const language = term?.language ?? languageOf(sentence, said);
   if (language === listener.native_language) return null;
-  if (term) return fromTerm(term, said);
-  return { source: "model", expression, meaning, plain, language, keys };
+  if (term) return fromTerm(term, said, 2);
+  return { source: "model", tier: 2, expression, meaning, plain, language, keys };
 }
 
 export interface ListenerRecord {
@@ -132,15 +135,11 @@ export interface ListenerRecord {
   dropped_reason: "late_drop" | null;
 }
 
-/**
- * The record of a listener card, shown or dropped. The card has no field for where its meaning
- * came from: `signal` is "term" for the company's glossary and "idiom" for a model's.
- */
+/** The record of a listener card, shown or dropped. */
 export function listenerIntervention(found: Explanation, record: ListenerRecord): Intervention {
   const { intervention_id, listener_id, now, dropped_reason } = record;
   const signal = found.source === "glossary" ? "term" : "idiom";
-  const tier = found.source === "glossary" ? 1 : 2;
-  const { expression, meaning, plain, language } = found;
+  const { tier, expression, meaning, plain, language } = found;
   const card: Card = {
     intervention_id,
     kind: "listener_explain",
@@ -150,6 +149,7 @@ export function listenerIntervention(found: Explanation, record: ListenerRecord)
     meaning,
     language,
     plain,
+    meaning_source: found.source,
     example: null,
     // Another person's words stay out of the card.
     said: null,

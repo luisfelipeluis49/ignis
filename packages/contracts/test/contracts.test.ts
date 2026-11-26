@@ -155,6 +155,7 @@ describe("enums", () => {
     ["events/card.shown", ["payload", "signal"]],
     ["events/card.shown", ["payload", "language"]],
     ["events/card.shown", ["payload", "tier"]],
+    ["events/card.shown", ["payload", "meaning_source"]],
     ["events/suggestion.shown", ["payload", "language"]],
     ["events/translation", ["payload", "language"]],
     ["events/ignis.speaking", ["payload", "reason"]],

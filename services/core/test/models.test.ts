@@ -286,6 +286,7 @@ describe.each(VENDORS)("$name adapter", (vendor) => {
       meaning: "voltar ao assunto",
       language: "en",
       plain: "return to it later",
+      meaning_source: "model",
       example: null,
       said: null,
       candidates: null,

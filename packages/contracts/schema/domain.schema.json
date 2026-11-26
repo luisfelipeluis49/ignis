@@ -28,6 +28,7 @@
         "meaning",
         "language",
         "plain",
+        "meaning_source",
         "example",
         "said",
         "candidates",
@@ -61,6 +62,16 @@
         },
         "plain": {
           "type": ["string", "null"]
+        },
+        "meaning_source": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/MeaningSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "example": {
           "type": ["string", "null"]

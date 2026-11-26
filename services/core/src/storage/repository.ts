@@ -201,6 +201,8 @@ function toIntervention(row: InterventionRow): Intervention {
           meaning: row.meaning,
           language,
           plain: row.plain,
+          // Not stored (11.3 has no column for it): only the card as sent says it.
+          meaning_source: null,
           example: null,
           said: null,
           candidates,

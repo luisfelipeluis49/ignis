@@ -106,6 +106,7 @@ describe("listener help on the fast path", () => {
     expect(p.cards[0]).toMatchObject({
       kind: "listener_explain",
       signal: "idiom",
+      meaning_source: "model",
       targets: [person.user_id],
       said: null,
     });
@@ -366,6 +367,7 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
     expect(a.cards()[0]).toMatchObject({
       kind: "listener_explain",
       signal: "term",
+      meaning_source: "glossary",
       expression: "Zephyr",
       meaning: "o novo sistema de cobrança",
       tier: 1,

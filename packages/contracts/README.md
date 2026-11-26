@@ -66,6 +66,8 @@ if let ServerEvent::TranscriptLineEvent(event) = serde_json::from_str(text)? {
   the pattern of `Digest.week`.
 - The crate depends only on `serde`; the generator's libraries are development dependencies.
 
+`Card.meaning_source` (D-045) is `glossary` or `model` on listener explanations, otherwise null.
+
 ## Practice (M5)
 
 `POST /v1/me/practice` takes `{}` (`PracticeStartRequest`) and replies `SessionCreated`. On that

@@ -40,6 +40,10 @@
       "type": "string",
       "enum": ["word_hint", "asked_answer", "listener_explain", "misread_alert"]
     },
+    "MeaningSource": {
+      "type": "string",
+      "enum": ["glossary", "model"]
+    },
     "LearningState": {
       "type": "string",
       "enum": ["DISCOVERED", "ASSISTED", "REINFORCED", "USED_INDEPENDENTLY"]

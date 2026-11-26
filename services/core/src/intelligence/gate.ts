@@ -145,6 +145,7 @@ function draft(
       expression,
       meaning,
       plain: null,
+      meaning_source: null,
       example: null,
       said,
       candidates: null,
