@@ -160,3 +160,5 @@ M5 timers and routing (provisional): a second practice start ends the first (no 
 M5 desktop practice: local shell commands `start_practice`, `set_say_asked_words`; event `ignis://speaking`; the ear switch is kept in a local marker file; `interrupt` is also sent on meeting sockets.
 
 M5 fixes: dev-only proxy `scripts/dev-proxy.mjs` on `PORT` (gateway moves to `IGNIS_GATEWAY_PORT`, `PORT`+3) so the app can practise locally; provisional caps of 20 practice sessions and 40 model calls per practice task; practice targets match exact words only (an inflected form such as "postponed" does not count).
+
+M6 data (additions to section 11): `companies.region`, `users.status`, `terms.source` values `admin`, `csv`, `slack`; tables `integration_connections`, `sign_in_tokens`, `listener_help_usage`; `sessions.device_id` nullable; M4 rows without a user are backfilled as deactivated placeholders; a company's `retention_days` applies to stored sentences and interventions. Operator script `scripts/create-company.sh` (D-040).
