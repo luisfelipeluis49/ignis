@@ -11,7 +11,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M2 It keeps the switch | built (no engine chosen) |
 | M3 It helps | built (not yet seen working) |
 | M4 It remembers | built (not yet seen working) |
-| M5 It practises | planned |
+| M5 It practises | building (backend merged; desktop practice screen and gate review left) |
 | M6 It knows the company | planned |
 | M7 The room | planned |
 | M8 The company sees | planned |
@@ -70,6 +70,11 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Never run:** a live report model; staging.
 - **A human must:** after a real meeting, see two cards with the right states and a report, and check a colleague sees none of it; choose the report model by bake-off with teacher grading on 50 consented transcripts.
 - **Known:** every user is treated as a pt-BR speaker learning English until the users table (M6), so another tester gets the wrong language; "Recalled in practice" arrives with M5; card feedback is only logged, not stored; if the gateway restarts mid-meeting, that meeting's report and stop-time state changes are lost (kept only in memory, for privacy).
+
+## M5 It practises (in progress, stopped 2026-11-26 at the usage limit)
+
+- **Merged:** `ignis.speaking.ended` contract; Bun voice-model spike; speech output (Cartesia, ElevenLabs, fake); practice scenes and model adapters; voice loop; time limits, "Recalled in practice", `scripts/demo-m5.sh` (passes), Terraform and image for the practice service (D-035).
+- **Left:** T4 desktop client (start practice, play audio through the Rust core, echo reference, `interrupt`, practice screen, local "in my ear" switch per D-033); record the T3b notes in DECISIONS (second start ends the first; session ends after feedback; Valkey keys; practice CPU 512 vs 1 CPU spike); rerun all earlier checks (e2e, demo-m3, demo-m4, Terraform, Docker build) on main; Advisor gate review; tag `m5-built`.
 
 ## Open questions
 
