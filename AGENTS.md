@@ -914,11 +914,11 @@ Practice sessions connect to `/v1/practice/stream?session=<session_id>` instead 
 ```json
 { "intervention_id": "int_015", "kind": "word_hint", "signal": "code_switch",
   "targets": ["usr_ana"], "expression": "postpone", "meaning": "adiar", "language": "en",
-  "plain": null, "example": "I need to postpone my meeting.",
+  "plain": null, "meaning_source": null, "example": "I need to postpone my meeting.",
   "said": "adiar", "candidates": null, "tier": 1, "expires_at": "2026-11-24T16:00:12.700Z" }
 ```
 
-`kind`: `word_hint`, `asked_answer`, `listener_explain`, `misread_alert`. `candidates` (list of `{expression, meaning}`) only when no single word is known (`trails_off`, `restarts`, `talks_around`). Screens remove a card at `expires_at` (default 8 s).
+`kind`: `word_hint`, `asked_answer`, `listener_explain`, `misread_alert`. `meaning_source` (D-045) is `glossary` or `model` on listener explanations, otherwise null. `candidates` (list of `{expression, meaning}`) only when no single word is known (`trails_off`, `restarts`, `talks_around`). Screens remove a card at `expires_at` (default 8 s).
 
 ### 13.4 Canonical names
 
