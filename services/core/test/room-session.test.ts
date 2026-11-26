@@ -26,7 +26,16 @@ import { createCompany, registerRoomUnit } from "../src/storage/operator.ts";
 import { AskedWordAudio } from "../src/tts/cache.ts";
 import { FakeTts } from "../src/tts/fake.ts";
 import type { Job } from "../src/workers/queue.ts";
-import { Client, eventually, type Gateway, KEY, refused, START, startGateway } from "./helpers.ts";
+import {
+  admitted,
+  Client,
+  eventually,
+  type Gateway,
+  KEY,
+  refused,
+  START,
+  startGateway,
+} from "./helpers.ts";
 
 /** A final sentence whose words carry these speaker numbers, with no time for its audio. */
 const sentence = (segment_id: string, speakers: number[], final = true): Heard => ({
@@ -221,6 +230,8 @@ const types = (client: Client) => client.events.map((event) => event.type);
 const PRIVATE: ServerEvent["type"][] = ["card.shown", "transcript.line", "suggestion.shown"];
 /** Longer than what counts as the live voice. */
 const PAUSE = LIVE_MS + 100;
+/** How long a join waits for the button here. */
+const WAIT = 1500;
 
 describe.skipIf(!enabled)("a room meeting through the gateway", () => {
   let storage: Storage;
@@ -233,6 +244,8 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
   const secrets: string[] = [];
 
   const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+  /** The device now on each room, by join code: its button lets phones in. */
+  const doors = new Map<string, Client>();
 
   async function call(method: string, path: string, auth: string, body?: unknown) {
     const response = await fetch(`${gateway.base}/v1${path}`, {
@@ -289,6 +302,8 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     client.send(DEVICE);
     expect((await client.next("session.state")).payload.status).toBe("active");
     const { session_id, meeting_id } = created.body;
+    const { join_code } = made as { join_code?: string };
+    if (join_code) doors.set(join_code, client);
     const doa = async (angle_deg: number) => {
       for (let i = 0; i < 5; i++) client.send({ type: "doa", angle_deg, energy: 0.6, at_ms: i });
       await client.settled();
@@ -306,7 +321,8 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
 
   async function join(code: string, name: string) {
     const auth = tokenFor(people[name] as Scope);
-    const joined = await call("POST", `/rooms/${code.toLowerCase()}/join`, auth, {});
+    const asking = call("POST", `/rooms/${code.toLowerCase()}/join`, auth, {});
+    const joined = await admitted(doors.get(code) as Client, asking);
     expect(joined.status).toBe(200);
     expect(validateMeetingSessionCreated(joined.body)).toBe(true);
     const client = await Client.open(joined.body.stream_url, auth);
@@ -352,6 +368,7 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
         },
       },
       limiter: memoryRateLimiter(),
+      joinWaitMs: WAIT,
       model,
       speech: new AskedWordAudio(new FakeTts(() => {}), { en: "fake", "pt-BR": "fake" }),
     });
@@ -387,7 +404,8 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     expect(await refused(`${stream}${phone.session_id}`, tokenFor(outsider))).toBe(404);
     expect(await refused(`${stream}${phone.session_id}`, made.token)).toBe(404);
     // A phone captures nothing, and a device only its room.
-    const other = await call("POST", path, tokenFor(people.bia as Scope), {});
+    const asking = call("POST", path, tokenFor(people.bia as Scope), {});
+    const other = await admitted(device.client, asking);
     const mic = await Client.open(other.body.stream_url, tokenFor(people.bia as Scope));
     mic.send(START(["mic"]));
     expect((await mic.next("error")).payload.code).toBe("invalid_message");
@@ -395,6 +413,75 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
     expect((await device.client.next("error")).payload.code).toBe("invalid_message");
     mic.socket.close();
   });
+
+  const waiting = (client: Client) =>
+    client.events.flatMap((e) => (e.type === "join.requested" ? [e.payload.count] : []));
+
+  it("lets a phone in only when the room's button is pressed", async () => {
+    const made = await room("Cedro");
+    const device = await startDevice(made);
+    const path = `/rooms/${made.join_code}/join`;
+    const [ana, bia, caio] = ["ana", "bia", "caio"].map((n) => tokenFor(people[n] as Scope));
+
+    const ignored = await call("POST", path, ana as string, {});
+    expect(ignored).toMatchObject({ status: 403, body: { code: "not_admitted" } });
+    await eventually(() => expect(waiting(device.client)).toEqual([1, 0]));
+
+    // One press admits everyone waiting then, and nobody who asks after it.
+    const first = call("POST", path, ana as string, {});
+    const second = call("POST", path, bia as string, {});
+    await eventually(() => expect(waiting(device.client).at(-1)).toBe(2));
+    device.client.send({ type: "join.accept" });
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    const late = await call("POST", path, caio as string, {});
+    expect(late.status).toBe(403);
+
+    // Once admitted, a dropped phone returns without a press; the others still need one.
+    const phone = await Client.open((await first).body.stream_url, ana as string);
+    phone.send(PHONE);
+    await phone.next("session.state");
+    // A phone's own "accept" is refused.
+    const asking = call("POST", path, caio as string, {});
+    await eventually(() => expect(waiting(device.client).at(-1)).toBe(1));
+    phone.send({ type: "join.accept" });
+    expect((await phone.next("error")).payload.code).toBe("invalid_message");
+    expect((await asking).status).toBe(403);
+    phone.socket.close();
+    await phone.closed;
+    const asked = waiting(device.client).length;
+    expect((await call("POST", path, ana as string, {})).status).toBe(200);
+    expect(waiting(device.client)).toHaveLength(asked);
+
+    // A new meeting of the room asks again.
+    const next = await startDevice(made);
+    expect((await call("POST", path, ana as string, {})).status).toBe(403);
+    next.client.send({ type: "session.stop", reason: "user" });
+  }, 30_000);
+
+  it("limits who waits, forgets a phone that gave up and answers when the room ends", async () => {
+    const made = await room("Angico");
+    const device = await startDevice(made);
+    const path = `/rooms/${made.join_code}/join`;
+    const ana = tokenFor(people.ana as Scope);
+    const gaveUp = new AbortController();
+    const dropped = fetch(`${gateway.base}/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${ana}` },
+      signal: gaveUp.signal,
+    }).catch(() => "aborted");
+    const held = call("POST", path, ana, {});
+    await eventually(() => expect(waiting(device.client).at(-1)).toBe(2));
+    expect(await call("POST", path, ana, {})).toMatchObject({
+      status: 429,
+      body: { code: "rate_limited" },
+    });
+    gaveUp.abort();
+    expect(await dropped).toBe("aborted");
+    await eventually(() => expect(waiting(device.client).at(-1)).toBe(1));
+    device.client.send({ type: "session.stop", reason: "user" });
+    expect(await held).toMatchObject({ status: 409, body: { code: "no_active_meeting" } });
+  }, 30_000);
 
   it("gives a seat's words and cards to its phone only", async () => {
     const made = await room("Ipê");

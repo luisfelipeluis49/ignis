@@ -32,7 +32,8 @@ export type ClientMessage =
   | DoaMessage
   | CardFeedbackMessage
   | InterruptMessage
-  | SeatClaimMessage;
+  | SeatClaimMessage
+  | JoinAcceptMessage;
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "Language".
@@ -152,7 +153,8 @@ export type ServerEvent =
   | LearningEventUpdatedEvent
   | ReportReadyEvent
   | ServerErrorEvent
-  | SeatStateEvent;
+  | SeatStateEvent
+  | JoinRequestedEvent;
 
 export interface ContractsRoot {}
 /**
@@ -234,6 +236,13 @@ export interface InterruptMessage {
  */
 export interface SeatClaimMessage {
   type: "seat.claim";
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "JoinAcceptMessage".
+ */
+export interface JoinAcceptMessage {
+  type: "join.accept";
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
@@ -975,4 +984,24 @@ export interface SeatStateEvent {
   session_id: string;
   at: string;
   payload: SeatStatePayload;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "JoinRequestedPayload".
+ */
+export interface JoinRequestedPayload {
+  count: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "JoinRequestedEvent".
+ */
+export interface JoinRequestedEvent {
+  v: "1.0";
+  event_id: string;
+  seq: number;
+  type: "join.requested";
+  session_id: string;
+  at: string;
+  payload: JoinRequestedPayload;
 }

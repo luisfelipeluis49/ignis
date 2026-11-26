@@ -54,6 +54,7 @@ export async function startGateway(
       | "calendar"
       | "packs"
       | "voice"
+      | "joinWaitMs"
     >
   > = {},
 ) {
@@ -130,6 +131,23 @@ export const START = (sources: Sources = ["mic", "system"]): ClientMessage => ({
 });
 
 export const STOP: ClientMessage = { type: "session.stop", reason: "user" };
+
+/** D-067: presses the room's button on `device` while a join request waits for it. */
+export async function admitted<T>(device: Client, asking: Promise<T>): Promise<T> {
+  let seen = device.events.length;
+  let done = false;
+  const reply = asking.finally(() => {
+    done = true;
+  });
+  while (!done) {
+    const fresh = device.events.slice(seen);
+    seen += fresh.length;
+    if (fresh.some((e) => e.type === "join.requested" && e.payload.count > 0))
+      device.send({ type: "join.accept" });
+    await Promise.race([reply.catch(() => {}), Bun.sleep(10)]);
+  }
+  return reply;
+}
 
 export class Client {
   readonly events: ServerEvent[] = [];

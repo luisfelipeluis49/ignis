@@ -21,6 +21,7 @@ import { createVoice, VOICE_CONSENT_VERSION } from "../src/voice/index.ts";
 import type { Job } from "../src/workers/queue.ts";
 import { slowPath } from "../src/workers/slowpath.ts";
 import {
+  admitted,
   Client,
   eventually,
   type Gateway,
@@ -442,7 +443,8 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     expect(kept()).toEqual([]);
 
     const auth = tokenFor(people.ana as Scope);
-    const joined = (await call("POST", `/rooms/${room.join_code}/join`, "ana", {})).body;
+    const asking = call("POST", `/rooms/${room.join_code}/join`, "ana", {});
+    const joined = (await admitted(device, asking)).body;
     const phone = await Client.open(joined.stream_url, auth);
     phone.send(START([]));
     await phone.next("session.state");

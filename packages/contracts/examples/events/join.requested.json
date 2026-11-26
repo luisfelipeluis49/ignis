@@ -1,0 +1,11 @@
+{
+  "v": "1.0",
+  "event_id": "evt_004",
+  "seq": 45,
+  "type": "join.requested",
+  "session_id": "ses_001",
+  "at": "2026-11-24T16:00:04.700Z",
+  "payload": {
+    "count": 2
+  }
+}

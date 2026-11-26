@@ -525,6 +525,7 @@ pub enum ClientMessage {
     CardFeedbackMessage(CardFeedbackMessage),
     InterruptMessage(InterruptMessage),
     SeatClaimMessage(SeatClaimMessage),
+    JoinAcceptMessage(JoinAcceptMessage),
 }
 impl ::std::convert::From<SessionStartMessage> for ClientMessage {
     fn from(value: SessionStartMessage) -> Self {
@@ -559,6 +560,11 @@ impl ::std::convert::From<InterruptMessage> for ClientMessage {
 impl ::std::convert::From<SeatClaimMessage> for ClientMessage {
     fn from(value: SeatClaimMessage) -> Self {
         Self::SeatClaimMessage(value)
+    }
+}
+impl ::std::convert::From<JoinAcceptMessage> for ClientMessage {
+    fn from(value: JoinAcceptMessage) -> Self {
+        Self::JoinAcceptMessage(value)
     }
 }
 ///`CompanySettings`
@@ -1319,6 +1325,185 @@ impl ::std::convert::TryFrom<::std::string::String> for InterruptMessageType {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`JoinAcceptMessage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JoinAcceptMessage {
+    #[serde(rename = "type")]
+    pub type_: JoinAcceptMessageType,
+}
+///`JoinAcceptMessageType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum JoinAcceptMessageType {
+    #[serde(rename = "join.accept")]
+    JoinAccept,
+}
+impl ::std::fmt::Display for JoinAcceptMessageType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::JoinAccept => f.write_str("join.accept"),
+        }
+    }
+}
+impl ::std::str::FromStr for JoinAcceptMessageType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "join.accept" => Ok(Self::JoinAccept),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for JoinAcceptMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JoinAcceptMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`JoinRequestedEvent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JoinRequestedEvent {
+    pub at: ::std::string::String,
+    pub event_id: ::std::string::String,
+    pub payload: JoinRequestedPayload,
+    pub seq: u64,
+    pub session_id: ::std::string::String,
+    #[serde(rename = "type")]
+    pub type_: JoinRequestedEventType,
+    pub v: JoinRequestedEventV,
+}
+///`JoinRequestedEventType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum JoinRequestedEventType {
+    #[serde(rename = "join.requested")]
+    JoinRequested,
+}
+impl ::std::fmt::Display for JoinRequestedEventType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::JoinRequested => f.write_str("join.requested"),
+        }
+    }
+}
+impl ::std::str::FromStr for JoinRequestedEventType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "join.requested" => Ok(Self::JoinRequested),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for JoinRequestedEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JoinRequestedEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`JoinRequestedEventV`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum JoinRequestedEventV {
+    #[serde(rename = "1.0")]
+    X10,
+}
+impl ::std::fmt::Display for JoinRequestedEventV {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X10 => f.write_str("1.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for JoinRequestedEventV {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "1.0" => Ok(Self::X10),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for JoinRequestedEventV {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JoinRequestedEventV {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`JoinRequestedPayload`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JoinRequestedPayload {
+    pub count: u64,
 }
 ///`Language`
 #[derive(
@@ -2652,6 +2837,7 @@ pub enum ServerEvent {
     ReportReadyEvent(ReportReadyEvent),
     ServerErrorEvent(ServerErrorEvent),
     SeatStateEvent(SeatStateEvent),
+    JoinRequestedEvent(JoinRequestedEvent),
 }
 impl ::std::convert::From<SessionStateEvent> for ServerEvent {
     fn from(value: SessionStateEvent) -> Self {
@@ -2711,6 +2897,11 @@ impl ::std::convert::From<ServerErrorEvent> for ServerEvent {
 impl ::std::convert::From<SeatStateEvent> for ServerEvent {
     fn from(value: SeatStateEvent) -> Self {
         Self::SeatStateEvent(value)
+    }
+}
+impl ::std::convert::From<JoinRequestedEvent> for ServerEvent {
+    fn from(value: JoinRequestedEvent) -> Self {
+        Self::JoinRequestedEvent(value)
     }
 }
 ///`SessionCreated`

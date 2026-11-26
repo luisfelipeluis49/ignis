@@ -42,7 +42,8 @@ const JOINED = {
 let host: HTMLDivElement;
 let root: Root;
 let asked: { route: string; body: unknown }[];
-let replies: Record<string, [number, unknown]>;
+type Reply = [number, unknown];
+let replies: Record<string, Reply | Promise<Reply>>;
 let sockets: {
   url: string;
   token: string;
@@ -55,7 +56,7 @@ let seq: number;
 const fakeFetch = (async (input: string, init: RequestInit) => {
   const route = `${init.method} ${input.slice(`${API}/v1`.length)}`;
   asked.push({ route, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
-  const [status, reply] = replies[route] ?? [404, { code: "not_found" }];
+  const [status, reply] = await (replies[route] ?? [404, { code: "not_found" }]);
   return new Response(status === 204 ? null : JSON.stringify(reply), { status });
 }) as typeof fetch;
 
@@ -204,6 +205,23 @@ describe("a phone in a room", () => {
     ]);
     await state("active");
     expect(text()).toContain(en.inRoom);
+  });
+
+  it("asks for the room button while waiting, and can try again after the time is up", async () => {
+    let answer: (reply: Reply) => void = () => {};
+    replies["POST /rooms/ABCD1234/join"] = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await signedIn(MEMBER, { code: "ABCD1234" });
+    await click('[data-form="join"] button[type="submit"]');
+    expect(get('[role="status"]').textContent).toBe(en.askForButton);
+    await act(async () => answer([403, { code: "not_admitted", message: "no" }]));
+    expect(text()).toContain(en.error_not_admitted);
+    expect(text()).not.toContain(en.askForButton);
+    expect(sockets).toHaveLength(0);
+    replies["POST /rooms/ABCD1234/join"] = [200, JOINED];
+    await click(".error button");
+    expect(sockets).toHaveLength(1);
   });
 
   it("claims a seat and shows what the server says of it", async () => {

@@ -550,6 +550,47 @@
         }
       }
     },
+    "JoinRequestedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count"],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "JoinRequestedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "event_id", "seq", "type", "session_id", "at", "payload"],
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "const": "join.requested"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "$ref": "#/$defs/JoinRequestedPayload"
+        }
+      }
+    },
     "ServerEvent": {
       "oneOf": [
         {
@@ -587,6 +628,9 @@
         },
         {
           "$ref": "#/$defs/SeatStateEvent"
+        },
+        {
+          "$ref": "#/$defs/JoinRequestedEvent"
         }
       ]
     }

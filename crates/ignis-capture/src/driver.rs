@@ -75,6 +75,7 @@ pub(crate) struct Driver {
     pub(crate) commands: UnboundedReceiver<StopReason>,
     pub(crate) feedback: UnboundedReceiver<CardFeedbackMessage>,
     pub(crate) doa: Receiver<DoaMessage>,
+    pub(crate) accepts: Receiver<()>,
     pub(crate) capture: Arc<Capture>,
 }
 
@@ -198,6 +199,13 @@ impl Driver {
                         streaming.send_doa(doa).await
                     }
                 }
+                Some(()) = self.accepts.recv() => {
+                    if self.capture.is_stopped() {
+                        Ok(())
+                    } else {
+                        streaming.send_join_accept().await
+                    }
+                }
                 Some(output) = self.outputs.recv() => {
                     // Checked again: nothing is sent once a stop has begun.
                     if self.capture.is_stopped() {
@@ -275,6 +283,7 @@ impl Driver {
             commands,
             feedback,
             doa,
+            accepts,
             ..
         } = self;
         let attempts = async {
@@ -310,6 +319,7 @@ impl Driver {
                 // Not kept for the next socket.
                 Some(_) = feedback.recv() => {}
                 Some(_) = doa.recv() => {}
+                Some(()) = accepts.recv() => {}
                 Some(output) = outputs.recv() => match output {
                     Output::Packet { .. } | Output::Talking => {}
                     Output::Vad { kind, speaking, at_ms } => {

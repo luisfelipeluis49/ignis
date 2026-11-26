@@ -147,6 +147,16 @@
         }
       }
     },
+    "JoinAcceptMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "const": "join.accept"
+        }
+      }
+    },
     "ClientMessage": {
       "oneOf": [
         {
@@ -169,6 +179,9 @@
         },
         {
           "$ref": "#/$defs/SeatClaimMessage"
+        },
+        {
+          "$ref": "#/$defs/JoinAcceptMessage"
         }
       ]
     }

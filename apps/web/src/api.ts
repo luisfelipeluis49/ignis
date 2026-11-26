@@ -49,6 +49,8 @@ interface Sent {
   csv?: Blob;
   /** A sign-in request: no token, and a 401 says nothing about the session. */
   anonymous?: boolean;
+  /** Gives up on the request. */
+  signal?: AbortSignal;
 }
 
 export interface ApiOptions {
@@ -80,6 +82,7 @@ export function createApi(options: ApiOptions) {
         ...(body === undefined ? {} : { body }),
         credentials: "omit",
         redirect: "error",
+        ...(sent.signal ? { signal: sent.signal } : {}),
       });
     } catch {
       throw new ApiError("server_unreachable");
@@ -124,8 +127,9 @@ export function createApi(options: ApiOptions) {
       call<IntegrationRedirect>("POST", `${integrations(owner)}/${provider}/connect`),
     disconnect: (owner: Owner, provider: IntegrationProvider) =>
       call<void>("DELETE", `${integrations(owner)}/${provider}`),
-    joinRoom: (code: string) =>
-      call<MeetingSessionCreated>("POST", `/rooms/${one(code)}/join`, { json: {} }),
+    /** Held until the room's button lets this phone in, or 30 s (D-067). */
+    joinRoom: (code: string, signal: AbortSignal) =>
+      call<MeetingSessionCreated>("POST", `/rooms/${one(code)}/join`, { json: {}, signal }),
     rooms: () => call<RoomsList>("GET", "/rooms"),
     addRoom: (room: RoomCreateRequest) => call<Room>("POST", "/rooms", { json: room }),
     updateRoom: (id: string, change: RoomUpdateRequest) =>
