@@ -13,7 +13,15 @@ export interface Scope {
 
 export class StorageError extends Error {
   override name = "StorageError";
-  readonly code: "invalid_id" | "invalid_retention" | "not_own" | "unsafe_role";
+  readonly code:
+    | "invalid_id"
+    | "invalid_retention"
+    | "not_own"
+    | "unsafe_role"
+    | "forbidden"
+    | "email_taken"
+    | "term_exists"
+    | "last_admin";
   constructor(code: StorageError["code"], message: string) {
     super(message);
     this.code = code;
@@ -32,7 +40,7 @@ export type Tx = Pick<pg.PoolClient, "query">;
 
 export interface Db {
   scoped<T>(scope: Scope, work: (tx: Tx) => Promise<T>): Promise<T>;
-  /** No company and no user: every personal table refuses. For the retention function. */
+  /** No company and no user: every table refuses. For the SECURITY DEFINER functions. */
   unscoped<T>(work: (tx: Tx) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }

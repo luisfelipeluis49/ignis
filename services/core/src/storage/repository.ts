@@ -221,6 +221,14 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       throw new StorageError("not_own", `${what} belongs to someone else`);
   };
 
+  /** The company's setting, else the service's (8.4: a company may set 0 to 90). */
+  async function keptDays(tx: Tx): Promise<number> {
+    const found = await tx.query<{ days: number | null }>(
+      "SELECT (settings->>'retention_days')::int AS days FROM companies",
+    );
+    return found.rows[0]?.days ?? retentionDays;
+  }
+
   async function loadCard(tx: Tx, language: Language, key: string): Promise<WordCard | null> {
     const found = await tx.query<CardRow>(
       `${CARDS} WHERE e.language = $1 AND e.expression_key = $2 FOR UPDATE OF e`,
@@ -237,9 +245,10 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       const id = uuid(sentence.segment_id, "segment_id");
       const session = uuid(session_id, "session_id");
       const meeting = sentence.meeting_id ? uuid(sentence.meeting_id, "meeting_id") : null;
-      if (retentionDays === 0) return "not_stored";
-      await run((tx) =>
-        tx.query(
+      return run(async (tx) => {
+        const days = await keptDays(tx);
+        if (days === 0) return "not_stored";
+        await tx.query(
           `INSERT INTO utterances (company_id, id, session_id, meeting_id, user_id, speaker_label,
              text, language, started_at, ended_at, asr_confidence, expires_at, mode)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -256,12 +265,12 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
             new Date(sentence.started_at),
             new Date(sentence.ended_at),
             sentence.asr_confidence,
-            new Date(sentence.ended_at + retentionDays * DAY_MS),
+            new Date(sentence.ended_at + days * DAY_MS),
             sentence.mode ?? "meeting",
           ],
-        ),
-      );
-      return "stored";
+        );
+        return "stored";
+      });
     },
 
     async sentences(session_id) {
@@ -308,20 +317,21 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         i.shown,
         i.dropped_reason,
         i.created_at,
-        new Date(Date.parse(i.created_at) + retentionDays * DAY_MS),
       ];
-      if (retentionDays === 0) return "not_stored";
-      await run((tx) =>
-        tx.query(
+      return run(async (tx) => {
+        const days = await keptDays(tx);
+        if (days === 0) return "not_stored";
+        values.push(new Date(Date.parse(i.created_at) + days * DAY_MS).toISOString());
+        await tx.query(
           `INSERT INTO interventions (company_id, id, session_id, segment_id, kind, signal,
              target_user_id, expression, meaning, plain, language, candidates, tier, latency_ms,
              shown, dropped_reason, created_at, expires_at)
            VALUES (${values.map((_, n) => `$${n + 1}`).join(", ")})
            ON CONFLICT DO NOTHING`,
           values,
-        ),
-      );
-      return "stored";
+        );
+        return "stored";
+      });
     },
 
     async interventions(session_id) {

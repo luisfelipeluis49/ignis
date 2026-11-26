@@ -1,0 +1,454 @@
+// The company's tables against a real Postgres: isolation, admin rules, sign-in and the upgrade
+// from M4. Same setup as storage.test.ts. Skipped without DATABASE_URL, except in CI.
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import pg from "pg";
+import { devId } from "../src/dev/ids.ts";
+import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
+import { migrate } from "../src/storage/migrate.ts";
+import { createCompany, seedDev } from "../src/storage/operator.ts";
+
+const adminUrl = process.env.DATABASE_URL;
+const enabled = Boolean(adminUrl) || process.env.CI === "true";
+const suffix = newUuid().replaceAll("-", "").slice(-12);
+const database = `ignis_test_co_${suffix}`;
+const login = `ignis_test_co_app_${suffix}`;
+const PASSWORD = "ignis_test_only";
+
+function urlFor(db: string, user?: string): string {
+  const url = new URL(adminUrl as string);
+  url.pathname = `/${db}`;
+  if (user) {
+    url.username = user;
+    url.password = PASSWORD;
+  }
+  return url.toString();
+}
+
+async function query(url: string, sql: string, values: unknown[] = []) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await client.query(sql, values);
+  } finally {
+    await client.end();
+  }
+}
+
+const company = (name: string, plan: "team" | "enterprise" = "enterprise") =>
+  createCompany(urlFor(database), {
+    name,
+    plan,
+    region: "sa-east-1",
+    admin: {
+      email: `Boss@${name}.test`,
+      display_name: "Boss",
+      native_language: "pt-BR",
+      learning_language: "en",
+    },
+  });
+
+const person = (name: string, role: "admin" | "member" = "member") => ({
+  email: `${name}@acme.test`,
+  display_name: name,
+  role,
+  native_language: "pt-BR" as const,
+  learning_language: "en" as const,
+});
+
+const term = {
+  surface: "Atlas",
+  language: "en" as const,
+  kind: "product" as const,
+  meaning: "o painel",
+  meaning_language: "pt-BR" as const,
+  source: "admin" as const,
+};
+
+describe.skipIf(!enabled)("company data against Postgres", () => {
+  let storage: Storage;
+  let boss: Scope;
+  let ana: Scope;
+  let other: Scope;
+  const repo = (scope: Scope) => storage.forCompany(scope);
+
+  /** One statement as the application's login in the scope. */
+  async function asApp(scope: Scope, sql: string, values: unknown[] = []) {
+    const client = new pg.Client({ connectionString: urlFor(database, login) });
+    await client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT set_config('app.company_id', $1, true), set_config('app.user_id', $2, true)",
+        [scope.company_id, scope.user_id],
+      );
+      const result = await client.query(sql, values);
+      await client.query("COMMIT");
+      return result;
+    } finally {
+      await client.end();
+    }
+  }
+
+  beforeAll(async () => {
+    await query(adminUrl as string, `CREATE DATABASE ${database}`);
+    await migrate(urlFor(database));
+    await query(
+      adminUrl as string,
+      `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
+    );
+    storage = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 30, max: 6 });
+    boss = await company("acme");
+    other = await company("globex", "team");
+    const added = await repo(boss).addMember(person("Ana"));
+    ana = { company_id: boss.company_id, user_id: added.user_id };
+  });
+
+  afterAll(async () => {
+    await storage?.close();
+    if (!adminUrl) return;
+    await query(adminUrl, `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+    await query(adminUrl, `DROP ROLE IF EXISTS ${login}`);
+  });
+
+  it("lists members for admins, a page at a time", async () => {
+    const first = await repo(boss).members({ limit: 1 });
+    expect(first.items).toMatchObject([{ email: "boss@acme.test", role: "admin" }]);
+    const second = await repo(boss).members({ limit: 1, cursor: first.next_cursor });
+    expect(second).toMatchObject({ items: [{ email: "ana@acme.test" }], next_cursor: null });
+  });
+
+  it("tells a member their colleagues' names and languages, never across companies", async () => {
+    expect(await repo(ana).colleagues([boss.user_id, other.user_id])).toEqual([
+      {
+        user_id: boss.user_id,
+        display_name: "Boss",
+        native_language: "pt-BR",
+        learning_language: "en",
+      },
+    ]);
+  });
+
+  it("keeps an email to one company", async () => {
+    for (const scope of [boss, other])
+      await expect(repo(scope).addMember(person("ANA"))).rejects.toMatchObject({
+        code: "email_taken",
+      });
+  });
+
+  it("lets a member change their profile and nothing an admin decides", async () => {
+    expect(await repo(ana).updateAccount({ display_name: "Aninha" })).toMatchObject({
+      display_name: "Aninha",
+      role: "member",
+      status: "active",
+    });
+    const forbidden = { code: "forbidden" };
+    await expect(repo(ana).members()).rejects.toMatchObject(forbidden);
+    await expect(repo(ana).addMember(person("eve", "admin"))).rejects.toMatchObject(forbidden);
+    await expect(repo(ana).updateMember(ana.user_id, { role: "admin" })).rejects.toMatchObject(
+      forbidden,
+    );
+    await expect(repo(ana).saveSettings(await repo(ana).settings())).rejects.toMatchObject(
+      forbidden,
+    );
+    await expect(repo(ana).addTerm(term)).rejects.toMatchObject(forbidden);
+    await expect(repo(ana).setTermStatus(newUuid(), "approved")).rejects.toMatchObject(forbidden);
+    await expect(repo(ana).companyIntegrations()).rejects.toMatchObject(forbidden);
+    await expect(repo(ana).startIntegration("company", "slack")).rejects.toMatchObject(forbidden);
+    await expect(repo(ana).removeIntegration("company", "slack")).rejects.toMatchObject(forbidden);
+  });
+
+  it("enforces the admin rules in the database too", async () => {
+    const denied = { code: "42501" };
+    for (const sql of [
+      "UPDATE users SET role = 'admin' WHERE id = current_setting('app.user_id')::uuid",
+      "UPDATE users SET team = 'x' WHERE id = current_setting('app.user_id')::uuid",
+      "UPDATE users SET email = 'x@y.test'",
+      "DELETE FROM users",
+      `INSERT INTO terms (company_id, id, surface, normalized, language, kind, source, status)
+       VALUES (current_setting('app.company_id')::uuid, gen_random_uuid(), 's', 's', 'en',
+         'jargon', 'admin', 'approved')`,
+      `INSERT INTO integration_connections (company_id, id, provider, status)
+       VALUES (current_setting('app.company_id')::uuid, gen_random_uuid(), 'slack', 'connected')`,
+      "SELECT * FROM sign_in_tokens",
+      "UPDATE companies SET plan = 'enterprise'",
+    ])
+      await expect(asApp(ana, sql)).rejects.toMatchObject(denied);
+    expect((await asApp(ana, "UPDATE companies SET settings = '{}'")).rowCount).toBe(0);
+    expect((await asApp(ana, "SELECT id FROM users")).rows).toEqual([{ id: ana.user_id }]);
+  });
+
+  it("never lets one company read or write another's rows", async () => {
+    await repo(boss).addTerm(term);
+    await repo(boss).startIntegration("company", "slack");
+    await repo(ana).startIntegration("me", "google");
+    const meeting = await repo(ana).meetingFor({
+      calendar_event_id: "uid|1",
+      profile: "team",
+      language_pair: "en|pt-BR",
+    });
+    await repo(ana).startSession({ session_id: newUuid(), meeting_id: meeting, mode: "meeting" });
+    await repo(ana).addListenerTime({ meeting_id: meeting, seconds: 60, sharedBy: 2 });
+
+    expect((await repo(other).members()).items).toHaveLength(1);
+    expect((await repo(other).terms()).items).toEqual([]);
+    expect(await repo(other).companyIntegrations()).toEqual([]);
+    expect(await repo(other).updateMember(ana.user_id, { status: "deactivated" })).toBeNull();
+    // A scope that mixes the two is nobody.
+    const mixed = { company_id: other.company_id, user_id: boss.user_id };
+    expect(await repo(mixed).account()).toBeNull();
+    await expect(repo(mixed).members()).rejects.toMatchObject({ code: "forbidden" });
+
+    for (const table of [
+      "users",
+      "meetings",
+      "sessions",
+      "terms",
+      "term_senses",
+      "integration_connections",
+      "listener_help_usage",
+    ]) {
+      const seen = await asApp(other, `SELECT company_id FROM ${table}`);
+      for (const row of seen.rows) expect(row.company_id).toBe(other.company_id);
+    }
+    expect((await asApp(other, "SELECT id FROM companies")).rows).toEqual([
+      { id: other.company_id },
+    ]);
+    for (const sql of [
+      "UPDATE users SET display_name = 'x' WHERE company_id = $1",
+      "UPDATE terms SET status = 'rejected' WHERE company_id = $1",
+      "UPDATE meetings SET ended_at = now() WHERE company_id = $1",
+      "UPDATE companies SET settings = '{}' WHERE id = $1",
+      "DELETE FROM integration_connections WHERE company_id = $1",
+    ])
+      expect((await asApp(other, sql, [boss.company_id])).rowCount).toBe(0);
+    await expect(
+      asApp(
+        other,
+        `INSERT INTO meetings (company_id, id, profile, language_pair)
+         VALUES ($1, gen_random_uuid(), 'team', 'x')`,
+        [boss.company_id],
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    // Nor can a row point at a person of another company.
+    await expect(
+      storage.forUser({ company_id: other.company_id, user_id: ana.user_id }).saveScene({
+        session_id: newUuid(),
+        language: "en",
+        person_name: "a",
+        person_role: "b",
+        topic_id: "c",
+        targets: [],
+      }),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
+
+  it("gives admins nobody's personal rows, and members approved terms only", async () => {
+    expect(await repo(boss).myIntegrations()).toEqual([]);
+    expect(await repo(ana).myIntegrations()).toMatchObject([
+      { provider: "google", status: "pending" },
+    ]);
+    for (const table of ["sessions", "listener_help_usage"])
+      expect((await asApp(boss, `SELECT * FROM ${table}`)).rows).toEqual([]);
+    expect((await asApp(boss, "SELECT owner_user_id FROM integration_connections")).rows).toEqual([
+      { owner_user_id: null },
+    ]);
+    expect(await repo(ana).listenerSeconds()).toBe(30);
+    expect(await repo(boss).listenerSeconds()).toBe(0);
+
+    const proposed = await repo(boss).addTerm({ ...term, surface: "QBR", source: "slack" });
+    expect(proposed.status).toBe("proposed");
+    await expect(repo(boss).addTerm({ ...term, surface: "atlas!" })).rejects.toMatchObject({
+      code: "term_exists",
+    });
+    expect((await repo(ana).approvedTerms()).map((t) => t.surface)).toEqual(["Atlas"]);
+    expect((await asApp(ana, "SELECT * FROM term_senses")).rows).toHaveLength(1);
+    expect((await repo(boss).terms({ status: "proposed" })).items).toEqual([proposed]);
+    await repo(boss).setTermStatus(proposed.term_id, "approved");
+    expect(await repo(ana).approvedTerms()).toHaveLength(2);
+    await repo(boss).setTermStatus(proposed.term_id, "rejected");
+    expect(await repo(ana).approvedTerms()).toHaveLength(1);
+  });
+
+  it("connects team calendars for Enterprise only, and applies the webhook", async () => {
+    await expect(repo(other).startIntegration("company", "google")).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    const id = await repo(boss).startIntegration("company", "google");
+    expect(await repo(boss).startIntegration("company", "google")).toBe(id);
+    expect(await repo(ana).teamCalendars()).toEqual([]);
+    expect(await storage.signIn.integrationEvent(id, "ext-1", "connected")).toBe(true);
+    expect(await storage.signIn.integrationEvent(newUuid(), null, "error")).toBe(false);
+    expect(await repo(ana).teamCalendars()).toEqual([
+      { integration_id: id, provider: "google", external_id: "ext-1" },
+    ]);
+    expect(await repo(other).teamCalendars()).toEqual([]);
+    expect(await repo(boss).removeIntegration("company", "google")).toBe(true);
+    expect(await repo(ana).removeIntegration("me", "google")).toBe(true);
+    expect(await repo(ana).removeIntegration("me", "google")).toBe(false);
+  });
+
+  it("makes one meeting of one calendar key per company", async () => {
+    const key = { calendar_event_id: "k", profile: "team" as const, language_pair: "en|pt-BR" };
+    const [a, b] = await Promise.all([repo(ana).meetingFor(key), repo(boss).meetingFor(key)]);
+    expect(a).toBe(b);
+    expect(await repo(other).meetingFor(key)).not.toBe(a);
+    const none = { ...key, calendar_event_id: null };
+    expect(await repo(ana).meetingFor(none)).not.toBe(await repo(ana).meetingFor(none));
+  });
+
+  it("keeps settings, and a company's retention for its people's sentences", async () => {
+    expect(await repo(ana).settings()).toEqual({
+      reports_enabled: true,
+      notice_required: false,
+      retention_days: 30,
+      listener_help_enabled: false,
+      listener_help_hours_cap: null,
+    });
+    const settings = { ...(await repo(boss).settings()), retention_days: 0 };
+    await repo(boss).saveSettings(settings);
+    expect(await repo(ana).settings()).toEqual(settings);
+    await expect(repo(boss).saveSettings({ ...settings, retention_days: 91 })).rejects.toThrow();
+    const sentence = {
+      segment_id: newUuid(),
+      source: "mic" as const,
+      user_id: ana.user_id,
+      text: "x",
+      language: "en" as const,
+      started_at: Date.now(),
+      ended_at: Date.now(),
+      asr_confidence: null,
+    };
+    expect(await storage.forUser(ana).saveSentence(newUuid(), sentence)).toBe("not_stored");
+    await repo(boss).saveSettings({ ...settings, retention_days: 7 });
+    expect(await storage.forUser(ana).saveSentence(newUuid(), sentence)).toBe("stored");
+    const kept = await query(
+      urlFor(database),
+      "SELECT expires_at - ended_at = interval '7 days' AS week FROM utterances WHERE id = $1",
+      [sentence.segment_id],
+    );
+    expect(kept.rows).toEqual([{ week: true }]);
+  });
+
+  it("never loses the last admin, even to two at once", async () => {
+    const last = { code: "last_admin" };
+    await expect(repo(boss).updateMember(boss.user_id, { role: "member" })).rejects.toMatchObject(
+      last,
+    );
+    await expect(
+      repo(boss).updateMember(boss.user_id, { status: "deactivated" }),
+    ).rejects.toMatchObject(last);
+    await expect(
+      query(urlFor(database), "DELETE FROM users WHERE id = $1", [boss.user_id]),
+    ).rejects.toMatchObject({ constraint: "last_admin" });
+
+    await repo(boss).updateMember(ana.user_id, { role: "admin" });
+    const results = await Promise.allSettled([
+      repo(boss).updateMember(ana.user_id, { role: "member" }),
+      repo(ana).updateMember(boss.user_id, { role: "member" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const admins = await query(
+      urlFor(database),
+      "SELECT id FROM users WHERE company_id = $1 AND role = 'admin' AND status = 'active'",
+      [boss.company_id],
+    );
+    expect(admins.rows).toHaveLength(1);
+  });
+
+  it("signs in once with a link, by a hashed token, for active people only", async () => {
+    expect(await storage.signIn.issueSignIn("nobody@acme.test")).toBeNull();
+    const link = await storage.signIn.issueSignIn(" BOSS@globex.test ");
+    expect(link).toMatchObject({ user_id: other.user_id, company_id: other.company_id });
+    const token = link?.token as string;
+    const stored = await query(
+      urlFor(database),
+      "SELECT token_hash = sha256($1::bytea) AS hashed FROM sign_in_tokens",
+      [Buffer.from(token)],
+    );
+    expect(stored.rows).toEqual([{ hashed: true }]);
+    const twice = await Promise.all([
+      storage.signIn.exchangeSignIn(token),
+      storage.signIn.exchangeSignIn(token),
+    ]);
+    expect(twice.filter(Boolean)).toEqual([
+      { company_id: other.company_id, user_id: other.user_id, role: "admin" },
+    ]);
+    expect(await storage.signIn.exchangeSignIn("unknown")).toBeNull();
+
+    const late = (await storage.signIn.issueSignIn("boss@globex.test"))?.token as string;
+    await query(
+      urlFor(database),
+      `UPDATE sign_in_tokens SET created_at = now() - interval '1 hour',
+         expires_at = now() - interval '45 minutes'`,
+    );
+    expect(await storage.signIn.exchangeSignIn(late)).toBeNull();
+    await storage.purgeExpired();
+    expect((await query(urlFor(database), "SELECT 1 FROM sign_in_tokens")).rowCount).toBe(0);
+
+    const added = await repo(other).addMember(person("gone"));
+    const theirs = (await storage.signIn.issueSignIn("gone@acme.test"))?.token as string;
+    await repo(other).updateMember(added.user_id, { status: "deactivated" });
+    expect(await storage.signIn.exchangeSignIn(theirs)).toBeNull();
+    expect(await storage.signIn.issueSignIn("gone@acme.test")).toBeNull();
+    expect(await repo(other).colleagues([added.user_id])).toEqual([]);
+  });
+
+  it("upgrades a database with M4 rows, then seeds the development company over it", async () => {
+    const old = `${database}_up`;
+    await query(adminUrl as string, `CREATE DATABASE ${old}`);
+    try {
+      await migrate(urlFor(old), { until: "0003_practice_scenes.sql" });
+      const [cmp, devAna, stranger] = [devId("cmp_dev"), devId("usr_ana"), newUuid()];
+      // Unexpired rows, which no policy of the owner shows: the backfill must still find them.
+      for (const user of [devAna, stranger])
+        await query(
+          urlFor(old),
+          `INSERT INTO learning_events (company_id, id, user_id, expression, expression_key,
+             language, meaning, first_signal, learning_state, state_history, last_moment_at)
+           VALUES ($1, $2, $3, 'umbrella', 'umbrella', 'en', 'x', 'code_switch', 'DISCOVERED',
+             '[]', now())`,
+          [cmp, newUuid(), user],
+        );
+      // A company known only by a moment with no owner.
+      const lone = newUuid();
+      await query(
+        urlFor(old),
+        `INSERT INTO word_moments (company_id, id, user_id, session_id, segment_id, expression,
+           expression_key, language, signal, at)
+         VALUES ($1, $2, NULL, $2, $2, 'a', 'a', 'en', 'code_switch', now())`,
+        [lone, newUuid()],
+      );
+      expect(await migrate(urlFor(old))).toEqual(["0004_companies.sql"]);
+      const people = await query(urlFor(old), "SELECT status FROM users");
+      expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);
+      expect((await query(urlFor(old), "SELECT 1 FROM companies")).rowCount).toBe(2);
+      const unforced = await query(
+        urlFor(old),
+        `SELECT relname FROM pg_class
+          WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
+            AND relname <> 'schema_migrations' AND NOT (relrowsecurity AND relforcerowsecurity)`,
+      );
+      expect(unforced.rows).toEqual([]);
+
+      await seedDev(urlFor(old));
+      await seedDev(urlFor(old));
+      const dev = openStorage({ databaseUrl: urlFor(old, login), retentionDays: 30 });
+      const scope = { company_id: cmp, user_id: devAna };
+      expect(await dev.forUser(scope).cards()).toHaveLength(1);
+      expect(await dev.forCompany(scope).account()).toMatchObject({
+        email: "usr_ana@dev.invalid",
+        role: "admin",
+        status: "active",
+      });
+      expect((await dev.forCompany(scope).members()).items.map((m) => m.status).sort()).toEqual([
+        "active",
+        "active",
+        "active",
+        "deactivated",
+      ]);
+      await dev.close();
+    } finally {
+      await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
+    }
+  }, 30_000);
+});

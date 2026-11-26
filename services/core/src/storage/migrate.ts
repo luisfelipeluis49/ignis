@@ -2,7 +2,8 @@
 // may create roles and owns the database (compose: the superuser; RDS: the master user), never
 // with the backend's own:
 //   DATABASE_URL=<owner URL> scripts/migrate.sh
-//   ... scripts/migrate.sh --dev-login   also makes the local login of the backend (IGNIS_ENV=dev)
+//   ... scripts/migrate.sh --dev-login   also makes the local login of the backend and the
+//       development company (IGNIS_ENV=dev)
 //   APP_DATABASE_URL=<backend URL> ... scripts/migrate.sh --app-login
 //       also makes the backend's login: the user and password of that URL, IN ROLE ignis_app.
 //       Running it again sets the password again.
@@ -10,6 +11,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 import { errorCode } from "../log.ts";
+import { seedDev } from "./operator.ts";
 
 const MIGRATIONS = new URL("./migrations/", import.meta.url);
 
@@ -138,6 +140,7 @@ if (import.meta.main) {
   }
   try {
     const ran = await migrate(url, { appLogin });
+    if (devLogin) await seedDev(url);
     console.log(`migrate: ${ran.length ? ran.join(", ") : "nothing to apply"}`);
   } catch (error) {
     // The code only: a message may echo values.
