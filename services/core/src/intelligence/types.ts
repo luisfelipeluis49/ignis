@@ -162,6 +162,8 @@ export interface DecisionSettings {
   card_ttl_ms: number;
   hint_deadline_ms: number;
   listener_deadline_ms: number;
+  /** 7.6: between two listener cards of one listener. Missing means 8000. */
+  listener_min_gap_ms?: number;
 }
 
 /**
@@ -257,7 +259,8 @@ export interface JudgeResult {
 
 export interface ExplainRequest {
   segment_id: string;
-  expression: string;
+  /** Null: the model looks for one expression this listener may not know, or says there is none. */
+  expression: string | null;
   sentence: JudgeSentence;
   listener_native_language: Language;
   /** The company's meaning, used first when there is one (7.6). */

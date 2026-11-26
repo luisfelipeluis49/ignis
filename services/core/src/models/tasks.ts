@@ -25,7 +25,7 @@ import type {
 
 export const PROMPT_VERSIONS: Record<Task, number> = {
   judge: 1,
-  explain: 1,
+  explain: 2,
   suggest: 1,
   report: 1,
   terms: 1,
@@ -123,7 +123,12 @@ export const SCHEMAS: Record<Task, JsonSchema> = {
     plain: nullable(text),
     confidence: { type: "number" },
   }),
-  explain: object({ meaning: text, plain: text }),
+  explain: object({
+    expression: nullable(text),
+    said: nullable(text),
+    meaning: nullable(text),
+    plain: nullable(text),
+  }),
   suggest: object({ sentence: nullable(text) }),
   report: object({
     corrections: arrayOf(
@@ -330,11 +335,26 @@ export function parseJudge(raw: string): Parsed<JudgeResult> {
   };
 }
 
-export function parseExplain(raw: string): Parsed<{ meaning: string; plain: string }> {
+export interface ExplainAnswer {
+  expression: string;
+  /** The words of the sentence that say it. */
+  said: string | null;
+  meaning: string;
+  plain: string;
+}
+
+/** `asked` is the request's expression. Without one, "nothing to explain" is a valid answer. */
+export function parseExplain(raw: string, asked: string | null): Parsed<ExplainAnswer | null> {
   const answer = json(raw);
-  const meaning = filled(answer?.meaning);
-  const plain = filled(answer?.plain);
-  return meaning && plain ? { value: { meaning, plain } } : null;
+  if (!answer) return null;
+  if (asked === null && answer.expression === null) return { value: null };
+  const expression = asked ?? filled(answer.expression);
+  const said = filled(answer.said);
+  const meaning = filled(answer.meaning);
+  const plain = filled(answer.plain);
+  // A found expression must come with the words that say it, to be checked against the sentence.
+  if (!expression || !meaning || !plain || (asked === null && !said)) return null;
+  return { value: { expression, said, meaning, plain } };
 }
 
 export function parseSuggest(raw: string): Parsed<string | null> {

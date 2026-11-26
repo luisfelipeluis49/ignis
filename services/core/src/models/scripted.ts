@@ -8,7 +8,8 @@
 //                               "expression": "postpone", "language": "en", "confidence": 0.95 },
 //                   "delay_ms": 400 },
 //      "suggest": { "answer": "We need to postpone it." },
-//      "explain": { "answer": { "meaning": "...", "plain": "..." } },
+//      "explain": { "answer": { "expression": "...", "said": "...", "meaning": "...",
+//                               "plain": "..." } },
 //      "report":  { "answer": { "better": "...", "mistakes": [{ "kind": "grammar",
 //                               "topic": "verb_tense", "why": "..." }],
 //                               "went_well": ["..."], "focus_next": "..." } } }]
@@ -52,7 +53,8 @@ export interface ScriptEntry {
   text: string;
   judge?: Scripted<Partial<JudgeResult> & { intervene: boolean }>;
   suggest?: Scripted<string | null>;
-  explain?: Scripted<{ meaning: string; plain: string }>;
+  /** With `expression` and `said` when the request asks the model to find one. */
+  explain?: Scripted<{ expression?: string; said?: string; meaning: string; plain: string }>;
   report?: Scripted<ScriptedCorrection>;
   practice?: { answer: string; delay_ms?: number };
   /** Terms found in a message with this text. */
@@ -126,7 +128,9 @@ export class ScriptedModel extends BaseModel {
     this.calls.push({ task: "explain", request: req, deadlineMs });
     const scripted = this.#entries.get(key(req.sentence.text))?.explain;
     const answer = scripted ? await this.#answer(scripted, deadlineMs) : null;
-    return answer && this.card(req, answer);
+    // As with a real model: nothing when asked to find and the script names no expression.
+    if (!answer || (req.expression === null && !answer.expression)) return null;
+    return this.card(req, answer);
   }
 
   async suggest(req: SuggestRequest): Promise<string | null> {

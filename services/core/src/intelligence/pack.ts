@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: DecisionSettings = {
   card_ttl_ms: 8000,
   hint_deadline_ms: 2000,
   listener_deadline_ms: 3000,
+  listener_min_gap_ms: 8000,
 };
 
 function lexicon(language: Language, others: readonly Language[]): LexiconEntry[] {

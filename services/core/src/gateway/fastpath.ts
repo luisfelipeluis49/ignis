@@ -1,14 +1,21 @@
-// The fast path of one capture (AGENTS.md 7.2, 9.3): partials and finals go to the gate, finals
+// The fast path of one capture (AGENTS.md 7.2, 7.6, 9.3): partials and finals go to the gate, finals
 // the gate escalates go to the judge, and a card goes to the session's user when they are its
 // target. The gate and its cards never wait for a model: model calls are started and left.
 //
 // System audio (the far end of a desktop call) is never the user's own word: it gets no gate card
-// and no hint, and only "I did not understand" (7.1 case 9) goes to the judge. Rooms send "room"
+// and no hint, and only "I did not understand" (7.1 case 9) goes to the judge; any other of its
+// sentences may be explained to the user as a listener (7.6). Rooms send "room"
 // audio, to which the rules of 7.3 apply as they are.
 //
 // Everything said here is held in memory only and forgotten when the capture ends (8.4). Of other
 // people's sentences only the judge's window of six is kept (record.ts keeps the session's).
-import type { AudioSource, Profile, ServerEvent, TranscriptLinePayload } from "@ignis/contracts";
+import type {
+  AudioSource,
+  Card,
+  Profile,
+  ServerEvent,
+  TranscriptLinePayload,
+} from "@ignis/contracts";
 import type { AsrWord } from "../asr/types.ts";
 import { compile } from "../intelligence/compile.ts";
 import {
@@ -16,6 +23,9 @@ import {
   type DecisionSettings,
   decide,
   type EscalationReason,
+  type Explanation,
+  explanationFromGlossary,
+  explanationFromModel,
   type GateResult,
   gate,
   type HistorySentence,
@@ -23,6 +33,8 @@ import {
   type JudgeRequest,
   type JudgeResult,
   keepSuggestion,
+  listenerIntervention,
+  looksForListenerHelp,
   type Sentence,
   type SessionContext,
   type TranscriptUpdate,
@@ -32,8 +44,9 @@ import { findPattern } from "../intelligence/matcher.ts";
 import { words } from "../intelligence/text.ts";
 import { errorCode } from "../log.ts";
 import type { ModelPort } from "../models/types.ts";
-import type { FastEvent, FastLog, FastLogFields } from "./fastlog.ts";
+import type { FastEvent, FastLog, FastLogFields, FastStage } from "./fastlog.ts";
 import { newId } from "./ids.ts";
+import { type Listened, newListened } from "./listener.ts";
 
 /** The judge's window (7.2), and all that is kept of other people. */
 const PREVIOUS = 6;
@@ -63,6 +76,8 @@ export interface FastPathContext {
   shown: Set<string>;
   /** Every record, shown or dropped, for the slow path. */
   recorded?(intervention: Intervention): void;
+  /** What this listener has had in this session. It outlives the capture, like `shown`. */
+  listened?: Listened;
 }
 
 /** One transcript of one source, as the recogniser gave it. */
@@ -70,8 +85,17 @@ export interface Heard {
   line: TranscriptLinePayload;
   source: AudioSource;
   words: AsrWord[];
+  /** A colleague's sentence that got a hint, or may get one: no listener help (7.6). */
+  helped?: boolean;
   /** How long ago the audio at this offset arrived; undefined when it cannot be traced. */
   ago(endMs: number): number | undefined;
+}
+
+interface LiveCard {
+  timer: ReturnType<typeof setTimeout>;
+  /** A word hint or an asked answer, which a listener card never covers. */
+  hint: boolean;
+  until: number;
 }
 
 /** A judge call in flight, or text carried to the next one. */
@@ -106,24 +130,36 @@ export class FastPath {
   private readonly fired = new Map<string, { gate: GateResult; at: number }>();
   private readonly finished = new Set<string>();
   private readonly pending = new Map<AudioSource, Pending>();
-  /** Cards on screen, with the timer that clears each. */
-  private readonly live = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Cards on screen, with the timer that clears each and when it will. */
+  private readonly live = new Map<string, LiveCard>();
+  /** Listener cards waiting for the screen or the gap. */
+  private readonly waiting = new Set<ReturnType<typeof setTimeout>>();
+  private readonly listened: Listened;
+  /** Off until the plan says the company has listener help and time is left (D-042). */
+  private listening: () => boolean = () => false;
   private closed = false;
 
   constructor(context: FastPathContext) {
     this.context = context;
     this.pack = context.pack;
+    this.listened = context.listened ?? newListened();
+  }
+
+  /** Whether listener help may be looked for and shown, asked each time. */
+  listen(allowed: () => boolean): void {
+    this.listening = allowed;
   }
 
   repack(pack: ContextPack): void {
     this.pack = pack;
   }
 
-  hear(heard: Heard): void {
+  /** True when the sentence got a hint or an answer, or the judge may still give it one. */
+  hear(heard: Heard): boolean {
     const { line, source } = heard;
     const { segment_id, final } = line;
     // Each segment is finished once.
-    if (this.closed || this.finished.has(segment_id)) return;
+    if (this.closed || this.finished.has(segment_id)) return false;
     const update: TranscriptUpdate = {
       segment_id,
       session_id: this.context.sessionId,
@@ -139,7 +175,7 @@ export class FastPath {
     };
     if (source === "system") {
       if (final) this.hearSystem(heard, update);
-      return;
+      return false;
     }
     const started = performance.now();
     const result = gate(update, this.pack);
@@ -161,13 +197,17 @@ export class FastPath {
         null,
         this.history,
       );
-    if (final) this.finish(heard, update, result, fired !== undefined);
+    if (!final) return false;
+    const judged = this.finish(heard, update, result, fired !== undefined);
+    return judged || this.interventions.some((i) => i.segment_id === segment_id);
   }
 
   /** Ends the path: cards are cleared and everything said is forgotten. */
   close(): void {
     if (this.closed) return;
     for (const id of [...this.live.keys()]) this.clear(id);
+    for (const timer of this.waiting) clearTimeout(timer);
+    this.waiting.clear();
     this.closed = true;
     this.history = [];
     this.interventions = [];
@@ -176,7 +216,13 @@ export class FastPath {
     this.pending.clear();
   }
 
-  private finish(heard: Heard, update: TranscriptUpdate, result: GateResult, fired: boolean): void {
+  /** True when a judge call was started. */
+  private finish(
+    heard: Heard,
+    update: TranscriptUpdate,
+    result: GateResult,
+    fired: boolean,
+  ): boolean {
     const { segment_id, source } = update;
     this.finished.add(segment_id);
     this.fired.delete(segment_id);
@@ -197,15 +243,16 @@ export class FastPath {
     // This sentence has its card: the older text waits for the next call.
     if (fired || decided) {
       if (old) this.pending.set(source, { ...old });
-      return;
+      return false;
     }
     const own =
       result.action === "ESCALATE" && this.hasOwner(update, result.reason, earlier)
         ? result.reason
         : undefined;
     const reason = own ?? old?.reason;
-    if (!reason) return;
+    if (!reason) return false;
     this.call(heard, update, reason, old, earlier);
+    return true;
   }
 
   /**
@@ -218,11 +265,119 @@ export class FastPath {
     this.remember(update);
     const said = words(update.text);
     const patterns = compile(this.pack).not_understood.get(update.language) ?? [];
-    if (!patterns.some((pattern) => findPattern(pattern, said))) return;
-    if (!this.hasOwner(update, "context", earlier)) return;
+    const lost =
+      patterns.some((pattern) => findPattern(pattern, said)) &&
+      this.hasOwner(update, "context", earlier);
+    // 7.6: listener help only for a sentence that gets no hint.
+    if (!lost) {
+      this.explain(heard, update, earlier);
+      return;
+    }
     const old = this.sameTalk(this.pending.get(update.source), update);
     if (old) old.stale = true;
     this.call(heard, update, "context", old, earlier);
+  }
+
+  /**
+   * F4 (7.6): somebody else's sentence, explained to this session's user. The company's glossary
+   * answers at once; otherwise the model looks, within the listener deadline.
+   */
+  private explain(heard: Heard, update: TranscriptUpdate, earlier: HistorySentence[]): void {
+    const { userId, settings, model } = this.context;
+    const { pack } = this;
+    const { segment_id, source, speaker_label, text, language } = update;
+    const listener = pack.participants.find((p) => p.user_id === userId);
+    if (!listener || heard.helped || !this.listening()) return;
+    if (!looksForListenerHelp(update, listener, pack, earlier)) return;
+    const trigger = endedAt(heard);
+    const deadline = trigger + settings.listener_deadline_ms;
+    // The gap cannot be kept in time: nothing is asked of a model.
+    if (this.listened.lastAt + this.gap() > deadline) return;
+    const known = explanationFromGlossary(update, listener, pack, this.listened.explained);
+    if (known) {
+      this.offer(known, segment_id, trigger, deadline);
+      return;
+    }
+    const budget = deadline - Date.now();
+    if (budget <= 0) {
+      this.log("late_drop", { stage: "explain", segment_id, source });
+      return;
+    }
+    const started = performance.now();
+    const settle = (card: Card | null, failure?: string) => {
+      const ms = Math.round(performance.now() - started);
+      const outcome = failure ?? (card ? "answer" : "none");
+      this.log("stage", { stage: "explain", segment_id, source, outcome, ms });
+      if (this.closed || !card) return;
+      const found = explanationFromModel(card, update, listener, pack, this.listened.explained);
+      if (found) this.offer(found, segment_id, trigger, deadline);
+    };
+    const request = {
+      segment_id,
+      expression: null,
+      sentence: { speaker_label, text, language },
+      listener_native_language: listener.native_language,
+      glossary_meaning: null,
+    };
+    model.explain(request, budget).then(
+      (card) => this.guard(segment_id, "explain", () => settle(card)),
+      (error) => this.guard(segment_id, "explain", () => settle(null, errorCode(error))),
+    );
+  }
+
+  /**
+   * Shows a listener card when the screen has no word hint and the gap has passed; waits for
+   * both up to the deadline, then drops it. It does not count for the hints' cooldown.
+   */
+  private offer(found: Explanation, segment_id: string, trigger: number, deadline: number): void {
+    if (this.closed || !this.listening()) return;
+    if (found.keys.some((key) => this.listened.explained.has(key))) return;
+    const now = Date.now();
+    const hints = [...this.live.values()].filter((card) => card.hint).map((card) => card.until);
+    const free = Math.max(this.listened.lastAt + this.gap(), ...hints);
+    if (free > now && free <= deadline) {
+      const timer = setTimeout(() => {
+        this.waiting.delete(timer);
+        this.guard(segment_id, "explain", () => this.offer(found, segment_id, trigger, deadline));
+      }, free - now);
+      this.waiting.add(timer);
+      return;
+    }
+    const { sessionId, userId, settings } = this.context;
+    const dropped = now > deadline || free > now ? "late_drop" : null;
+    const intervention = listenerIntervention(found, {
+      intervention_id: newId("int"),
+      session_id: sessionId,
+      segment_id,
+      listener_id: userId,
+      now,
+      latency_ms: Math.max(0, now - trigger),
+      ttl_ms: settings.card_ttl_ms,
+      dropped_reason: dropped,
+    });
+    this.record(intervention);
+    const { intervention_id, kind, signal, tier, latency_ms, card } = intervention;
+    const fields = { intervention_id, segment_id, kind, signal, tier };
+    this.log("intervention", { ...fields, outcome: dropped ?? "shown", ms: latency_ms });
+    if (dropped) this.log("late_drop", fields);
+    if (!card) return;
+    for (const key of found.keys) this.listened.explained.add(key);
+    this.listened.lastAt = now;
+    this.show(card, false);
+    this.log("stage", { stage: "delivery", segment_id, intervention_id, ms: latency_ms });
+  }
+
+  private gap(): number {
+    return this.context.settings.listener_min_gap_ms ?? 8000;
+  }
+
+  private show(card: Card, hint: boolean): void {
+    const ttl = this.context.settings.card_ttl_ms;
+    const id = card.intervention_id;
+    this.context.emit({ type: "card.shown", payload: card });
+    this.rememberShown(id);
+    const timer = setTimeout(() => this.clear(id), ttl);
+    this.live.set(id, { timer, hint, until: Date.now() + ttl });
   }
 
   /** 9.3: a newer sentence of the same person makes the call in flight stale and takes its text. */
@@ -374,12 +529,9 @@ export class FastPath {
     if (intervention.dropped_reason === "late_drop") this.log("late_drop", fields);
     // 13.2: to the card's targets only. This socket is the session user's.
     if (card?.targets.includes(userId)) {
-      this.context.emit({ type: "card.shown", payload: card });
-      this.rememberShown(intervention_id);
-      this.live.set(
-        intervention_id,
-        setTimeout(() => this.clear(intervention_id), settings.card_ttl_ms),
-      );
+      // A listener card never covers a word hint (7.6).
+      for (const [id, other] of this.live) if (!other.hint) this.clear(id);
+      this.show(card, true);
       this.log("stage", {
         stage: "delivery",
         segment_id,
@@ -443,7 +595,7 @@ export class FastPath {
   }
 
   /** Nothing thrown after a model call may go unhandled, where it would be printed. */
-  private guard(segment_id: string, stage: "judge" | "suggest", run: () => void): void {
+  private guard(segment_id: string, stage: FastStage, run: () => void): void {
     try {
       run();
     } catch (error) {
@@ -452,9 +604,9 @@ export class FastPath {
   }
 
   private clear(intervention_id: string): void {
-    const timer = this.live.get(intervention_id);
-    if (timer === undefined) return;
-    clearTimeout(timer);
+    const card = this.live.get(intervention_id);
+    if (!card) return;
+    clearTimeout(card.timer);
     this.live.delete(intervention_id);
     this.context.emit({ type: "card.cleared", payload: { intervention_id } });
   }
