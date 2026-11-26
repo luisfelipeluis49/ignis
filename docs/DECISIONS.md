@@ -41,6 +41,12 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-035 | 2026-11-26 | Practice connects on its own path, **`/v1/practice/stream`** (same host, auth and framing as `/v1/stream`), so the load balancer can route it (refines D-021) | 13.1 |
 | D-036 | 2026-11-26 | Sign-in and profile formats: `POST /auth/magic-link`, `/auth/magic-link/exchange`, `GET /me`, `PATCH /me` (`docs/plans/M6-formats.md`); link single-use, 15 minutes; same reply for unknown emails | 13.5, 10.9 |
 | D-037 | 2026-11-26 | Company administration formats: members, terms, approval, CSV import, integration connect, `GET/PUT /company/settings` (`docs/plans/M6-formats.md`) | 13.5 |
+| D-038 | 2026-11-26 | Grouped users: another user's lines are **not** shown in your private panel (until the M8 shared transcript); listener cards are still delivered | 9.4, 13.2 |
+| D-039 | 2026-11-26 | **Each person connects their own calendar** (`/me/integrations/…`); **Enterprise** companies may also connect a shared team calendar (admin). A meeting is yours if you are invited in either | 10.8, F1 |
+| D-040 | 2026-11-26 | A company and its first admin are created with an operator script | 10.9 |
+| D-041 | 2026-11-26 | One email belongs to one company | 11.1 |
+| D-042 | 2026-11-26 | Listener-help cap (off by default): hours per person per calendar month; when several users share a meeting, its time is **split between them** (a new counter table) | 5.3, 11 |
+| D-043 | 2026-11-26 | Added requests: `PATCH /company/members/{id}` (role, status; never remove the last admin), `POST /company/terms/{id}/reject`, `GET /integrations`, `DELETE /integrations/{provider}`, `POST /integrations/webhook` (signature checked), `POST/GET/DELETE /me/integrations/…`. Admin and CSV terms are approved at once; Slack terms are proposed | 13.5 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).

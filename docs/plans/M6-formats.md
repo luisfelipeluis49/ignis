@@ -33,3 +33,19 @@ Term            = { term_id, surface, language, kind, status, meaning, meaning_l
 CompanySettings = { reports_enabled, notice_required, retention_days (0-90),
                     listener_help_enabled, listener_help_hours_cap (null = no cap) }
 ```
+
+## Added after the plan review (D-043, D-039)
+
+```text
+PATCH  /company/members/{id}              { role?, status? } → the member            (admin; never remove the last admin)
+POST   /company/terms/{id}/reject         → Term                                     (admin)
+GET    /integrations                      → { items: [{ provider, status }] }        (admin)
+DELETE /integrations/{provider}           → 204                                      (admin)
+POST   /integrations/{provider}/connect   → { redirect_url }                         (admin; calendars: Enterprise only)
+POST   /integrations/webhook              signature checked → 204                    (from the integration service)
+POST   /me/integrations/{provider}/connect → { redirect_url }                        (google | microsoft)
+GET    /me/integrations                   → { items: [{ provider, status }] }
+DELETE /me/integrations/{provider}        → 204
+```
+
+Member `status` is `active` or `deactivated`. Integration `status` is `connected`, `pending` or `error`. Term `status` and `kind` are those of section 11.2. The webhook body is the integration service's own format, not defined here.
