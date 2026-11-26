@@ -360,6 +360,7 @@ describe.skipIf(!enabled)("the team view", () => {
         "UPDATE insight_weeks SET figures = '{}'",
         "DELETE FROM insight_weeks",
         `SELECT ignis_insight_week('${admin.company_id}', current_date)`,
+        `SELECT ignis_freeze_insights('${other.admin.company_id}')`,
       ])
         await expect(as(admin, sql)).rejects.toMatchObject({ code: "42501" });
     } finally {

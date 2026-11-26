@@ -118,6 +118,12 @@ DECLARE
   added integer;
   total integer := 0;
 BEGIN
+  -- One company only in the scope of that company; all of them, with NULL, for the worker.
+  IF only_company IS NOT NULL
+     AND only_company IS DISTINCT FROM nullif(current_setting('app.company_id', true), '')::uuid
+  THEN
+    RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   FOR due IN
     SELECT c.id AS company, this_week - 7 * n AS week_start
       FROM public.companies c, generate_series(1, 13) n
