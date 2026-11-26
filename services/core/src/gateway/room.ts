@@ -4,6 +4,7 @@
 // line of their panels (D-038). Unattributed speech goes to nobody and nothing of it is kept.
 import type { Profile, TranslationPayload } from "@ignis/contracts";
 import type { Participant } from "../intelligence/types.ts";
+import { Door } from "./door.ts";
 import type { Heard } from "./fastpath.ts";
 import type { RoomVoice, Taken } from "./roomvoice.ts";
 import { LIVE_MS, Seats } from "./seats.ts";
@@ -50,6 +51,8 @@ export class RoomMeeting {
   readonly interpreterAllowed: boolean;
   readonly greetingOn: boolean;
   readonly seats = new Seats();
+  /** Which phones were let in (D-067). */
+  readonly door = new Door();
   /** What the device says and what is said to Ignis, while it captures. */
   voice: RoomVoice | null = null;
   /**

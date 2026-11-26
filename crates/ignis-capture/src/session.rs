@@ -293,6 +293,8 @@ pub struct SessionHandle {
     feedback: UnboundedSender<CardFeedbackMessage>,
     /// For a room session only.
     doa: Option<tokio::sync::mpsc::Sender<DoaMessage>>,
+    /// For a room session only.
+    accept: Option<tokio::sync::mpsc::Sender<()>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -331,6 +333,15 @@ impl SessionHandle {
             type_: DoaMessageType::Doa,
         });
         true
+    }
+
+    /// Sends `join.accept` (13.1, D-067): the room's button let the waiting phones in. A room
+    /// session only. False when it cannot be sent: it is never kept for a later socket.
+    pub fn join_accept(&self) -> bool {
+        let Some(accept) = &self.accept else {
+            return false;
+        };
+        !self.capture.is_stopped() && accept.try_send(()).is_ok()
     }
 
     /// Stops: releases the devices at once, sends `session.stop`, calls `POST .../stop` and
@@ -453,6 +464,7 @@ pub fn start_with(
     // The person's clicks: few, so unbounded.
     let (feedback, verdicts) = unbounded_channel();
     let (doa, directions) = bounded(DOA_QUEUE);
+    let (accept, accepts) = bounded(1);
     let (ready, started) = channel::<Result<String, StartError>>();
     let io = {
         let capture = capture.clone();
@@ -521,6 +533,7 @@ pub fn start_with(
                         commands: stop,
                         feedback: verdicts,
                         doa: directions,
+                        accepts,
                         capture,
                     };
                     driver.run(streaming).await;
@@ -545,6 +558,7 @@ pub fn start_with(
         capture: capture.clone(),
         feedback,
         doa: room.then_some(doa),
+        accept: room.then_some(accept),
         threads: Mutex::new(vec![io]),
     };
     // The handle now owns the stop: dropping it on an error tells the server too.

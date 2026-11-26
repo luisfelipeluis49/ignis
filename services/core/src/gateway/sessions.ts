@@ -234,6 +234,13 @@ export class Connection {
     }
   }
 
+  /** The room device: how many phones wait for its button (D-067). */
+  knock(): void {
+    const { room, device } = this.session;
+    if (!room || !device || !this.capture?.ready) return;
+    this.emit({ type: "join.requested", payload: { count: room.door.count } });
+  }
+
   /** The socket is gone, whoever closed it. Only the numeric close code is logged. */
   closed(code: number): void {
     this.discardEnrolment();
@@ -482,6 +489,10 @@ export class Connection {
       return this.capture?.spoken?.interrupt();
     }
     if (data.type === "seat.claim") return this.claim();
+    if (data.type === "join.accept") {
+      if (this.capture?.ready) this.session.room?.door.accept();
+      return;
+    }
     if (data.type === "doa") {
       // The room device's only; anyone else's is ignored.
       if (this.session.device && this.capture)
@@ -514,6 +525,7 @@ export class Connection {
       return mode === "voice_enrol" && sources.length === 1 && sources[0] === "mic";
     }
     if (message.type === "seat.claim") return !device && room !== null;
+    if (message.type === "join.accept") return device;
     if (message.type !== "session.start") return true;
     const { mode, sources } = message;
     if (device) return mode === "meeting" && sources.length === 1 && sources[0] === "room";
@@ -614,6 +626,8 @@ export class Connection {
     this.session.startedAt ??= now();
     log("session_started", { session_id: id, count: 1 });
     this.sendState("active", capture);
+    // Phones that asked while the device was away.
+    if (room.door.count) this.knock();
     if (room.greetingOn && !room.greeted) {
       room.greeted = true;
       voice.greet();
@@ -1185,6 +1199,7 @@ export class Sessions {
     const room = session.room as RoomMeeting;
     if (room.ended) return;
     room.ended = true;
+    room.door.close();
     const key = `${room.companyId} ${room.roomId}`;
     if (this.rooms.get(key) === session) this.rooms.delete(key);
     for (const phone of this.all.values())
@@ -1227,6 +1242,7 @@ export class Sessions {
       room,
       meetingId: room.meetingId,
     };
+    room.door.changed = () => session.connection?.knock();
     this.all.set(id, session);
     this.rooms.set(key, session);
     return session;

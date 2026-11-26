@@ -202,6 +202,12 @@ async function join(person: typeof ana) {
   return { ...person, ...(await connect(joined.stream_url, person.token, start("desktop", []))) };
 }
 
+/** Presses the room's button once `count` phones wait at it (D-067). */
+async function press(device: Awaited<ReturnType<typeof startDevice>>, count: number) {
+  await until("phones waiting", () => device.of("join.requested").at(-1)?.count === count);
+  device.send({ type: "join.accept" });
+}
+
 type Device = Awaited<ReturnType<typeof startDevice>>;
 type Phone = Awaited<ReturnType<typeof join>>;
 
@@ -221,15 +227,18 @@ function silentRoom(device: Device) {
 
 // The team room.
 const device = await startDevice();
+const joining = Promise.all([join(ana), join(ben), join(carla), join(dan)]);
+await press(device, 4);
+const [first, second, third, fourth] = await joining;
 const table = [
-  { phone: await join(ana), angle: 0, sentence: ADIAR, word: "postpone" },
-  { phone: await join(ben), angle: 90, sentence: UMBRELLA, word: "umbrella" },
-  { phone: await join(carla), angle: 180, sentence: ADIAR, word: "postpone" },
-  { phone: await join(dan), angle: 270, sentence: UMBRELLA, word: "umbrella" },
+  { phone: first, angle: 0, sentence: ADIAR, word: "postpone" },
+  { phone: second, angle: 90, sentence: UMBRELLA, word: "umbrella" },
+  { phone: third, angle: 180, sentence: ADIAR, word: "postpone" },
+  { phone: fourth, angle: 270, sentence: UMBRELLA, word: "umbrella" },
 ];
 const phones = table.map((seat) => seat.phone);
 for (const { phone, angle } of table) await claim(device, phone, angle);
-console.log("ok: four phones joined and each took a seat around the table");
+console.log("ok: one press let four phones in and each took a seat around the table");
 
 for (const { phone, angle, sentence, word } of table) {
   await device.from(angle);
@@ -287,8 +296,9 @@ await until("everybody to stop", () => [device, ...phones].every((s) => s.stoppe
 // The same table as a Boardroom, greeting switched on: it still says nothing.
 await call("PATCH", `/rooms/${room.room_id}`, admin, { profile: "boardroom", greeting_on: true });
 const board = await startDevice();
-const asker = await join(ana);
-const colleague = await join(ben);
+const again = Promise.all([join(ana), join(ben)]);
+await press(board, 2);
+const [asker, colleague] = await again;
 await claim(board, asker, 0);
 await board.from(0);
 await board.say("Ignis, como se diz guarda-chuva?");

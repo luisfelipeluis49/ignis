@@ -33,6 +33,8 @@ export function Join(props: JoinProps) {
   const [room, dispatch] = useReducer(roomReducer, JOINING);
   const connection = useRef<RoomConnection | null>(null);
   const mounted = useRef(true);
+  /** The join request the server is holding. */
+  const waiting = useRef<AbortController | null>(null);
   const { busy, error, run } = useAction();
   const live = joined && (room.phase === "connecting" || room.phase === "active");
   const awake = useWakeLock(live);
@@ -47,6 +49,7 @@ export function Join(props: JoinProps) {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      waiting.current?.abort();
       connection.current?.leave();
     };
   }, []);
@@ -61,12 +64,13 @@ export function Join(props: JoinProps) {
     return () => clearInterval(timer);
   }, [timed]);
 
-  const join = (event: FormEvent) => {
-    event.preventDefault();
+  const join = (event?: FormEvent) => {
+    event?.preventDefault();
     setMissing(!code.trim());
     if (!code.trim()) return;
     run(async () => {
-      const created = await api.joinRoom(code.trim());
+      waiting.current = new AbortController();
+      const created = await api.joinRoom(code.trim(), waiting.current.signal);
       const token = props.token();
       if (!mounted.current || !token) return;
       forgetJoinCode();
@@ -95,8 +99,9 @@ export function Join(props: JoinProps) {
         {error === "not_found" ? (
           <p role="alert">{t.unknownCode}</p>
         ) : (
-          <Failure t={t} code={error} />
+          <Failure t={t} code={error} {...(error === "not_admitted" ? { onRetry: join } : {})} />
         )}
+        {busy && <p role="status">{t.askForButton}</p>}
         <button type="submit" className="primary" disabled={busy}>
           {t.join}
         </button>

@@ -113,6 +113,8 @@
   "roomLost": "A conexão com a sala caiu. Entre de novo.",
   "unknownCode": "Nenhuma sala tem esse código.",
   "error_no_active_meeting": "Não há reunião ativa nesta sala. Ligue o Ignis no aparelho da sala e depois entre.",
+  "askForButton": "Peça para alguém na sala apertar o botão.",
+  "error_not_admitted": "Ninguém apertou o botão da sala a tempo. Peça para alguém na sala e tente de novo.",
   "error_not_active": "Espere até entrar na reunião.",
   "addRoom": "Adicionar uma sala",
   "roomName": "Nome da sala",

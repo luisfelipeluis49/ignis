@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use ignis_capture::contracts::ServerEvent;
 use ignis_capture::platform::{
     source_queue, AudioSink, AudioSource, CaptureError, SourceKind, SourceMessage,
 };
@@ -23,6 +24,10 @@ use crate::ports::{Button, Hardware, MicArray, MuteSense, Wake};
 
 /// How often the direction of a voice is sent while there is one.
 const DOA_EVERY: Duration = Duration::from_millis(100);
+/// How long the server holds a join request (D-067): a press later than this means stop again.
+const JOIN_WINDOW: Duration = Duration::from_secs(30);
+/// Each half of the ring's pulse while phones wait.
+const PULSE: Duration = Duration::from_millis(400);
 /// Before an array that failed to open for the wake phrase is tried again.
 const WAKE_RETRY: Duration = Duration::from_secs(5);
 
@@ -61,6 +66,8 @@ enum State {
         events: Receiver<Event>,
         since: Instant,
         doa_at: Instant,
+        /// Since and until when phones wait for the button.
+        knock: Option<(Instant, Instant)>,
     },
 }
 
@@ -128,6 +135,9 @@ impl Room {
         self.ending.retain(|thread| !thread.is_finished());
         self.auth.tick(self.is_idle());
 
+        // While the ring pulses the button lets phones in; otherwise it stops.
+        // A press that lets phones in does nothing else, whatever happens next.
+        let pressed = pressed && !self.admit_on(pressed);
         match &self.state {
             State::Idle if muted => {}
             State::Idle => {
@@ -140,6 +150,28 @@ impl Room {
             State::Starting { .. } => self.starting(),
             State::Active { .. } => self.active(),
         }
+    }
+
+    /// True when the press was for waiting phones.
+    fn admit_on(&mut self, pressed: bool) -> bool {
+        if !pressed {
+            return false;
+        }
+        let State::Active { handle, knock, .. } = &mut self.state else {
+            return false;
+        };
+        if !knock.is_some_and(|(_, until)| Instant::now() < until) {
+            return false;
+        }
+        // Not sent: the ring keeps pulsing, and another press tries again.
+        if handle.join_accept() {
+            *knock = None;
+            // A ring that cannot say it is listening ends the session.
+            if self.ring.session(Light::Listening).is_err() {
+                self.end(StopReason::User);
+            }
+        }
+        true
     }
 
     /// Ends everything and waits for the server to have been told.
@@ -306,6 +338,7 @@ impl Room {
                     events,
                     since: now,
                     doa_at: now,
+                    knock: None,
                 };
                 return;
             }
@@ -326,6 +359,7 @@ impl Room {
             events,
             since,
             doa_at,
+            knock,
             ..
         } = &mut self.state
         else {
@@ -336,6 +370,8 @@ impl Room {
         for event in events.try_iter() {
             match event {
                 Event::Connection(ConnectionState::Reconnecting) => {
+                    // The server says again who waits once it is back.
+                    *knock = None;
                     let _ = self.ring.session(Light::Paused);
                 }
                 Event::Connection(ConnectionState::Connected) => {
@@ -353,8 +389,30 @@ impl Room {
                     note(format_args!("session over: {cause:?}"));
                     over = true;
                 }
+                Event::Server(event) => {
+                    if let ServerEvent::JoinRequestedEvent(requested) = *event {
+                        let now = Instant::now();
+                        if requested.payload.count > 0 {
+                            let since = knock.map_or(now, |(since, _)| since);
+                            *knock = Some((since, now + JOIN_WINDOW));
+                        } else if knock.take().is_some() {
+                            over |= self.ring.session(Light::Listening).is_err();
+                        }
+                    }
+                }
                 _ => {}
             }
+        }
+        if let Some((since, until)) = *knock {
+            let light = if Instant::now() >= until {
+                *knock = None;
+                Light::Listening
+            } else if (since.elapsed().as_millis() / PULSE.as_millis()).is_multiple_of(2) {
+                Light::Knock
+            } else {
+                Light::Listening
+            };
+            over |= self.ring.session(light).is_err();
         }
         if !over && doa_at.elapsed() >= DOA_EVERY {
             *doa_at = Instant::now();

@@ -72,6 +72,8 @@ pub struct Script {
     /// Behaves towards a room device as the gateway does: POST /v1/sessions needs the body
     /// `{"mode":"meeting"}`, and session.start must be a meeting with the room source alone.
     pub room: bool,
+    /// Counts for `join.requested`, each sent once on the active socket as soon as it is put here.
+    pub knocks: Arc<Mutex<VecDeque<u64>>>,
     /// Statuses of POST /v1/devices/room/token, one per call; beyond the list, 200.
     pub tokens: VecDeque<u16>,
 }
@@ -328,9 +330,19 @@ async fn socket(
     let mut ack_at: Option<Instant> = None;
     let mut active = false;
     let mut frames = 0usize;
+    let knocks = script.lock().unwrap().knocks.clone();
+    let mut poll = tokio::time::interval(Duration::from_millis(5));
     loop {
         let message = tokio::select! {
             message = socket.next() => message,
+            _ = poll.tick(), if active => {
+                let knock = knocks.lock().unwrap().pop_front();
+                if let Some(count) = knock {
+                    let payload = json!({ "count": count });
+                    let _ = socket.send(event(next(), "join.requested", payload)).await;
+                }
+                continue;
+            }
             () = tokio::time::sleep_until(ack_at.unwrap_or_else(Instant::now)),
                 if ack_at.is_some() =>
             {

@@ -6,11 +6,12 @@
 #[allow(dead_code)]
 mod fake_server;
 
+use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,7 @@ use ignis_capture::contracts::{DeviceTokenRequest, FrameSource};
 use ignis_capture::{Vad, VAD_WINDOW};
 use ignis_roomd::auth::{Auth, AuthTiming};
 use ignis_roomd::fake::{self, Controls};
-use ignis_roomd::light::{AMBER, GREEN, OFF, WAITING};
+use ignis_roomd::light::{AMBER, GREEN, KNOCK, OFF, WAITING};
 use ignis_roomd::service::{Room, Settings};
 use serde_json::Value;
 
@@ -170,6 +171,46 @@ fn posts(server: &FakeServer, path: &str) -> usize {
         .iter()
         .filter(|e| **e == Entry::Post(path.into()))
         .count()
+}
+
+#[test]
+fn while_phones_wait_the_ring_pulses_and_the_button_lets_them_in() {
+    let knocks: Arc<Mutex<VecDeque<u64>>> = Arc::default();
+    let script = Script {
+        knocks: knocks.clone(),
+        ..Script::default()
+    };
+    let mut rig = Rig::new(script, 12, tone(), false);
+    rig.listen();
+
+    knocks.lock().unwrap().push_back(2);
+    rig.run_until("white", |rig| rig.controls.colour() == Some(KNOCK));
+    rig.run_until("green", |rig| rig.controls.colour() == Some(GREEN));
+    rig.run_until("white again", |rig| rig.controls.colour() == Some(KNOCK));
+    rig.controls.press();
+    rig.run_until("join.accept", |rig| !rig.texts("join.accept").is_empty());
+    rig.run_for(Duration::from_millis(600));
+    assert_eq!(rig.controls.colour(), Some(GREEN));
+    assert!(
+        rig.texts("session.stop").is_empty(),
+        "the press also stopped"
+    );
+    assert!(rig.controls.array_open());
+
+    // The phones gave up: the next press stops, and admits nobody.
+    knocks.lock().unwrap().push_back(1);
+    rig.run_until("white", |rig| rig.controls.colour() == Some(KNOCK));
+    knocks.lock().unwrap().push_back(0);
+    rig.run_for(Duration::from_millis(100));
+    for _ in 0..10 {
+        assert_eq!(rig.controls.colour(), Some(GREEN));
+        rig.run_for(Duration::from_millis(50));
+    }
+    rig.controls.press();
+    rig.run_until("idle", |rig| rig.room.is_idle());
+    rig.assert_stopped();
+    assert_eq!(rig.texts("join.accept").len(), 1);
+    assert_eq!(rig.controls.colour(), Some(OFF));
 }
 
 #[test]

@@ -12,6 +12,7 @@ const CLIENT_TYPES = [
   "card.feedback",
   "interrupt",
   "seat.claim",
+  "join.accept",
 ];
 const EVENT_TYPES = [
   "session.state",
@@ -26,6 +27,7 @@ const EVENT_TYPES = [
   "report.ready",
   "error",
   "seat.state",
+  "join.requested",
 ];
 
 type Json = Record<string, unknown>;
@@ -212,7 +214,9 @@ describe("enums", () => {
     ["integrations-list", ["items", 0, "provider"]],
     ["integrations-list", ["items", 0, "status"]],
     ["client/seat.claim", ["type"]],
+    ["client/join.accept", ["type"]],
     ["events/seat.state", ["type"]],
+    ["events/join.requested", ["type"]],
     ["room", ["profile"]],
     ["rooms-list", ["items", 0, "profile"]],
     ["room-update-request", ["profile"]],

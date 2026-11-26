@@ -9,8 +9,9 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use ignis_contracts::{
     decode_frame, CardFeedbackMessage, ClientMessage, DoaMessage, FrameSource, InterruptMessage,
-    InterruptMessageType, MeetingSessionCreated, Profile, ServerEvent, SessionCreated, SessionMode,
-    SessionStartMessage, SessionStatus, SessionStopMessage, SessionStopMessageType, VadMessage,
+    InterruptMessageType, JoinAcceptMessage, JoinAcceptMessageType, MeetingSessionCreated, Profile,
+    ServerEvent, SessionCreated, SessionMode, SessionStartMessage, SessionStatus,
+    SessionStopMessage, SessionStopMessageType, VadMessage,
 };
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Instant};
@@ -514,6 +515,15 @@ impl Streaming {
 
     pub(crate) async fn send_doa(&mut self, doa: DoaMessage) -> Result<(), Failure> {
         self.inner.send_json(&ClientMessage::DoaMessage(doa)).await
+    }
+
+    pub(crate) async fn send_join_accept(&mut self) -> Result<(), Failure> {
+        let message = JoinAcceptMessage {
+            type_: JoinAcceptMessageType::JoinAccept,
+        };
+        self.inner
+            .send_json(&ClientMessage::JoinAcceptMessage(message))
+            .await
     }
 
     pub(crate) async fn send_feedback(

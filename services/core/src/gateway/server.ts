@@ -26,6 +26,7 @@ import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/
 import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
+import { JOIN_WAIT_MS } from "./door.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
 import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
@@ -62,6 +63,8 @@ export interface GatewayOptions {
   people: People;
   /** Magic-link sign-in; it needs `slow`. Without it there is none. */
   signIn?: SignInOptions;
+  /** How long a phone waits for the room's button (D-067); JOIN_WAIT_MS unless given. */
+  joinWaitMs?: number;
   /** Limits the room and device routes; with it and `slow` they exist. */
   limiter?: RateLimiter;
   dependencies: Pick<Dependencies, "check">;
@@ -191,6 +194,10 @@ async function readBody(
   }
 }
 
+const NOT_ADMITTED: ErrorBody = {
+  code: "not_admitted",
+  message: "nobody pressed the room button",
+};
 const NO_ACTIVE_MEETING: ErrorBody = {
   code: "no_active_meeting",
   message: "the room has no meeting now",
@@ -711,7 +718,7 @@ export function createGateway(options: GatewayOptions) {
       handle: async (request, code, body) => {
         const caller = await identify(request);
         if (typeof caller === "number") return fail(caller);
-        const { identity, account } = caller;
+        const { identity } = caller;
         if (body !== undefined && !validateRoomJoinRequest(body)) return fail(422);
         // Another company's code is as unknown as one nobody has.
         const room_id =
@@ -721,7 +728,16 @@ export function createGateway(options: GatewayOptions) {
         if (!room_id) return fail(404);
         const room = sessions.roomMeeting(identity.company_id, room_id);
         if (!room) return Response.json(NO_ACTIVE_MEETING, { status: 409 });
-        const session = sessions.create(identity, account, room);
+        // D-067: the request is held until the room's button admits it.
+        const waitMs = options.joinWaitMs ?? JOIN_WAIT_MS;
+        const answer = await room.door.ask(identity.user_id, waitMs, request.signal);
+        if (answer === "busy") return Response.json(RATE_LIMITED, { status: 429 });
+        if (room.ended) return Response.json(NO_ACTIVE_MEETING, { status: 409 });
+        if (answer !== "admitted") return Response.json(NOT_ADMITTED, { status: 403 });
+        // The account may have been closed while it waited.
+        const still = await identify(request);
+        if (typeof still === "number") return fail(still);
+        const session = sessions.create(identity, still.account, room);
         if (!session) return fail(429);
         const stream_url = streamUrl(request, session.id);
         if (!stream_url) return fail(400);
