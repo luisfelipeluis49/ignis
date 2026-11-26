@@ -11,6 +11,10 @@ export const VAD_WINDOW = 512;
 /** Samples of the window before, which Silero takes in front of each window. */
 export const VAD_CONTEXT = 64;
 export const VAD_STATE = 2 * 1 * 128;
+/** Live sessions one practice task takes. */
+export const MAX_SESSIONS = 20;
+/** Calls waiting for the worker: each session has one at a time, and a closed one may leave one. */
+export const MAX_WAITING_CALLS = 2 * MAX_SESSIONS;
 
 export interface VoiceModels {
   /** `input` is VAD_CONTEXT + VAD_WINDOW samples; `state` is carried from window to window. */
@@ -30,6 +34,30 @@ export type WorkerRequest =
 export type WorkerReply =
   | { id: number; probability: number; state?: Float32Array }
   | { id: number; failed: true };
+
+/** The worker has all it can hold: the caller skips this call. */
+export class VoiceBusyError extends Error {
+  override name = "VoiceBusyError";
+}
+
+/** At most `max` calls unanswered at a time; more are refused at once. */
+export function boundedModels(models: VoiceModels, max = MAX_WAITING_CALLS): VoiceModels {
+  let waiting = 0;
+  async function call<T>(run: () => Promise<T>): Promise<T> {
+    if (waiting >= max) throw new VoiceBusyError("the worker is busy");
+    waiting++;
+    try {
+      return await run();
+    } finally {
+      waiting--;
+    }
+  }
+  return {
+    vad: (input, state) => call(() => models.vad(input, state)),
+    turn: (audio) => call(() => models.turn(audio)),
+    close: () => models.close(),
+  };
+}
 
 export const MODEL_FILES = manifest;
 export const DEFAULT_MODELS_DIR = join(import.meta.dir, "..", "..", "models");
@@ -101,7 +129,8 @@ export async function startWorkerModels(
       worker.postMessage({ ...body, id });
     });
 
-  return {
+  // Every entry of `waiting` is a call that has not settled, so this bounds the map.
+  return boundedModels({
     async vad(input, state) {
       const reply = await call({ type: "vad", input, state });
       return { probability: reply.probability, state: reply.state as Float32Array };
@@ -113,5 +142,5 @@ export async function startWorkerModels(
       closing = true;
       await worker.terminate();
     },
-  };
+  });
 }

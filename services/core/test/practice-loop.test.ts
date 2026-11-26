@@ -20,14 +20,21 @@ import { PracticeLoop, type PracticeLoopOptions } from "../src/practice/loop.ts"
 import { MemoryPracticeSessions } from "../src/practice/registry.ts";
 import { buildScene } from "../src/practice/scene.ts";
 import { createPracticeServer } from "../src/practice/server.ts";
-import { ASK_AFTER_MS, SmartTurnDetector, type TurnEvents } from "../src/practice/turn.ts";
 import {
+  ASK_AFTER_MS,
+  MAX_BACKLOG,
+  SmartTurnDetector,
+  type TurnEvents,
+} from "../src/practice/turn.ts";
+import {
+  boundedModels,
   DEFAULT_MODELS_DIR,
   modelPaths,
   startWorkerModels,
   VAD_CONTEXT,
   VAD_STATE,
   VAD_WINDOW,
+  VoiceBusyError,
   type VoiceModels,
 } from "../src/practice/voice.ts";
 import { AskedWordAudio } from "../src/tts/cache.ts";
@@ -139,6 +146,7 @@ describe("turn detector", () => {
     const voice = fakeVoice(() => 0.9);
     const detector = new SmartTurnDetector(voice.models, handlers);
     detector.push(pcm(320, 20_000));
+    await detector.idle();
     detector.push(pcm(320, 0));
     await detector.idle();
     detector.close();
@@ -172,6 +180,57 @@ describe("turn detector", () => {
     await eventually(() => expect(seen).toEqual(["start", "end:silence"]), 6000);
     detector.close();
   }, 10_000);
+});
+
+describe("backpressure", () => {
+  const events: TurnEvents = { speechStarted: () => {}, turnEnded: () => {}, failed: () => {} };
+
+  it("looks at no more than 500 ms of a session's waiting audio", async () => {
+    let windows = 0;
+    const gate = Promise.withResolvers<void>();
+    const detector = new SmartTurnDetector(
+      {
+        ...fakeVoice(() => 0).models,
+        async vad(_input, state) {
+          windows++;
+          await gate.promise;
+          return { probability: 0, state };
+        },
+      },
+      events,
+    );
+    for (let i = 0; i < 20; i++) detector.push(pcm(100, 0));
+    gate.resolve();
+    await detector.idle();
+    const most = Math.floor(MAX_BACKLOG / VAD_WINDOW);
+    expect(windows).toBe(most);
+    // Once looked at, there is room again.
+    detector.push(pcm(320, 0));
+    await detector.idle();
+    detector.close();
+    expect(windows).toBeGreaterThan(most);
+  });
+
+  it("refuses calls beyond the bound, and a detector skips them", async () => {
+    const gate = Promise.withResolvers<number>();
+    const models = boundedModels({ ...fakeVoice(() => 0).models, turn: () => gate.promise }, 1);
+    const held = models.turn(new Float32Array(1));
+    await expect(models.turn(new Float32Array(1))).rejects.toBeInstanceOf(VoiceBusyError);
+    let failed = false;
+    const detector = new SmartTurnDetector(models, {
+      ...events,
+      failed: () => {
+        failed = true;
+      },
+    });
+    detector.push(pcm(320, 20_000));
+    await detector.idle();
+    detector.close();
+    expect([failed, detector.speaking]).toEqual([false, false]);
+    gate.resolve(1);
+    await held;
+    expect(await models.turn(new Float32Array(1))).toBe(1);
+  });
 });
 
 describe("practice loop", () => {
@@ -246,6 +305,43 @@ describe("practice loop", () => {
     expect(loop.history).toEqual([
       { role: "ignis", text: t.spoken()[0]?.text ?? "", interrupted: true },
     ]);
+  });
+
+  it("answers all the same after an interrupt that came before anything was heard", async () => {
+    const slow = new ScriptedModel([
+      { text: "We shipped it late", practice: { answer: REPLY, delay_ms: 100 } },
+    ]);
+    const t = setUp({ model: slow, finalWaitMs: 20 });
+    loop.final("We shipped it late", "seg-1", true);
+    loop.interrupt();
+    await eventually(() => expect(loop.history.at(-1)).toEqual({ role: "ignis", text: REPLY }));
+    expect(t.logs.join("")).toContain('"outcome":"folded"');
+    expect(slow.calls.length).toBe(2);
+  });
+
+  it("synthesises at most two clauses beyond the one being spoken", async () => {
+    const asked: string[] = [];
+    const tts = new FakeTts(quiet);
+    const t = setUp({
+      frameMs: 20,
+      model: new ScriptedModel([
+        { text: "practice:opening", practice: { answer: "One. Two. Three. Four. Five." } },
+      ]),
+      tts: {
+        speak: (text, language, voice, signal) => {
+          asked.push(text);
+          return tts.speak(text, language, voice, signal);
+        },
+      },
+    });
+    loop.start();
+    await eventually(() => expect(t.frames.length).toBeGreaterThan(0));
+    expect(asked).toEqual(["One.", "Two.", "Three."]);
+    await eventually(() => expect(t.spoken().length).toBe(2));
+    expect(asked).toEqual(["One.", "Two.", "Three.", "Four."]);
+    loop.interrupt();
+    await Bun.sleep(50);
+    expect(asked.length).toBe(4);
   });
 
   it("drops a sentence that is Ignis coming back", async () => {

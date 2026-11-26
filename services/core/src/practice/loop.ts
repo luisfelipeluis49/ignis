@@ -17,6 +17,8 @@ import type { TurnDetector, TurnEvents } from "./turn.ts";
 
 const REASON: (typeof SPEAKING_REASONS)[number] = "practice";
 const FRAME_MS = 20;
+/** How many clauses are synthesised beyond the one being spoken. */
+export const SYNTHESIS_AHEAD = 2;
 /** How far ahead of real time audio is sent. */
 const LEAD_MS = 300;
 /** After the turn ended, how long the recogniser's final is awaited. */
@@ -62,6 +64,8 @@ export interface PracticeLoopOptions {
   clock?: Clock;
   /** When the scene first started, by `clock`; now when absent. */
   startedAt?: number;
+  /** The targets Ignis has said in this session; handed in again to a reconnected one. */
+  prompted?: Set<string>;
   /** Called once, when the feedback is over or the time is up: the session ends. */
   ended?: (why: "feedback" | "time") => void;
 }
@@ -101,6 +105,7 @@ class Queue<T> {
 interface Clause {
   text: string;
   frames: Queue<Uint8Array>;
+  synthesise(): void;
 }
 
 interface Turn {
@@ -127,6 +132,8 @@ const sleep = (ms: number, signal: AbortSignal) =>
 export class PracticeLoop {
   private readonly options: PracticeLoopOptions;
   private readonly request: PracticeRequest;
+  /** Target words Ignis said: saying one afterwards is not recalling it (7.4). */
+  private readonly prompted: Set<string>;
   private detector: TurnDetector | null;
   private turn: Turn | null = null;
   private spoken: Spoken[] = [];
@@ -146,6 +153,7 @@ export class PracticeLoop {
   constructor(options: PracticeLoopOptions) {
     this.options = options;
     this.request = options.request;
+    this.prompted = options.prompted ?? new Set();
     this.detector =
       options.detector?.({
         speechStarted: () => this.speechStarted(),
@@ -191,7 +199,7 @@ export class PracticeLoop {
   /**
    * A final transcript. `turnOver` when nothing else is coming. Returns null for what is not the
    * person's (Ignis's echo, or after the end); otherwise the target words they said by
-   * themselves: those Ignis did not say in the turn before (7.4).
+   * themselves: those Ignis has not said anywhere in the session (7.4).
    */
   final(
     text: string,
@@ -226,21 +234,26 @@ export class PracticeLoop {
   }
 
   private recalled(text: string, language: Language): string[] {
-    const { targets, history, learning_language, said_targets } = this.request;
+    const { targets, learning_language, said_targets } = this.request;
     if (language !== learning_language) return [];
-    const before = history.findLast((line) => line.role === "ignis")?.text ?? "";
-    const prompted = targetsIn(before, targets);
-    const recalled = targetsIn(text, targets).filter((word) => !prompted.includes(word));
+    const recalled = targetsIn(text, targets).filter((word) => !this.prompted.has(word));
     this.request.said_targets = [...new Set([...said_targets, ...recalled])];
     return recalled;
   }
 
-  /** The person talked over Ignis's voice (13.1). */
+  /**
+   * The person talked over Ignis's voice (13.1). A reply of which nothing was heard is not
+   * thrown away: it is folded, and what they said last is still answered.
+   */
   interrupt(): void {
     if (this.closed || !this.turn) return;
-    this.cancel("interrupted");
+    const unheard = !this.turn.line;
+    this.cancel(unheard ? "folded" : "interrupted");
+    if (unheard) this.pending = true;
     // Feedback that nobody heard is still owed.
-    if (this.feedback === "wanted" && !this.detector?.speaking) this.respond();
+    if (this.feedback === "wanted") {
+      if (!this.detector?.speaking) this.respond();
+    } else if (unheard) this.arm(this.options.finalWaitMs ?? FINAL_WAIT_MS);
   }
 
   /** The scene is over: the spoken feedback is the next and last line. */
@@ -356,23 +369,40 @@ export class PracticeLoop {
       : this.request.learning_language;
     const clauses = new Queue<Clause>();
     let first = true;
+    const made: Clause[] = [];
+    let synthesising = 0;
+    let current = 0;
+    // A cut reply must not have paid for speech nobody was going to hear.
+    const ahead = () => {
+      while (!signal.aborted && synthesising <= current + SYNTHESIS_AHEAD) {
+        const clause = made[synthesising];
+        if (!clause) return;
+        synthesising++;
+        clause.synthesise();
+      }
+    };
     const speak = (text: string) => {
       if (first) this.timed("model_first_clause", turn, started);
       first = false;
       const frames = new Queue<Uint8Array>();
-      clauses.push({ text, frames });
-      const asked = performance.now();
-      void (async () => {
-        const voice = voices[language];
-        if (!voice) throw new Error("no_voice");
-        let heard = false;
-        for await (const frame of tts.speak(text, language, voice, signal)) {
-          if (!heard) this.timed("tts_first_audio", turn, asked);
-          heard = true;
-          frames.push(frame);
-        }
-        frames.end();
-      })().catch((error) => frames.end(error));
+      const synthesise = () => {
+        const asked = performance.now();
+        void (async () => {
+          const voice = voices[language];
+          if (!voice) throw new Error("no_voice");
+          let heard = false;
+          for await (const frame of tts.speak(text, language, voice, signal)) {
+            if (!heard) this.timed("tts_first_audio", turn, asked);
+            heard = true;
+            frames.push(frame);
+          }
+          frames.end();
+        })().catch((error) => frames.end(error));
+      };
+      const clause = { text, frames, synthesise };
+      made.push(clause);
+      clauses.push(clause);
+      ahead();
     };
 
     let modelFailed = false;
@@ -393,6 +423,8 @@ export class PracticeLoop {
         const clause = await clauses.next(signal);
         if (!clause) break;
         await this.say(turn, clause, language, started);
+        current++;
+        ahead();
       }
       if (signal.aborted) return;
       this.timed("turn", turn, started, "done");
@@ -437,6 +469,7 @@ export class PracticeLoop {
       this.request.history.push(turn.line);
       this.timed("first_audio", turn, this.speechEndedAt ?? started);
     } else turn.line.text += ` ${clause.text}`;
+    this.noteSaid(turn, turn.line.text);
     turn.open = { text: clause.text, endedAt: null };
     this.spoken.push(turn.open);
     const playing = performance.now();
@@ -450,6 +483,18 @@ export class PracticeLoop {
       if (!frame) await until((count + 1) * frameMs);
     }
     if (!signal.aborted) this.endLine(turn, false);
+  }
+
+  /** In the scene Ignis never says a target first (7.5): when it does, that is logged. */
+  private noteSaid(turn: Turn, text: string): void {
+    const { targets, said_targets, phase } = this.request;
+    for (const word of targetsIn(text, targets)) {
+      if (this.prompted.has(word)) continue;
+      this.prompted.add(word);
+      // The feedback offers unused words as examples (7.5): that is not a leak.
+      if (phase === "scene" && !said_targets.includes(word))
+        this.log({ stage: "target_leak", ...this.ids(turn) });
+    }
   }
 
   private endLine(turn: Turn, interrupted: boolean): void {
