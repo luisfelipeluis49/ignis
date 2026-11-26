@@ -604,10 +604,11 @@ export function createGateway(options: GatewayOptions) {
       userRoute("PUT", "/v1/me/consents/shared_transcript", (who, _id, body) =>
         mine(me.sharedTranscript(who.identity, body)),
       ),
-      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body)),
+      // D-080: guests too, for their own data.
+      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), true),
       {
         // It carries its confirmation.
-        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body)),
+        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body), true),
         reads: true,
       },
       userRoute("POST", "/v1/company/members/:id/delete-data", (who, id, body) =>
@@ -618,7 +619,7 @@ export function createGateway(options: GatewayOptions) {
         method: "GET",
         pattern: "/v1/me/jobs/:id",
         handle: async (request, id) => {
-          const caller = await identify(request);
+          const caller = await identify(request, undefined, true);
           if (typeof caller === "number") return fail(caller);
           const reply = await data.job(caller, id);
           const headers = { "cache-control": "no-store" };

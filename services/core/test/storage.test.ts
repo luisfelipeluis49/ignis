@@ -243,6 +243,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0016_insights.sql",
       "0017_shared_lines.sql",
       "0018_data_jobs.sql",
+      "0019_guest_data.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -611,6 +612,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0016_insights.sql",
         "0017_shared_lines.sql",
         "0018_data_jobs.sql",
+        "0019_guest_data.sql",
       ]);
       const rows = await query(
         urlFor(old),
