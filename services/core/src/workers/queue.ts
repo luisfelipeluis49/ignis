@@ -88,6 +88,43 @@ function client(url: string, log: Log): Redis {
   return redis;
 }
 
+const SCAN = 500;
+
+/**
+ * Deletes the person's entries still in the stream, with what they carry (D-073), and returns the
+ * sessions they were of. A worker that is already on one writes nothing of it (0018).
+ */
+export async function dropQueued(
+  redis: Redis,
+  { company_id, user_id }: Scope,
+  names = queueNames(),
+): Promise<string[]> {
+  const sessions = new Set<string>();
+  let from = "-";
+  for (;;) {
+    const entries = (await redis.xrange(names.stream, from, "+", "COUNT", SCAN)) as Entry[];
+    const theirs: string[] = [];
+    for (const [id, fields] of entries) {
+      let job: Job;
+      try {
+        job = JSON.parse(fields?.[1] ?? "") as Job;
+      } catch {
+        continue;
+      }
+      if (job.scope.company_id !== company_id || job.scope.user_id !== user_id) continue;
+      sessions.add(job.session_id);
+      theirs.push(id);
+    }
+    if (theirs.length) {
+      await redis.xack(names.stream, GROUP, ...theirs);
+      await redis.xdel(names.stream, ...theirs);
+    }
+    const last = entries.at(-1);
+    if (entries.length < SCAN || !last) return [...sessions];
+    from = `(${last[0]}`;
+  }
+}
+
 export interface Publisher {
   publish(job: Job): Promise<void>;
   /** Calls `deliver` for every notification until `close`. */

@@ -35,6 +35,8 @@ const TABLES = [
   "insight_weeks",
   "shared_lines",
   "transcript_consents",
+  "data_jobs",
+  "erased_sessions",
   "companies",
   "company_domains",
   "users",
@@ -240,6 +242,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0015_audit.sql",
       "0016_insights.sql",
       "0017_shared_lines.sql",
+      "0018_data_jobs.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -254,7 +257,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     await repo.saveSentence(session, own);
     await repo.saveIntervention(card);
     await repo.applyLearning(session, [hint(own.segment_id)], new Map([[own.segment_id, "x"]]));
-    reportId = (await repo.saveReport(session, report)).report_id;
+    reportId = (await repo.saveReport(session, report)).report_id as string;
     await repo.saveScene(scene());
     expect(await repo.saveFeedback(card.intervention_id, "helpful")).toBe(true);
   });
@@ -531,7 +534,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
     const oldReport = await repo.saveReport(s, report, new Date(NOW - 400 * DAY));
     // Expired data is not readable even before the purge.
     expect((await repo.sentences(s)).map((r) => r.segment_id)).toEqual([recent.segment_id]);
-    expect(await repo.report(oldReport.report_id)).toBeNull();
+    expect(await repo.report(oldReport.report_id as string)).toBeNull();
 
     const short = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 7 });
     const aged = sentence({ started_at: NOW - 8 * DAY, ended_at: NOW - 8 * DAY });
@@ -607,6 +610,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0015_audit.sql",
         "0016_insights.sql",
         "0017_shared_lines.sql",
+        "0018_data_jobs.sql",
       ]);
       const rows = await query(
         urlFor(old),

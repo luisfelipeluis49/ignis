@@ -19,6 +19,8 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
   return async function handle(job: Job, notify: Notify): Promise<void> {
     const { scope, session_id } = job;
     const repository = storage.forUser(scope);
+    // Deleted since it was queued: nothing is made of it, and no model sees it (D-073).
+    if (await storage.forDataJobs(scope).erased(session_id)) return;
     if (job.type === "sentence") {
       await repository.saveSentence(session_id, job.sentence);
       // The shared transcript takes words from a person's own microphone only (D-069): not a room
@@ -71,8 +73,9 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
       );
       // Asked again: consent may have been withdrawn while the model was writing.
       if (!body || (await takenBack())) return;
-      report_id = (await repository.saveReport(session_id, body)).report_id;
+      report_id = (await repository.saveReport(session_id, body)).report_id ?? undefined;
     }
+    if (!report_id) return;
     await notify({ ...scope, type: "report.ready", payload: { report_id, session_id } });
   };
 }

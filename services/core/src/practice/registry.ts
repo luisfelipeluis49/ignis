@@ -23,6 +23,8 @@ export interface PracticeSessions {
   /** When the scene first started: `now` the first time. A reconnect keeps its clock (7.5). */
   started(session_id: string, now: number): Promise<number>;
   end(session_id: string): Promise<void>;
+  /** Ends the person's practice, if any. */
+  endFor(owner: Owner): Promise<void>;
   /** Told of every session that ends, whichever process ended it. */
   onEnded(listener: (session_id: string) => void): Promise<void>;
   close(): Promise<void>;
@@ -55,6 +57,10 @@ export class MemoryPracticeSessions implements PracticeSessions {
     this.all.delete(session_id);
     this.starts.delete(session_id);
     for (const listener of this.listeners) listener(session_id);
+  }
+  async endFor({ company_id, user_id }: Owner): Promise<void> {
+    const current = this.current.get(JSON.stringify([company_id, user_id]));
+    if (current && this.all.has(current)) await this.end(current);
   }
   async onEnded(listener: (session_id: string) => void): Promise<void> {
     this.listeners.push(listener);
@@ -105,6 +111,10 @@ export function valkeyPracticeSessions(redisUrl: string, log: Log): PracticeSess
       return first === null ? now : Number(first);
     },
     end,
+    async endFor(owner) {
+      const current = await valkey.get(userKey(owner));
+      if (current) await end(current);
+    },
     async onEnded(listener) {
       // A subscribed connection can do nothing else.
       subscriber = connect({});

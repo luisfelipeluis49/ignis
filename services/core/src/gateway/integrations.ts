@@ -120,6 +120,25 @@ export function integrationRoutes(storage: Storage, { port, model }: Integration
         });
       }),
 
+    /**
+     * Revokes and removes every connection of the caller's own, for a deletion of their data
+     * (D-073). One the service does not revoke keeps its row; its code is logged.
+     */
+    async forget(caller: Caller): Promise<void> {
+      for (const found of await mine("me", caller)) {
+        try {
+          if (found.external_id) {
+            if (!port) throw Object.assign(new Error("no service"), { code: "no_service" });
+            await port.remove(found.external_id, found.provider);
+          }
+          await of(caller).removeIntegration("me", found.provider);
+        } catch (error) {
+          const { company_id } = caller.identity;
+          log("integration_unrevoked", { company_id, code: errorCode(error) });
+        }
+      }
+    },
+
     /** The status to answer the integration service with. */
     async webhook(raw: Uint8Array, signature: string | null): Promise<204 | 401> {
       const event = port?.webhook(raw, signature) ?? null;

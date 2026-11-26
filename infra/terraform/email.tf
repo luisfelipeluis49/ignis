@@ -11,7 +11,8 @@ resource "aws_sesv2_email_identity" "sender" {
   email_identity = var.email_domain
 }
 
-# The gateway alone sends mail, from this one identity and address.
+# The gateway sends sign-in links and the workers the export notice: from this one identity and
+# address.
 resource "aws_iam_role" "gateway_task" {
   name               = "${local.name}-gateway-task"
   assume_role_policy = local.ecs_assume_role
@@ -32,4 +33,13 @@ resource "aws_iam_role_policy" "gateway_email" {
       Condition = { StringEquals = { "ses:FromAddress" = local.email_from } }
     }]
   })
+}
+
+resource "aws_iam_role_policy" "workers_email" {
+  count = local.email_enabled ? 1 : 0
+
+  name = "send-export-notice"
+  role = aws_iam_role.workers_task.id
+
+  policy = aws_iam_role_policy.gateway_email[0].policy
 }

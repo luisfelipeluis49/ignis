@@ -9,6 +9,7 @@ import {
 } from "../config.ts";
 import { createEmail } from "../integrations/email.ts";
 import { createIntegrations } from "../integrations/index.ts";
+import { createObjects } from "../integrations/objects.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
 import { createLog, errorCode } from "../log.ts";
 import { valkeyPackStore } from "../memory/packstore.ts";
@@ -77,7 +78,8 @@ function config() {
       : {};
     const port = createIntegrations(process.env);
     const integrations = { port, ...terms };
-    const web = { practiceUrl, signIn, integrations, calendar: port };
+    const exports = createObjects(process.env);
+    const web = { practiceUrl, signIn, integrations, calendar: port, exports };
     // Off unless IGNIS_VOICEPRINTS is true; refused outside dev (D-057).
     const voiceConfig = loadVoiceConfig(process.env, loaded.env);
     let voice: VoiceOptions | undefined;
@@ -116,6 +118,7 @@ const gateway = createGateway({
   limiter,
   integrations: cards.integrations,
   calendar: cards.calendar,
+  exports: cards.exports,
   packs,
   dependencies,
   ...recognisers,

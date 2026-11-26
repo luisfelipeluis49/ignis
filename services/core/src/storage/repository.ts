@@ -116,7 +116,7 @@ export interface Repository {
     session_id: string,
     body: ReportBody,
     created_at?: Date,
-  ): Promise<{ report_id: string; created: boolean }>;
+  ): Promise<{ report_id: string | null; created: boolean }>;
   /** The user's reports of the last 12 months, newest first. */
   reports(): Promise<ReportSummary[]>;
   report(report_id: string): Promise<StoredReport | null>;
@@ -401,6 +401,9 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
 
       return run(async (tx) => {
         const changed: WordCard[] = [];
+        // Before any row lock: the person may have deleted this session's data (0018).
+        const erased = await tx.query("SELECT ignis_erased($1) AS erased", [session]);
+        if (erased.rows[0]?.erased) return changed;
         // Locks in a fixed order, so that two writers cannot deadlock.
         for (const group of [...byCard.keys()].sort()) {
           const [language, key] = JSON.parse(group) as [Language, string];
@@ -505,7 +508,8 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
           "SELECT id FROM conversation_reports WHERE session_id = $1",
           [session],
         );
-        return { report_id: (found.rows[0] as { id: string }).id, created: false };
+        // None: the person deleted this session's data, and nothing was written (0018).
+        return { report_id: found.rows[0]?.id ?? null, created: false };
       });
     },
 
