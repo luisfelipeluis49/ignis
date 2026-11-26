@@ -50,6 +50,7 @@ import {
 } from "./sessions.ts";
 import { PREFLIGHT, type SignInOptions, signInRoutes, webAppCors, webAppPath } from "./signin.ts";
 import { MAX_CSV_BYTES, termRoutes } from "./terms.ts";
+import { transcriptRoutes } from "./transcript.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_WEBHOOK_BYTES = 64 * 1024;
@@ -593,6 +594,29 @@ export function createGateway(options: GatewayOptions) {
         await options.practice?.sessions.endFor({ company_id, user_id });
       },
     });
+    const transcripts = transcriptRoutes(slow.storage, {
+      model: options.model,
+      limiter: options.limiter ?? memoryRateLimiter(),
+      signingKey,
+      pageSize: options.pageSize,
+      log,
+    });
+    /** What other people said: members only, and never cached on the way. */
+    const reading = (
+      pattern: string,
+      run: (caller: Caller, id: string, query: URLSearchParams) => Promise<object | number>,
+    ): Route => ({
+      method: "GET",
+      pattern,
+      handle: async (request, id, _body, query) => {
+        const caller = await identify(request);
+        if (typeof caller === "number") return fail(caller);
+        const found = await run(caller, id, query);
+        if (found === 429) return Response.json(RATE_LIMITED, { status: 429 });
+        if (typeof found === "number") return fail(found);
+        return Response.json(found, { headers: { "cache-control": "no-store" } });
+      },
+    });
     const mine = async (result: Promise<object | number>): Promise<Reply> => {
       const found = await result;
       return typeof found === "number" ? { status: found } : { body: found };
@@ -604,10 +628,11 @@ export function createGateway(options: GatewayOptions) {
       userRoute("PUT", "/v1/me/consents/shared_transcript", (who, _id, body) =>
         mine(me.sharedTranscript(who.identity, body)),
       ),
-      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body)),
+      // D-080: guests too, for their own data.
+      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), true),
       {
         // It carries its confirmation.
-        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body)),
+        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body), true),
         reads: true,
       },
       userRoute("POST", "/v1/company/members/:id/delete-data", (who, id, body) =>
@@ -618,7 +643,7 @@ export function createGateway(options: GatewayOptions) {
         method: "GET",
         pattern: "/v1/me/jobs/:id",
         handle: async (request, id) => {
-          const caller = await identify(request);
+          const caller = await identify(request, undefined, true);
           if (typeof caller === "number") return fail(caller);
           const reply = await data.job(caller, id);
           const headers = { "cache-control": "no-store" };
@@ -627,6 +652,10 @@ export function createGateway(options: GatewayOptions) {
           return Response.json({ code, message }, { status });
         },
       },
+      reading("/v1/me/meetings", (who, _id, query) => transcripts.meetings(who, query)),
+      reading("/v1/meetings/:id/transcript", (who, id, query) =>
+        transcripts.transcript(who, id, query),
+      ),
       userRoute("GET", "/v1/me/words", (who, _id, _body, query) =>
         mine(me.words(who.identity, query)),
       ),

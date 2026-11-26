@@ -40,7 +40,9 @@ export { type InsightsRepository, MIN_PEOPLE } from "./insights.ts";
 export {
   MAX_SHARED_DAYS,
   type PrivacyRepository,
+  type ReadableMeeting,
   type Spoken,
+  type StoredLine,
   TRANSCRIPT_CONSENT_VERSION,
 } from "./privacy.ts";
 export type {

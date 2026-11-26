@@ -553,4 +553,52 @@ describe.skipIf(!enabled)("export and deletion", () => {
     const rows = await query(urlFor(database), "SELECT 1 FROM data_jobs WHERE id = $1", [id]);
     expect(rows.rowCount).toBe(0);
   });
+
+  it("lets a guest export and delete their own data, and opens nothing else (D-080)", async () => {
+    const { user_id } = await storage.forCompany(ana).addGuest({
+      email: "gil@outside.test",
+      display_name: "gil",
+      native_language: "pt-BR",
+      learning_language: "en",
+    });
+    const gil = { company_id: ana.company_id, user_id };
+    await storage.forVoice(gil).consent("v1");
+    await storage.forUser(gil).saveSentence(newUuid(), {
+      ...hers.sentence,
+      segment_id: newUuid(),
+      user_id,
+      text: "gil said hello.",
+      meeting_id: null,
+    });
+
+    const asked = await call("POST", "/me/export", gil, {});
+    expect(asked.status).toBe(202);
+    await drain();
+    const done = (await call("GET", `/me/jobs/${asked.body.job_id}`, gil)).body;
+    expect(done.status).toBe("done");
+    const files = unzip(await readFile(fileURLToPath(done.download_url as string)));
+    expect(files["my_lines.json"]).toContain("gil said hello.");
+    expect(files["consents.json"]).toContain("v1");
+    expect(Object.values(files).join("")).not.toMatch(/invoices|anaword|benword/);
+
+    const refused: [string, string, unknown?][] = [
+      ["GET", "/me/words"],
+      ["GET", "/me/reports"],
+      ["GET", "/me/meetings"],
+      ["PUT", "/me/consents/shared_transcript", { granted: true }],
+      ["POST", `/company/members/${ana.user_id}/delete-data`, CONFIRM],
+    ];
+    for (const [method, path, body] of refused) {
+      const status = (await call(method, path, gil, body)).status;
+      expect(status, path).toBe(401);
+    }
+    await expect(storage.forDataJobs(gil).requestDeletionOf(ana.user_id)).rejects.toThrow();
+    expect((await call("GET", `/me/jobs/${asked.body.job_id}`, ana)).status).toBe(404);
+
+    const gone = await call("DELETE", "/me/data", gil, CONFIRM);
+    expect(gone.status).toBe(202);
+    await drain();
+    expect((await call("GET", `/me/jobs/${gone.body.job_id}`, gil)).body.status).toBe("done");
+    expect(await left(gil)).toEqual({});
+  });
 });

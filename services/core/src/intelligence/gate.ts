@@ -97,7 +97,10 @@ function inForeignRun(analysis: Analysis, start: number, end: number): boolean {
 
 const capitalised = (token: Token | undefined): boolean => /^\p{Lu}/u.test(token?.surface ?? "");
 
-function isProperNoun({ tokens, compiled }: Analysis, start: number): boolean {
+export function isProperNoun(
+  { tokens, compiled }: Pick<Analysis, "tokens" | "compiled">,
+  start: number,
+): boolean {
   if (!capitalised(tokens[start])) return false;
   const previous = tokens[start - 1];
   if (previous && !/[.?!:]/.test(previous.after)) return true;
@@ -109,7 +112,7 @@ function isProperNoun({ tokens, compiled }: Analysis, start: number): boolean {
   );
 }
 
-const overlaps = (a: readonly [number, number], b: readonly [number, number]): boolean =>
+export const overlaps = (a: readonly [number, number], b: readonly [number, number]): boolean =>
   a[0] < b[1] && b[0] < a[1];
 
 /** Words that belong to a glossary term, a person's name or Ignis's: never a switch. */

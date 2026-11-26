@@ -1,6 +1,9 @@
 // What a worker does with one entry of the queue (AGENTS.md 9.1, 7.4, 7.7). Every step is safe to
 // run again: sentences and records are kept once, a segment moves a card once, and a session has
 // one report.
+import { buildPack } from "../intelligence/pack.ts";
+import { lineSpans } from "../intelligence/spans.ts";
+import type { ContextPack } from "../intelligence/types.ts";
 import type { Log } from "../log.ts";
 import { toLearningEvent } from "../memory/index.ts";
 import type { ModelPort } from "../models/types.ts";
@@ -16,6 +19,35 @@ export interface SlowPathOptions {
 }
 
 export function slowPath({ storage, model, log }: SlowPathOptions) {
+  // Per company, rebuilt when its approved terms change: compiling one is not free.
+  const packs = new Map<string, { terms: string; pack: ContextPack }>();
+
+  /** The company's terms and the language data, with nobody in it: for a line's spans. */
+  async function spanPack(scope: Job["scope"]): Promise<ContextPack> {
+    const approved = await storage.forCompany(scope).approvedTerms();
+    const terms = approved.map((term) => ({
+      surface: term.surface,
+      normalized: term.surface.toLowerCase(),
+      language: term.language,
+      kind: term.kind,
+      meaning: term.meaning,
+      meaning_language: term.meaning_language,
+      plain: term.plain ?? null,
+    }));
+    const key = JSON.stringify(terms);
+    const known = packs.get(scope.company_id);
+    if (known?.terms === key) return known.pack;
+    const pack = buildPack({
+      company_id: scope.company_id,
+      session_id: "",
+      participants: [],
+      terms,
+      languages: ["en", "pt-BR"],
+    });
+    packs.set(scope.company_id, { terms: key, pack });
+    return pack;
+  }
+
   return async function handle(job: Job, notify: Notify): Promise<void> {
     const { scope, session_id } = job;
     const repository = storage.forUser(scope);
@@ -27,7 +59,11 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
       // seat and not a recognised voice.
       const { source, recognised, mode, meeting_id, segment_id, text, language } = job.sentence;
       if (source !== "mic" || recognised || mode === "practice" || !meeting_id) return;
-      const line = { meeting_id, segment_id, text, language, at: job.sentence.ended_at };
+      // Spans index the text as kept. No culture entry is approved yet (M8 T6).
+      const kept = text.normalize("NFC");
+      const spans = lineSpans(kept, language, await spanPack(scope));
+      const at = job.sentence.ended_at;
+      const line = { meeting_id, segment_id, text: kept, language, at, spans };
       await storage.forPrivacy(scope).shareLine(session_id, line);
       return;
     }
