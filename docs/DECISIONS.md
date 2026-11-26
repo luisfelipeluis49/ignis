@@ -176,8 +176,8 @@ M6 listener help (provisional): the model finds idioms and jargon (`explain.v2` 
 
 M6 clients: new package `apps/web` (no new third-party dependency); hosting must serve `index.html` for `/sign-in` and set `VITE_API_URL` when the API is on another origin; the desktop treats a 43-character code without dots as an emailed sign-in code and anything else as a session token.
 
-M6 mail and infrastructure (provisional, awaiting approval): new dependency `@aws-sdk/client-sesv2` 3.1166.0 (`services/core`) for the SES `EmailPort`, with `AWS_REGION` and the new variable `IGNIS_EMAIL_FROM`; outside dev the sign-in link address must be https; Terraform gains `email_domain` (placeholder `ignis.example`, no SES resources while it stands), `sign_in_url`, `integrations_enabled`, the empty Nango secrets, a gateway task role limited to `ses:SendEmail` from one identity, and `IGNIS_REPORT_MODEL` with its key on the gateway; the web app has no hosting in Terraform; new check step `scripts/demo-m6.sh`.
+M6 mail and infrastructure (provisional): new dependency `@aws-sdk/client-sesv2` 3.1166.0 (`services/core`) for the SES `EmailPort`, with `AWS_REGION` and the new variable `IGNIS_EMAIL_FROM`; outside dev the sign-in link address must be https; Terraform gains `email_domain` (placeholder `ignis.example`, no SES resources while it stands), `sign_in_url`, `integrations_enabled`, the empty Nango secrets, a gateway task role limited to `ses:SendEmail` from one identity, and `IGNIS_REPORT_MODEL` with its key on the gateway; the web app has no hosting in Terraform; new check step `scripts/demo-m6.sh`.
 
 | Date | Dependency | Version | Why |
 |---|---|---|---|
-| 2026-11-26 | `@aws-sdk/client-sesv2` (awaiting approval) | 3.1166.0 | sign-in mail through SES behind `EmailPort` |
+| 2026-11-26 | `@aws-sdk/client-sesv2` | 3.1166.0 | sign-in mail through SES behind `EmailPort` |
