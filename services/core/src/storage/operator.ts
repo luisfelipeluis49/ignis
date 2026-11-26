@@ -7,7 +7,7 @@
 //   ... scripts/add-member.sh --company <id> --email E --name N [--role member|admin] [--team T]
 //   ... scripts/register-device.sh --serial S [--new-code | --new-secret]   (a room device, D-061)
 import { parseArgs } from "node:util";
-import { LANGUAGES, type Language, type Role } from "@ignis/contracts";
+import { type AuditAction, LANGUAGES, type Language, type Role } from "@ignis/contracts";
 import pg from "pg";
 import { newCode, newSecret, sha256 } from "../codes.ts";
 import { devId } from "../dev/ids.ts";
@@ -59,6 +59,24 @@ function logReleased(log: Log, company_id: string, count: number) {
   if (count) log("guests_released", { company_id, count });
 }
 
+/** The audit entry of what the operator did to a company (D-075), in the same transaction. */
+async function operatorAudit(
+  client: pg.Client,
+  company_id: string,
+  action: AuditAction,
+  type: string,
+  id: string,
+  details: Record<string, string> = {},
+) {
+  await client.query("SELECT ignis_audit_write($1, 'operator', NULL, $2, $3, $4, $5)", [
+    company_id,
+    action,
+    type,
+    id,
+    JSON.stringify(details),
+  ]);
+}
+
 async function insertPerson(client: pg.Client, company_id: string, person: NewMember) {
   const user_id = newUuid();
   // A guest elsewhere does not reserve an address of this company's domains (D-066).
@@ -82,6 +100,7 @@ async function insertPerson(client: pg.Client, company_id: string, person: NewMe
       team ?? null,
     ],
   );
+  await operatorAudit(client, company_id, "member.added", "member", user_id, { role });
   return { made: { company_id, user_id }, released: found.rows[0]?.count ?? 0 };
 }
 
@@ -169,12 +188,15 @@ export async function registerRoomUnit(
       );
     else {
       const found = await client.query(
-        "SELECT device_id FROM room_units WHERE serial = $1 FOR UPDATE",
+        "SELECT device_id, company_id FROM room_units WHERE serial = $1 FOR UPDATE",
         [serial],
       );
       if (!found.rows[0]) throw refuse("unknown_serial");
-      if (found.rows[0].device_id)
-        await client.query("SELECT ignis_unpair($1)", [found.rows[0].device_id]);
+      const { device_id, company_id } = found.rows[0];
+      if (device_id) {
+        await client.query("SELECT ignis_unpair($1)", [device_id]);
+        await operatorAudit(client, company_id, "device.revoked", "device", device_id);
+      }
       await client.query(
         `UPDATE room_units SET pairing_hash = $2, secret_hash = coalesce($3, secret_hash)
           WHERE serial = $1`,

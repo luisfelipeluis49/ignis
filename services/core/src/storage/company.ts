@@ -20,6 +20,7 @@ import type {
   TermsPage,
 } from "@ignis/contracts";
 import { words } from "../intelligence/text.ts";
+import { audit } from "./audit.ts";
 import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
 
 export type CompanyPlan = "pilot" | "team" | "enterprise";
@@ -92,6 +93,15 @@ export interface CompanyRepository {
   approvedTerms(): Promise<Term[]>;
   /** Admin. `term_exists` when the company has the same words in the same language. */
   addTerm(term: NewTerm): Promise<Term>;
+  /**
+   * Admin. The one audit entry of a whole import, whose terms add none themselves. Slack's is the
+   * system's.
+   */
+  recordTermImport(done: {
+    source: "csv" | "slack";
+    imported: number;
+    skipped: number;
+  }): Promise<void>;
   /** Admin: approve or reject. Null when the company has no such term. */
   setTermStatus(term_id: string, status: "approved" | "rejected"): Promise<Term | null>;
 
@@ -288,10 +298,19 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
           listener_help_enabled: s.listener_help_enabled,
           listener_help_hours_cap: s.listener_help_hours_cap,
         };
+        const before = await readSettings(tx);
         await tx.query("UPDATE companies SET settings = $2 WHERE id = $1", [
           company,
           JSON.stringify(settings),
         ]);
+        const changed = Object.entries(settings).filter(
+          ([key, value]) => before[key as keyof CompanySettings] !== value,
+        );
+        await audit(tx, {
+          action: "settings.updated",
+          target: { type: "company", id: company },
+          details: Object.fromEntries(changed.map(([key, value]) => [key, String(value)])),
+        });
         return settings;
       }),
 
@@ -377,7 +396,13 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
             m.team ?? null,
           ],
         );
-        return found.rows[0] as Member;
+        const made = found.rows[0] as Member;
+        await audit(tx, {
+          action: "member.added",
+          target: { type: "member", id: made.user_id },
+          details: { role: made.role },
+        });
+        return made;
       });
       if (count) released?.(count);
       return member;
@@ -393,12 +418,30 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
           guest.native_language,
           guest.learning_language,
         ]);
+        await audit(tx, { action: "guest.added", target: { type: "member", id: user_id } });
         return { user_id };
       }),
 
     async updateMember(user_id, change) {
       const id = uuid(user_id, "user_id");
       return asAdmin(async (tx) => {
+        const before = await tx.query<{ status: Member["status"] }>(
+          "SELECT status FROM users WHERE id = $1 FOR UPDATE",
+          [id],
+        );
+        if (!before.rows[0]) return null;
+        // Before the change: an admin who steps down is still one here. A refused change takes
+        // the entry back with it.
+        const deactivated =
+          change.status === "deactivated" && before.rows[0].status !== "deactivated";
+        await audit(tx, {
+          action: deactivated ? "member.deactivated" : "member.updated",
+          target: { type: "member", id },
+          details: {
+            ...(change.role ? { role: change.role } : {}),
+            ...(change.status ? { status: change.status } : {}),
+          },
+        });
         const found = await tx.query<Member>(
           `UPDATE users SET role = coalesce($2, role), status = coalesce($3, status)
             WHERE id = $1 RETURNING ${MEMBER}`,
@@ -441,13 +484,27 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
            VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [company, newUuid(), id, t.meaning, t.meaning_language, t.plain ?? null, t.source],
         );
+        if (t.source === "admin")
+          await audit(tx, { action: "term.added", target: { type: "term", id } });
         return (await readTerm(tx, id)) as Term;
       }),
+
+    recordTermImport: ({ source, imported, skipped }) =>
+      asAdmin((tx) =>
+        audit(tx, {
+          action: "term.imported",
+          target: { type: "glossary", id: company },
+          details: { source, imported: String(imported), skipped: String(skipped) },
+          automatic: source === "slack",
+        }),
+      ),
 
     async setTermStatus(term_id, status) {
       const id = uuid(term_id, "term_id");
       return asAdmin(async (tx) => {
-        await tx.query("UPDATE terms SET status = $2 WHERE id = $1", [id, status]);
+        const done = await tx.query("UPDATE terms SET status = $2 WHERE id = $1", [id, status]);
+        if (done.rowCount)
+          await audit(tx, { action: `term.${status}`, target: { type: "term", id } });
         return readTerm(tx, id);
       });
     },
@@ -492,6 +549,11 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
            RETURNING id`,
           [provider, owner === "me" ? user : null],
         );
+        if (owner === "company" && gone.rows.length)
+          await audit(tx, {
+            action: "integration.disconnected",
+            target: { type: "integration", id: provider },
+          });
         return gone.rows.length > 0;
       };
       return owner === "company" ? asAdmin(remove) : run(remove);

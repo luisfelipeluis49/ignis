@@ -3,6 +3,7 @@
 // Never log a serial, a secret, a code or a token.
 import type { Room, RoomUpdateRequest } from "@ignis/contracts";
 import { newCode, newSecret, normalCode, sha256 } from "../codes.ts";
+import { audit } from "./audit.ts";
 import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
 
 export interface RoomRepository {
@@ -93,6 +94,10 @@ export function roomRepository(db: Db, scope: Scope): RoomRepository {
            RETURNING ${ROOM}`,
           [company, newUuid(), name, newCode()],
         );
+        await audit(tx, {
+          action: "room.created",
+          target: { type: "room", id: made.rows[0].room_id },
+        });
         return made.rows[0];
       }),
 
@@ -124,7 +129,21 @@ export function roomRepository(db: Db, scope: Scope): RoomRepository {
             change.greeting_on ?? null,
           ],
         );
-        return changed.rows[0] ?? null;
+        const room = changed.rows[0] ?? null;
+        if (room) {
+          // Which settings were sent; the name itself is the company's text.
+          const { name, ...rest } = change;
+          const details = Object.fromEntries(
+            Object.entries(rest).map(([key, value]) => [key, String(value)]),
+          );
+          if (name !== undefined) details.name = "changed";
+          await audit(tx, {
+            action: "room.updated",
+            target: { type: "room", id: room.room_id },
+            details,
+          });
+        }
+        return room;
       }),
 
     pair: (room_id, pairing_code) =>
@@ -134,7 +153,14 @@ export function roomRepository(db: Db, scope: Scope): RoomRepository {
           sha256(normalCode(pairing_code)),
           newUuid(),
         ]);
-        return paired.rows[0]?.device_id ?? null;
+        const device: string | null = paired.rows[0]?.device_id ?? null;
+        if (device)
+          await audit(tx, {
+            action: "device.paired",
+            target: { type: "device", id: device },
+            details: { room_id: room_id.toLowerCase() },
+          });
+        return device;
       }),
 
     revoke: (device_id) =>
@@ -142,7 +168,13 @@ export function roomRepository(db: Db, scope: Scope): RoomRepository {
         const done = await tx.query("SELECT ignis_revoke_device($1) AS found", [
           uuid(device_id, "device_id"),
         ]);
-        return done.rows[0]?.found === true;
+        const found = done.rows[0]?.found === true;
+        if (found)
+          await audit(tx, {
+            action: "device.revoked",
+            target: { type: "device", id: device_id.toLowerCase() },
+          });
+        return found;
       }),
   };
 }

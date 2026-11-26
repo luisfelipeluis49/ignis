@@ -23,6 +23,7 @@ import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registr
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/index.ts";
+import { auditRoutes } from "./audit.ts";
 import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
@@ -565,6 +566,7 @@ export function createGateway(options: GatewayOptions) {
 
   if (slow && integrations) {
     const terms = termRoutes(slow.storage);
+    const auditLog = auditRoutes(slow.storage);
     const me = meRoutes(slow.storage, options.pageSize);
     const company = companyRoutes(slow.storage, {
       log,
@@ -598,6 +600,28 @@ export function createGateway(options: GatewayOptions) {
         company.updateMember(who, id, body),
       ),
       userRoute("POST", "/v1/company/guests", (who, _id, body) => company.addGuest(who, body)),
+      userRoute("GET", "/v1/company/audit", (who, _id, _body, query) => auditLog.list(who, query)),
+      {
+        // CSV, not JSON.
+        method: "GET",
+        pattern: "/v1/company/audit/export",
+        handle: async (request, _id, _body, query) => {
+          const caller = await identify(request);
+          if (typeof caller === "number") return fail(caller);
+          const reply = await auditLog.export(caller, query);
+          if (!("body" in reply)) {
+            const { status, code, message } = reply;
+            return code && message ? Response.json({ code, message }, { status }) : fail(status);
+          }
+          return new Response(reply.body as string, {
+            headers: {
+              "content-type": "text/csv; charset=utf-8",
+              "content-disposition": 'attachment; filename="audit.csv"',
+              "cache-control": "no-store",
+            },
+          });
+        },
+      },
       userRoute("GET", "/v1/company/settings", (who) => company.settings(who)),
       userRoute("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
       userRoute("GET", "/v1/company/terms", (who, _id, _body, query) => terms.list(who, query)),
