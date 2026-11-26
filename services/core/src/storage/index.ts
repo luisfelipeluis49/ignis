@@ -5,6 +5,7 @@ import { type SignInRepository, signInRepository } from "./auth.ts";
 import { type CompanyRepository, companyRepository } from "./company.ts";
 import { openDb, type Scope, StorageError } from "./db.ts";
 import { type InsightsRepository, insightsRepository } from "./insights.ts";
+import { type PrivacyRepository, privacyRepository } from "./privacy.ts";
 import { type Repository, repository } from "./repository.ts";
 import {
   type DeviceRepository,
@@ -29,6 +30,12 @@ export {
 } from "./company.ts";
 export { isUuid, newUuid, type Scope, StorageError } from "./db.ts";
 export { type InsightsRepository, MIN_PEOPLE } from "./insights.ts";
+export {
+  MAX_SHARED_DAYS,
+  type PrivacyRepository,
+  type Spoken,
+  TRANSCRIPT_CONSENT_VERSION,
+} from "./privacy.ts";
 export type {
   ReportSummary,
   Repository,
@@ -60,6 +67,8 @@ export interface Storage {
   forUser(scope: Scope): Repository;
   /** The company as the scope's person may see and change it. Same rule for `scope`. */
   forCompany(scope: Scope): CompanyRepository;
+  /** The person's consent to the shared transcript and what they share. */
+  forPrivacy(scope: Scope): PrivacyRepository;
   /** The company's audit log, for its admins. */
   forAudit(scope: Scope): AuditRepository;
   /** The company's team view, for its admins. */
@@ -95,6 +104,7 @@ export function openStorage(options: {
     forUser: (scope) => repository(db, scope, days),
     forCompany: (scope) => companyRepository(db, scope, days),
     signIn: signInRepository(db),
+    forPrivacy: (scope) => privacyRepository(db, scope, days),
     forAudit: (scope) => auditRepository(db, scope),
     forInsights: (scope) => insightsRepository(db, scope),
     forRooms: (scope) => roomRepository(db, scope),

@@ -1,7 +1,13 @@
 // A person's own words, reports and digest (AGENTS.md 13.5; reply formats of D-012). Whose they
 // are comes from the token and from nothing else: there is no way to name another person, an
 // admin is only another user, and the database enforces the same.
-import { type Language, LEARNING_STATES, type LearningState } from "@ignis/contracts";
+import {
+  type ConsentUpdateRequest,
+  type Language,
+  LEARNING_STATES,
+  type LearningState,
+  validateConsentUpdateRequest,
+} from "@ignis/contracts";
 import type { Identity } from "../auth.ts";
 import { isUuid } from "../ids.ts";
 import { toLearningEvent } from "../memory/index.ts";
@@ -38,6 +44,13 @@ function page<T>(
 /** Each answers with the status that refuses, or the body. */
 export function meRoutes(storage: Storage, size = PAGE_SIZE) {
   return {
+    /** D-069: the person's own consent to the shared transcript, given or taken back. */
+    async sharedTranscript(identity: Identity, body: unknown) {
+      if (!validateConsentUpdateRequest(body)) return 422;
+      const { granted } = body as ConsentUpdateRequest;
+      return storage.forPrivacy(identity).setTranscriptConsent(granted);
+    },
+
     async words(identity: Identity, query: URLSearchParams) {
       const state = query.get("state");
       if (state !== null && !LEARNING_STATES.includes(state as LearningState)) return 400;

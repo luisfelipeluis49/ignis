@@ -33,6 +33,8 @@ const TABLES = [
   "recognised_lines",
   "audit_events",
   "insight_weeks",
+  "shared_lines",
+  "transcript_consents",
   "companies",
   "company_domains",
   "users",
@@ -237,6 +239,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0014_gate_m7.sql",
       "0015_audit.sql",
       "0016_insights.sql",
+      "0017_shared_lines.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -603,6 +606,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0014_gate_m7.sql",
         "0015_audit.sql",
         "0016_insights.sql",
+        "0017_shared_lines.sql",
       ]);
       const rows = await query(
         urlFor(old),

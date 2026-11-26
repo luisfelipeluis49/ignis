@@ -584,6 +584,9 @@ export function createGateway(options: GatewayOptions) {
       // A guest's page needs to know who it is.
       userRoute("GET", "/v1/me", (who) => company.me(who), true),
       userRoute("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
+      userRoute("PUT", "/v1/me/consents/shared_transcript", (who, _id, body) =>
+        mine(me.sharedTranscript(who.identity, body)),
+      ),
       userRoute("GET", "/v1/me/words", (who, _id, _body, query) =>
         mine(me.words(who.identity, query)),
       ),

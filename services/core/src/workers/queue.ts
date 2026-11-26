@@ -12,6 +12,7 @@ import { errorCode, type Log } from "../log.ts";
 import type { LearningProposal } from "../memory/types.ts";
 import type { ReportOwnSentence } from "../models/types.ts";
 import type { Scope } from "../storage/db.ts";
+import type { Spoken } from "../storage/privacy.ts";
 import type { SentenceToStore } from "../storage/repository.ts";
 
 interface Base {
@@ -26,6 +27,11 @@ export type Job =
    * with their consent (D-056). Idempotent by its segment_id.
    */
   | (Base & { type: "sentence"; sentence: SentenceToStore })
+  /**
+   * Somebody on the session's call audio spoke: for a marker in the shared transcript (D-069).
+   * Never their words.
+   */
+  | (Base & { type: "other_spoke"; spoken: Spoken })
   /** One record of a card, shown or dropped. */
   | (Base & { type: "intervention"; intervention: Intervention })
   /** `heard` pairs a segment id with the words a hint answered there, never the whole sentence. */
@@ -267,5 +273,6 @@ export function startConsumer(options: {
 function segmentOf(job: Job | null): string | undefined {
   if (job?.type === "sentence") return job.sentence.segment_id;
   if (job?.type === "intervention") return job.intervention.segment_id;
+  if (job?.type === "other_spoke") return job.spoken.segment_id;
   return job?.type === "learning" ? job.proposals[0]?.segment_id : undefined;
 }

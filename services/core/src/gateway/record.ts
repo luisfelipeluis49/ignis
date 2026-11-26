@@ -67,6 +67,19 @@ export class SessionRecord {
       .catch((error) => this.failed(error));
   }
 
+  /**
+   * A final sentence of the session's own call audio: when and in what language only, for a marker
+   * of the shared transcript (D-069). Not a colleague's relayed sentence: their own session
+   * says that one.
+   */
+  otherSpoke(heard: Heard): void {
+    const { final, segment_id, language } = heard.line;
+    const meeting_id = this.meetingId;
+    if (this.finished || !final || this.mode !== "meeting" || !meeting_id) return;
+    const spoken = { meeting_id, segment_id, language, at: endedAt(heard) };
+    this.publishInMeeting({ ...this.base(), type: "other_spoke", spoken });
+  }
+
   heard(heard: Heard): void {
     const { line, source, words } = heard;
     if (this.finished || !line.final) return;
@@ -94,7 +107,7 @@ export class SessionRecord {
     const first = words[0];
     const last = words.at(-1);
     const length = first && last ? Math.max(0, last.endMs - first.startMs) : 0;
-    this.publish({
+    this.publishInMeeting({
       ...this.base(),
       type: "sentence",
       sentence: {
@@ -217,6 +230,12 @@ export class SessionRecord {
 
   private base() {
     return { scope: this.scope, session_id: this.sessionId };
+  }
+
+  /** After the session's row, which says whose it is and in which meeting. */
+  private publishInMeeting(job: Job): void {
+    if (this.row) void this.row.then(() => this.publish(job));
+    else this.publish(job);
   }
 
   private publish(job: Job): void {

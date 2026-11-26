@@ -21,6 +21,16 @@ export function slowPath({ storage, model, log }: SlowPathOptions) {
     const repository = storage.forUser(scope);
     if (job.type === "sentence") {
       await repository.saveSentence(session_id, job.sentence);
+      // The shared transcript takes words from a person's own microphone only (D-069): not a room
+      // seat and not a recognised voice.
+      const { source, recognised, mode, meeting_id, segment_id, text, language } = job.sentence;
+      if (source !== "mic" || recognised || mode === "practice" || !meeting_id) return;
+      const line = { meeting_id, segment_id, text, language, at: job.sentence.ended_at };
+      await storage.forPrivacy(scope).shareLine(session_id, line);
+      return;
+    }
+    if (job.type === "other_spoke") {
+      await storage.forPrivacy(scope).shareMarker(session_id, job.spoken);
       return;
     }
     if (job.type === "intervention") {
