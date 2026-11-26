@@ -1,5 +1,6 @@
 //! Hardware that is not there, for tests and `ignis-roomd --fake`.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -8,7 +9,7 @@ use ignis_capture::platform::{
     FakeSource, SourceKind,
 };
 
-use crate::ports::{Button, Hardware, MicArray, MuteSense, Rgb, Ring, Wake};
+use crate::ports::{Button, ButtonEvent, Hardware, MicArray, MuteSense, Rgb, Ring, Wake};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -17,8 +18,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What a test, or the person at `--fake`, can do and see.
 #[derive(Clone, Default)]
 pub struct Controls {
-    /// Presses not yet read.
-    pub presses: Arc<AtomicUsize>,
+    /// Presses and releases not yet read.
+    pub button: Arc<Mutex<VecDeque<ButtonEvent>>>,
     pub mute: Arc<AtomicBool>,
     /// The sense line cannot be read.
     pub mute_fault: Arc<AtomicBool>,
@@ -37,8 +38,19 @@ pub struct Controls {
 }
 
 impl Controls {
+    /// A short press.
     pub fn press(&self) {
-        self.presses.fetch_add(1, Ordering::SeqCst);
+        self.hold();
+        self.release();
+    }
+
+    /// The button goes down and stays down.
+    pub fn hold(&self) {
+        lock(&self.button).push_back(ButtonEvent::Down);
+    }
+
+    pub fn release(&self) {
+        lock(&self.button).push_back(ButtonEvent::Up);
     }
 
     /// The array goes away, mute switch aside.
@@ -132,11 +144,8 @@ impl Ring for FakeRing {
 struct Switches(Controls);
 
 impl Button for Switches {
-    fn pressed(&mut self) -> bool {
-        self.0
-            .presses
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-            .is_ok()
+    fn event(&mut self) -> Option<ButtonEvent> {
+        lock(&self.0.button).pop_front()
     }
 }
 

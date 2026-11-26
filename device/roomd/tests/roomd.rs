@@ -214,6 +214,58 @@ fn while_phones_wait_the_ring_pulses_and_the_button_lets_them_in() {
 }
 
 #[test]
+fn while_phones_wait_holding_the_button_stops_and_admits_nobody() {
+    let knocks: Arc<Mutex<VecDeque<u64>>> = Arc::default();
+    let script = Script {
+        knocks: knocks.clone(),
+        ..Script::default()
+    };
+    let mut rig = Rig::new(script, 12, tone(), false);
+    rig.listen();
+    knocks.lock().unwrap().push_back(1);
+    rig.run_until("white", |rig| rig.controls.colour() == Some(KNOCK));
+
+    let held = Instant::now();
+    rig.controls.hold();
+    rig.run_for(Duration::from_millis(1500));
+    assert!(!rig.room.is_idle(), "stopped before two seconds");
+    assert!(
+        rig.texts("join.accept").is_empty(),
+        "admitted on the way down"
+    );
+    rig.run_until("idle", |rig| rig.room.is_idle());
+    assert!(held.elapsed() >= Duration::from_secs(2));
+    // Letting go does nothing more.
+    rig.controls.release();
+    rig.run_for(Duration::from_millis(200));
+    rig.assert_stopped();
+    assert!(rig.texts("join.accept").is_empty());
+    assert_eq!(rig.sessions_created(), 1);
+}
+
+#[test]
+fn a_release_after_the_phones_gave_up_does_nothing() {
+    let knocks: Arc<Mutex<VecDeque<u64>>> = Arc::default();
+    let script = Script {
+        knocks: knocks.clone(),
+        ..Script::default()
+    };
+    let mut rig = Rig::new(script, 12, tone(), false);
+    rig.listen();
+    knocks.lock().unwrap().push_back(1);
+    rig.run_until("white", |rig| rig.controls.colour() == Some(KNOCK));
+    rig.controls.hold();
+    rig.run_for(Duration::from_millis(50));
+    knocks.lock().unwrap().push_back(0);
+    rig.run_for(Duration::from_millis(100));
+    rig.controls.release();
+    rig.run_for(Duration::from_millis(200));
+    assert!(!rig.room.is_idle());
+    assert!(rig.texts("join.accept").is_empty());
+    assert_eq!(rig.controls.colour(), Some(GREEN));
+}
+
+#[test]
 fn nothing_happens_until_the_button_and_the_button_ends_it() {
     let mut rig = Rig::plain();
     rig.run_for(Duration::from_millis(200));

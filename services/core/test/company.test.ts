@@ -213,7 +213,8 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     } finally {
       await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
     }
-  });
+    // A database of its own, migrated twice: well past the default 5 s on a loaded machine.
+  }, 60_000);
 
   it("makes no company whose first admin is outside its domains", async () => {
     const make = (domains: string[]) =>
