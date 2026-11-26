@@ -11,6 +11,7 @@ export interface PracticeLogFields {
     | "model_first_clause"
     | "tts_first_audio"
     | "first_audio"
+    | "target_leak"
     | "turn";
   outcome?: string;
   ms?: number;

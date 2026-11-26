@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts Postgres and Valkey (infra/compose.yaml) and the backend with fakes. No keys needed.
 # Runs in the foreground; Ctrl-C stops the backend (the containers stay up: see reset.sh).
-# Optional: PORT (8080), IGNIS_PG_PORT (5432), IGNIS_VALKEY_PORT (6379),
+# PORT is a dev-only proxy (dev-proxy.mjs) in front of the gateway and the practice service.
+# Optional: PORT (8080), IGNIS_PRACTICE_PORT (PORT+1), IGNIS_GATEWAY_PORT (PORT+3), IGNIS_PG_PORT (5432), IGNIS_VALKEY_PORT (6379),
 # COMPOSE_PROJECT_NAME (ignis), IGNIS_ASR_ENGINE (fake; deepgram needs DEEPGRAM_API_KEY).
 # No web app yet.
 set -euo pipefail
@@ -67,16 +68,21 @@ stop() {
 trap stop EXIT
 trap 'exit 0' INT TERM
 
-# The practice service has its own port, and the gateway sends practice streams to it. For real
-# turn-taking, download its models first: corepack pnpm --filter @ignis/core models
+# One address for clients, as behind the load balancer (D-021, D-035): the desktop app only sends
+# its token to the host and port it signed in to. The proxy on PORT passes practice streams to the
+# practice service and everything else to the gateway, which names the caller's Host in
+# stream_url. For real turn-taking, first: corepack pnpm --filter @ignis/core models
 practice_port="${IGNIS_PRACTICE_PORT:-$((PORT + 1))}"
-export IGNIS_PRACTICE_URL="ws://127.0.0.1:$practice_port"
+gateway_port="${IGNIS_GATEWAY_PORT:-$((PORT + 3))}"
+unset IGNIS_PRACTICE_URL
 for service in gateway workers practice; do
-  port="$PORT"
+  port="$gateway_port"
   [[ "$service" != practice ]] || port="$practice_port"
   PORT="$port" "$bun" --no-env-file --no-install "services/core/src/$service/main.ts" &
   pids+=($!)
 done
+node scripts/dev-proxy.mjs "$PORT" "$gateway_port" "$practice_port" &
+pids+=($!)
 
 echo "dev: backend starting on http://127.0.0.1:$PORT (then: scripts/say.sh \"hello\")"
 # If any service dies, stop them all.

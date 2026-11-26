@@ -2,7 +2,7 @@
 // and after a short silence Smart Turn says whether they have finished. Clients send only speech,
 // so audio that stops arriving counts as silence.
 import { TURN_SAMPLES } from "./features.ts";
-import { VAD_CONTEXT, VAD_STATE, VAD_WINDOW, type VoiceModels } from "./voice.ts";
+import { VAD_CONTEXT, VAD_STATE, VAD_WINDOW, VoiceBusyError, type VoiceModels } from "./voice.ts";
 
 const WINDOW_MS = VAD_WINDOW / 16;
 const SPEECH = 0.5;
@@ -13,6 +13,8 @@ const COMPLETE = 0.5;
 export const END_AFTER_MS = 3000;
 /** No audio for this long counts as silence. */
 const GAP_MS = ASK_AFTER_MS;
+/** Audio of one session waiting for the models: 500 ms. What comes beyond it is not looked at. */
+export const MAX_BACKLOG = 8000;
 /** Samples kept from before the speech was noticed. */
 const PRE_ROLL = 8000;
 
@@ -48,6 +50,7 @@ export class SmartTurnDetector implements TurnDetector {
   private silenceMs = 0;
   private asked = false;
   private chain: Promise<void> = Promise.resolve();
+  private backlog = 0;
   private gap: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
   /** When audio last arrived or silence was last made up. */
@@ -96,9 +99,16 @@ export class SmartTurnDetector implements TurnDetector {
     }, ms);
   }
 
-  private feed(samples: Float32Array, at: number): void {
+  private feed(all: Float32Array, at: number): void {
+    // Models slower than the microphone must not queue it without end.
+    const samples = all.subarray(0, MAX_BACKLOG - this.backlog);
+    if (!samples.length) return;
+    this.backlog += samples.length;
     this.chain = this.chain
       .then(() => this.process(samples, at))
+      .finally(() => {
+        this.backlog -= samples.length;
+      })
       .catch(() => {
         if (this.closed) return;
         this.close();
@@ -116,7 +126,9 @@ export class SmartTurnDetector implements TurnDetector {
       this.filled = 0;
       const input = this.window.slice();
       this.window.copyWithin(0, VAD_WINDOW);
-      const { probability, state } = await this.models.vad(input, this.state);
+      const answer = await this.unlessBusy(this.models.vad(input, this.state));
+      if (!answer) continue;
+      const { probability, state } = answer;
       this.state = state;
       if (probability >= SPEECH) this.lastSpeechAt = at;
       await this.hear(input.subarray(VAD_CONTEXT), probability >= SPEECH);
@@ -150,8 +162,21 @@ export class SmartTurnDetector implements TurnDetector {
       at += chunk.length;
     }
     const started = performance.now();
-    const probability = await this.models.turn(turn);
-    if (!this.closed && probability > COMPLETE) this.end(Math.round(performance.now() - started));
+    const probability = await this.unlessBusy(this.models.turn(turn));
+    // Asked again at the next window; the long silence ends the turn whatever happens.
+    if (probability === null) this.asked = false;
+    else if (!this.closed && probability > COMPLETE)
+      this.end(Math.round(performance.now() - started));
+  }
+
+  /** Null for a call the worker had no room for; other failures are thrown. */
+  private async unlessBusy<T>(call: Promise<T>): Promise<T | null> {
+    try {
+      return await call;
+    } catch (error) {
+      if (error instanceof VoiceBusyError) return null;
+      throw error;
+    }
   }
 
   private end(askMs: number | null): void {

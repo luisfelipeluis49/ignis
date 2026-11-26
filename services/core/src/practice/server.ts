@@ -33,7 +33,7 @@ import type { PracticeLog } from "./log.ts";
 import { type Clock, HARD_STOP_MS, PracticeLoop, SYSTEM_CLOCK } from "./loop.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "./registry.ts";
 import { SmartTurnDetector } from "./turn.ts";
-import type { VoiceModels } from "./voice.ts";
+import { MAX_SESSIONS, type VoiceModels } from "./voice.ts";
 
 const CLOSE_REPLACED = 4001;
 const SOCKET_OPEN = 1;
@@ -59,6 +59,8 @@ export interface PracticeServerOptions {
   clock?: Clock;
   /** Time one packet takes to play; tests set 0. */
   frameMs?: number;
+  /** Live sessions this task takes; one more is refused with 503. */
+  maxSessions?: number;
 }
 
 interface Socket {
@@ -83,13 +85,16 @@ class Connection {
   readonly identity: Identity;
   private readonly sessionId: string;
   private readonly socket: Socket;
+  private readonly prompted: Set<string>;
 
   constructor(
     options: PracticeServerOptions,
     identity: Identity,
     sessionId: string,
     socket: Socket,
+    prompted: Set<string>,
   ) {
+    this.prompted = prompted;
     this.options = options;
     this.identity = identity;
     this.sessionId = sessionId;
@@ -107,6 +112,11 @@ class Connection {
     }
   }
 
+  /** The session is over, though its socket may still be open. */
+  get over(): boolean {
+    return this.ended;
+  }
+
   /** A dev sentence, as if the fake recogniser had heard it. */
   say(text: string): boolean {
     if (!this.loop || !(this.recogniser instanceof FakeAsrStream)) return false;
@@ -118,12 +128,12 @@ class Connection {
   async finish(): Promise<void> {
     if (this.finishing) return;
     this.finishing = true;
-    const active = this.loop !== null;
     this.close();
     // Ended before it is announced: what comes next finds it gone.
     await this.options.sessions.end(this.sessionId);
     this.options.log("session_stopped", { session_id: this.sessionId });
-    if (active) this.state("stopped");
+    // Also when the scene never started: the client is waiting to hear that it is over.
+    this.state("stopped");
   }
 
   notify({ type, payload }: Notification): void {
@@ -305,6 +315,7 @@ class Connection {
       log: options.practiceLog,
       clock,
       startedAt,
+      prompted: this.prompted,
       ended: (why) => {
         options.log("practice_ended", { session_id: sessionId, code: why });
         this.finish().catch((error) =>
@@ -378,6 +389,25 @@ const status = (code: number) => new Response(null, { status: code });
 export function createPracticeServer(options: PracticeServerOptions) {
   const { env, signingKey, sessions, log } = options;
   const live = new Map<string, Connection>();
+  const { maxSessions = MAX_SESSIONS } = options;
+  /** Admitted, and their socket not open yet. */
+  const opening = new Set<string>();
+  const full = (sessionId: string) =>
+    !live.has(sessionId) &&
+    [...live.values()].filter((connection) => !connection.over).length + opening.size >=
+      maxSessions;
+  // The targets Ignis said, per session, so that a reconnect to this task still knows them.
+  const prompted = new Map<string, Set<string>>();
+  const promptedIn = (sessionId: string) => {
+    let words = prompted.get(sessionId);
+    if (!words) {
+      words = new Set();
+      prompted.set(sessionId, words);
+      // No practice lasts longer, whether or not anybody ends it.
+      setTimeout(() => prompted.delete(sessionId), HARD_STOP_MS).unref();
+    }
+    return words;
+  };
 
   /** The session, for its owner only: 404 outside the company, 403 for a colleague. */
   async function find(request: Request, sessionId: string): Promise<Identity | number> {
@@ -416,7 +446,15 @@ export function createPracticeServer(options: PracticeServerOptions) {
     const identity = await find(request, sessionId);
     if (typeof identity === "number") return status(identity);
     await sessions.connected(sessionId);
-    return server.upgrade(request, { data: { identity, sessionId } }) ? undefined : status(400);
+    // A reconnect replaces its own socket, so it is never refused. No await up to the upgrade.
+    if (full(sessionId)) {
+      log("practice_full", { session_id: sessionId, status: 503 });
+      return status(503);
+    }
+    if (!live.has(sessionId)) opening.add(sessionId);
+    if (server.upgrade(request, { data: { identity, sessionId } })) return undefined;
+    opening.delete(sessionId);
+    return status(400);
   }
 
   let server: Bun.Server<SocketData> | undefined;
@@ -425,6 +463,7 @@ export function createPracticeServer(options: PracticeServerOptions) {
   // A session ended elsewhere: HTTP stop, or a newer practice of the same person.
   sessions
     .onEnded((sessionId) => {
+      prompted.delete(sessionId);
       live
         .get(sessionId)
         ?.finish()
@@ -467,8 +506,10 @@ export function createPracticeServer(options: PracticeServerOptions) {
             const { identity, sessionId } = socket.data;
             // One socket per session: a new one replaces the old one.
             live.get(sessionId)?.replace();
-            socket.data.connection = new Connection(options, identity, sessionId, socket);
+            const words = promptedIn(sessionId);
+            socket.data.connection = new Connection(options, identity, sessionId, socket, words);
             live.set(sessionId, socket.data.connection);
+            opening.delete(sessionId);
             log("socket_opened", { session_id: sessionId });
           },
           message(socket, data) {

@@ -18,7 +18,7 @@ import { MemoryPracticeSessions } from "../src/practice/registry.ts";
 import { buildScene } from "../src/practice/scene.ts";
 import { createPracticeServer } from "../src/practice/server.ts";
 import { FakeTts } from "../src/tts/fake.ts";
-import { ANA, Client, eventually, KEY, startGateway, token } from "./helpers.ts";
+import { ANA, Client, eventually, KEY, refused, startGateway, token } from "./helpers.ts";
 
 const quiet = createLog(() => {});
 const practiceQuiet = createPracticeLog(() => {});
@@ -140,9 +140,19 @@ describe("scene limits", () => {
     expect(t.phases()).toEqual(["feedback"]);
   });
 
-  it("counts a target only when Ignis did not say it in the turn before", async () => {
+  it("never counts a target that Ignis said earlier, and logs that it did", async () => {
     const scene = request();
-    const t = setUp({ request: scene });
+    const logs: string[] = [];
+    const t = setUp({
+      request: scene,
+      log: createPracticeLog((line) => logs.push(line)),
+      model: new ScriptedModel([
+        { text: "Tell me more", practice: { answer: "Did you bring an umbrella?" } },
+        { text: "My umbrella, we should postpone", practice: { answer: "Go on." } },
+        { text: "And then", practice: { answer: "I see." } },
+      ]),
+    });
+    const lastLine = () => loop.history.findLast((line) => line.role === "ignis")?.text;
     expect(loop.final("Tell me more", "a", true)).toEqual({ recalled: [] });
     await eventually(() => expect(t.interrupted.length).toBe(1));
     // Ignis just said "umbrella".
@@ -150,6 +160,15 @@ describe("scene limits", () => {
       recalled: ["postpone"],
     });
     expect(scene.said_targets).toEqual(["postpone"]);
+    // Nor later, after other lines of Ignis's.
+    await eventually(() => expect(lastLine()).toBe("Go on."));
+    await eventually(() => expect(t.interrupted.length).toBe(2));
+    loop.final("And then", "x", true);
+    await eventually(() => expect(lastLine()).toBe("I see."));
+    expect(loop.final("Where is my umbrella now", "d", true)).toEqual({ recalled: [] });
+    const leaks = logs.filter((line) => line.includes('"stage":"target_leak"'));
+    expect(leaks.length).toBe(1);
+    expect(leaks[0]).not.toContain("umbrella");
     // Nor is a sentence of another language.
     expect(loop.final("Eu vou postpone isso", "c", true, "pt-BR")).toEqual({ recalled: [] });
   });
@@ -165,7 +184,7 @@ const PRACTICE_START: ClientMessage = {
 };
 
 describe("how a practice ends", () => {
-  async function stack() {
+  async function stack(extra: { maxSessions?: number } = {}) {
     const time = fakeClock();
     const sessions = new MemoryPracticeSessions();
     const server = createPracticeServer({
@@ -182,6 +201,7 @@ describe("how a practice ends", () => {
       practiceLog: practiceQuiet,
       frameMs: 0,
       clock: time.clock,
+      ...extra,
     });
     const url = `ws://127.0.0.1:${server.listen("127.0.0.1", 0)}`;
     const gateway = await startGateway("dev", undefined, { practice: { sessions, url } });
@@ -215,6 +235,32 @@ describe("how a practice ends", () => {
     expect(t.sessions.all.size).toBe(0);
     const second = await t.open();
     expect(second.session_id).not.toBe(first.session_id);
+    await t.close();
+  });
+
+  it("says stopped even when the scene never started", async () => {
+    const t = await stack();
+    const { stream_url } = await t.create();
+    const client = await Client.open(stream_url, token());
+    client.send({ type: "session.stop", reason: "user" });
+    await t.stopped(client);
+    await t.close();
+  });
+
+  it("refuses a session beyond the task's cap with 503, but not a reconnect", async () => {
+    const t = await stack({ maxSessions: 1 });
+    const mine = await t.open();
+    const bens = await t.create(token("usr_ben"));
+    expect(await refused(bens.stream_url, token("usr_ben"))).toBe(503);
+    const again = await Client.open(mine.stream_url, token());
+    again.send(PRACTICE_START);
+    await again.next("session.state");
+    // A session that is over takes no place, though its socket stays open.
+    again.send({ type: "session.stop", reason: "user" });
+    await t.stopped(again);
+    const next = await Client.open(bens.stream_url, token("usr_ben"));
+    next.send(PRACTICE_START);
+    await next.next("session.state");
     await t.close();
   });
 
