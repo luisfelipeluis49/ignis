@@ -12,6 +12,7 @@ import type { TtsPort } from "../tts/types.ts";
 import { Clauses } from "./clauses.ts";
 import { ECHO_TAIL_MS, isEcho, type Spoken } from "./echo.ts";
 import type { PracticeLog, PracticeLogFields } from "./log.ts";
+import { targetsIn } from "./scene.ts";
 import type { TurnDetector, TurnEvents } from "./turn.ts";
 
 const REASON: (typeof SPEAKING_REASONS)[number] = "practice";
@@ -22,6 +23,25 @@ const LEAD_MS = 300;
 export const FINAL_WAIT_MS = 1500;
 /** A final the detector never closed (a quiet voice) is answered after this. */
 export const NO_END_WAIT_MS = 3500;
+/** From here the scene ends with the spoken feedback (7.5). */
+export const FEEDBACK_AT_MS = 4 * 60_000;
+/** Nothing is said after this. */
+export const HARD_STOP_MS = 7 * 60_000;
+
+/** The clock of the scene's two limits. */
+export interface Clock {
+  now(): number;
+  /** Returns what cancels it. */
+  after(ms: number, run: () => void): () => void;
+}
+
+export const SYSTEM_CLOCK: Clock = {
+  now: Date.now,
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
 
 export interface PracticeLoopOptions {
   /** The request of the opening line; the loop changes its history and phase. */
@@ -39,6 +59,11 @@ export interface PracticeLoopOptions {
   frameMs?: number;
   finalWaitMs?: number;
   noEndWaitMs?: number;
+  clock?: Clock;
+  /** When the scene first started, by `clock`; now when absent. */
+  startedAt?: number;
+  /** Called once, when the feedback is over or the time is up: the session ends. */
+  ended?: (why: "feedback" | "time") => void;
 }
 
 class Queue<T> {
@@ -115,6 +140,8 @@ export class PracticeLoop {
   private speechEndedAt: number | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
+  private over = false;
+  private limits: (() => void)[] = [];
 
   constructor(options: PracticeLoopOptions) {
     this.options = options;
@@ -131,13 +158,22 @@ export class PracticeLoop {
       }) ?? null;
   }
 
-  /** The lines of the session so far, for the next task's learning rules and for tests. */
+  /** The lines of the session so far, in memory only. */
   get history(): readonly PracticeLine[] {
     return this.request.history;
   }
 
-  /** The opening line. */
+  /** The opening line, and the scene's limits of 7.5. */
   start(): void {
+    const { clock = SYSTEM_CLOCK, startedAt = clock.now() } = this.options;
+    const left = (at: number) => Math.max(0, startedAt + at - clock.now());
+    this.limits = [clock.after(left(HARD_STOP_MS), () => this.end("time"))];
+    // Back after minute four: no scene to resume, only its end.
+    if (!left(FEEDBACK_AT_MS)) {
+      this.giveFeedback();
+      return;
+    }
+    this.limits.push(clock.after(left(FEEDBACK_AT_MS), () => this.giveFeedback()));
     this.pending = true;
     this.respond();
   }
@@ -152,14 +188,26 @@ export class PracticeLoop {
     this.partialOpen = true;
   }
 
-  /** A final transcript. `turnOver` when nothing else is coming (an injected sentence). */
-  final(text: string, segment_id: string, turnOver = false): void {
-    if (this.closed || this.feedback === "given") return;
+  /**
+   * A final transcript. `turnOver` when nothing else is coming. Returns null for what is not the
+   * person's (Ignis's echo, or after the end); otherwise the target words they said by
+   * themselves: those Ignis did not say in the turn before (7.4).
+   */
+  final(
+    text: string,
+    segment_id: string,
+    turnOver = false,
+    language: Language = this.request.learning_language,
+  ): { recalled: string[] } | null {
+    if (this.closed) return null;
     this.partialOpen = false;
     if (isEcho(text, this.spoken, Date.now())) {
       this.log({ stage: "echo", segment_id, outcome: "dropped" });
-      return;
+      return null;
     }
+    const recalled = this.recalled(text, language);
+    // Said during the feedback: it is theirs, but nothing answers it.
+    if (this.feedback === "given") return { recalled };
     const ended = this.speechEndedAt;
     this.log({
       stage: "asr_final",
@@ -174,26 +222,49 @@ export class PracticeLoop {
     this.finalSinceSpeech = true;
     if (turnOver || !this.detector || this.turnOver) this.respond();
     else this.arm(this.options.noEndWaitMs ?? NO_END_WAIT_MS);
+    return { recalled };
+  }
+
+  private recalled(text: string, language: Language): string[] {
+    const { targets, history, learning_language, said_targets } = this.request;
+    if (language !== learning_language) return [];
+    const before = history.findLast((line) => line.role === "ignis")?.text ?? "";
+    const prompted = targetsIn(before, targets);
+    const recalled = targetsIn(text, targets).filter((word) => !prompted.includes(word));
+    this.request.said_targets = [...new Set([...said_targets, ...recalled])];
+    return recalled;
   }
 
   /** The person talked over Ignis's voice (13.1). */
   interrupt(): void {
     if (this.closed || !this.turn) return;
     this.cancel("interrupted");
+    // Feedback that nobody heard is still owed.
+    if (this.feedback === "wanted" && !this.detector?.speaking) this.respond();
   }
 
-  /** The scene is over: the spoken feedback is the next and last line (the timers call this). */
+  /** The scene is over: the spoken feedback is the next and last line. */
   giveFeedback(): void {
     if (this.closed || this.feedback !== "no") return;
     this.feedback = "wanted";
     if (this.turn && !this.turn.line) this.cancel("folded");
-    this.respond();
+    // Not over the person: the end of their turn brings it.
+    if (!this.detector?.speaking) this.respond();
+  }
+
+  private end(why: "feedback" | "time"): void {
+    if (this.closed || this.over) return;
+    this.over = true;
+    // A line still playing is cut.
+    if (why === "time") this.cancel("interrupted");
+    this.options.ended?.(why);
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
+    for (const cancel of this.limits) cancel();
     this.turn?.controller.abort();
     this.turn = null;
     this.detector?.close();
@@ -268,19 +339,21 @@ export class PracticeLoop {
     if (turn.line) turn.line.interrupted = true;
     this.endLine(turn, true);
     this.log({ stage: "turn", outcome, ...this.ids(turn) });
-    // The feedback was cut before anybody heard it: it is still owed.
-    if (this.request.phase === "feedback" && !turn.line) this.feedback = "wanted";
+    if (this.request.phase !== "feedback" || this.over) return;
+    // The feedback was cut before anybody heard it: it is still owed. Cut while heard: over.
+    if (!turn.line) this.feedback = "wanted";
+    else this.end("feedback");
   }
 
   private async run(turn: Turn): Promise<void> {
     const { model, tts, voices, emit } = this.options;
     const { signal } = turn.controller;
     const started = performance.now();
+    const feedback = this.request.phase === "feedback";
     // D-034: the feedback is in the person's own language.
-    const language: Language =
-      this.request.phase === "feedback"
-        ? this.request.native_language
-        : this.request.learning_language;
+    const language: Language = feedback
+      ? this.request.native_language
+      : this.request.learning_language;
     const clauses = new Queue<Clause>();
     let first = true;
     const speak = (text: string) => {
@@ -340,6 +413,10 @@ export class PracticeLoop {
     }
     if (this.turn !== turn) return;
     this.turn = null;
+    if (feedback) {
+      this.end("feedback");
+      return;
+    }
     // What was said meanwhile is answered now, unless the person is still talking.
     if (!this.detector?.speaking) this.respond();
   }

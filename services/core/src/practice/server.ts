@@ -6,25 +6,32 @@ import {
   decodeFrame,
   encodeFrame,
   FRAME_SOURCE,
+  type LearningEvent,
   PROTOCOL_VERSION,
   type ServerEvent,
   type SessionStartMessage,
   type SessionStatus,
+  type TranscriptLinePayload,
   validateClientMessage,
   validateDevSayRequest,
   validateServerEvent,
 } from "@ignis/contracts";
-import type { AsrAdapter } from "../asr/types.ts";
+import { FakeAsrStream } from "../asr/fake.ts";
+import type { AsrAdapter, AsrStream } from "../asr/types.ts";
 import { bearer, type Identity } from "../auth.ts";
 import type { IgnisEnv, TtsVoices } from "../config.ts";
+import { devLanguage } from "../gateway/devlanguage.ts";
+import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
 import { Source } from "../gateway/source.ts";
 import { errorCode, type Log } from "../log.ts";
+import { recalledInPractice } from "../memory/index.ts";
 import type { ModelPort, PracticeRequest } from "../models/types.ts";
 import type { TtsPort } from "../tts/types.ts";
+import type { Job, Notification, Publisher } from "../workers/queue.ts";
 import type { PracticeLog } from "./log.ts";
-import { PracticeLoop } from "./loop.ts";
-import type { PracticeSessions } from "./registry.ts";
+import { type Clock, HARD_STOP_MS, PracticeLoop, SYSTEM_CLOCK } from "./loop.ts";
+import { PRACTICE_STREAM_PATH, type PracticeSessions } from "./registry.ts";
 import { SmartTurnDetector } from "./turn.ts";
 import type { VoiceModels } from "./voice.ts";
 
@@ -47,6 +54,9 @@ export interface PracticeServerOptions {
   scene(identity: Identity, session_id: string): Promise<PracticeRequest>;
   log: Log;
   practiceLog: PracticeLog;
+  /** The slow path: the person's own sentences and what they recalled. Without it, neither. */
+  queue?: Publisher;
+  clock?: Clock;
   /** Time one packet takes to play; tests set 0. */
   frameMs?: number;
 }
@@ -64,10 +74,13 @@ class Connection {
   private loop: PracticeLoop | null = null;
   private starting = false;
   private ended = false;
+  private finishing = false;
+  private recogniser: AsrStream | null = null;
+  private request: PracticeRequest | null = null;
   private lastSequence: number | null = null;
   private reported = false;
   private readonly options: PracticeServerOptions;
-  private readonly identity: Identity;
+  readonly identity: Identity;
   private readonly sessionId: string;
   private readonly socket: Socket;
 
@@ -94,11 +107,27 @@ class Connection {
     }
   }
 
-  /** A dev sentence, as if the recogniser had heard it and the turn had ended. */
+  /** A dev sentence, as if the fake recogniser had heard it. */
   say(text: string): boolean {
-    if (!this.loop) return false;
-    this.loop.final(text, newId("seg"), true);
+    if (!this.loop || !(this.recogniser instanceof FakeAsrStream)) return false;
+    this.recogniser.inject(text, devLanguage(text));
     return true;
+  }
+
+  /** The session is over: by the person, by the feedback's end or by the time limit. */
+  async finish(): Promise<void> {
+    if (this.finishing) return;
+    this.finishing = true;
+    const active = this.loop !== null;
+    this.close();
+    // Ended before it is announced: what comes next finds it gone.
+    await this.options.sessions.end(this.sessionId);
+    this.options.log("session_stopped", { session_id: this.sessionId });
+    if (active) this.state("stopped");
+  }
+
+  notify({ type, payload }: Notification): void {
+    this.emit({ type, payload } as Pick<ServerEvent, "type" | "payload">);
   }
 
   close(): void {
@@ -107,6 +136,8 @@ class Connection {
     this.source = null;
     this.loop?.close();
     this.loop = null;
+    this.recogniser = null;
+    this.request = null;
   }
 
   replace(): void {
@@ -184,14 +215,8 @@ class Connection {
     switch (data.type) {
       case "session.start":
         return this.start(data);
-      case "session.stop": {
-        const active = this.loop !== null;
-        this.close();
-        await this.options.sessions.end(this.sessionId);
-        this.options.log("session_stopped", { session_id: this.sessionId });
-        if (active) this.state("stopped");
-        return;
-      }
+      case "session.stop":
+        return this.finish();
       case "vad":
         if (data.speaking && data.source === "mic") this.source?.speech();
         return;
@@ -221,6 +246,7 @@ class Connection {
     const tapped: AsrAdapter = {
       open: async (pair, keyterms) => {
         const stream = await options.asr.open(pair, keyterms);
+        this.recogniser = stream;
         return {
           send: (pcm) => {
             this.loop?.hear(pcm);
@@ -238,17 +264,23 @@ class Connection {
       asr: tapped,
       log: options.log,
       now: Date.now,
-      line: ({ final, text, segment_id }) => {
-        if (final) this.loop?.final(text, segment_id);
-        else this.loop?.partial();
+      line: ({ final }: TranscriptLinePayload) => {
+        if (!final) this.loop?.partial();
       },
-      heard: () => {},
+      heard: (heard) => this.heard(heard),
       unavailable: () => this.error("asr_unavailable", "speech recognition is not available"),
     });
     // Audio that follows session.start waits here until everything is open.
     this.source = source;
+    const clock = options.clock ?? SYSTEM_CLOCK;
     let request: PracticeRequest;
+    let startedAt: number;
     try {
+      startedAt = await options.sessions.started(sessionId, clock.now());
+      if (clock.now() - startedAt >= HARD_STOP_MS) {
+        await this.finish();
+        return this.error("session_stopped", "the practice is over");
+      }
       [request] = await Promise.all([options.scene(this.identity, sessionId), source.open()]);
     } catch (error) {
       options.log("practice_start_failed", { session_id: sessionId, code: errorCode(error) });
@@ -258,6 +290,7 @@ class Connection {
       return this.error("practice_unavailable", "the practice could not start");
     }
     if (this.ended) return source.close();
+    this.request = request;
     const models = options.voiceModels;
     this.loop = new PracticeLoop({
       request,
@@ -270,6 +303,14 @@ class Connection {
           this.socket.send(encodeFrame(FRAME_SOURCE.down, this.down++, packet));
       },
       log: options.practiceLog,
+      clock,
+      startedAt,
+      ended: (why) => {
+        options.log("practice_ended", { session_id: sessionId, code: why });
+        this.finish().catch((error) =>
+          options.log("socket_error", { session_id: sessionId, code: errorCode(error) }),
+        );
+      },
       ...(models ? { detector: (events) => new SmartTurnDetector(models, events) } : {}),
       ...(options.frameMs === undefined ? {} : { frameMs: options.frameMs }),
     });
@@ -277,6 +318,52 @@ class Connection {
     this.state("active");
     this.loop.start();
     source.flush();
+  }
+
+  /**
+   * A final sentence of the person's microphone. It is stored (mode practice) and a target word
+   * said by themselves goes to the learning rules. Ignis's lines never leave this process (8.4).
+   */
+  private heard(heard: Heard): void {
+    const { line, words } = heard;
+    const { loop, request } = this;
+    if (!line.final || !loop || !request) return;
+    const { segment_id, text, language } = line;
+    const result = loop.final(text, segment_id, false, language);
+    if (!result) return;
+    const { company_id, user_id } = this.identity;
+    const ended_at = endedAt(heard);
+    const said = { segment_id, source: "mic" as const, user_id, text, language, ended_at };
+    const base = { scope: { company_id, user_id }, session_id: this.sessionId };
+    const first = words[0];
+    const last = words.at(-1);
+    this.publish({
+      ...base,
+      type: "sentence",
+      sentence: {
+        ...said,
+        started_at: ended_at - (first && last ? Math.max(0, last.endMs - first.startMs) : 0),
+        asr_confidence: words.length
+          ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
+          : null,
+        mode: "practice",
+      },
+    });
+    // The targets are cards in the learning language; the rules need no more of them.
+    const cards = result.recalled.map(
+      (expression) =>
+        ({ user_id, expression, language: request.learning_language }) as LearningEvent,
+    );
+    const proposals = recalledInPractice([said], cards, user_id);
+    if (proposals.length) this.publish({ ...base, type: "learning", proposals, heard: [] });
+  }
+
+  private publish(job: Job): void {
+    this.options.queue
+      ?.publish(job)
+      .catch((error) =>
+        this.options.log("queue_failed", { session_id: this.sessionId, code: errorCode(error) }),
+      );
   }
 }
 
@@ -323,7 +410,8 @@ export function createPracticeServer(options: PracticeServerOptions) {
     if (url.pathname === "/v1/health") return status(200);
     const dev = /^\/v1\/dev\/sessions\/([0-9a-f-]+)\/say$/i.exec(url.pathname);
     if (env === "dev" && dev?.[1] && request.method === "POST") return say(request, dev[1]);
-    if (url.pathname !== "/v1/stream" || !request.headers.has("upgrade")) return status(404);
+    if (url.pathname !== PRACTICE_STREAM_PATH || !request.headers.has("upgrade"))
+      return status(404);
     const sessionId = url.searchParams.get("session") ?? "";
     const identity = await find(request, sessionId);
     if (typeof identity === "number") return status(identity);
@@ -332,6 +420,28 @@ export function createPracticeServer(options: PracticeServerOptions) {
   }
 
   let server: Bun.Server<SocketData> | undefined;
+
+  const failed = (error: unknown) => log("subscribe_failed", { code: errorCode(error) });
+  // A session ended elsewhere: HTTP stop, or a newer practice of the same person.
+  sessions
+    .onEnded((sessionId) => {
+      live
+        .get(sessionId)
+        ?.finish()
+        .catch((error) => log("socket_error", { session_id: sessionId, code: errorCode(error) }));
+    })
+    .catch(failed);
+  // The slow path's events, to that person's practice sockets (13.2).
+  options.queue
+    ?.subscribe((notification) => {
+      for (const connection of live.values())
+        if (
+          connection.identity.company_id === notification.company_id &&
+          connection.identity.user_id === notification.user_id
+        )
+          connection.notify(notification);
+    })
+    .catch(failed);
 
   return {
     /** Returns the port, which differs from the one asked for when that was 0. */

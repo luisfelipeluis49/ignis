@@ -4,7 +4,7 @@ resource "aws_security_group" "alb" {
   vpc_id      = aws_vpc.this.id
 }
 
-# One group per ECS service, so only the gateway accepts traffic from the load balancer.
+# One group per ECS service, so only the gateway and practice accept the load balancer.
 resource "aws_security_group" "service" {
   for_each = local.services
 
@@ -62,6 +62,22 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_gateway" {
 
 resource "aws_vpc_security_group_ingress_rule" "gateway_from_alb" {
   security_group_id            = aws_security_group.service["gateway"].id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.container_port
+  to_port                      = var.container_port
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_practice" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.service["practice"].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.container_port
+  to_port                      = var.container_port
+}
+
+resource "aws_vpc_security_group_ingress_rule" "practice_from_alb" {
+  security_group_id            = aws_security_group.service["practice"].id
   referenced_security_group_id = aws_security_group.alb.id
   ip_protocol                  = "tcp"
   from_port                    = var.container_port

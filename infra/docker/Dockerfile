@@ -31,6 +31,9 @@ COPY --from=install /app /app
 # The certificate authorities of RDS (public), for sslmode=verify-full in a database URL.
 ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds-global-bundle.pem
 WORKDIR /app/services/core
+# The voice models of the practice service (src/practice/models.json): downloaded here, and the
+# build fails unless each has its recorded sha256.
+RUN ["bun", "--no-env-file", "--no-install", "src/practice/fetch-models.ts"]
 USER 1000:1000
 EXPOSE 8080
 # No shell wrapper: Bun is PID 1 and receives SIGTERM itself.

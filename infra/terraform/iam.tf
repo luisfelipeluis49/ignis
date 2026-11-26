@@ -37,9 +37,19 @@ locals {
   }
   # Which key each service is given; null when it has no model.
   service_model_keys = {
-    gateway = try(local.model_key_names[split(":", var.judge_model)[0]], null)
-    workers = try(local.model_key_names[split(":", var.report_model)[0]], null)
+    gateway  = try(local.model_key_names[split(":", var.judge_model)[0]], null)
+    workers  = try(local.model_key_names[split(":", var.report_model)[0]], null)
+    practice = try(local.model_key_names[split(":", var.practice_model)[0]], null)
   }
+  # The names of services/core/src/tts/engines.ts. Null while no engine is chosen.
+  tts_key_name = try({ cartesia = "CARTESIA_API_KEY", elevenlabs = "ELEVENLABS_API_KEY" }[var.tts_engine], null)
+}
+
+resource "aws_secretsmanager_secret" "tts_api_key" {
+  for_each = toset(compact([local.tts_key_name]))
+
+  name        = "${local.name}/${each.key}"
+  description = "API key of the speech synthesis engine"
 }
 
 resource "aws_secretsmanager_secret" "model_api_key" {
@@ -76,6 +86,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
           aws_secretsmanager_secret.deepgram_api_key.arn,
         ],
         [for secret in aws_secretsmanager_secret.model_api_key : secret.arn],
+        [for secret in aws_secretsmanager_secret.tts_api_key : secret.arn],
       )
     }]
   })

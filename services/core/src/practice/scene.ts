@@ -114,6 +114,20 @@ function resumeScene(input: SceneInput, stored: SceneSummary): PreparedScene {
   return { scene, targets, background: background(input, chosen) };
 }
 
+/** The targets already recalled: on a reconnect, what the session had heard. */
+function recalled(input: SceneInput, targets: readonly PracticeTarget[]): string[] {
+  return targets
+    .map((target) => target.expression)
+    .filter((expression) =>
+      input.cards.some(
+        (card) =>
+          card.language === input.learning_language &&
+          card.expression === expression &&
+          (card.learning_state === "REINFORCED" || card.learning_state === "USED_INDEPENDENTLY"),
+      ),
+    );
+}
+
 function background(input: SceneInput, chosen: WordCard[]): PreparedScene["background"] {
   // What they said when they needed a word, the target words' first, newest first.
   const wanted = new Set(chosen.flatMap((card) => card.moment_segments));
@@ -181,7 +195,7 @@ export async function startScene(
     ...prepared,
     history: [],
     phase: "scene",
-    said_targets: [],
+    said_targets: recalled(input, prepared.targets),
   };
 }
 

@@ -17,12 +17,18 @@ import {
 } from "@ignis/contracts";
 import { Redis } from "iovalkey";
 import pg from "pg";
+import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
 import { devId } from "../src/dev/ids.ts";
 import { createLog } from "../src/log.ts";
 import { ScriptedModel } from "../src/models/scripted.ts";
+import { createPracticeLog } from "../src/practice/log.ts";
+import { valkeyPracticeSessions } from "../src/practice/registry.ts";
+import { startScene } from "../src/practice/scene.ts";
+import { createPracticeServer } from "../src/practice/server.ts";
 import { newUuid, openStorage, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
+import { FakeTts } from "../src/tts/fake.ts";
 import {
   type Consumer,
   createPublisher,
@@ -354,5 +360,87 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     expect((await get("/v1/me/digest?week=2026-W53", ana)).status).toBe(200);
     expect((await get("/v1/me/reports/rep_1", ana)).status).toBe(404);
     expect((await get("/v1/me/words", "not-a-token")).status).toBe(401);
+  });
+
+  it("moves a word recalled in practice, and keeps the person's sentences only", async () => {
+    const quiet = createLog(() => {});
+    const user = devId("usr_rec");
+    const auth = token("usr_rec");
+    const earlier = await meeting(auth, user);
+    await earlier.say(CHUVA);
+    await eventually(async () => expect(await states(auth)).toEqual({ umbrella: "DISCOVERED" }));
+
+    const sessions = valkeyPracticeSessions(redisUrl as string, quiet);
+    const publisher = createPublisher(redisUrl as string, quiet, names);
+    const server = createPracticeServer({
+      env: "dev",
+      signingKey: KEY,
+      sessions,
+      queue: publisher,
+      asr: new FakeAsr(),
+      model: new ScriptedModel([]),
+      tts: new FakeTts(quiet),
+      voices: { en: "fake", "pt-BR": "fake" },
+      voiceModels: null,
+      scene: (identity, session_id) =>
+        startScene(storage.forUser(identity), {
+          session_id,
+          learning_language: "en",
+          native_language: "pt-BR",
+        }),
+      log: quiet,
+      practiceLog: createPracticeLog(() => {}),
+      frameMs: 0,
+    });
+    const url = `ws://127.0.0.1:${server.listen("127.0.0.1", 0)}`;
+    const api = await startGateway("dev", undefined, { practice: { sessions, url } });
+    const create = async () =>
+      (await (await api.post("/v1/me/practice", auth, "{}")).json()) as {
+        session_id: string;
+        stream_url: string;
+      };
+    const replaced = await create();
+    const { session_id, stream_url } = await create();
+    // One live practice per person.
+    expect(await sessions.find(replaced.session_id)).toBeNull();
+
+    const client = await Client.open(stream_url, auth);
+    client.send({
+      type: "session.start",
+      mode: "practice",
+      profile: "team",
+      meeting_hint: { calendar_event_id: null, join_code: null },
+      sources: ["mic"],
+      client: { kind: "desktop", version: "1.0.0", os: "test" },
+    });
+    await client.next("session.state");
+    await client.next("ignis.speaking.ended");
+    await client.next("ignis.speaking.ended");
+    const said = "I took my umbrella today.";
+    const say = `${url.replace("ws", "http")}/v1/dev/sessions/${session_id}/say`;
+    const response = await fetch(say, {
+      method: "POST",
+      headers: { authorization: `Bearer ${auth}` },
+      body: JSON.stringify({ text: said, speaker_user_id: user, source: "mic" }),
+    });
+    expect(response.status).toBe(204);
+    const updated = await client.next("learning_event.updated");
+    expect(updated.payload).toMatchObject({ expression: "umbrella", learning_state: "REINFORCED" });
+    await drained();
+    const stored = await query(
+      urlFor(database),
+      `SELECT text, mode, extract(day FROM expires_at - ended_at)::int AS days
+         FROM utterances WHERE session_id = '${session_id}'`,
+    );
+    expect(stored.rows).toEqual([{ text: said, mode: "practice", days: 30 }]);
+
+    expect((await api.post(`/v1/sessions/${session_id}/stop`, auth)).status).toBe(204);
+    for (;;) if ((await client.next("session.state")).payload.status === "stopped") break;
+    client.socket.close();
+    earlier.client.socket.close();
+    await api.close();
+    await server.close();
+    await publisher.close();
+    await sessions.close();
   });
 });
