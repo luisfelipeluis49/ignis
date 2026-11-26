@@ -903,6 +903,7 @@ Owners are set by the team when the repository is created (one person per top-le
 | `translation` | `{ segment_id, text, language, spoken: bool }` | Interpreter mode: room and the requester |
 | `ignis.speaking` | `{ text, language, reason: "asked_word"|"interpreter"|"practice"|"greeting" }` | sockets that play or show it |
 | `learning_event.updated` | LearningEvent (13.4) | that user's sockets only |
+| `ignis.speaking.ended` (D-020) | `{ reason, interrupted: bool }` | the sockets that got the matching `ignis.speaking` |
 | `report.ready` | `{ report_id, session_id }` | that user's sockets only |
 | `error` | `{ code, message }` | the socket |
 
@@ -958,7 +959,7 @@ GET  /me                               the user
 GET  /me/words?state=                  my word cards, newest first
 GET  /me/reports, /me/reports/{id}
 GET  /me/digest?week=2026-W47
-POST /me/practice                      start practice → { session_id, stream_url }
+POST /me/practice {}                   start practice → { session_id, stream_url }
 DELETE /me/data                        delete everything personal (async; returns a job id)
 GET  /company/members        (admin)   POST /company/members (admin)
 GET  /company/insights?days=30 (admin) team view; aggregates only, min people 3

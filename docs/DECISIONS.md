@@ -135,3 +135,5 @@ M4 slow path (provisional): Valkey streams `ignis:turns` and `ignis:turns:dead`,
 M4 screens: report retries after stop span about 2 minutes (provisional).
 
 M4 gate fixes: interventions without a target are never stored or queued; stored ones expire like own sentences (`interventions.expires_at`, target required); staging uses `APP_DATABASE_URL` for the app login and a migration step; the backend image downloads the AWS RDS certificate bundle at build.
+
+| 2026-11-25 | `onnxruntime-node` in a Bun worker thread; Silero VAD (MIT) and Smart Turn v3.2 (BSD-2-Clause) models, checksums in `bench/voice-spike/models.json` | 1.31.1 | M5 practice turn-taking. Spike on 1 CPU: Smart Turn p50 ≈ 80 ms, p95 ≈ 81 ms; Silero ≈ 0.14 ms; main thread stays responsive. Satisfies the `AGENTS.md` 10.1 onnxruntime check (synthetic inputs; feature extraction not timed) |
