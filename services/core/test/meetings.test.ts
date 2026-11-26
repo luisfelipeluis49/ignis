@@ -17,6 +17,7 @@ import { meetingKey, resolveMeeting } from "../src/memory/meeting.ts";
 import type { SessionPack } from "../src/memory/pack.ts";
 import { compilePack, MAX_KEYTERMS } from "../src/memory/pack.ts";
 import { type PackStore, packKey, valkeyPackStore } from "../src/memory/packstore.ts";
+import { ScriptedModel } from "../src/models/scripted.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
 import { createCompany } from "../src/storage/operator.ts";
@@ -342,6 +343,21 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       systemAsr: system,
       calendar,
       packs,
+      model: new ScriptedModel([
+        {
+          text: "Sorry, what do you mean?",
+          judge: {
+            answer: {
+              intervene: true,
+              signal: "not_understood",
+              expression: "budget",
+              meaning: "orçamento",
+              language: "en",
+              confidence: 0.9,
+            },
+          },
+        },
+      ]),
     });
   }, 30_000);
 
@@ -459,13 +475,14 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
     await quiet();
   }, 20_000);
 
-  it("does not group a copy of the event that its people do not list", async () => {
+  it("shares nothing, not even the row, with a copy its people do not list", async () => {
     const real = event([ana.email, ben.email], { uid: "uid-copied" });
     invite(real, ana);
     invite({ ...real, invitees: [...real.invitees, { email: eve.email, declined: false }] }, eve);
     const a = await join(ana);
     const e = await join(eve);
     expect(onIgnis(e.state)).toEqual([eve.user_id]);
+    expect(e.state.meeting_id).not.toBe(a.state.meeting_id);
     await a.say(FRAME_SOURCE.mic);
     await e.say(FRAME_SOURCE.system);
     expect(e.streams.system.voiced).toBeGreaterThan(5);
@@ -493,6 +510,44 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
     await g.stop();
     await quiet();
   }, 20_000);
+
+  const endedAt = async (meeting: string | null) =>
+    (await sql(urlFor(database), `SELECT ended_at FROM meetings WHERE id = '${meeting}'`))[0]
+      ?.ended_at;
+
+  it("keeps a meeting open over a reconnect, and ends it with its last session", async () => {
+    invite(event([ana.email], { uid: "uid-reconnect" }), ana);
+    const a = await join(ana);
+    const meeting = a.state.meeting_id;
+    a.client.socket.close();
+    await a.client.closed;
+    const auth = signToken({ ...ana, role: "member" }, KEY);
+    const url = `${gateway.base.replace("http", "ws")}/v1/stream?session=${a.session_id}`;
+    const again = await Client.open(url, auth);
+    expect((await again.start()).payload.meeting_id).toBe(meeting);
+    await Bun.sleep(100);
+    expect(await endedAt(meeting)).toBeNull();
+    again.send(STOP);
+    await eventually(async () => expect(await endedAt(meeting)).not.toBeNull());
+    again.socket.close();
+  });
+
+  it("gives a grouped listener the judge's card for what a colleague did not catch", async () => {
+    invite(event([ana.email, ben.email], { uid: "uid-case-9" }), ana, ben);
+    const a = await join(ana);
+    const b = await join(ben);
+    b.streams.mic.inject("The budget for next quarter is still open.");
+    await eventually(() => expect(lines(b.client).length).toBe(1));
+    a.streams.mic.inject("Sorry, what do you mean?");
+    const card = (await b.client.next("card.shown")).payload;
+    expect(card.signal).toBe("not_understood");
+    expect(card.targets).toEqual([ben.user_id]);
+    expect(lines(b.client).length).toBe(1);
+    expect(a.client.events.some((e) => e.type === "card.shown")).toBe(false);
+    await a.stop();
+    await b.stop();
+    await quiet();
+  });
 
   it("goes on alone when the calendar cannot be read", async () => {
     invite(event([ana.email]), ana);

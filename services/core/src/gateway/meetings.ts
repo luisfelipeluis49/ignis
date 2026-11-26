@@ -25,6 +25,8 @@ export interface MemberSpec {
   company_id: string;
   /** The hashed iCalUID and occurrence start. */
   key: string;
+  /** The row this member's session is written under. */
+  meeting_id: string | null;
   user_id: string;
   email: string;
   /** Everyone the resolved event lists, by address. */
@@ -44,8 +46,7 @@ export interface Membership {
   covered(at: number): boolean;
   /** This member finished a sentence on their microphone. */
   said(heard: Heard): void;
-  /** True when this emptied the group. */
-  leave(): boolean;
+  leave(): void;
 }
 
 interface Active {
@@ -55,11 +56,24 @@ interface Active {
   until: number;
 }
 
-const invited = (a: MemberSpec, b: MemberSpec): boolean =>
+export type Who = Pick<MemberSpec, "company_id" | "key" | "user_id" | "email" | "invitees">;
+
+const invited = (a: Who, b: Who): boolean =>
   a.user_id === b.user_id || (a.invitees.has(b.email) && b.invitees.has(a.email));
 
 export class Meetings {
   private readonly groups = new Map<string, Set<Active>[]>();
+
+  /**
+   * The row of the live group that would take this person in. Null when the key has live groups
+   * and none would (their row is not this person's); undefined when it has no live group.
+   */
+  row(who: Who): string | null | undefined {
+    const all = this.groups.get(`${who.company_id} ${who.key}`);
+    if (!all?.length) return undefined;
+    const group = all.find((members) => [...members].every((m) => invited(m.spec, who)));
+    return group ? ([...group][0]?.spec.meeting_id ?? undefined) : null;
+  }
 
   join(spec: MemberSpec): Membership {
     const key = `${spec.company_id} ${spec.key}`;
@@ -90,12 +104,11 @@ export class Meetings {
           if (other.spec.user_id !== spec.user_id) other.spec.colleague(heard);
       },
       leave: () => {
-        if (!members.delete(own)) return false;
+        if (!members.delete(own)) return;
         tell();
-        if (members.size) return false;
+        if (members.size) return;
         all.splice(all.indexOf(members), 1);
         if (!all.length) this.groups.delete(key);
-        return true;
       },
     };
   }

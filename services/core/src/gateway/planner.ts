@@ -8,6 +8,7 @@ import { errorCode, type Log } from "../log.ts";
 import { type Found, meetingKey, readCalendars, resolveMeeting } from "../memory/meeting.ts";
 import { compilePack, normalized, type SessionPack } from "../memory/pack.ts";
 import type { Scope, Storage } from "../storage/index.ts";
+import type { Meetings } from "./meetings.ts";
 import type { Person } from "./participants.ts";
 
 const CALENDAR_TIMEOUT_MS = 2500;
@@ -49,6 +50,8 @@ export interface PlannerDeps {
   log: Log;
   /** Added to every pack's gate entries. */
   extra?: readonly GlossaryTerm[];
+  /** The live groups (9.4), asked which meeting row is this person's. */
+  meetings: Pick<Meetings, "row">;
 }
 
 function within<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -59,7 +62,7 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-export function createPlanner({ storage, calendar, log, extra }: PlannerDeps) {
+export function createPlanner({ storage, calendar, log, extra, meetings }: PlannerDeps) {
   const failed = (event: string, session_id?: string) => (error: unknown) =>
     log(event, { code: errorCode(error), ...(session_id ? { session_id } : {}) });
 
@@ -110,15 +113,24 @@ export function createPlanner({ storage, calendar, log, extra }: PlannerDeps) {
     let meeting: Plan["meeting"] = null;
     if (event) {
       const key = meetingKey(company_id, event);
+      const invitees: ReadonlySet<string> = new Set(addresses);
+      const email = person.email?.toLowerCase() ?? "";
+      const live = meetings.row({ company_id, key, user_id, email, invitees });
+      // Never the row of a live group that does not list this person: one of their own.
       const meeting_id =
         request.meeting_id ??
+        live ??
         (await repo
-          .meetingFor({ calendar_event_id: key, profile, language_pair: LANGUAGE_PAIR })
+          .meetingFor({
+            calendar_event_id: live === null ? null : key,
+            profile,
+            language_pair: LANGUAGE_PAIR,
+          })
           .catch((error) => {
             failed("meeting_unrecorded", session_id)(error);
             return null;
           }));
-      meeting = { key, meeting_id, invitees: new Set(addresses) };
+      meeting = { key, meeting_id, invitees };
     }
     const compiled = compilePack({
       company_id,

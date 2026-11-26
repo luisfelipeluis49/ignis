@@ -477,13 +477,15 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
     async startSession(s) {
       const id = uuid(s.session_id, "session_id");
       const meeting = s.meeting_id ? uuid(s.meeting_id, "meeting_id") : null;
-      await run((tx) =>
-        tx.query(
+      await run(async (tx) => {
+        await tx.query(
           `INSERT INTO sessions (company_id, id, meeting_id, user_id, mode)
            VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
           [company, id, meeting, user, s.mode],
-        ),
-      );
+        );
+        // Somebody is in it again.
+        if (meeting) await tx.query("UPDATE meetings SET ended_at = NULL WHERE id = $1", [meeting]);
+      });
     },
 
     async endSession(session_id, stop_reason) {

@@ -25,6 +25,7 @@ import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
 import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
+import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
 import type { SlowPathDeps } from "./record.ts";
 import {
@@ -212,6 +213,9 @@ function match(routes: Route[], method: string, path: string): { route: Route; i
 export function createGateway(options: GatewayOptions) {
   const { env, signingKey, dependencies, log } = options;
   const { asr, now, systemAsr, limits, slow } = options;
+  // The development glossary stays in dev beside the company's, and nowhere else.
+  const devTerms = env === "dev" ? DEV_USED_AS_IS : [];
+  const meetings = new Meetings();
   const sessions = new Sessions(
     asr,
     log,
@@ -222,16 +226,18 @@ export function createGateway(options: GatewayOptions) {
       model: options.model ?? new FakeModel(),
       settings: options.decision ?? DEFAULT_SETTINGS,
       log: options.fastLog ?? createFastLog(),
+      terms: devTerms,
     },
     slow,
     options.speech,
     slow && {
+      meetings,
       planner: createPlanner({
+        meetings,
         storage: slow.storage,
         calendar: options.calendar ?? null,
         log,
-        // The development glossary stays in dev beside the company's.
-        ...(env === "dev" ? { extra: DEV_USED_AS_IS } : {}),
+        extra: devTerms,
       }),
       packs: options.packs,
     },
