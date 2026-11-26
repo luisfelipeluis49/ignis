@@ -10,6 +10,7 @@ import {
   type MemberCreateRequest,
   type MembersPage,
   validateCompanySettings,
+  validateErrorBody,
   validateMe,
   validateMember,
   validateMembersPage,
@@ -258,7 +259,9 @@ describe.skipIf(!enabled)("identity and administration", () => {
       gateway.call("POST", "/v1/auth/magic-link", null, { email }, ip);
     for (let i = 0; i < LINKS_PER_EMAIL; i++)
       expect((await ask("one@limit.test", newUuid())).status).toBe(202);
-    expect((await ask("ONE@limit.test", newUuid())).status).toBe(429);
+    const limited = await ask("ONE@limit.test", newUuid());
+    expect(limited.status).toBe(429);
+    expect(validateErrorBody(limited.body)).toBe(true);
     for (let i = 0; i < LINKS_PER_IP; i++)
       expect((await ask(`${i}@limit.test`, "10.0.0.1")).status).toBe(202);
     expect((await ask("last@limit.test", "10.0.0.1")).status).toBe(429);
@@ -305,7 +308,9 @@ describe.skipIf(!enabled)("identity and administration", () => {
       ["GET", "/v1/company/settings"],
       ["PUT", "/v1/company/settings", settings],
     ] as const) {
-      expect((await gateway.call(method, path, forged, body)).status).toBe(403);
+      const forbidden = await gateway.call(method, path, forged, body);
+      expect(forbidden.status).toBe(403);
+      expect(validateErrorBody(forbidden.body)).toBe(true);
       expect((await gateway.call(method, path, null, body)).status).toBe(401);
     }
 
@@ -325,6 +330,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       role: "member",
     });
     expect(last.status).toBe(409);
+    expect(validateErrorBody(last.body)).toBe(true);
     expect(last.body).toMatchObject({ code: "last_admin" });
     const taken = await gateway.call("POST", "/v1/company/members", admin, {
       email: "boss@other.test",
@@ -334,6 +340,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       learning_language: "pt-BR",
     });
     expect(taken.status).toBe(409);
+    expect(validateErrorBody(taken.body)).toBe(true);
     expect(taken.body).toMatchObject({ code: "email_taken" });
     expect((await gateway.call("PUT", "/v1/company/settings", admin, {})).status).toBe(422);
   });
