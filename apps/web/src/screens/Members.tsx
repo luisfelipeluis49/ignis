@@ -120,7 +120,10 @@ export function Members(props: { api: Api; t: Text; selfId: string; onSelfChange
               label={fill(t.roleOf, "name", member.display_name)}
               name="role"
               value={member.role}
-              options={roles(t)}
+              // A guest stays one unless made a member; nobody is made a guest here (D-054).
+              options={
+                member.role === "guest" ? [["guest", t.role_guest] as const, ...roles(t)] : roles(t)
+              }
               disabled={action.busy}
               onChange={(role) => change(member, { role })}
             />

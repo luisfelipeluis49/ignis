@@ -44,6 +44,8 @@ const TABLES = [
   "rooms",
   "room_units",
   "device_tokens",
+  "consents",
+  "voiceprints",
 ];
 /** What the person's own repository holds. */
 const PERSONAL = TABLES.slice(0, 7);
@@ -225,6 +227,8 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0008_rooms.sql",
       "0009_room_sessions.sql",
       "0010_room_voice.sql",
+      "0011_guests.sql",
+      "0012_voice.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -585,6 +589,8 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0008_rooms.sql",
         "0009_room_sessions.sql",
         "0010_room_voice.sql",
+        "0011_guests.sql",
+        "0012_voice.sql",
       ]);
       const rows = await query(
         urlFor(old),

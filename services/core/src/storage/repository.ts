@@ -29,6 +29,11 @@ export interface SentenceToStore extends Utterance {
   mode?: SessionMode;
   /** Names Ignis and was not understood (7.9): its owner's own data, kept like any sentence. */
   unrecognised_command?: boolean;
+  /**
+   * This person's voice, recognised in call audio or a room with their consent (D-056): kept for
+   * them only while the consent stands.
+   */
+  recognised?: boolean;
 }
 
 export interface StoredSentence extends Utterance {
@@ -243,9 +248,10 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
 
   return {
     async saveSentence(session_id, sentence) {
-      // Only the user's own voice, on their microphone or their claimed room seat (8.4, 8.5):
-      // colleagues and system audio are never written.
-      if (sentence.source === "system" || sentence.user_id?.toLowerCase() !== user)
+      // Only the user's own voice (8.4, 8.5): their microphone, their claimed room seat, or call
+      // audio recognised as theirs with their consent (D-056). Nobody else's is ever written.
+      const unknown = sentence.source === "system" && sentence.recognised !== true;
+      if (unknown || sentence.user_id?.toLowerCase() !== user)
         throw new StorageError("not_own", "only the user's own sentences are stored");
       const id = uuid(sentence.segment_id, "segment_id");
       const session = uuid(session_id, "session_id");
@@ -253,11 +259,19 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       return run(async (tx) => {
         const days = await keptDays(tx);
         if (days === 0) return "not_stored";
+        if (sentence.recognised) {
+          // Withdrawn since it was heard: not written.
+          const open = await tx.query(
+            "SELECT 1 FROM consents WHERE user_id = $1 AND withdrawn_at IS NULL",
+            [user],
+          );
+          if (!open.rowCount) return "not_stored";
+        }
         await tx.query(
           `INSERT INTO utterances (company_id, id, session_id, meeting_id, user_id, speaker_label,
              text, language, started_at, ended_at, asr_confidence, expires_at, mode,
-             unrecognised_command)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             unrecognised_command, recognised)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            ON CONFLICT (company_id, id) DO NOTHING`,
           [
             company,
@@ -274,6 +288,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
             new Date(sentence.ended_at + days * DAY_MS),
             sentence.mode ?? "meeting",
             sentence.unrecognised_command === true,
+            sentence.recognised === true,
           ],
         );
         return "stored";

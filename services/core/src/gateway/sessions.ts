@@ -30,9 +30,11 @@ import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
 import type { CompanyRepository, DeviceRepository, Scope } from "../storage/index.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
-import type { Notification } from "../workers/queue.ts";
+import type { Voice } from "../voice/index.ts";
+import type { Job, Notification } from "../workers/queue.ts";
+import { Enrolment } from "./enrol.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
-import { FastPath, type Heard } from "./fastpath.ts";
+import { endedAt, FastPath, type Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
 import { type Listened, ListenerMeter, newListened } from "./listener.ts";
 import { loud, type Meetings, type Membership } from "./meetings.ts";
@@ -123,6 +125,8 @@ export interface Session {
   readonly listened: Listened;
   /** Calendar events read ahead of session.start. */
   prefetch: Prefetch | null;
+  /** A voice enrolment (D-055): it takes `voice_enrol` and nothing else. */
+  readonly enrol: boolean;
   /** A room device's own session, which has no person: `userId` is the device's id. */
   readonly device: boolean;
   /** The room meeting this device holds, or this phone joined. */
@@ -156,7 +160,20 @@ interface Context {
   ended(session: Session, reason: string): void;
   /** To that person's phone in this room meeting, if it has a socket. */
   seatState(room: RoomMeeting, user_id: string): void;
+  /** Absent unless IGNIS_VOICEPRINTS is on. */
+  voice: Voice | undefined;
+  /** To the slow path; absent without one. */
+  publish: ((job: Job) => void) | undefined;
+  /**
+   * Whether this session is the one that keeps a recognised person's sentences of the meeting:
+   * not when they are transcribed on their own, and only one session of those that hear them.
+   */
+  keeps(session: Session, meeting_id: string, user_id: string): boolean;
 }
+
+/** The recogniser told no second voice apart within the sentence. */
+const oneVoice = ({ words }: Heard) =>
+  new Set(words.flatMap((w) => (w.speaker === undefined ? [] : [w.speaker]))).size <= 1;
 
 /** What the fast path needs. Its deadlines are on the wall clock, not on `now`. */
 export interface CardOptions {
@@ -173,7 +190,7 @@ const defaultCards = (): CardOptions => ({
   log: createFastLog(),
 });
 
-/** What neither a desktop meeting nor practice serves: refused as not in the contract. */
+/** What neither a desktop meeting nor practice serves: refused on their sockets. */
 export const notServedYet = (message: ClientMessage): boolean =>
   message.type === "seat.claim" ||
   (message.type === "session.start" &&
@@ -191,6 +208,7 @@ export class Connection {
   /** Of the audio frames down, per socket. */
   private down = 0;
   private capture: Capture | null = null;
+  private enrolment: Enrolment | null = null;
   private readonly reported = new Set<string>();
   private readonly session: Session;
   private readonly socket: Socket;
@@ -218,6 +236,7 @@ export class Connection {
 
   /** The socket is gone, whoever closed it. Only the numeric close code is logged. */
   closed(code: number): void {
+    this.discardEnrolment();
     this.endCapture();
     if (this.session.connection === this) {
       this.session.connection = null;
@@ -259,12 +278,14 @@ export class Connection {
   }
 
   replace(): void {
+    this.discardEnrolment();
     this.endCapture();
     this.socket.close(CLOSE_REPLACED, "replaced");
   }
 
   /** The session is being evicted. */
   expire(): void {
+    this.discardEnrolment();
     this.endCapture();
     this.socket.close(CLOSE_EXPIRED, "expired");
   }
@@ -277,9 +298,69 @@ export class Connection {
   /** Ends capture for good: a session.stop message or POST /sessions/{id}/stop. */
   stop(reason = "user"): void {
     this.session.stoppedAt ??= this.context.now();
+    if (this.enrolment) {
+      this.finishEnrolment(reason);
+      return;
+    }
     const capture = this.endCapture();
     this.context.ended(this.session, reason);
     if (capture) this.sendState("stopped", capture);
+  }
+
+  /** What was heard of an enrolment is thrown away and nothing of it is kept. */
+  discardEnrolment(): void {
+    this.enrolment?.discard();
+    this.enrolment = null;
+  }
+
+  /** The person withdrew: discarded, and the client is told it is over. */
+  cancelEnrolment(): void {
+    if (!this.enrolment) return;
+    this.discardEnrolment();
+    this.sendEnrolment("stopped");
+  }
+
+  private async startEnrolment(): Promise<void> {
+    const { id } = this.session;
+    const enrolment = new Enrolment(() => {
+      if (this.enrolment === enrolment) this.stop();
+    });
+    this.enrolment = enrolment;
+    this.reported.clear();
+    await enrolment.open();
+    if (this.enrolment !== enrolment) return;
+    this.context.log("enrolment_started", { session_id: id });
+    this.sendEnrolment("active");
+  }
+
+  private finishEnrolment(reason: string): void {
+    const audio = this.enrolment?.take() ?? null;
+    this.enrolment = null;
+    this.context.ended(this.session, reason);
+    void this.enrol(audio);
+  }
+
+  private async enrol(audio: Uint8Array | null): Promise<void> {
+    const { voice, log } = this.context;
+    const { companyId: company_id, userId: user_id, id } = this.session;
+    try {
+      if (!audio) this.error("not_enough_speech", "too little speech: nothing was kept");
+      else if (!(await voice?.enrol({ company_id, user_id }, audio)))
+        this.error("consent_missing", "the consent was withdrawn: nothing was kept");
+      else log("enrolment_kept", { session_id: id });
+    } catch (error) {
+      log("enrolment_failed", { session_id: id, code: errorCode(error) });
+      this.error("internal", "internal error");
+    } finally {
+      audio?.fill(0);
+    }
+    this.sendEnrolment("stopped");
+  }
+
+  private sendEnrolment(status: SessionStatus): void {
+    const mode = "voice_enrol" as const;
+    const payload = { status, mode, profile: "team" as const, meeting_id: null, participants: [] };
+    this.emit({ type: "session.state", payload });
   }
 
   private endCapture(): Capture | null {
@@ -295,6 +376,7 @@ export class Connection {
     capture?.leaveRoom?.();
     const { room, device } = this.session;
     if (capture && device && room) {
+      room.recognise = null;
       room.seats.quiet();
       room.voice?.close();
       room.voice = null;
@@ -329,6 +411,7 @@ export class Connection {
   }
 
   private frame(data: Buffer): void {
+    const { enrolment } = this;
     const capture = this.capture;
     let frame: ReturnType<typeof decodeFrame> | undefined;
     try {
@@ -340,7 +423,10 @@ export class Connection {
     if (frame?.source === FRAME_SOURCE.mic) name = "mic";
     else if (frame?.source === FRAME_SOURCE.system) name = "system";
     else if (frame?.source === FRAME_SOURCE.room) name = "room";
-    const source = name && capture?.sources.get(name);
+    const source =
+      enrolment && name === "mic"
+        ? { frame: enrolment.frame.bind(enrolment) }
+        : name && capture?.sources.get(name);
     if (frame && name && source) {
       const last = this.session.sequences.get(name);
       // A duplicate or an older frame is dropped.
@@ -380,6 +466,12 @@ export class Connection {
       this.context.log("session_stopped", { session_id: this.session.id });
       return this.stop();
     }
+    if (this.session.enrol && data.type === "session.start") {
+      if (this.session.stoppedAt !== null)
+        return this.error("session_stopped", "the session was stopped");
+      if (this.enrolment) return this.error("already_started", "the session is already active");
+      return this.startEnrolment();
+    }
     if (data.type === "vad") {
       if (data.speaking) this.capture?.sources.get(data.source)?.speech();
       return;
@@ -410,10 +502,17 @@ export class Connection {
 
   /**
    * Which messages of the contract this socket serves: the room source is a room device's alone,
-   * a joined phone captures nothing and only it claims a seat. voice_enrol is not built.
+   * a joined phone captures nothing and only it claims a seat. voice_enrol is an enrolment
+   * session's alone, and such a session serves nothing else.
    */
   private served(message: ClientMessage): boolean {
-    const { room, device } = this.session;
+    const { room, device, enrol } = this.session;
+    if (enrol) {
+      if (message.type === "session.stop" || message.type === "vad") return true;
+      if (message.type !== "session.start") return false;
+      const { mode, sources } = message;
+      return mode === "voice_enrol" && sources.length === 1 && sources[0] === "mic";
+    }
     if (message.type === "seat.claim") return !device && room !== null;
     if (message.type !== "session.start") return true;
     const { mode, sources } = message;
@@ -463,6 +562,7 @@ export class Connection {
       asr: systemAsr,
       log,
       now,
+      keep: this.context.voice !== undefined,
       // Never to this socket: a room shows no private line (6.2).
       line: () => {},
       heard: (heard) => {
@@ -497,6 +597,7 @@ export class Connection {
       log,
     });
     room.voice = voice;
+    if (this.context.voice) room.recognise = (heard) => this.recogniseRoom(room, heard);
     this.capture = capture;
     this.reported.clear();
     try {
@@ -602,6 +703,8 @@ export class Connection {
       leaveRoom: null,
     };
     let unavailable = false;
+    // Only call audio of a desktop is matched (D-056): the microphone is its owner (8.5).
+    const matched = this.context.voice !== undefined && mode === "meeting" && !this.session.room;
     // The mic first: what waited is handed on in this order, and it covers the system audio.
     for (const name of [...names].sort()) {
       const source = new Source({
@@ -617,6 +720,7 @@ export class Connection {
         asr: name === "system" ? systemAsr : asr,
         log,
         now,
+        keep: matched && name === "system",
         // transcript.line goes to the session owner's socket only (13.2, D-010).
         line: (payload) => {
           if (this.capture === capture) this.emit({ type: "transcript.line", payload });
@@ -626,6 +730,9 @@ export class Connection {
           // First, so that a card of this sentence finds it.
           this.session.record?.heard(heard);
           const helped = capture.fast?.hear(heard) === true;
+          // Beside the fast path, which waits for nothing of it.
+          if (matched && name === "system" && heard.line.final)
+            void this.recogniseCall(capture, heard);
           if (name === "mic" && heard.line.final)
             capture.member?.said(helped ? { ...heard, helped } : heard);
         },
@@ -823,6 +930,94 @@ export class Connection {
     }
   }
 
+  /**
+   * A sentence of the call (D-056): when it is a consenting invitee's voice, it is kept for that
+   * person and for nobody else. No card, no word, nothing on this socket.
+   */
+  private async recogniseCall(capture: Capture, heard: Heard): Promise<void> {
+    const { voice, log } = this.context;
+    const { companyId: company_id, userId, person, id } = this.session;
+    const meeting = capture.plan?.meeting;
+    const audio = oneVoice(heard) ? heard.audio?.() : null;
+    if (!voice || !meeting?.meeting_id || !audio) return;
+    const own = person.email?.toLowerCase();
+    const emails = [...meeting.invitees].filter((email) => email.toLowerCase() !== own);
+    try {
+      const scope = { company_id, user_id: userId };
+      const found = await voice.recognise(scope, { user_ids: [], emails }, audio);
+      if (!found || found === userId) return;
+      if (!this.context.keeps(this.session, meeting.meeting_id, found)) return;
+      this.keepFor(found, heard, "system", meeting.meeting_id);
+    } catch (error) {
+      log("voice_failed", { session_id: id, code: errorCode(error) });
+    } finally {
+      audio.fill(0);
+    }
+  }
+
+  /**
+   * A sentence of the room that no seat gave to anybody: matched among the joined and the invited.
+   * A recognised person without a phone here has it kept; one with a phone gets it there.
+   */
+  private async recogniseRoom(room: RoomMeeting, heard: Heard): Promise<string | null> {
+    const { voice, log } = this.context;
+    const { companyId: company_id, id } = this.session;
+    const audio = oneVoice(heard) ? heard.audio?.() : null;
+    if (!audio) return null;
+    try {
+      const joined = room.participants().map((p) => p.user_id);
+      // Nobody joined: nobody's calendar says who was invited (D-060).
+      const [first] = joined;
+      if (!voice || !first) return null;
+      const among = { user_ids: joined, emails: [...room.invitees()] };
+      const found = await voice.recognise({ company_id, user_id: first }, among, audio);
+      if (found && !room.ended && !room.participants().some((p) => p.user_id === found))
+        this.keepFor(found, heard, "room", room.meetingId);
+      return found;
+    } catch (error) {
+      log("voice_failed", { session_id: id, code: errorCode(error) });
+      return null;
+    } finally {
+      audio.fill(0);
+    }
+  }
+
+  /** Hands a recognised person's sentence on to be stored as theirs (D-015, D-056). */
+  private keepFor(
+    user_id: string,
+    heard: Heard,
+    source: "system" | "room",
+    meeting_id: string,
+  ): void {
+    const { companyId: company_id, id: session_id } = this.session;
+    const { line, words } = heard;
+    const ended_at = endedAt(heard);
+    const first = words[0];
+    const last = words.at(-1);
+    this.context.publish?.({
+      scope: { company_id, user_id },
+      session_id,
+      type: "sentence",
+      sentence: {
+        segment_id: line.segment_id,
+        source,
+        user_id,
+        text: line.text,
+        language: line.language,
+        ended_at,
+        started_at: ended_at - (first && last ? Math.max(0, last.endMs - first.startMs) : 0),
+        asr_confidence: words.length
+          ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
+          : null,
+        meeting_id,
+        mode: "meeting",
+        recognised: true,
+        ...(heard.unrecognised ? { unrecognised_command: true } : {}),
+      },
+    });
+    this.context.log("voice_matched", { session_id, count: 1 });
+  }
+
   private sendAudio(packet: Uint8Array): void {
     if (this.socket.readyState === SOCKET_OPEN)
       this.socket.send(encodeFrame(FRAME_SOURCE.down, this.down++, packet));
@@ -857,6 +1052,8 @@ export class Connection {
 
 export class Sessions {
   private readonly all = new Map<string, Session>();
+  /** Which session keeps a recognised person's lines, by company, meeting and person. */
+  private readonly keepers = new Map<string, Session>();
   readonly frames: FrameCounters = { accepted: 0, rejected: 0 };
   private readonly context: Context;
   private readonly slow: SlowPathDeps | undefined;
@@ -874,6 +1071,7 @@ export class Sessions {
     slow?: SlowPathDeps,
     speech?: AskedWordAudio,
     grouping?: MeetingOptions,
+    voice?: Voice,
   ) {
     this.slow = slow;
     this.devices = slow?.storage.devices;
@@ -893,7 +1091,44 @@ export class Sessions {
           if (s.room === room && !s.device && s.userId === user_id) s.connection?.seat();
       },
       grouping,
+      voice,
+      publish:
+        slow &&
+        ((job) => {
+          slow.queue
+            .publish(job)
+            .catch((error) =>
+              log("queue_failed", { session_id: job.session_id, code: errorCode(error) }),
+            );
+        }),
+      keeps: (session, meeting_id, user_id) => this.keeps(session, meeting_id, user_id),
     };
+  }
+
+  private keeps(session: Session, meetingId: string, userId: string): boolean {
+    const { companyId } = session;
+    for (const s of this.all.values())
+      if (s.companyId === companyId && s.userId === userId && s.meetingId === meetingId)
+        if (s.stoppedAt === null) return false;
+    const key = `${companyId} ${meetingId} ${userId}`;
+    const keeper = this.keepers.get(key);
+    if (keeper && keeper !== session && keeper.stoppedAt === null) return false;
+    this.keepers.set(key, session);
+    return true;
+  }
+
+  /** A session that takes one voice enrolment (D-055). */
+  createEnrolment(identity: Identity, person: Person): Session | null {
+    return this.create(identity, person, undefined, true);
+  }
+
+  /** The person withdrew: what their open enrolments heard is thrown away. */
+  discardEnrolments(companyId: string, userId: string): void {
+    for (const session of this.all.values()) {
+      if (!session.enrol || session.companyId !== companyId || session.userId !== userId) continue;
+      session.connection?.cancelEnrolment();
+      this.stop(session);
+    }
   }
 
   /** Once or more for a session that is over. The meeting ends with its last open session. */
@@ -993,6 +1228,7 @@ export class Sessions {
       shown: new Set(),
       listened: newListened(),
       prefetch: null,
+      enrol: false,
       device: false,
       room: null,
       meetingId: null,
@@ -1008,7 +1244,12 @@ export class Sessions {
    * Null when the user already holds as many live sessions as allowed. With `room`, a phone in
    * its meeting, which replaces the person's earlier one there.
    */
-  create(identity: Identity, person: Person, room: RoomMeeting | null = null): Session | null {
+  create(
+    identity: Identity,
+    person: Person,
+    room: RoomMeeting | null = null,
+    enrol = false,
+  ): Session | null {
     this.sweep();
     const own = [...this.all.values()].filter(
       (s) => s.companyId === identity.company_id && s.userId === identity.user_id,
@@ -1023,12 +1264,15 @@ export class Sessions {
     const scope = { company_id: identity.company_id, user_id: identity.user_id };
     const session: Session = {
       ...this.blank(id, identity.company_id, identity.user_id, person),
-      prefetch: this.context.grouping?.planner.prefetch(scope) ?? null,
+      // An enrolment is no meeting: no calendar and nothing kept for the slow path.
+      prefetch: enrol ? null : (this.context.grouping?.planner.prefetch(scope) ?? null),
+      enrol,
       room,
       meetingId: room?.meetingId ?? null,
-      record: this.slow
-        ? new SessionRecord(this.slow, this.context.log, scope, id, () => session.person)
-        : null,
+      record:
+        this.slow && !enrol
+          ? new SessionRecord(this.slow, this.context.log, scope, id, () => session.person)
+          : null,
     };
     this.all.set(session.id, session);
     // After the new one is there, so that the seat stays theirs.
@@ -1062,6 +1306,7 @@ export class Sessions {
 
   private evict(session: Session): void {
     this.all.delete(session.id);
+    for (const [key, keeper] of this.keepers) if (keeper === session) this.keepers.delete(key);
     session.connection?.expire();
     // A session nobody came back to has stopped too.
     this.ended(session, "expired");
@@ -1086,6 +1331,7 @@ export class Sessions {
     for (const session of this.all.values()) {
       if (session.companyId !== companyId || session.userId !== userId) continue;
       const { connection } = session;
+      connection?.discardEnrolment();
       this.stop(session);
       connection?.expire();
     }

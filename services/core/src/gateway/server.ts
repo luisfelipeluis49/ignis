@@ -4,10 +4,12 @@ import { STATUS_CODES } from "node:http";
 import {
   type DevSayRequest,
   type ErrorBody,
+  type VoiceprintEnrolRequest,
   validateDeviceSessionRequest,
   validateDevSayRequest,
   validatePracticeStartRequest,
   validateRoomJoinRequest,
+  validateVoiceprintEnrolRequest,
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
 import type { IgnisEnv } from "../config.ts";
@@ -20,6 +22,7 @@ import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
+import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/index.ts";
 import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { devLanguage } from "./devlanguage.ts";
@@ -29,7 +32,7 @@ import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
 import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
-import type { RateLimiter } from "./ratelimit.ts";
+import { memoryRateLimiter, type RateLimiter } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
 import { RoomMeeting } from "./room.ts";
 import { roomRoutes } from "./rooms.ts";
@@ -90,6 +93,11 @@ export interface GatewayOptions {
   calendar?: CalendarPort | null;
   /** Where context packs are kept besides memory. */
   packs?: PackStore;
+  /**
+   * Voice recognition (D-055, D-056), when IGNIS_VOICEPRINTS is on; it needs `slow`. Without it
+   * there is no voice route, enrolment or matching.
+   */
+  voice?: VoiceOptions;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -189,6 +197,10 @@ const NO_ACTIVE_MEETING: ErrorBody = {
 };
 
 const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
+const OLD_CONSENT: ErrorBody = {
+  code: "consent_version",
+  message: "that is not the current consent text",
+};
 
 interface Route {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -228,6 +240,7 @@ export function createGateway(options: GatewayOptions) {
   // The development glossary stays in dev beside the company's, and nowhere else.
   const devTerms = env === "dev" ? DEV_USED_AS_IS : [];
   const meetings = new Meetings();
+  const voice = slow && options.voice ? createVoice(slow.storage, options.voice) : undefined;
   const sessions = new Sessions(
     asr,
     log,
@@ -253,6 +266,7 @@ export function createGateway(options: GatewayOptions) {
       }),
       packs: options.packs,
     },
+    voice,
   );
   /** Resolves once the slow path's events can arrive. */
   const subscribed = slow?.queue
@@ -264,9 +278,10 @@ export function createGateway(options: GatewayOptions) {
   async function identify(
     request: Request,
     header = request.headers.get("authorization"),
+    guests = false,
   ): Promise<Caller | 401 | 503> {
     try {
-      return (await authenticate(header, signingKey, people)) ?? 401;
+      return (await authenticate(header, signingKey, people, guests)) ?? 401;
     } catch (error) {
       log("auth_unavailable", { code: errorCode(error) });
       return 503;
@@ -297,8 +312,13 @@ export function createGateway(options: GatewayOptions) {
     id: string,
     authorization = request.headers.get("authorization"),
   ) {
-    const caller = await identify(request, authorization);
+    const caller = await identify(request, authorization, true);
     if (typeof caller !== "number") {
+      // A guest (D-054) reaches their own enrolment session and nothing else.
+      if (caller.account.role === "guest") {
+        const own = sessions.find(id, caller.identity);
+        if (typeof own === "number" || !own.enrol) return 401;
+      }
       const session = sessions.find(id, caller.identity);
       return { session, identity: caller.identity, account: caller.account };
     }
@@ -511,16 +531,17 @@ export function createGateway(options: GatewayOptions) {
     );
   }
 
-  /** A route of a signed-in person. */
+  /** A route of a signed-in person; `guests` admits a guest too (D-054). */
   const userRoute = (
     method: Route["method"],
     pattern: string,
     run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
+    guests = false,
   ): Route => ({
     method,
     pattern,
     handle: async (request, id, body, query) => {
-      const caller = await identify(request);
+      const caller = await identify(request, undefined, guests);
       if (typeof caller === "number") return fail(caller);
       const reply = await run(caller, id, body, query);
       if (reply.status === 204) return empty(204);
@@ -538,13 +559,16 @@ export function createGateway(options: GatewayOptions) {
     const me = meRoutes(slow.storage, options.pageSize);
     const company = companyRoutes(slow.storage, {
       deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
+      limiter: options.limiter ?? memoryRateLimiter(),
+      signingKey,
     });
     const mine = async (result: Promise<object | number>): Promise<Reply> => {
       const found = await result;
       return typeof found === "number" ? { status: found } : { body: found };
     };
     routes.push(
-      userRoute("GET", "/v1/me", (who) => company.me(who)),
+      // A guest's page needs to know who it is.
+      userRoute("GET", "/v1/me", (who) => company.me(who), true),
       userRoute("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
       userRoute("GET", "/v1/me/words", (who, _id, _body, query) =>
         mine(me.words(who.identity, query)),
@@ -563,6 +587,7 @@ export function createGateway(options: GatewayOptions) {
       userRoute("PATCH", "/v1/company/members/:id", (who, id, body) =>
         company.updateMember(who, id, body),
       ),
+      userRoute("POST", "/v1/company/guests", (who, _id, body) => company.addGuest(who, body)),
       userRoute("GET", "/v1/company/settings", (who) => company.settings(who)),
       userRoute("PUT", "/v1/company/settings", (who, _id, body) => company.saveSettings(who, body)),
       userRoute("GET", "/v1/company/terms", (who, _id, _body, query) => terms.list(who, query)),
@@ -599,6 +624,54 @@ export function createGateway(options: GatewayOptions) {
       ),
       userRoute("DELETE", "/v1/me/integrations/:id", (who, id) =>
         integrations.disconnect("me", who, id),
+      ),
+    );
+  }
+
+  if (slow && voice) {
+    const of = ({ identity }: Caller) => slow.storage.forVoice(identity);
+    routes.push(
+      userRoute(
+        "GET",
+        "/v1/me/voiceprint",
+        async (who) => {
+          const found = await of(who).status();
+          const consent_at = found?.consent_at.toISOString() ?? null;
+          const delete_after = found?.delete_after.toISOString() ?? null;
+          return { body: { enrolled: found !== null, consent_at, delete_after } };
+        },
+        true,
+      ),
+      {
+        method: "POST",
+        pattern: "/v1/me/voiceprint",
+        handle: async (request, _id, body) => {
+          const caller = await identify(request, undefined, true);
+          if (typeof caller === "number") return fail(caller);
+          if (!validateVoiceprintEnrolRequest(body)) return fail(422);
+          const { consent_text_version } = body as VoiceprintEnrolRequest;
+          if (consent_text_version !== VOICE_CONSENT_VERSION)
+            return Response.json(OLD_CONSENT, { status: 422 });
+          const { identity, account } = caller;
+          const session = sessions.createEnrolment(identity, account);
+          if (!session) return fail(429);
+          const stream_url = streamUrl(request, session.id);
+          if (!stream_url) return fail(400);
+          await of(caller).consent(consent_text_version);
+          const { user_id, company_id } = identity;
+          log("session_created", { session_id: session.id, user_id, company_id });
+          return Response.json({ session_id: session.id, stream_url });
+        },
+      },
+      userRoute(
+        "DELETE",
+        "/v1/me/voiceprint",
+        async (who) => {
+          sessions.discardEnrolments(who.identity.company_id, who.identity.user_id);
+          await of(who).forget();
+          return { status: 204 };
+        },
+        true,
       ),
     );
   }

@@ -36,6 +36,26 @@ superuser URL: they make and drop their own database.
 pgvector is available but not enabled: run `CREATE EXTENSION vector;` (a migration will).
 Valkey keeps nothing across restarts.
 
+## Voice recognition (off)
+
+Voiceprints are biometric data. **Nothing here switches them on, and nobody should outside
+development until the legal review of D-014 and D-057 is done.**
+
+| Variable | Meaning |
+|---|---|
+| `IGNIS_VOICEPRINTS` | `true` or `false` (default). Off: no voice route, enrolment or matching |
+| `IGNIS_VOICEPRINT_KEY` | 32 bytes as 64 hex characters, sealing voiceprints. Not the signing key. Losing it makes every voiceprint useless |
+| `IGNIS_VOICEPRINTS_LEGAL_REVIEW` | Operator statement, **only after the legal review**: `completed`. Without it the gateway refuses to start with voiceprints on unless `IGNIS_ENV=dev` |
+| `IGNIS_VOICE_MATCH_THRESHOLD` | Cosine similarity a voice must reach (default 0.75, provisional, never measured) |
+
+There is no embedding model: the image carries none and Terraform sets none of these variables.
+The only embedder is a development fake that never recognises anybody, so outside `dev` the
+gateway refuses to start with voiceprints on even with the statement. The ECAPA weights looked at
+are trained on VoxCeleb, which its publishers offer for research purposes; commercial use is not
+clearly allowed.
+
+In development: `IGNIS_VOICEPRINTS=true scripts/dev.sh`.
+
 ## Terraform (staging only)
 
 ```sh

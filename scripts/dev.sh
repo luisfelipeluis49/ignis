@@ -4,7 +4,7 @@
 # PORT is a dev-only proxy (dev-proxy.mjs) in front of the gateway and the practice service.
 # Optional: PORT (8080), IGNIS_PRACTICE_PORT (PORT+1), IGNIS_GATEWAY_PORT (PORT+3), IGNIS_PG_PORT (5432), IGNIS_VALKEY_PORT (6379),
 # COMPOSE_PROJECT_NAME (ignis), IGNIS_ASR_ENGINE (fake; deepgram needs DEEPGRAM_API_KEY).
-# No web app yet.
+# No web app yet. IGNIS_VOICEPRINTS=true switches voice enrolment on (infra/README.md).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -55,6 +55,14 @@ export IGNIS_DEV_MAIL_FILE="$state/mail.jsonl"
 export IGNIS_SIGN_IN_URL="${IGNIS_SIGN_IN_URL:-http://localhost:5173/sign-in}"
 SESSION_SIGNING_KEY="$(<"$state/signing-key")"
 export SESSION_SIGNING_KEY
+# Voice recognition is off unless asked for; its key is a dev-only one of its own.
+if [[ "${IGNIS_VOICEPRINTS:-}" == true ]]; then
+  if [[ ! -s "$state/voiceprint-key" ]]; then
+    "$bun" --no-env-file -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' >"$state/voiceprint-key"
+  fi
+  IGNIS_VOICEPRINT_KEY="$(<"$state/voiceprint-key")"
+  export IGNIS_VOICEPRINTS IGNIS_VOICEPRINT_KEY
+fi
 
 # Read by say.sh and reset.sh.
 cat >"$state/env" <<ENV

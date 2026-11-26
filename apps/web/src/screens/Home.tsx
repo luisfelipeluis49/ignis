@@ -7,14 +7,19 @@ import { useAction, useLoad } from "../hooks.ts";
 import { Failure } from "../parts.tsx";
 import type { OpenRoomSocket } from "../room.ts";
 import type { Text } from "../text.ts";
+import { browserVoiceDevices, type VoiceDevices } from "../voice.ts";
 import { Settings } from "./CompanySettings.tsx";
 import { Connections } from "./Connections.tsx";
+import { Guests } from "./Guests.tsx";
 import { Join } from "./Join.tsx";
 import { Members } from "./Members.tsx";
 import { Rooms } from "./Rooms.tsx";
 import { Terms } from "./Terms.tsx";
+import { Voice } from "./Voice.tsx";
 
-const OWN = ["profile", "calendar", "join"] as const;
+const OWN = ["profile", "calendar", "join", "voice", "guests"] as const;
+/** A guest (D-054) has their own voice recognition and nothing else. */
+const GUEST = ["voice"] as const;
 const ADMIN = ["members", "terms", "integrations", "rooms", "settings"] as const;
 type View = (typeof OWN)[number] | (typeof ADMIN)[number];
 
@@ -45,6 +50,7 @@ export function Home(props: {
   joinCode: string | null;
   openRoomSocket: OpenRoomSocket | undefined;
   token: () => string | null;
+  voiceDevices?: VoiceDevices | undefined;
 }) {
   const { api, t, joinCode } = props;
   const { data: me, setData: setMe, error, reload } = useLoad(useCallback(() => api.me(), [api]));
@@ -53,7 +59,10 @@ export function Home(props: {
     if (joinCode) setView("join");
   }, [joinCode]);
   const admin = me?.role === "admin";
-  const shown: View = !admin && (ADMIN as readonly string[]).includes(view) ? "profile" : view;
+  const guest = me?.role === "guest";
+  const own: readonly View[] = guest ? GUEST : OWN;
+  const views: readonly View[] = admin ? [...own, ...ADMIN] : own;
+  const shown: View = views.includes(view) ? view : (views[0] as View);
   /** Read again without blanking the screen: the person's role may have changed. */
   const refreshMe = useCallback(() => {
     api.me().then(setMe, () => {});
@@ -63,7 +72,7 @@ export function Home(props: {
     <>
       <nav className="views" aria-label={t.nav}>
         {me &&
-          [...OWN, ...(admin ? ADMIN : [])].map((name) => (
+          views.map((name) => (
             <button
               key={name}
               type="button"
@@ -93,6 +102,15 @@ export function Home(props: {
       {me && shown === "join" && (
         <Join api={api} t={t} code={joinCode} token={props.token} open={props.openRoomSocket} />
       )}
+      {me && shown === "voice" && (
+        <Voice
+          api={api}
+          t={t}
+          token={props.token}
+          devices={props.voiceDevices ?? browserVoiceDevices}
+        />
+      )}
+      {me && shown === "guests" && <Guests api={api} t={t} />}
       {me && shown === "rooms" && <Rooms api={api} t={t} />}
       {me && shown === "terms" && <Terms api={api} t={t} />}
       {me && shown === "integrations" && (
