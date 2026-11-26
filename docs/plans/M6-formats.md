@@ -8,7 +8,7 @@ All under `/v1`. Errors as in 13.5. Ids are UUIDs (D-011).
 POST /auth/magic-link            { email }                → 202 {}   (same reply whether or not the email is known)
 POST /auth/magic-link/exchange   { token }                → { token, expires_at }
 GET  /me                         → { user_id, company_id, email, display_name, role,
-                                     native_language, learning_language, team }
+                                     native_language, learning_language, team, notice_required }
 PATCH /me                        { display_name?, native_language?, learning_language? } → as GET /me
 ```
 

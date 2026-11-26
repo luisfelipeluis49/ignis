@@ -49,6 +49,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-043 | 2026-11-26 | Added requests: `PATCH /company/members/{id}` (role, status; never remove the last admin), `POST /company/terms/{id}/reject`, `GET /integrations`, `DELETE /integrations/{provider}`, `POST /integrations/webhook` (signature checked), `POST/GET/DELETE /me/integrations/…`. Admin and CSV terms are approved at once; Slack terms are proposed | 13.5 |
 | D-044 | 2026-11-26 | **No server sign-in page.** The emailed link opens the web app, which asks for a click and then calls `POST /auth/magic-link/exchange`; the desktop receives the session code from there | 10.9, D-036 |
 | D-045 | 2026-11-26 | Cards gain **`meaning_source`: `glossary` \| `model` \| null** (null when not a listener explanation), so screens can mark model-written meanings (7.6) | 13.3 |
+| D-046 | 2026-11-26 | `GET /me` (and `PATCH /me` reply) gains **`notice_required`**, from the company setting, so the app asks for the "I posted it" tick before Start | 13.5, F1 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
