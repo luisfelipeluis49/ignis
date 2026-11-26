@@ -1,0 +1,525 @@
+// Calendar, context packs and meeting grouping (AGENTS.md 9.1, 9.4, D-038, D-039): the calendar
+// readers and the resolver on their own; grouping through the gateway against a real Postgres,
+// with real Opus frames. Skipped without DATABASE_URL, except in CI. Nothing leaves this machine.
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { encodeFrame, FRAME_SOURCE, type FrameSourceByte } from "@ignis/contracts";
+import { Redis } from "iovalkey";
+import OpusScript from "opusscript";
+import pg from "pg";
+import { FakeAsr, FakeAsrStream } from "../src/asr/fake.ts";
+import { signToken } from "../src/auth.ts";
+import { storagePeople } from "../src/gateway/auth.ts";
+import { loud } from "../src/gateway/meetings.ts";
+import { type CalendarEvent, eventsRequest, parseEvents } from "../src/integrations/calendar.ts";
+import { FakeIntegrations } from "../src/integrations/fake.ts";
+import { Nango } from "../src/integrations/nango.ts";
+import { meetingKey, resolveMeeting } from "../src/memory/meeting.ts";
+import type { SessionPack } from "../src/memory/pack.ts";
+import { compilePack, MAX_KEYTERMS } from "../src/memory/pack.ts";
+import { type PackStore, packKey, valkeyPackStore } from "../src/memory/packstore.ts";
+import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
+import { migrate } from "../src/storage/migrate.ts";
+import { createCompany } from "../src/storage/operator.ts";
+import type { Job, Publisher } from "../src/workers/queue.ts";
+import { Client, eventually, KEY, START, STOP, startGateway } from "./helpers.ts";
+
+const MINUTE = 60_000;
+
+function event(emails: string[], change: Partial<CalendarEvent> = {}): CalendarEvent {
+  const start = Date.now() - 5 * MINUTE;
+  return {
+    event_id: "evt-1",
+    uid: "uid-1@calendar.test",
+    occurrence_start: new Date(start).toISOString(),
+    start,
+    end: start + 60 * MINUTE,
+    title: "Roadmap with Zephyr",
+    invitees: emails.map((email) => ({ email, declined: false })),
+    owner_declined: false,
+    ...change,
+  };
+}
+
+describe("the calendar readers", () => {
+  it("reads Google events, keyed by the series' start, without all-day or cancelled ones", () => {
+    const at = { dateTime: "2026-11-26T10:00:00-03:00" };
+    const item = {
+      id: "a_1",
+      iCalUID: "u@google.com",
+      summary: "Planning",
+      start: { dateTime: "2026-11-26T11:00:00-03:00" },
+      originalStartTime: at,
+      end: { dateTime: "2026-11-26T12:00:00-03:00" },
+      attendees: [
+        { email: "Ana@Acme.test", self: true, responseStatus: "declined" },
+        { email: "room@resource.test", resource: true },
+      ],
+      organizer: { email: "ben@acme.test" },
+    };
+    const answer = {
+      items: [item, { ...item, status: "cancelled" }, { ...item, start: { date: "2026-11-26" } }],
+    };
+    const [first, ...rest] = parseEvents("google", answer);
+    // The moved all-day one keeps its original start but has no time of day.
+    expect(rest).toEqual([]);
+    expect(first).toMatchObject({
+      uid: "u@google.com",
+      occurrence_start: "2026-11-26T13:00:00.000Z",
+      owner_declined: true,
+      invitees: [
+        { email: "ana@acme.test", declined: true },
+        { email: "ben@acme.test", declined: false },
+      ],
+    });
+  });
+
+  it("reads Microsoft times without an offset as UTC", () => {
+    const item = {
+      id: "m1",
+      iCalUId: "040000008200E000",
+      subject: "Planning",
+      start: { dateTime: "2026-11-26T13:00:00.0000000", timeZone: "UTC" },
+      end: { dateTime: "2026-11-26T14:00:00.0000000", timeZone: "UTC" },
+      attendees: [{ emailAddress: { address: "ana@acme.test" }, status: { response: "none" } }],
+      organizer: { emailAddress: { address: "ben@acme.test" } },
+    };
+    const answer = { value: [item, { ...item, isCancelled: true }, { ...item, isAllDay: true }] };
+    const found = parseEvents("microsoft", answer);
+    expect(found.length).toBe(1);
+    expect(found[0]?.start).toBe(Date.parse("2026-11-26T13:00:00Z"));
+    expect(found[0]?.invitees.map((i) => i.email)).toEqual(["ana@acme.test", "ben@acme.test"]);
+  });
+
+  it("asks through the integration service's proxy", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const nango = new Nango({
+      secretKey: "k",
+      webhookKey: null,
+      integrations: { google: "google-calendar", microsoft: "outlook", slack: "slack" },
+      fetch: async (url, init) => {
+        calls.push({ url, headers: init.headers as Record<string, string> });
+        return Response.json({ items: [], value: [] });
+      },
+    });
+    const from = new Date("2026-11-26T10:00:00Z");
+    await nango.calendarEvents("conn", "google", from, new Date(from.getTime() + MINUTE));
+    await nango.calendarEvents("conn", "microsoft", from, new Date(from.getTime() + MINUTE));
+    expect(calls[0]?.url).toStartWith(
+      "https://api.nango.dev/proxy/calendar/v3/calendars/primary/events?singleEvents=true",
+    );
+    expect(calls[1]?.url).toStartWith("https://api.nango.dev/proxy/v1.0/me/calendarView?");
+    expect(calls[1]?.headers["provider-config-key"]).toBe("outlook");
+    expect(calls[0]?.headers["connection-id"]).toBe("conn");
+    expect(eventsRequest("google", from, from)).toContain("iCalUID");
+  });
+});
+
+describe("the resolver", () => {
+  const me = "ana@acme.test";
+  const own = (e: CalendarEvent) => ({ event: e, own: true });
+
+  it("takes only an event the person is invited to, whatever the hint names", () => {
+    const mine = event([me]);
+    const theirs = event(["ben@acme.test"], { event_id: "evt-2", uid: "uid-2" });
+    const found = [own(mine), { event: theirs, own: false }];
+    expect(resolveMeeting(found, me, "evt-2", Date.now())).toBe(mine);
+    expect(resolveMeeting(found, me, "uid-2", Date.now())).toBe(mine);
+    expect(resolveMeeting([{ event: theirs, own: false }], me, "evt-2", Date.now())).toBeNull();
+    const declined = event([me], { owner_declined: true });
+    expect(resolveMeeting([own(declined)], me, null, Date.now())).toBeNull();
+    const over = event([me], { end: Date.now() - 1 });
+    expect(resolveMeeting([own(over)], me, null, Date.now())).toBeNull();
+  });
+
+  it("does not guess between two meetings held now, and lets the hint choose", () => {
+    const one = event([me]);
+    const two = event([me], { event_id: "evt-2", uid: "uid-2" });
+    const found = [own(one), own(two)];
+    expect(resolveMeeting(found, me, null, Date.now())).toBeNull();
+    expect(resolveMeeting(found, me, "evt-2", Date.now())).toBe(two);
+    const next = event([me], { uid: "uid-3", start: Date.now() + 10 * MINUTE });
+    expect(resolveMeeting([own(one), own(next)], me, null, Date.now())).toBe(one);
+  });
+
+  it("keys a meeting by company, iCalUID and occurrence", () => {
+    const e = event([me]);
+    expect(meetingKey("a", e)).toBe(meetingKey("a", { ...e, event_id: "other" }));
+    expect(meetingKey("a", e)).not.toBe(meetingKey("b", e));
+    expect(meetingKey("a", e)).not.toBe(
+      meetingKey("a", { ...e, occurrence_start: "2027-01-01T00:00:00.000Z" }),
+    );
+  });
+
+  it("gives at most 100 keyterms: the title's and the people, then the most used", () => {
+    const terms = Array.from({ length: 150 }, (_, i) => ({
+      term_id: `t${i}`,
+      surface: i === 149 ? "Zephyr" : `term${i}`,
+      language: "en" as const,
+      kind: "product" as const,
+      status: "approved" as const,
+      meaning: "m",
+      meaning_language: "en" as const,
+      plain: null,
+    }));
+    const compiled = compilePack({
+      company_id: "c",
+      session_id: "s",
+      participants: [
+        {
+          user_id: "u",
+          display_name: "Ana",
+          native_language: "pt-BR",
+          learning_language: "en",
+          on_ignis: true,
+        },
+      ],
+      terms,
+      uses: new Map([["t120", 7]]),
+      title: "Roadmap with Zephyr",
+      cards: [],
+    });
+    expect(compiled.keyterms.length).toBe(MAX_KEYTERMS);
+    expect(compiled.keyterms.slice(0, 4)).toEqual(["Ignis", "Zephyr", "Ana", "term120"]);
+    expect(compiled.pack.terms.length).toBe(150);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Through the gateway
+
+const adminUrl = process.env.DATABASE_URL;
+const enabled = Boolean(adminUrl) || process.env.CI === "true";
+const suffix = newUuid().replaceAll("-", "").slice(-12);
+const database = `ignis_test_${suffix}`;
+const login = `ignis_test_app_${suffix}`;
+const PASSWORD = "ignis_test_only";
+
+function urlFor(db: string, user?: string): string {
+  const url = new URL(adminUrl as string);
+  url.pathname = `/${db}`;
+  if (user) {
+    url.username = user;
+    url.password = PASSWORD;
+  }
+  return url.toString();
+}
+
+async function sql(url: string, text: string) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return (await client.query(text)).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** What one recogniser stream was given, and how much of it was voice. */
+class Spy extends FakeAsrStream {
+  voiced = 0;
+  override async send(pcm: Uint8Array): Promise<void> {
+    if (loud(pcm)) this.voiced++;
+    await super.send(pcm);
+  }
+}
+
+class SpyAsr extends FakeAsr {
+  readonly streams: Spy[] = [];
+  readonly keyterms: string[][] = [];
+  override async open(_pair: string, keyterms: string[]): Promise<Spy> {
+    const stream = new Spy();
+    this.streams.push(stream);
+    this.keyterms.push(keyterms);
+    return stream;
+  }
+}
+
+/** 20 ms packets of a loud tone. */
+function tone(count: number): Uint8Array[] {
+  const encoder = new OpusScript(16000, 1, OpusScript.Application.VOIP);
+  const pcm = Buffer.alloc(640);
+  const packets = Array.from({ length: count }, (_, n) => {
+    for (let i = 0; i < 320; i++)
+      pcm.writeInt16LE(
+        Math.round(9000 * Math.sin((2 * Math.PI * 440 * (n * 320 + i)) / 16000)),
+        i * 2,
+      );
+    return new Uint8Array(encoder.encode(pcm, 320));
+  });
+  encoder.delete();
+  return packets;
+}
+
+describe.skipIf(!enabled)("meetings through the gateway", () => {
+  let storage: Storage;
+  const calendar = new FakeIntegrations();
+  const mic = new SpyAsr();
+  const system = new SpyAsr();
+  const jobs: Job[] = [];
+  const queue: Publisher = {
+    publish: async (job) => void jobs.push(job),
+    subscribe: async () => {},
+    close: async () => {},
+  };
+  const saved = new Map<string, SessionPack>();
+  const packs: PackStore = {
+    save: async (company, session, pack) => void saved.set(`${company}:${session}`, pack),
+    remove: async (company, session) => void saved.delete(`${company}:${session}`),
+    close: async () => {},
+  };
+  let gateway: Awaited<ReturnType<typeof startGateway>>;
+  let acme: Scope;
+  let globex: Scope;
+
+  interface Person extends Scope {
+    email: string;
+    connection: string;
+  }
+  let ana: Person;
+  let ben: Person;
+  let eve: Person;
+  let gil: Person;
+
+  async function connected(scope: Scope, email: string): Promise<Person> {
+    const connection = `conn-${scope.user_id}`;
+    const id = await storage.forCompany(scope).startIntegration("me", "google");
+    await storage.signIn.integrationEvent(id, connection, "connected");
+    return { ...scope, email, connection };
+  }
+
+  async function member(boss: Scope, name: string, domain: string): Promise<Person> {
+    const added = await storage.forCompany(boss).addMember({
+      email: `${name}@${domain}`,
+      display_name: name,
+      role: "member",
+      native_language: "pt-BR",
+      learning_language: "en",
+    });
+    return connected({ company_id: boss.company_id, user_id: added.user_id }, `${name}@${domain}`);
+  }
+
+  async function company(name: string): Promise<Scope> {
+    const made = await createCompany(urlFor(database), {
+      name,
+      plan: "team",
+      region: "sa-east-1",
+      admin: {
+        email: `boss@${name}.test`,
+        display_name: "boss",
+        native_language: "pt-BR",
+        learning_language: "en",
+      },
+    });
+    return { company_id: made.company_id, user_id: made.user_id };
+  }
+
+  beforeAll(async () => {
+    await sql(adminUrl as string, `CREATE DATABASE ${database}`);
+    await migrate(urlFor(database));
+    await sql(
+      adminUrl as string,
+      `CREATE ROLE ${login} LOGIN PASSWORD '${PASSWORD}' IN ROLE ignis_app`,
+    );
+    storage = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 30 });
+    acme = await company("acme");
+    globex = await company("globex");
+    ana = await member(acme, "ana", "acme.test");
+    ben = await member(acme, "ben", "acme.test");
+    eve = await member(acme, "eve", "acme.test");
+    gil = await member(globex, "gil", "globex.test");
+    await storage.forCompany(acme).addTerm({
+      surface: "Zephyr",
+      language: "en",
+      kind: "product",
+      meaning: "the new billing system",
+      meaning_language: "en",
+      source: "admin",
+    });
+    gateway = await startGateway("dev", undefined, {
+      people: storagePeople(storage),
+      slow: { storage, queue },
+      asr: mic,
+      systemAsr: system,
+      calendar,
+      packs,
+    });
+  }, 30_000);
+
+  afterAll(async () => {
+    await gateway?.close();
+    await storage?.close();
+    await sql(adminUrl as string, `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+    await sql(adminUrl as string, `DROP ROLE IF EXISTS ${login}`);
+  });
+
+  /** A started meeting session with its own recogniser streams. */
+  async function join(person: Person, hint: string | null = null) {
+    const { company_id, user_id } = person;
+    const auth = signToken({ company_id, user_id, role: "member" }, KEY);
+    const { session_id, stream_url } = await gateway.createSession(auth);
+    const client = await Client.open(stream_url, auth);
+    const start = START();
+    if (start.type === "session.start") start.meeting_hint.calendar_event_id = hint;
+    client.send(start);
+    const state = (await client.next("session.state")).payload;
+    const streams = { mic: mic.streams.at(-1) as Spy, system: system.streams.at(-1) as Spy };
+    let sequence = 0;
+    const say = async (source: FrameSourceByte, packets = tone(10)) => {
+      for (const packet of packets) client.socket.send(encodeFrame(source, ++sequence, packet));
+      await client.settled();
+    };
+    const stop = async () => {
+      client.send(STOP);
+      await client.settled();
+      client.socket.close();
+    };
+    return { client, session_id, state, streams, say, stop, keyterms: mic.keyterms.at(-1) ?? [] };
+  }
+
+  const invite = (event: CalendarEvent, ...people: Person[]) => {
+    for (const person of people) calendar.events.set(person.connection, [event]);
+  };
+  const onIgnis = (state: { participants: { user_id: string; on_ignis: boolean }[] }) =>
+    state.participants.filter((p) => p.on_ignis).map((p) => p.user_id);
+  const lines = (client: Client) => client.events.filter((e) => e.type === "transcript.line");
+  /** Past the hangover of anything said before. */
+  const quiet = () => Bun.sleep(900);
+
+  it("groups two invitees: each voice once, and no line in another's panel", async () => {
+    invite(event([ana.email, ben.email]), ana, ben);
+    const a = await join(ana);
+    const b = await join(ben);
+    expect(a.state.meeting_id).not.toBeNull();
+    expect(b.state.meeting_id).toBe(a.state.meeting_id);
+    expect(onIgnis(b.state).sort()).toEqual([ana.user_id, ben.user_id].sort());
+    expect(onIgnis(a.state)).toEqual([ana.user_id]);
+    expect(onIgnis((await a.client.next("session.state")).payload).length).toBe(2);
+    expect(a.keyterms).toContain("Zephyr");
+    expect(a.keyterms).toContain("ben");
+    expect(saved.get(`${ana.company_id}:${a.session_id}`)?.pack.terms[0]?.surface).toBe("Zephyr");
+
+    // Nobody on a grouped mic: the far end is transcribed.
+    await b.say(FRAME_SOURCE.system);
+    expect(b.streams.system.voiced).toBeGreaterThan(5);
+    // Ana speaks: her voice is transcribed on her mic, and not again from Ben's call audio.
+    const before = b.streams.system.voiced;
+    await a.say(FRAME_SOURCE.mic);
+    await b.say(FRAME_SOURCE.system);
+    expect(a.streams.mic.voiced).toBeGreaterThan(5);
+    expect(b.streams.system.voiced).toBe(before);
+    expect(b.streams.mic.voiced).toBe(0);
+    await quiet();
+    await b.say(FRAME_SOURCE.system);
+    expect(b.streams.system.voiced).toBeGreaterThan(before);
+
+    await quiet();
+    const secret = "the Zephyr numbers are confidential";
+    a.streams.mic.inject(secret);
+    await eventually(() => expect(JSON.stringify(lines(a.client))).toContain("confidential"));
+    await Bun.sleep(100);
+    expect(JSON.stringify(b.client.events)).not.toContain("confidential");
+
+    await a.stop();
+    await eventually(() => expect(saved.has(`${ana.company_id}:${a.session_id}`)).toBe(false));
+    await b.stop();
+    const meeting = a.state.meeting_id as string;
+    await eventually(async () => {
+      const rows = await sql(
+        urlFor(database),
+        `SELECT s.user_id, s.stop_reason, s.ended_at, m.ended_at AS meeting_ended
+           FROM sessions s JOIN meetings m ON m.id = s.meeting_id WHERE m.id = '${meeting}'`,
+      );
+      expect(rows.length).toBe(2);
+      for (const row of rows) {
+        expect(row.stop_reason).toBe("user");
+        expect(row.ended_at).not.toBeNull();
+        expect(row.meeting_ended).not.toBeNull();
+      }
+      expect([...(await storage.forCompany(acme).termUses()).values()]).toEqual([1]);
+    });
+    // Ben stored nothing of what Ana said.
+    const stored = jobs.filter((job) => job.scope.user_id === ben.user_id);
+    expect(JSON.stringify(stored)).not.toContain("confidential");
+  }, 20_000);
+
+  it("groups nobody who is not invited, whatever calendar id the client names", async () => {
+    const meeting = event([ana.email, ben.email], { uid: "uid-private", event_id: "evt-private" });
+    invite(meeting, ana);
+    // Eve's calendar does not list her on the event she names.
+    calendar.events.set(eve.connection, [meeting]);
+    const a = await join(ana);
+    const e = await join(eve, "evt-private");
+    expect(e.state.meeting_id).toBeNull();
+    expect(onIgnis(e.state)).toEqual([eve.user_id]);
+    await a.say(FRAME_SOURCE.mic);
+    await e.say(FRAME_SOURCE.system);
+    expect(e.streams.system.voiced).toBeGreaterThan(5);
+    await a.stop();
+    await e.stop();
+    await quiet();
+  }, 20_000);
+
+  it("does not group a copy of the event that its people do not list", async () => {
+    const real = event([ana.email, ben.email], { uid: "uid-copied" });
+    invite(real, ana);
+    invite({ ...real, invitees: [...real.invitees, { email: eve.email, declined: false }] }, eve);
+    const a = await join(ana);
+    const e = await join(eve);
+    expect(onIgnis(e.state)).toEqual([eve.user_id]);
+    await a.say(FRAME_SOURCE.mic);
+    await e.say(FRAME_SOURCE.system);
+    expect(e.streams.system.voiced).toBeGreaterThan(5);
+    a.streams.mic.inject("only for the invited");
+    await eventually(() => expect(lines(a.client).length).toBeGreaterThan(0));
+    await Bun.sleep(100);
+    expect(JSON.stringify(e.client.events)).not.toContain("only for the invited");
+    await a.stop();
+    await e.stop();
+    await quiet();
+  }, 20_000);
+
+  it("never groups across companies, even with one iCalUID and both addresses listed", async () => {
+    const shared = event([ana.email, gil.email], { uid: "uid-client-call" });
+    invite(shared, ana, gil);
+    const a = await join(ana);
+    const g = await join(gil);
+    expect(a.state.meeting_id).not.toBeNull();
+    expect(g.state.meeting_id).not.toBe(a.state.meeting_id);
+    expect(g.state.participants.map((p) => p.user_id)).toEqual([gil.user_id]);
+    await a.say(FRAME_SOURCE.mic);
+    await g.say(FRAME_SOURCE.system);
+    expect(g.streams.system.voiced).toBeGreaterThan(5);
+    await a.stop();
+    await g.stop();
+    await quiet();
+  }, 20_000);
+
+  it("goes on alone when the calendar cannot be read", async () => {
+    invite(event([ana.email]), ana);
+    calendar.down = true;
+    const a = await join(ana);
+    calendar.down = false;
+    expect(a.state.meeting_id).toBeNull();
+    await a.say(FRAME_SOURCE.mic);
+    expect(a.streams.mic.voiced).toBeGreaterThan(5);
+    await a.stop();
+  });
+});
+
+describe.skipIf(!process.env.REDIS_URL)("the pack store", () => {
+  it("keeps a pack under its company and session, for a limited time, until removed", async () => {
+    const redisUrl = process.env.REDIS_URL as string;
+    const store = valkeyPackStore(redisUrl, () => {});
+    const valkey = new Redis(redisUrl);
+    const [company, session] = [newUuid(), newUuid()];
+    const pack = { keyterms: ["Ignis"], cards: [] } as unknown as SessionPack;
+    await store.save(company, session, pack);
+    const key = packKey(company, session);
+    expect(JSON.parse((await valkey.get(key)) as string)).toEqual(pack);
+    expect(await valkey.ttl(key)).toBeGreaterThan(0);
+    await store.remove(company, session);
+    expect(await valkey.exists(key)).toBe(0);
+    await store.close();
+    await valkey.quit();
+  });
+});
