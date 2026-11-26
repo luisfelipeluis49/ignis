@@ -51,6 +51,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-045 | 2026-11-26 | Cards gain **`meaning_source`: `glossary` \| `model` \| null** (null when not a listener explanation), so screens can mark model-written meanings (7.6) | 13.3 |
 | D-046 | 2026-11-26 | `GET /me` (and `PATCH /me` reply) gains **`notice_required`**, from the company setting, so the app asks for the "I posted it" tick before Start | 13.5, F1 |
 | D-047 | 2026-11-26 | **Verified company domains:** a company records its email domains when created; admins may add only addresses on them; other addresses (contractors) are added with the operator script | 10.9, D-041 |
+| D-048 | 2026-11-26 | **One gateway instance during pilots** (10.10 says two or more); route by meeting before scaling | 10.10, 9.4 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
