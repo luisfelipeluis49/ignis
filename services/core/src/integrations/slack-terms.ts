@@ -87,15 +87,23 @@ export type SlackTermsResult =
 
 export async function proposeSlackTerms(deps: SlackTermsDeps): Promise<SlackTermsResult> {
   const { repo, port, model, log } = deps;
+  /** So that a run that does nothing can be told from one that found nothing. */
+  const skipped = <T extends "not_enterprise" | "not_connected">(code: T): T => {
+    log("slack_terms_skipped", { code });
+    return code;
+  };
   const connection = (await repo.companyIntegrations()).find(
     (entry) => entry.provider === "slack" && entry.status === "connected",
   );
-  if ((await repo.company()).plan !== "enterprise") return "not_enterprise";
+  if ((await repo.company()).plan !== "enterprise") return skipped("not_enterprise");
   const external = connection?.external_id;
-  if (!external) return "not_connected";
+  if (!external) return skipped("not_connected");
 
+  const channels = await port.slackChannels(external);
+  // Set by an operator after the connection is made: none yet when it has just been made.
+  if (!channels.length) log("slack_terms_skipped", { code: "no_channels" });
   const messages: string[] = [];
-  for (const channel of await port.slackChannels(external)) {
+  for (const channel of channels) {
     try {
       const found = await port.slackMessages(external, channel);
       messages.push(...found.map(cleanMessage).filter(Boolean));

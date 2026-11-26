@@ -58,14 +58,16 @@ export function integrationRoutes(storage: Storage, { port, model }: Integration
 
   /** After a Slack connection is made, in the scope of the admin who made it (RLS checks). */
   async function afterConnect(scope: Scope, integration_id: string): Promise<void> {
-    if (!port || !model) return;
+    if (!port) return;
     const repo = storage.forCompany(scope);
     const account = await repo.account();
     if (account?.status !== "active" || account.role !== "admin") return;
     const connection = (await repo.companyIntegrations()).find(
       (entry) => entry.integration_id === integration_id,
     );
-    if (connection?.provider === "slack") await proposeSlackTerms({ repo, port, model, log });
+    if (connection?.provider !== "slack") return;
+    if (!model) log("slack_terms_skipped", { code: "no_model", company_id: scope.company_id });
+    else await proposeSlackTerms({ repo, port, model, log });
   }
 
   return {

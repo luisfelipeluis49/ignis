@@ -23,7 +23,7 @@ import { parseCsv } from "../src/integrations/csv.ts";
 import { FakeIntegrations } from "../src/integrations/fake.ts";
 import { createIntegrations } from "../src/integrations/index.ts";
 import { Nango } from "../src/integrations/nango.ts";
-import { cleanMessage } from "../src/integrations/slack-terms.ts";
+import { cleanMessage, proposeSlackTerms } from "../src/integrations/slack-terms.ts";
 import { ScriptedModel } from "../src/models/scripted.ts";
 import { parseTerms } from "../src/models/tasks.ts";
 import type { ExtractedTerm } from "../src/models/types.ts";
@@ -500,18 +500,38 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
     expect((await webhook(granted("y", { tags: unknown }))).status).toBe(204);
   });
 
+  it("finds nothing on a new connection, until channels are set and the script runs", async () => {
+    const initech = await company("initech", "enterprise");
+    await call("POST", "/v1/integrations/slack/connect", initech);
+    const calls = model.calls.length;
+    await webhook(granted("slack-initech"));
+    await gateway.integrationsSettled();
+    expect(model.calls.length).toBe(calls);
+    expect(gateway.logs.join("")).toContain('"code":"no_channels"');
+
+    port.metadata.set("slack-initech", { channels: ["C0000004"] });
+    port.messages.set("C0000004", [SECOND]);
+    const repo = storage.forCompany(initech);
+    const result = await proposeSlackTerms({ repo, port, model, log: () => {} });
+    expect(result).toEqual({ proposed: 1, known: 0 });
+    expect((await terms(initech, "proposed")).map((t) => t.surface)).toEqual(["deploy"]);
+  });
+
   it("proposes terms from the chosen channels, for Enterprise, keeping no message", async () => {
     port.metadata.set("slack-acme", { channels: ["C0000001", "C0000002", "C0000009"] });
     port.messages.set("C0000001", [`<@U7ABC> ${MESSAGE}`]);
     port.messages.set("C0000002", [SECOND]);
     port.messages.set("C0000003", ["a channel nobody chose"]);
+    const before = model.calls.length;
     await call("POST", "/v1/integrations/slack/connect", acme);
     expect((await webhook(granted("slack-acme"))).status).toBe(204);
     await gateway.integrationsSettled();
 
     const proposed = await terms(acme, "proposed");
     expect(proposed.map((t) => t.surface).sort()).toEqual(["Globex", "QBR", "deploy"]);
-    const read = model.calls.flatMap((c) => (c.task === "terms" ? c.request.messages : []));
+    const read = model.calls
+      .slice(before)
+      .flatMap((c) => (c.task === "terms" ? c.request.messages : []));
     expect(read).toEqual([MESSAGE, SECOND]);
 
     const stored = await query(
@@ -545,6 +565,7 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
       expect(await list(globex)).toEqual([{ provider: "slack", status: "connected" }]),
     );
     expect(model.calls.length).toBe(calls);
+    expect(gateway.logs.join("")).toContain('"code":"not_enterprise"');
     expect(await terms(globex, "proposed")).toEqual([]);
   });
 });
