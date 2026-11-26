@@ -39,21 +39,25 @@ export abstract class BaseModel implements ModelPort {
    * The port returns a whole Card but is not told who it is for: `targets` is empty and the
    * caller sets it (and may replace the id and the expiry).
    */
-  protected card(req: ExplainRequest, answer: { meaning: string; plain: string }): Card {
+  protected card(
+    req: ExplainRequest,
+    answer: { expression?: string; said?: string | null; meaning: string; plain: string },
+  ): Card {
     const { now, newId, cardTtlMs } = this.#card;
     return {
       intervention_id: newId("int"),
       kind: "listener_explain",
       signal: req.glossary_meaning === null ? "idiom" : "term",
       targets: [],
-      expression: req.expression,
+      expression: req.expression ?? answer.expression ?? null,
       // The company's meaning wins over the model's (7.6). The contract has no field that says
       // which of the two this is.
       meaning: req.glossary_meaning ?? answer.meaning,
       language: req.sentence.language,
       plain: answer.plain,
       example: null,
-      said: null,
+      // The sentence's own words, for the caller to check; listener help does not send them on.
+      said: answer.said ?? null,
       candidates: null,
       tier: 2,
       expires_at: new Date(now() + cardTtlMs).toISOString(),

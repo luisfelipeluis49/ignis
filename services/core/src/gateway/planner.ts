@@ -7,7 +7,8 @@ import type { GlossaryTerm, Participant } from "../intelligence/types.ts";
 import { errorCode, type Log } from "../log.ts";
 import { type Found, meetingKey, readCalendars, resolveMeeting } from "../memory/meeting.ts";
 import { compilePack, normalized, type SessionPack } from "../memory/pack.ts";
-import type { Scope, Storage } from "../storage/index.ts";
+import type { CompanyRepository, Scope, Storage } from "../storage/index.ts";
+import type { ListenerAllowance } from "./listener.ts";
 import type { Meetings } from "./meetings.ts";
 import type { Person } from "./participants.ts";
 
@@ -16,6 +17,7 @@ const PLAN_TIMEOUT_MS = 4000;
 /** Calendar answers read when the session was created are good for this long. */
 const PREFETCH_TTL_MS = 60_000;
 const LANGUAGE_PAIR = "en__pt-BR";
+const OFF: ListenerAllowance = { enabled: false, leftSeconds: 0 };
 
 export interface Prefetch {
   at: number;
@@ -31,6 +33,8 @@ export interface Plan extends SessionPack {
   } | null;
   /** The approved terms, to count which were said. */
   terms: { term_id: string; normalized: string }[];
+  /** Listener help (F4, D-031, D-042) as the company set it and what is left of this month. */
+  listener: ListenerAllowance;
 }
 
 export interface PlanRequest extends Scope {
@@ -80,6 +84,14 @@ export function createPlanner({ storage, calendar, log, extra, meetings }: Plann
         })
       : Promise.resolve([]);
     return { at: Date.now(), events };
+  }
+
+  async function allowance(repo: CompanyRepository): Promise<ListenerAllowance> {
+    const settings = await repo.settings();
+    if (!settings.listener_help_enabled) return OFF;
+    const cap = settings.listener_help_hours_cap;
+    if (cap === null) return { enabled: true, leftSeconds: null };
+    return { enabled: true, leftSeconds: cap * 3600 - (await repo.listenerSeconds()) };
   }
 
   async function build(request: PlanRequest): Promise<Plan> {
@@ -144,6 +156,11 @@ export function createPlanner({ storage, calendar, log, extra, meetings }: Plann
     });
     return {
       ...compiled,
+      listener: await allowance(repo).catch((error) => {
+        // Without an answer listener help is off, and the rest of the plan stands.
+        failed("listener_unread", session_id)(error);
+        return OFF;
+      }),
       meeting,
       terms: terms.map((t) => ({ term_id: t.term_id, normalized: normalized(t.surface) })),
     };

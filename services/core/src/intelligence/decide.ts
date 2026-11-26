@@ -18,7 +18,7 @@ import type {
 
 /** Cards someone asked for: no cooldown, and shown whatever the conversation is about. */
 const ASKED: ReadonlySet<Signal> = new Set(["says_unknown", "asks_partner", "asks_ignis"]);
-/** Listener help and misreading alerts are not in M3. */
+/** Listener help is decided in listener.ts; misreading alerts are M8. */
 const LISTENER_SIGNALS: ReadonlySet<Signal> = new Set(["idiom", "term", "misread_risk"]);
 const COOLDOWN_SENTENCES = 2;
 const SERIOUS_LOOKBACK = 3;
@@ -129,7 +129,10 @@ function onCooldown(owner: string, sentence: Sentence, ctx: SessionContext): boo
 }
 
 /** 7.2: personal or serious talk. The judge sees most of it; the plain cases are held here. */
-function serious(sentence: Sentence, ctx: SessionContext): boolean {
+export function serious(
+  sentence: { text: string },
+  ctx: Pick<SessionContext, "pack" | "history">,
+): boolean {
   const { serious: patterns } = compile(ctx.pack);
   return [...ctx.history.slice(-SERIOUS_LOOKBACK), sentence].some(({ text }) => {
     const said = words(text);

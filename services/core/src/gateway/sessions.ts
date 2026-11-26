@@ -26,11 +26,13 @@ import { withOnIgnis } from "../memory/pack.ts";
 import type { PackStore } from "../memory/packstore.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
+import type { CompanyRepository, Scope } from "../storage/index.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import type { Notification } from "../workers/queue.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { FastPath, type Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
+import { type Listened, ListenerMeter, newListened } from "./listener.ts";
 import { loud, type Meetings, type Membership } from "./meetings.ts";
 import { type Person, sessionPack } from "./participants.ts";
 import type { Plan, Planner, Prefetch } from "./planner.ts";
@@ -82,6 +84,8 @@ interface Capture {
   plan: Plan | null;
   /** The meeting's group (9.4); null when the calendar gave no meeting. */
   member: Membership | null;
+  /** Listener help's time; null while it is off (F4, D-042). */
+  listener: ListenerMeter | null;
 }
 
 /** Context packs and grouping (9.1, 9.4). */
@@ -107,6 +111,8 @@ export interface Session {
   readonly sequences: Map<AudioSource, number>;
   /** Ids of the cards shown, so that card.feedback logs no id a client made up. */
   readonly shown: Set<string>;
+  /** What listener help gave this person: once per expression per session (7.6). */
+  readonly listened: Listened;
   /** Calendar events read ahead of session.start. */
   prefetch: Prefetch | null;
   /** The row of the meeting this session joined. */
@@ -131,6 +137,8 @@ interface Context {
   now: () => number;
   cards: CardOptions;
   speech: AskedWordAudio | undefined;
+  /** Where listener-help time is counted; without storage there is no listener help. */
+  usage: ((scope: Scope) => Pick<CompanyRepository, "addListenerTime">) | undefined;
   grouping: MeetingOptions | undefined;
   /** The session is over: its record is handed on and, with its last session, its meeting. */
   ended(session: Session, reason: string): void;
@@ -218,6 +226,7 @@ export class Connection {
       return;
     }
     if (!this.capture?.ready) return;
+    this.capture.listener?.flush();
     for (const source of this.capture.sources.values()) source.pauseIfSilent(limits.silencePauseMs);
   }
 
@@ -253,6 +262,7 @@ export class Connection {
     capture?.fast?.close();
     capture?.spoken?.interrupt();
     for (const source of capture?.sources.values() ?? []) source.close();
+    capture?.listener?.stop();
     capture?.member?.leave();
     if (capture?.plan) this.forgetPack();
     return capture;
@@ -407,6 +417,7 @@ export class Connection {
               if (kind === "asked_answer" && expression) spoken?.say(expression, language);
             },
             shown,
+            listened: this.session.listened,
             recorded: (intervention) => this.session.record?.intervention(intervention),
           });
     const capture: Capture = {
@@ -419,6 +430,7 @@ export class Connection {
       pack,
       plan: null,
       member: null,
+      listener: null,
     };
     let unavailable = false;
     // The mic first: what waited is handed on in this order, and it covers the system audio.
@@ -444,8 +456,9 @@ export class Connection {
           if (this.capture !== capture) return;
           // First, so that a card of this sentence finds it.
           this.session.record?.heard(heard);
-          capture.fast?.hear(heard);
-          if (name === "mic" && heard.line.final) capture.member?.said(heard);
+          const helped = capture.fast?.hear(heard) === true;
+          if (name === "mic" && heard.line.final)
+            capture.member?.said(helped ? { ...heard, helped } : heard);
         },
         unavailable: () => {
           if (this.capture !== capture || unavailable) return;
@@ -507,11 +520,37 @@ export class Connection {
         }) ?? null;
     }
     this.repack(capture);
+    this.listenerHelp(capture, plan);
+  }
+
+  /** Listener help is for other people's speech: only with call audio, and when switched on. */
+  private listenerHelp(capture: Capture, plan: Plan): void {
+    const { fast } = capture;
+    const { usage, now, log } = this.context;
+    if (!plan.listener.enabled || !fast || !usage || !capture.sources.has("system")) return;
+    const { companyId, userId, id } = this.session;
+    const repo = usage({ company_id: companyId, user_id: userId });
+    // Without a calendar meeting the time is kept under the session's own id (D-042).
+    const meeting_id = this.session.meetingId ?? id;
+    const meter = new ListenerMeter({
+      leftSeconds: plan.listener.leftSeconds,
+      sharedBy: capture.member?.users().size ?? 1,
+      now,
+      // The meter has already split it.
+      save: (seconds) => {
+        repo
+          .addListenerTime({ meeting_id, seconds, sharedBy: 1 })
+          .catch((error) => log("listener_unrecorded", { session_id: id, code: errorCode(error) }));
+      },
+    });
+    capture.listener = meter;
+    fast.listen(() => meter.left());
   }
 
   private repack(capture: Capture): void {
     if (!capture.plan) return;
     const on = capture.member?.users() ?? new Set([this.session.userId]);
+    capture.listener?.share(on.size);
     capture.pack = withOnIgnis(capture.plan.pack, on);
     capture.fast?.repack(capture.pack);
     const { companyId, id } = this.session;
@@ -610,6 +649,7 @@ export class Sessions {
       now,
       cards,
       speech,
+      usage: slow && ((scope) => slow.storage.forCompany(scope)),
       ended: (session, reason) => this.ended(session, reason),
       grouping,
     };
@@ -661,6 +701,7 @@ export class Sessions {
       startedAt: null,
       sequences: new Map(),
       shown: new Set(),
+      listened: newListened(),
       prefetch: this.context.grouping?.planner.prefetch(scope) ?? null,
       meetingId: null,
       record: this.slow

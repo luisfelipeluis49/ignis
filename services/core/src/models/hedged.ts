@@ -87,10 +87,9 @@ export class HedgedModel extends BaseModel {
 
   async explain(req: ExplainRequest, deadlineMs: number): Promise<Card | null> {
     const request = explainCompletion(req);
-    const answer = await this.#race(request, parseExplain, deadlineMs, {
-      segment_id: req.segment_id,
-    });
-    return answer && this.card(req, answer.value);
+    const parse = (text: string) => parseExplain(text, req.expression);
+    const answer = await this.#race(request, parse, deadlineMs, { segment_id: req.segment_id });
+    return answer?.value ? this.card(req, answer.value) : null;
   }
 
   async suggest(req: SuggestRequest): Promise<string | null> {

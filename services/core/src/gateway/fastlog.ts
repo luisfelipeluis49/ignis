@@ -8,7 +8,7 @@ export interface FastLogFields {
   segment_id?: string;
   intervention_id?: string;
   source?: "mic" | "system";
-  stage?: "gate" | "judge" | "delivery" | "suggest";
+  stage?: FastStage;
   kind?: CardKind | "suggestion" | "translation";
   signal?: Signal | null;
   tier?: 1 | 2;
@@ -30,6 +30,8 @@ const ALLOWED: readonly (keyof FastLogFields)[] = [
   "outcome",
   "ms",
 ];
+
+export type FastStage = "gate" | "judge" | "delivery" | "suggest" | "explain";
 
 export type FastEvent = "stage" | "intervention" | "late_drop" | "card_feedback";
 
