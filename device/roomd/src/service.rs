@@ -20,12 +20,14 @@ use crate::audio::{Lit, Meter, Metered};
 use crate::auth::Auth;
 use crate::light::{Indicator, Light};
 use crate::note;
-use crate::ports::{Button, Hardware, MicArray, MuteSense, Wake};
+use crate::ports::{Button, ButtonEvent, Hardware, MicArray, MuteSense, Wake};
 
 /// How often the direction of a voice is sent while there is one.
 const DOA_EVERY: Duration = Duration::from_millis(100);
 /// How long the server holds a join request (D-067): a press later than this means stop again.
 const JOIN_WINDOW: Duration = Duration::from_secs(30);
+/// While phones wait, a press held this long stops instead of letting them in (D-068).
+const HOLD: Duration = Duration::from_secs(2);
 /// Each half of the ring's pulse while phones wait.
 const PULSE: Duration = Duration::from_millis(400);
 /// Before an array that failed to open for the wake phrase is tried again.
@@ -68,6 +70,8 @@ enum State {
         doa_at: Instant,
         /// Since and until when phones wait for the button.
         knock: Option<(Instant, Instant)>,
+        /// When the button went down while phones waited: what it does is not yet known.
+        down: Option<Instant>,
     },
 }
 
@@ -125,7 +129,7 @@ impl Room {
     pub fn tick(&mut self) {
         let muted = self.mute.muted().unwrap_or(true);
         // Read even when it will be ignored: a press is not kept for later.
-        let pressed = self.button.pressed();
+        let button: Vec<_> = std::iter::from_fn(|| self.button.event()).collect();
         if muted {
             self.deafen();
             self.end(StopReason::User);
@@ -135,9 +139,7 @@ impl Room {
         self.ending.retain(|thread| !thread.is_finished());
         self.auth.tick(self.is_idle());
 
-        // While the ring pulses the button lets phones in; otherwise it stops.
-        // A press that lets phones in does nothing else, whatever happens next.
-        let pressed = pressed && !self.admit_on(pressed);
+        let pressed = self.buttons(&button);
         match &self.state {
             State::Idle if muted => {}
             State::Idle => {
@@ -152,16 +154,44 @@ impl Room {
         }
     }
 
-    /// True when the press was for waiting phones.
-    fn admit_on(&mut self, pressed: bool) -> bool {
-        if !pressed {
-            return false;
+    /// While phones wait, a short press lets them in and holding stops (D-068): neither starts
+    /// anything. Otherwise true for a press, which starts or stops as soon as it goes down.
+    fn buttons(&mut self, events: &[ButtonEvent]) -> bool {
+        let mut pressed = false;
+        for event in events {
+            match (event, &mut self.state) {
+                (ButtonEvent::Down, State::Active { knock, down, .. })
+                    if knock.is_some_and(|(_, until)| Instant::now() < until) =>
+                {
+                    *down = Some(Instant::now());
+                }
+                (ButtonEvent::Down, _) => pressed = true,
+                (ButtonEvent::Up, State::Active { down, .. }) => {
+                    if let Some(since) = down.take() {
+                        if since.elapsed() < HOLD {
+                            self.admit();
+                        } else {
+                            self.end(StopReason::User);
+                        }
+                    }
+                }
+                (ButtonEvent::Up, _) => {}
+            }
         }
+        if matches!(self.state, State::Active { down: Some(since), .. } if since.elapsed() >= HOLD)
+        {
+            self.end(StopReason::User);
+        }
+        pressed
+    }
+
+    /// Nothing when nobody waits any more.
+    fn admit(&mut self) {
         let State::Active { handle, knock, .. } = &mut self.state else {
-            return false;
+            return;
         };
         if !knock.is_some_and(|(_, until)| Instant::now() < until) {
-            return false;
+            return;
         }
         // Not sent: the ring keeps pulsing, and another press tries again.
         if handle.join_accept() {
@@ -171,7 +201,6 @@ impl Room {
                 self.end(StopReason::User);
             }
         }
-        true
     }
 
     /// Ends everything and waits for the server to have been told.
@@ -339,6 +368,7 @@ impl Room {
                     since: now,
                     doa_at: now,
                     knock: None,
+                    down: None,
                 };
                 return;
             }

@@ -1,5 +1,5 @@
 //! `ignis-roomd`. No adapter for the real array, ring, button or sense line exists yet, so the
-//! only way to run it is `--fake`: commands on standard input (button, mute, unmute, wake, quit)
+//! only way to run it is `--fake`: commands on standard input (button, hold, release, mute, unmute, wake, quit)
 //! stand for the hardware, and the array hears silence.
 
 use std::io::BufRead;
@@ -24,11 +24,13 @@ fn commands(controls: Controls, quit: Arc<AtomicBool>) {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
             match line.trim() {
                 "button" => controls.press(),
+                "hold" => controls.hold(),
+                "release" => controls.release(),
                 "mute" => controls.mute.store(true, Ordering::SeqCst),
                 "unmute" => controls.mute.store(false, Ordering::SeqCst),
                 "wake" => controls.wake.store(true, Ordering::SeqCst),
                 "quit" => quit.store(true, Ordering::SeqCst),
-                _ => eprintln!("ignis-roomd: button, mute, unmute, wake or quit"),
+                _ => eprintln!("ignis-roomd: button, hold, release, mute, unmute, wake or quit"),
             }
         }
     });

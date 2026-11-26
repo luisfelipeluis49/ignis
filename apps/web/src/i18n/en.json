@@ -113,7 +113,7 @@
   "roomLost": "The connection to the room was lost. Join again.",
   "unknownCode": "No room has this code.",
   "error_no_active_meeting": "There is no active meeting in this room. Start Ignis on the room device, then join.",
-  "askForButton": "Ask someone in the room to press the button.",
+  "askForButton": "Ask someone in the room to press the button briefly.",
   "error_not_admitted": "Nobody pressed the room button in time. Ask someone in the room, then try again.",
   "error_not_active": "Wait until you are in the meeting.",
   "addRoom": "Add a room",

@@ -22,9 +22,15 @@ pub trait Ring: Send {
     fn show(&mut self, colours: &[Rgb]) -> Result<(), String>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonEvent {
+    Down,
+    Up,
+}
+
 pub trait Button: Send {
-    /// True once for each press since the last call.
-    fn pressed(&mut self) -> bool;
+    /// The oldest press or release not yet read.
+    fn event(&mut self) -> Option<ButtonEvent>;
 }
 
 /// The sense line of the switch that cuts the array's power (D-050).
