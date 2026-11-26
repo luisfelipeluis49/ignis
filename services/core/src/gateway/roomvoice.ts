@@ -188,6 +188,21 @@ export class RoomVoice {
     this.said = [];
   }
 
+  /**
+   * Whether a name in the text is a present person's, spelled like one of Ignis's (7.2). Such a
+   * stop still silences Ignis (7.9), but "Inês, para." must not end everybody's meeting.
+   */
+  private namesSomebody(text: string): boolean {
+    const plain = (word: string) => word.normalize("NFD").replace(/\p{Diacritic}/gu, "");
+    const variants = new Set(this.context.pack.name_variants.flatMap((n) => words(n)).map(plain));
+    const people = new Set(
+      this.context.participantNames().map((name) => plain(words(name)[0] ?? "")),
+    );
+    return words(text)
+      .map(plain)
+      .some((word) => variants.has(word) && people.has(word));
+  }
+
   /** Whether Ignis said these words just now, or is saying them. */
   private mayBeOwnWords(text: string): boolean {
     const names = new Set(this.context.pack.name_variants.flatMap((name) => words(name)));
@@ -228,7 +243,7 @@ export class RoomVoice {
     this.interrupt();
     if (!this.interpreting) {
       // The confirmation ends in the stop phrase: its late echo must not end the meeting.
-      if (!this.mayBeOwnWords(text)) this.context.stopRoom();
+      if (!this.mayBeOwnWords(text) && !this.namesSomebody(text)) this.context.stopRoom();
       return;
     }
     this.interpreting = false;

@@ -30,7 +30,7 @@ const sentence = (text: string, final = true): Heard => ({
   ago: () => undefined,
 });
 
-function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
+function voice(options: { profile?: Profile; allowed?: boolean; people?: string[] } = {}) {
   const events: Pick<ServerEvent, "type" | "payload">[] = [];
   const logs: string[] = [];
   const requested: string[] = [];
@@ -47,7 +47,7 @@ function voice(options: { profile?: Profile; allowed?: boolean } = {}) {
     profile: options.profile ?? "team",
     interpreterAllowed: options.allowed ?? false,
     pack: roomPack("cmp", "ses"),
-    participantNames: () => [],
+    participantNames: () => options.people ?? [],
     model,
     speech,
     emit: (event) => {
@@ -234,6 +234,16 @@ describe("a room's voice", () => {
     refused.say("Ignis, stop");
     expect(refused.stops.count).toBe(1);
     refused.room.close();
+  });
+
+  it("does not end the room when the name said is a present person's", () => {
+    const v = voice({ people: ["Inês Prado"] });
+    v.say("Inês, para.");
+    v.say("Ines, stop.");
+    expect(v.stops.count).toBe(0);
+    v.say("Ignis, para.");
+    expect(v.stops.count).toBe(1);
+    v.room.close();
   });
 
   it("does not end the room on the echo of its own way out", async () => {
