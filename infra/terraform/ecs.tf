@@ -62,6 +62,9 @@ resource "aws_ecs_task_definition" "service" {
           { name = "REDIS_URL", value = "rediss://${aws_elasticache_replication_group.this.primary_endpoint_address}:6379" },
           { name = "IGNIS_ASR_ENGINE", value = "deepgram" },
         ],
+        # Voiceprints are biometric data: off, with no variable to turn them on, until the legal
+        # review (D-057, D-064). No key and no review statement is set anywhere here.
+        [for service in [each.key] : { name = "IGNIS_VOICEPRINTS", value = "false" } if service == "gateway"],
         [for model in [var.judge_model] : { name = "IGNIS_JUDGE_MODEL", value = model } if model != null && each.key == "gateway"],
         # The workers write reports with it; the gateway extracts glossary terms with it (F13).
         [for model in [var.report_model] : { name = "IGNIS_REPORT_MODEL", value = model } if model != null && contains(["gateway", "workers"], each.key)],
