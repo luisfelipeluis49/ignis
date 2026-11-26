@@ -4,6 +4,7 @@ import { type AuditRepository, auditRepository } from "./audit.ts";
 import { type SignInRepository, signInRepository } from "./auth.ts";
 import { type CompanyRepository, companyRepository } from "./company.ts";
 import { openDb, type Scope, StorageError } from "./db.ts";
+import { type InsightsRepository, insightsRepository } from "./insights.ts";
 import { type Repository, repository } from "./repository.ts";
 import {
   type DeviceRepository,
@@ -27,6 +28,7 @@ export {
   type TermSource,
 } from "./company.ts";
 export { isUuid, newUuid, type Scope, StorageError } from "./db.ts";
+export { type InsightsRepository, MIN_PEOPLE } from "./insights.ts";
 export type {
   ReportSummary,
   Repository,
@@ -60,6 +62,8 @@ export interface Storage {
   forCompany(scope: Scope): CompanyRepository;
   /** The company's audit log, for its admins. */
   forAudit(scope: Scope): AuditRepository;
+  /** The company's team view, for its admins. */
+  forInsights(scope: Scope): InsightsRepository;
   /** The rooms and room devices as an admin of the company manages them. */
   forRooms(scope: Scope): RoomRepository;
   /** The person's own consent and voiceprint, and who may be recognised (D-055). */
@@ -92,14 +96,23 @@ export function openStorage(options: {
     forCompany: (scope) => companyRepository(db, scope, days),
     signIn: signInRepository(db),
     forAudit: (scope) => auditRepository(db, scope),
+    forInsights: (scope) => insightsRepository(db, scope),
     forRooms: (scope) => roomRepository(db, scope),
     forVoice: (scope) => voiceRepository(db, scope),
     devices: deviceRepository(db),
     async purgeExpired() {
+      // The team view counts the week that ended before anything of it expires; a failure there
+      // does not stop the purge.
+      const frozen = db.unscoped((tx) => tx.query("SELECT ignis_freeze_insights(NULL)"));
+      const failed = await frozen.then(
+        () => null,
+        (error: unknown) => ({ error }),
+      );
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
       const row = found.rows[0];
       // Audit entries go after 24 months (D-078).
       await db.unscoped((tx) => tx.query("SELECT ignis_purge_audit()"));
+      if (failed) throw failed.error;
       return {
         utterances: Number(row.utterances),
         reports: Number(row.reports),

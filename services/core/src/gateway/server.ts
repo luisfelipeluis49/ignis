@@ -30,6 +30,7 @@ import { devLanguage } from "./devlanguage.ts";
 import { JOIN_WAIT_MS } from "./door.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
+import { insightRoutes } from "./insights.ts";
 import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
 import { meRoutes } from "./me.ts";
 import { Meetings } from "./meetings.ts";
@@ -567,6 +568,7 @@ export function createGateway(options: GatewayOptions) {
   if (slow && integrations) {
     const terms = termRoutes(slow.storage);
     const auditLog = auditRoutes(slow.storage);
+    const insights = insightRoutes(slow.storage);
     const me = meRoutes(slow.storage, options.pageSize);
     const company = companyRoutes(slow.storage, {
       log,
@@ -601,6 +603,9 @@ export function createGateway(options: GatewayOptions) {
       ),
       userRoute("POST", "/v1/company/guests", (who, _id, body) => company.addGuest(who, body)),
       userRoute("GET", "/v1/company/audit", (who, _id, _body, query) => auditLog.list(who, query)),
+      userRoute("GET", "/v1/company/insights", (who, _id, _body, query) =>
+        insights.read(who, query),
+      ),
       {
         // CSV, not JSON.
         method: "GET",

@@ -32,6 +32,7 @@ const TABLES = [
   "practice_scenes",
   "recognised_lines",
   "audit_events",
+  "insight_weeks",
   "companies",
   "company_domains",
   "users",
@@ -235,6 +236,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0013_forgetting.sql",
       "0014_gate_m7.sql",
       "0015_audit.sql",
+      "0016_insights.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -600,6 +602,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0013_forgetting.sql",
         "0014_gate_m7.sql",
         "0015_audit.sql",
+        "0016_insights.sql",
       ]);
       const rows = await query(
         urlFor(old),
