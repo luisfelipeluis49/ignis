@@ -478,10 +478,30 @@ describe("cards (F3, F6, F7)", () => {
     expect(verdicts(bridge)).toEqual([]);
   });
 
-  it("has no screen yet for listener cards", async () => {
+  it("explains to a listener, saying whose explanation it is", async () => {
     const bridge = await listening();
-    await showCard(bridge, "int_1", { kind: "listener_explain" });
-    await showCard(bridge, "int_2", { kind: "misread_alert" });
-    expect(cards()).toHaveLength(0);
+    await showCard(bridge, "int_1", {
+      kind: "listener_explain",
+      signal: "term",
+      expression: "circle back",
+      meaning: "retomar depois",
+      meaning_source: "glossary",
+    });
+    expect(cards()[0]?.textContent).toContain("Said in this meeting");
+    expect(cards()[0]?.textContent).toContain("From your company glossary");
+    await showCard(bridge, "int_2", { kind: "listener_explain", meaning_source: "model" });
+    expect(cards()[0]?.textContent).toContain("AI explanation");
+    await showCard(bridge, "int_3", { kind: "misread_alert" });
+    expect(cards()).toHaveLength(2);
+  });
+
+  it("never puts a listener card above a word hint, and drops it first", async () => {
+    const bridge = await listening();
+    await showCard(bridge, "int_1");
+    for (const id of ["int_2", "int_3", "int_4"]) {
+      await showCard(bridge, id, { kind: "listener_explain", meaning_source: "model" });
+    }
+    expect(cards()).toHaveLength(3);
+    expect(cards()[0]?.textContent).toContain("Word hint");
   });
 });
