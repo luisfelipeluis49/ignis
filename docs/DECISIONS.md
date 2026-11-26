@@ -55,6 +55,16 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-049 | 2026-11-26 | **The room device service is Rust; Python only off-device** to train the wake phrase. If Rust cannot run the model well on real hardware, a Python wake-word process is added. 20.2 #18: Python in `bench/` and tooling | 10.1, `docs/studies/room-device-language.md` |
 | D-050 | 2026-11-26 | Mute: a switch cuts power to the array (spec 8.3); the status ring is driven by the Pi, with a sense line telling mute from fault | 8.3, 10.6 |
 | D-051 | 2026-11-26 | Room speaker audio is played through the array (for its echo cancellation); the ring's light count is configuration; hardware bring-up confirms | 10.6, 7.11 |
+| D-052 | 2026-11-26 | M7 phone is a **web page** (`apps/web`) while open; native app and push (D-027) follow once accounts and a Mac exist | 6.1, 15 |
+| D-053 | 2026-11-26 | Join: the printed code is the room's stable `join_code`; `POST /rooms/{join_code}/join {}` → `{session_id, stream_url, meeting_id, profile}`, 409 `no_active_meeting`; signed-in users | 13.5 |
+| D-054 | 2026-11-26 | New role **`guest`** (reads only their own 30-day lines, manages their voice consent); `POST /company/guests` by any member, any email domain | 13.4, D-047 |
+| D-055 | 2026-11-26 | Voice enrolment: `GET/POST/DELETE /me/voiceprint`; session mode `voice_enrol`; only the embedding is kept; consents table with text version and withdrawal | 8.1, 13.4 |
+| D-056 | 2026-11-26 | Recognised voices in desktop call audio: their lines are kept for that person only; never cards or words from call audio | D-013, D-015 |
+| D-057 | 2026-11-26 | Voice recognition is off outside development until the legal review | D-014 |
+| D-058 | 2026-11-26 | Room profile, interpreter permission and greeting set by admins (`PATCH /rooms/{id}`); organiser changes later | 6.2 |
+| D-059 | 2026-11-26 | Interpreter mode (F8) in M7 is **room only**; the desktop card version later | F8 |
+| D-060 | 2026-11-26 | Room invitees come from the calendars of the people who joined | 8.5 |
+| D-061 | 2026-11-26 | M7 technical choices: `rooms` table; device serial+secret with admin pairing code, revocable device tokens (`DELETE /devices/{id}`); device `POST /sessions` reply adds `meeting_id` and `profile`; seat by "This is me" (`seat.claim`, `seat.state`); source `room`; `POST/GET /rooms`, `POST /devices/room/pair`, `POST /devices/room/token`; the audio crate moves to `crates/ignis-capture`; open ECAPA voice model on our server after a licence check; wake phrase is button-only until a hardware test | 11, 13, 12 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
