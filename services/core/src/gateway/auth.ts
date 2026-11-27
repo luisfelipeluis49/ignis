@@ -2,6 +2,7 @@
 // and their languages come from their row in `users`, read on every request and socket.
 import type { AuthToken } from "@ignis/contracts";
 import { bearer, type Identity, signToken } from "../auth.ts";
+import { WrongRegion } from "../region.ts";
 import type { Account, DeviceIdentity, Storage } from "../storage/index.ts";
 
 /** The life of a session token. */
@@ -10,10 +11,15 @@ export const SESSION_TOKEN_SECONDS = 12 * 3600;
 /** The person's account now; null when the company has no such person. */
 export type People = (identity: Identity) => Promise<Account | null>;
 
+/** Throws WrongRegion for a person of another region's company (D-099). */
 export const storagePeople =
-  (storage: Pick<Storage, "forCompany">): People =>
-  (identity) =>
-    storage.forCompany(identity).account();
+  (storage: Pick<Storage, "forCompany">, region: string): People =>
+  async (identity) => {
+    const company = storage.forCompany(identity);
+    const account = await company.account();
+    if (account && (await company.company()).region !== region) throw new WrongRegion();
+    return account;
+  };
 
 export interface Caller {
   /** The role is the account's, not the token's. */
@@ -48,10 +54,11 @@ export function socketCredentials(headers: Headers) {
 export async function authenticate(
   authorization: string | null,
   signingKey: string,
+  region: string,
   people: People,
   guests = false,
 ): Promise<Caller | null> {
-  const claimed = bearer(authorization ?? undefined, signingKey);
+  const claimed = bearer(authorization ?? undefined, signingKey, region);
   if (!claimed) return null;
   const account = await people(claimed);
   if (account?.status !== "active" || (account.role === "guest" && !guests)) return null;
@@ -67,9 +74,10 @@ export async function authenticate(
 export async function authenticateClosed(
   authorization: string | null,
   signingKey: string,
+  region: string,
   people: People,
 ): Promise<Caller | null> {
-  const claimed = bearer(authorization ?? undefined, signingKey, "data");
+  const claimed = bearer(authorization ?? undefined, signingKey, region, "data");
   if (!claimed) return null;
   const account = await people(claimed);
   if (account?.status !== "deactivated") return null;
@@ -77,11 +85,22 @@ export async function authenticateClosed(
   return { identity: { company_id, user_id, role: account.role }, account };
 }
 
-export function sessionToken(identity: Identity, signingKey: string, dataOnly = false): AuthToken {
+export function sessionToken(
+  identity: Identity,
+  signingKey: string,
+  region: string,
+  dataOnly = false,
+): AuthToken {
   // signToken floors to whole seconds: the same here, never later than the token's own end.
   const expires = Math.floor(Date.now() / 1000) + SESSION_TOKEN_SECONDS;
   return {
-    token: signToken(identity, signingKey, SESSION_TOKEN_SECONDS, dataOnly ? "data" : undefined),
+    token: signToken(
+      identity,
+      signingKey,
+      region,
+      SESSION_TOKEN_SECONDS,
+      dataOnly ? "data" : undefined,
+    ),
     expires_at: new Date(expires * 1000).toISOString(),
   };
 }

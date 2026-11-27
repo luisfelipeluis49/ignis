@@ -14,20 +14,27 @@ const mac = (key: string, body: string) => createHmac("sha256", key).update(body
 /** A token with `only: "data"` is a deactivated person's: delete, nothing else (D-092). */
 export type Limit = "data";
 
+/** The token names the deployment's region, and counts in that region only (D-099). */
 export function signToken(
   identity: Identity,
   key: string,
+  region: string,
   ttlSeconds = 12 * 3600,
   only?: Limit,
 ): string {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const claims = { ...identity, exp, ...(only ? { only } : {}) };
+  const claims = { ...identity, region, exp, ...(only ? { only } : {}) };
   const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
   return `${body}.${mac(key, body).toString("base64url")}`;
 }
 
 /** Only a token of exactly that limit: without one asked for, a limited token is no token. */
-export function verifyToken(token: string, key: string, only?: Limit): Identity | null {
+export function verifyToken(
+  token: string,
+  key: string,
+  region: string,
+  only?: Limit,
+): Identity | null {
   const [body, signature, extra] = token.split(".");
   if (!body || !signature || extra !== undefined) return null;
   const expected = mac(key, body);
@@ -36,7 +43,7 @@ export function verifyToken(token: string, key: string, only?: Limit): Identity 
   try {
     const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     const { company_id, user_id, role, exp } = claims;
-    if (claims.only !== only) return null;
+    if (claims.only !== only || claims.region !== region) return null;
     // Ids are UUIDs (D-011).
     if (!isUuid(company_id) || !isUuid(user_id)) return null;
     if (!ROLES.includes(role)) return null;
@@ -47,7 +54,12 @@ export function verifyToken(token: string, key: string, only?: Limit): Identity 
   }
 }
 
-export function bearer(header: string | undefined, key: string, only?: Limit): Identity | null {
+export function bearer(
+  header: string | undefined,
+  key: string,
+  region: string,
+  only?: Limit,
+): Identity | null {
   const match = /^Bearer ([A-Za-z0-9_\-.]+)$/.exec(header ?? "");
-  return match?.[1] ? verifyToken(match[1], key, only) : null;
+  return match?.[1] ? verifyToken(match[1], key, region, only) : null;
 }

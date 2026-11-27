@@ -24,6 +24,7 @@ import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
 import { PRACTICE_STREAM_PATH, type PracticeSessions } from "../practice/registry.ts";
 import { approvedCatalogue } from "../pragmatics.ts";
+import { WrongRegion } from "../region.ts";
 import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/index.ts";
@@ -50,7 +51,7 @@ import { createPlanner } from "./planner.ts";
 import { memoryRateLimiter, type RateLimiter, rateKey } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
 import { RoomMeeting } from "./room.ts";
-import { roomRoutes } from "./rooms.ts";
+import { deviceInRegion, roomRoutes } from "./rooms.ts";
 import {
   type Connection,
   SESSION_SWEEP_MS,
@@ -75,6 +76,8 @@ const HTTP_IDLE_SECONDS = 72;
 export interface GatewayOptions {
   env: IgnisEnv;
   signingKey: string;
+  /** The deployment's: another region's company is refused (D-099). */
+  region: string;
   /** Who may act, read on every request and socket. */
   people: People;
   /** Magic-link sign-in; it needs `slow`. Without it there is none. */
@@ -216,6 +219,10 @@ async function readBody(
   }
 }
 
+const WRONG_REGION: ErrorBody = {
+  code: "wrong_region",
+  message: "this company is served in another region",
+};
 const NOT_ADMITTED: ErrorBody = {
   code: "not_admitted",
   message: "nobody pressed the room button",
@@ -277,7 +284,7 @@ function match(routes: Route[], method: string, path: string): { route: Route; i
 }
 
 export function createGateway(options: GatewayOptions) {
-  const { env, signingKey, dependencies, log } = options;
+  const { env, signingKey, region, dependencies, log } = options;
   const { asr, now, systemAsr, limits, slow } = options;
   // The development glossary stays in dev beside the company's, and nowhere else.
   const devTerms = env === "dev" ? DEV_USED_AS_IS : [];
@@ -325,8 +332,9 @@ export function createGateway(options: GatewayOptions) {
     guests = false,
   ): Promise<Caller | 401 | 503> {
     try {
-      return (await authenticate(header, signingKey, people, guests)) ?? 401;
+      return (await authenticate(header, signingKey, region, people, guests)) ?? 401;
     } catch (error) {
+      if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
       return 503;
     }
@@ -341,8 +349,9 @@ export function createGateway(options: GatewayOptions) {
     if (found !== 401) return found;
     try {
       const authorization = request.headers.get("authorization");
-      return (await authenticateClosed(authorization, signingKey, people)) ?? 401;
+      return (await authenticateClosed(authorization, signingKey, region, people)) ?? 401;
     } catch (error) {
+      if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
       return 503;
     }
@@ -353,14 +362,15 @@ export function createGateway(options: GatewayOptions) {
   /** The room device behind the header, as an identity that matches its own session only. */
   async function identifyDevice(request: Request) {
     const token = deviceBearer(request.headers.get("authorization"));
-    if (!token || !devices) return 401;
+    if (!token || !slow) return 401;
     try {
-      const device = await devices.identify(token);
+      const device = await deviceInRegion(slow.storage, token, region);
       if (!device) return 401;
       const { company_id, device_id } = device;
       const identity = { company_id, user_id: device_id, role: "member" as const };
       return { ...device, identity, token };
     } catch (error) {
+      if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
       return 503;
     }
@@ -569,8 +579,10 @@ export function createGateway(options: GatewayOptions) {
     slow && options.signIn
       ? signInRoutes(
           slow.storage.signIn,
-          (email) => slow.storage.sso.required(email),
+          (email) => slow.storage.sso.required(email, region),
           signingKey,
+          region,
+          async (person) => (await slow.storage.forCompany(person).company()).region,
           options.signIn,
           log,
         )
@@ -633,6 +645,7 @@ export function createGateway(options: GatewayOptions) {
           email: options.signIn.email,
           limiter: options.signIn.limiter,
           signingKey,
+          region,
           log,
           ended: async (company_id, user_id) => {
             sessions.discardEnrolments(company_id, user_id);
@@ -944,8 +957,12 @@ export function createGateway(options: GatewayOptions) {
   }
 
   if (slow && options.limiter) {
-    const rooms = roomRoutes(slow.storage, signingKey, options.limiter, (company_id, device_id) =>
-      sessions.revoke(company_id, device_id),
+    const rooms = roomRoutes(
+      slow.storage,
+      signingKey,
+      region,
+      options.limiter,
+      (company_id, device_id) => sessions.revoke(company_id, device_id),
     );
     routes.push(
       userRoute("POST", "/v1/rooms", (who, _id, body) => rooms.create(who, body)),
@@ -1040,8 +1057,11 @@ export function createGateway(options: GatewayOptions) {
         }
       }
     } catch (error) {
-      log("http_error", { status: 500, code: errorCode(error), route: route ?? "unknown" });
-      response = fail(500);
+      if (error instanceof WrongRegion) response = Response.json(WRONG_REGION, { status: 403 });
+      else {
+        log("http_error", { status: 500, code: errorCode(error), route: route ?? "unknown" });
+        response = fail(500);
+      }
     }
     // Health checks arrive every few seconds.
     if (route !== "/v1/health" || response.status !== 200) {
@@ -1077,7 +1097,14 @@ export function createGateway(options: GatewayOptions) {
         }
         if (path !== "/v1/stream") return refuse(404);
         const { authorization, reply } = socketCredentials(request.headers);
-        const found = await findSession(request, query.get("session") ?? "", authorization);
+        let found: Awaited<ReturnType<typeof findSession>>;
+        try {
+          found = await findSession(request, query.get("session") ?? "", authorization);
+        } catch (error) {
+          if (!(error instanceof WrongRegion)) throw error;
+          log("http_error", { status: 403, code: error.code, route: "/v1/stream" });
+          return Response.json(WRONG_REGION, { status: 403, headers: { connection: "close" } });
+        }
         if (typeof found === "number") return refuse(found);
         const { session, account } = found;
         if (typeof session === "number") return refuse(session);

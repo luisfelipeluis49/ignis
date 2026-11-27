@@ -66,9 +66,10 @@ const logs: string[] = [];
 const log = createLog((line) => logs.push(line));
 const storage = openStorage({ databaseUrl, retentionDays: 30 });
 const gateway = createGateway({
+  region: "sa-east-1",
   env: "dev",
   signingKey,
-  people: storagePeople(storage),
+  people: storagePeople(storage, "sa-east-1"),
   dependencies: connectDependencies(databaseUrl, redisUrl, log),
   asr: new FakeAsr(),
   model: new ScriptedModel([
@@ -137,7 +138,8 @@ const start = (kind: "room" | "desktop", sources: "room"[]): ClientMessage => ({
 
 // The admin and four people.
 const { company_id, user_id } = JSON.parse(env("IGNIS_DEMO_COMPANY"));
-const token = (id: string) => signToken({ company_id, user_id: id, role: "member" }, signingKey);
+const token = (id: string) =>
+  signToken({ company_id, user_id: id, role: "member" }, signingKey, "sa-east-1");
 const admin = token(user_id);
 
 async function member(name: string) {

@@ -101,8 +101,8 @@ function config() {
   }
 }
 
-const { env, host, port, databaseUrl, redisUrl, signingKey, recognisers, limits, ...cards } =
-  config();
+const { env, host, port, databaseUrl, redisUrl, signingKey, region, ...rest } = config();
+const { recognisers, limits, ...cards } = rest;
 const dependencies = connectDependencies(databaseUrl, redisUrl, log);
 const storage = openStorage({
   databaseUrl,
@@ -118,7 +118,8 @@ const packs = valkeyPackStore(redisUrl, log);
 const gateway = createGateway({
   env,
   signingKey,
-  people: storagePeople(storage),
+  region,
+  people: storagePeople(storage, region),
   signIn: { ...cards.signIn, limiter },
   identity: cards.identity,
   limiter,

@@ -127,7 +127,7 @@ export interface Repository {
     body: ReportBody,
     created_at?: Date,
   ): Promise<{ report_id: string | null; created: boolean }>;
-  /** The user's reports of the last 12 months, newest first. */
+  /** The user's reports within the company's report retention, newest first. */
   reports(): Promise<ReportSummary[]>;
   report(report_id: string): Promise<StoredReport | null>;
   /** The mistakes of the user's newest `reports` reports, newest report first. */
@@ -533,6 +533,12 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
     async saveReport(session_id, body, created_at) {
       const session = uuid(session_id, "session_id");
       return run(async (tx) => {
+        // With 0 months of report retention none is kept (D-096).
+        const months = await tx.query<{ months: number }>(
+          "SELECT ignis_report_months($1) AS months",
+          [company],
+        );
+        if (months.rows[0]?.months === 0) return { report_id: null, created: false };
         // With no sentence retention a report quotes nothing the person said (D-088).
         const kept = (await keptDays(tx)) > 0 ? body : withoutQuotes(body);
         const inserted = await tx.query<{ id: string }>(
@@ -555,7 +561,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       const found = await run((tx) =>
         tx.query(
           `SELECT id, session_id, created_at FROM conversation_reports
-            WHERE created_at > now() - interval '12 months' ORDER BY created_at DESC, id DESC`,
+            WHERE NOT ignis_report_expired(company_id, created_at) ORDER BY created_at DESC, id DESC`,
         ),
       );
       return found.rows.map((row) => ({
@@ -570,7 +576,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       const found = await run((tx) =>
         tx.query(
           `SELECT id, session_id, created_at, body FROM conversation_reports
-            WHERE id = $1 AND created_at > now() - interval '12 months'`,
+            WHERE id = $1 AND NOT ignis_report_expired(company_id, created_at)`,
           [id],
         ),
       );
@@ -588,7 +594,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       const found = await run((tx) =>
         tx.query<{ body: ReportBody }>(
           `SELECT body FROM conversation_reports
-            WHERE created_at > now() - interval '12 months'
+            WHERE NOT ignis_report_expired(company_id, created_at)
             ORDER BY created_at DESC, id DESC LIMIT $1`,
           [reports],
         ),

@@ -218,6 +218,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
   const admin = signToken(
     { company_id: devId("cmp_dev"), user_id: devId("usr_boss"), role: "admin" },
     KEY,
+    "sa-east-1",
   );
   const elsewhere = token("usr_ana", "cmp_other");
 
@@ -462,6 +463,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     const sessions = valkeyPracticeSessions(redisUrl as string, quiet);
     const publisher = createPublisher(redisUrl as string, quiet, names);
     const server = createPracticeServer({
+      region: "sa-east-1",
       people,
       env: "dev",
       signingKey: KEY,

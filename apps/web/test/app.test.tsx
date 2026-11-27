@@ -332,6 +332,8 @@ describe("administration", () => {
       retention_days: 30,
       listener_help_enabled: false,
       listener_help_hours_cap: 20,
+      report_retention_months: 12,
+      audit_retention_months: 24,
     };
     replies["GET /company/settings"] = [200, settings];
     replies["PUT /company/settings"] = [200, settings];
@@ -349,6 +351,41 @@ describe("administration", () => {
       retention_days: 0,
       listener_help_hours_cap: null,
     });
+  });
+
+  it("sends the retention months, and says when the plan does not allow them", async () => {
+    await signedIn(ADMIN);
+    const settings = {
+      reports_enabled: true,
+      notice_required: false,
+      retention_days: 30,
+      listener_help_enabled: false,
+      listener_help_hours_cap: null,
+      report_retention_months: 12,
+      audit_retention_months: 24,
+    };
+    replies["GET /company/settings"] = [200, settings];
+    replies["PUT /company/settings"] = [403, { code: "enterprise_only" }];
+    await click('[data-view="settings"]');
+    const save = () => click('[data-form="settings"] button[type="submit"]');
+    for (const [name, value] of [
+      ["report_retention_months", "13"],
+      ["audit_retention_months", "11"],
+    ] as const) {
+      await type(`input[name="${name}"]`, value);
+      await save();
+      expect(routes()).not.toContain("PUT /company/settings");
+      await type(`input[name="${name}"]`, "12");
+    }
+    await type('input[name="report_retention_months"]', "0");
+    await type('input[name="audit_retention_months"]', "84");
+    await save();
+    expect(last().body).toEqual({
+      ...settings,
+      report_retention_months: 0,
+      audit_retention_months: 84,
+    });
+    expect(text()).toContain("This needs the Enterprise plan.");
   });
 
   it("connects and disconnects the team's and one's own connections", async () => {

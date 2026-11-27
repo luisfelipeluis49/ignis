@@ -19,7 +19,11 @@ const api = `${process.env.IGNIS_API_URL}/v1`;
 const practice = `${process.env.IGNIS_PRACTICE_HTTP}/v1`;
 const key = loadSigningKey(process.env);
 const tokenOf = (user: string) =>
-  signToken({ company_id: devId("cmp_dev"), user_id: devId(user), role: "member" }, key);
+  signToken(
+    { company_id: devId("cmp_dev"), user_id: devId(user), role: "member" },
+    key,
+    "sa-east-1",
+  );
 const ana = tokenOf("usr_ana");
 const ben = tokenOf("usr_ben");
 

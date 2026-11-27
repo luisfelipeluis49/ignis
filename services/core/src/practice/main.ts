@@ -61,6 +61,7 @@ async function setUp() {
 
 const config = await setUp();
 const { env, host, port, databaseUrl, redisUrl, signingKey, speech, voiceModels } = config;
+const { region } = config;
 const storage = openStorage({
   databaseUrl,
   retentionDays: config.retentionDays,
@@ -74,7 +75,8 @@ const server = createPracticeServer({
   queue,
   env,
   signingKey,
-  people: storagePeople(storage),
+  region,
+  people: storagePeople(storage, region),
   sessions,
   asr: config.recogniser,
   model: config.model,

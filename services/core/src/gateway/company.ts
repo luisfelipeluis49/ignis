@@ -47,6 +47,8 @@ function refused(error: unknown): Reply {
       return refusal(409, "room_paired", "the room already has a device");
     case "term_exists":
       return refusal(409, "term_exists", "the glossary already has these words in this language");
+    case "enterprise_only":
+      return refusal(403, "enterprise_only", "this retention needs the Enterprise plan");
     case "invalid_retention":
       return refusal(422);
     case "invalid_id":

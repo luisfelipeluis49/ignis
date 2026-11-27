@@ -17,7 +17,7 @@ export const BEN = devId("usr_ben");
 
 /** Names stand for the development UUIDs. */
 export const token = (user = "usr_ana", company = "cmp_dev") =>
-  signToken({ company_id: devId(company), user_id: devId(user), role: "member" }, KEY);
+  signToken({ company_id: devId(company), user_id: devId(user), role: "member" }, KEY, "sa-east-1");
 
 /** Stands in for `users`: every signed identity is an active person, pt-BR learning en. */
 export const people: People = async ({ company_id, user_id, role }) => ({
@@ -57,6 +57,7 @@ export async function startGateway(
       | "voice"
       | "joinWaitMs"
       | "exports"
+      | "region"
       | "pragmatics"
     >
   > = {},
@@ -65,6 +66,7 @@ export async function startGateway(
   const clock = { now: 0 };
   const logs: string[] = [];
   const gateway = createGateway({
+    region: "sa-east-1",
     env,
     signingKey: KEY,
     people,

@@ -81,7 +81,7 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
   const jobs: Job[] = [];
   const calendar = new FakeIntegrations();
   const options = { embedder, key: Buffer.alloc(32, 7), threshold: 0.75 };
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
   const rows = async (table: string, user: Scope) =>
     (
       await query(
@@ -148,7 +148,7 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
     const guest = await storage.forCompany(admin).addGuest(person("gil@outside.test"));
     people.gil = { company_id: admin.company_id, user_id: guest.user_id };
     const gatewayOptions = {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       calendar,
       slow: {
         storage,

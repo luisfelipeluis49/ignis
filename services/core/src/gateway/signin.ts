@@ -10,6 +10,7 @@ import {
 } from "@ignis/contracts";
 import { type EmailPort, signInEmail } from "../integrations/email.ts";
 import { errorCode, type Log } from "../log.ts";
+import { WrongRegion } from "../region.ts";
 import type { SignInRepository } from "../storage/index.ts";
 import { sessionToken } from "./auth.ts";
 import { type RateLimiter, rateKey } from "./ratelimit.ts";
@@ -38,13 +39,16 @@ export function signInRoutes(
   /** Whether the address's domain may only sign in through SSO (D-077). */
   ssoRequired: (email: string) => Promise<boolean>,
   signingKey: string,
+  region: string,
+  /** The region of a person's company. */
+  regionOf: (person: { company_id: string; user_id: string }) => Promise<string>,
   { email, url, limiter }: SignInOptions,
   log: Log,
 ) {
   const sending = new Set<Promise<void>>();
 
   async function send(address: string, sender: EmailPort): Promise<void> {
-    const link = await signIn.issueSignIn(address);
+    const link = await signIn.issueSignIn(address, region);
     if (!link) return;
     const { native_language, token, data_only } = link;
     await sender.send(signInEmail(address, native_language, url, token, data_only));
@@ -83,7 +87,8 @@ export function signInRoutes(
       const person = await signIn.exchangeSignIn(token);
       if (!person) return 401;
       const { data_only, ...identity } = person;
-      return sessionToken(identity, signingKey, data_only);
+      if ((await regionOf(identity)) !== region) throw new WrongRegion();
+      return sessionToken(identity, signingKey, region, data_only);
     },
 
     /** Resolves once the links asked for so far are sent. */

@@ -16,6 +16,7 @@ export class StorageError extends Error {
   readonly code:
     | "invalid_id"
     | "invalid_retention"
+    | "enterprise_only"
     | "not_own"
     | "unsafe_role"
     | "forbidden"

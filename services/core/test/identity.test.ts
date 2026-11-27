@@ -95,7 +95,7 @@ const company = (name: string) =>
     },
   });
 
-const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
 const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
 
 describe("the mail sender", () => {
@@ -179,7 +179,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
 
   const start = async (email: boolean = true) => {
     const gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: { storage, queue },
       signIn: {
         email: email ? { send: async (message) => void mail.push(message) } : null,
@@ -392,7 +392,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
   it("keeps admin routes to admins, whatever the token claims, and to their company", async () => {
     const mel = await add("mel");
     // A token that claims admin changes nothing: the role is the account's.
-    const forged = signToken({ ...mel.scope, role: "admin" }, KEY);
+    const forged = signToken({ ...mel.scope, role: "admin" }, KEY, "sa-east-1");
     const settings = (await gateway.call("GET", "/v1/company/settings", admin)).body;
     expect(validateCompanySettings(settings)).toBe(true);
     for (const [method, path, body] of [
@@ -503,9 +503,10 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect((await gateway.call("POST", "/v1/me/export", closed, {})).status).toBe(401);
 
     const practice = createPracticeServer({
+      region: "sa-east-1",
       env: "dev",
       signingKey: KEY,
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       sessions: new MemoryPracticeSessions(),
       asr: new FakeAsr(),
       model: new FakeModel(),
@@ -538,9 +539,10 @@ describe.skipIf(!enabled)("identity and administration", () => {
     const pia = await add("pia");
     const sessions = new MemoryPracticeSessions();
     const practice = createPracticeServer({
+      region: "sa-east-1",
       env: "dev",
       signingKey: KEY,
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       sessions,
       asr: new FakeAsr(),
       model: new FakeModel(),
@@ -645,6 +647,8 @@ describe.skipIf(!enabled)("identity and administration", () => {
       retention_days: 30,
       listener_help_enabled: false,
       listener_help_hours_cap: null,
+      report_retention_months: 12,
+      audit_retention_months: 24,
     };
     const save = (change: Partial<typeof settings>) =>
       gateway.call("PUT", "/v1/company/settings", admin, { ...settings, ...change });

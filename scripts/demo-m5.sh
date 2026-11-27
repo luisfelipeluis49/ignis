@@ -10,6 +10,8 @@
 # newer. Optional: IGNIS_DEMO_PORT (18591; the practice service takes the next one),
 # IGNIS_DEMO_PG_PORT (18544), IGNIS_DEMO_VALKEY_PORT (18491).
 set -euo pipefail
+# A deployment of its own region, whatever the shell has.
+export AWS_REGION=sa-east-1
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 state="$root/scripts/.dev"

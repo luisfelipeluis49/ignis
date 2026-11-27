@@ -38,6 +38,8 @@ fi
 docker compose -f infra/compose.yaml up -d --wait
 
 export IGNIS_ENV=dev
+# This deployment's region: it serves its companies only, the development company too.
+export AWS_REGION="${AWS_REGION:-sa-east-1}"
 export HOST=127.0.0.1
 # Migrations run as the database's owner; the services connect as the application's role, which
 # row-level security binds (services/core/src/storage/migrate.ts). Dev-only credentials.
@@ -71,6 +73,7 @@ cat >"$state/env" <<ENV
 IGNIS_ENV=dev
 IGNIS_API_URL=http://127.0.0.1:$PORT
 SESSION_SIGNING_KEY=$SESSION_SIGNING_KEY
+AWS_REGION=$AWS_REGION
 COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME
 ENV
 

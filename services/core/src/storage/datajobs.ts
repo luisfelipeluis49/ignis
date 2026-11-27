@@ -82,7 +82,7 @@ const FILES: Record<string, string> = {
   "moments.json": `SELECT session_id, segment_id, expression, meaning, language, signal, heard, at
     FROM word_moments WHERE user_id = $1 ORDER BY at, id`,
   "reports.json": `SELECT id AS report_id, session_id, created_at, body
-    FROM conversation_reports WHERE user_id = $1 AND created_at > now() - interval '12 months'
+    FROM conversation_reports WHERE user_id = $1 AND NOT ignis_report_expired(company_id, created_at)
     ORDER BY created_at, id`,
   "my_lines.json": `SELECT id AS segment_id, session_id, meeting_id, mode, text, language,
       started_at, ended_at

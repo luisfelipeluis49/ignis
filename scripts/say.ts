@@ -20,7 +20,7 @@ import {
   validateSessionCreated,
 } from "../packages/contracts/src/index.js";
 import { signToken } from "../services/core/src/auth.ts";
-import { loadSigningKey } from "../services/core/src/config.ts";
+import { loadRegion, loadSigningKey } from "../services/core/src/config.ts";
 import { devId } from "../services/core/src/dev/ids.ts";
 
 const USAGE =
@@ -79,6 +79,7 @@ const waitMs = Number(process.env.IGNIS_SAY_WAIT_MS || 2500);
 const token = signToken(
   { company_id: devId("cmp_dev"), user_id: user, role: "member" },
   loadSigningKey(process.env),
+  loadRegion(process.env, "dev"),
 );
 const authorization = `Bearer ${token}`;
 

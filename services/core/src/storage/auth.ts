@@ -18,10 +18,11 @@ export interface SignInLink {
 
 export interface SignInRepository {
   /**
-   * Null for an unknown address, and for an active person whose domain requires SSO: answer the
-   * same either way (D-036). A deactivated person gets a data link.
+   * Null for an unknown address, for another region's person (D-099) and for an active person
+   * whose domain requires SSO: answer the same either way (D-036). A deactivated person gets a
+   * data link.
    */
-  issueSignIn(email: string): Promise<SignInLink | null>;
+  issueSignIn(email: string, region: string): Promise<SignInLink | null>;
   /**
    * Once. Null when the token is unknown, used, expired or its person's status is no longer what
    * it was made for.
@@ -46,10 +47,14 @@ const sha256 = (token: string): Buffer => createHash("sha256").update(token).dig
 
 export function signInRepository(db: Db): SignInRepository {
   return {
-    async issueSignIn(email) {
+    async issueSignIn(email, region) {
       const token = randomBytes(32).toString("base64url");
       const found = await db.unscoped((tx) =>
-        tx.query("SELECT * FROM ignis_issue_sign_in($1, $2)", [email.trim(), sha256(token)]),
+        tx.query("SELECT * FROM ignis_issue_sign_in($1, $2, $3)", [
+          email.trim(),
+          sha256(token),
+          region,
+        ]),
       );
       return found.rows[0] ? { token, ...found.rows[0] } : null;
     },

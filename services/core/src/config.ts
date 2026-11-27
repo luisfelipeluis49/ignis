@@ -2,6 +2,7 @@
 // PORT and HOST are not in section 14: they are the listen address of the gateway.
 import type { Language } from "@ignis/contracts";
 import { ASR_ENGINES, ASR_KEY_VARIABLES, type AsrEngine } from "./asr/engines.ts";
+import { DEV_REGION } from "./region.ts";
 import { TTS_ENGINES, TTS_KEY_VARIABLES, type TtsEngine } from "./tts/engines.ts";
 
 export type IgnisEnv = "dev" | "staging" | "prod";
@@ -13,6 +14,8 @@ export interface GatewayConfig {
   databaseUrl: string;
   redisUrl: string;
   signingKey: string;
+  /** The deployment's: it serves this region's companies only (D-099). */
+  region: string;
   asr: { engine: "fake" } | { engine: Exclude<AsrEngine, "fake">; apiKey: string };
   limits: { maxMs: number; silencePauseMs: number };
   /** Deadlines of a card and how long it stays (7.2, 13.3). */
@@ -47,6 +50,15 @@ export function loadSigningKey(env: Env): string {
   const key = required(env, "SESSION_SIGNING_KEY");
   if (key.length < 32) throw new ConfigError("SESSION_SIGNING_KEY must be at least 32 characters");
   return key;
+}
+
+/** AWS_REGION: set by AWS where the services run. Only dev may leave it out. */
+export function loadRegion(env: Env, ignisEnv: IgnisEnv): string {
+  const region = env.AWS_REGION || (ignisEnv === "dev" ? DEV_REGION : "");
+  if (!region) throw new ConfigError("AWS_REGION is not set");
+  if (!/^[a-z]{2}(-[a-z]+)+-[0-9]$/.test(region))
+    throw new ConfigError("AWS_REGION must be an AWS region name");
+  return region;
 }
 
 function minutes(env: Env, name: string, fallback: number): number {
@@ -100,6 +112,7 @@ export function loadGatewayConfig(env: Env): GatewayConfig {
       card_ttl_ms: millis(env, "IGNIS_CARD_TTL_MS", 8000, 60_000),
       listener_min_gap_ms: millis(env, "IGNIS_LISTENER_MIN_GAP_MS", 8000, 60_000),
     },
+    region: loadRegion(env, ignisEnv),
   };
 }
 

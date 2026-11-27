@@ -13,7 +13,7 @@ import {
   validateSessionCreated,
 } from "@ignis/contracts";
 import { signToken } from "../auth.ts";
-import { loadSigningKey } from "../config.ts";
+import { loadRegion, loadSigningKey } from "../config.ts";
 import { devId } from "./ids.ts";
 
 const USAGE = 'usage: say.sh "<sentence>" [--as usr_ana] [--source mic|system]';
@@ -47,6 +47,7 @@ const timeoutMs = Number(process.env.IGNIS_SAY_TIMEOUT_MS || 5000);
 const token = signToken(
   { company_id: devId("cmp_dev"), user_id: user, role: "member" },
   loadSigningKey(process.env),
+  loadRegion(process.env, "dev"),
 );
 const authorization = `Bearer ${token}`;
 
