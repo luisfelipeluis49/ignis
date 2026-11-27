@@ -46,7 +46,8 @@ export function signInRoutes(
   async function send(address: string, sender: EmailPort): Promise<void> {
     const link = await signIn.issueSignIn(address);
     if (!link) return;
-    await sender.send(signInEmail(address, link.native_language, url, link.token));
+    const { native_language, token, data_only } = link;
+    await sender.send(signInEmail(address, native_language, url, token, data_only));
   }
 
   return {
@@ -58,15 +59,17 @@ export function signInRoutes(
       if (!(await limiter.take(rateKey(signingKey, "link-ip", ip), LINKS_PER_IP))) return 429;
       if (!(await limiter.take(rateKey(signingKey, "link-email", address), LINKS_PER_EMAIL)))
         return 429;
-      // 403 sso_required. By the domain alone: it says nothing about the address itself.
-      if (await ssoRequired(address)) return 403;
-      if (!email) return 503;
+      const required = await ssoRequired(address);
+      if (!email) return required ? 403 : 503;
+      // Also where SSO is required: a deactivated person still gets their data link (D-089), and
+      // the database gives an active one nothing there. After the answer is settled.
       const work: Promise<void> = send(address, email)
         // The code only: a message may quote the address.
         .catch((error) => log("sign_in_failed", { code: errorCode(error) }))
         .finally(() => sending.delete(work));
       sending.add(work);
-      return 202;
+      // 403 sso_required. By the domain alone: it says nothing about the address itself.
+      return required ? 403 : 202;
     },
 
     /** The session token, or the status that refuses. */
@@ -78,7 +81,9 @@ export function signInRoutes(
       if (!(await limiter.take(rateKey(signingKey, "exchange-token", token), EXCHANGES_PER_TOKEN)))
         return 429;
       const person = await signIn.exchangeSignIn(token);
-      return person ? sessionToken(person, signingKey) : 401;
+      if (!person) return 401;
+      const { data_only, ...identity } = person;
+      return sessionToken(identity, signingKey, data_only);
     },
 
     /** Resolves once the links asked for so far are sent. */

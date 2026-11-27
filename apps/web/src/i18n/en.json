@@ -290,5 +290,8 @@
   "ssoSetUp": "Set up with your identity provider",
   "ssoRequire": "Require single sign-on",
   "ssoRequireAbout": "Emailed sign-in links stop working for your company's domains.",
-  "ssoIdentityAdmins": "Whoever administers your identity provider can sign in as any member. Each person is emailed on every single sign-on."
+  "ssoIdentityAdmins": "Whoever administers your identity provider can sign in as any member. Each person is emailed on every single sign-on.",
+  "closedTitle": "Your account is closed",
+  "closedAbout": "You can get a copy of your data or delete it. Nothing else is open.",
+  "ssoClosedAccount": "If your account has been closed, check your email: a link to get or delete your data was sent to it."
 }

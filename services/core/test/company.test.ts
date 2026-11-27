@@ -500,7 +500,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     expect(admins.rows).toHaveLength(1);
   });
 
-  it("signs in once with a link, by a hashed token, for active people only", async () => {
+  it("signs in once with a link, by a hashed token; a deactivated one for data only", async () => {
     expect(await storage.signIn.issueSignIn("nobody@acme.test")).toBeNull();
     const link = await storage.signIn.issueSignIn(" BOSS@globex.test ");
     expect(link).toMatchObject({ user_id: other.user_id, company_id: other.company_id });
@@ -516,7 +516,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
       storage.signIn.exchangeSignIn(token),
     ]);
     expect(twice.filter(Boolean)).toEqual([
-      { company_id: other.company_id, user_id: other.user_id, role: "admin" },
+      { company_id: other.company_id, user_id: other.user_id, role: "admin", data_only: false },
     ]);
     expect(await storage.signIn.exchangeSignIn("unknown")).toBeNull();
 
@@ -534,8 +534,19 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     const added = await repo(other).addMember(gone);
     const theirs = (await storage.signIn.issueSignIn("gone@globex.test"))?.token as string;
     await repo(other).updateMember(added.user_id, { status: "deactivated" });
+    // The link made before stays dead; a new one is for their data only (D-089).
     expect(await storage.signIn.exchangeSignIn(theirs)).toBeNull();
-    expect(await storage.signIn.issueSignIn("gone@globex.test")).toBeNull();
+    const closed = await storage.signIn.issueSignIn("gone@globex.test");
+    expect(closed).toMatchObject({ user_id: added.user_id, data_only: true });
+    const stale = (await storage.signIn.issueSignIn("gone@globex.test"))?.token as string;
+    expect(await storage.signIn.exchangeSignIn(closed?.token as string)).toMatchObject({
+      user_id: added.user_id,
+      data_only: true,
+    });
+    // Not once the account is active again.
+    await repo(other).updateMember(added.user_id, { status: "active" });
+    expect(await storage.signIn.exchangeSignIn(stale)).toBeNull();
+    await repo(other).updateMember(added.user_id, { status: "deactivated" });
     expect(await repo(other).colleagues([added.user_id])).toEqual([]);
   });
 
@@ -581,6 +592,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0024_guest_retention.sql",
         "0025_consent_at_end.sql",
         "0026_insights_bound.sql",
+        "0027_closed_account_data.sql",
       ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
@@ -638,6 +650,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0024_guest_retention.sql",
         "0025_consent_at_end.sql",
         "0026_insights_bound.sql",
+        "0027_closed_account_data.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);

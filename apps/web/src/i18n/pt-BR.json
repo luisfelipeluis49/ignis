@@ -290,5 +290,8 @@
   "ssoSetUp": "Configurar com seu provedor de identidade",
   "ssoRequire": "Exigir login único",
   "ssoRequireAbout": "Links de entrada por email deixam de funcionar nos domínios da empresa.",
-  "ssoIdentityAdmins": "Quem administra seu provedor de identidade pode entrar como qualquer membro. Cada pessoa recebe um email a cada entrada por login único."
+  "ssoIdentityAdmins": "Quem administra seu provedor de identidade pode entrar como qualquer membro. Cada pessoa recebe um email a cada entrada por login único.",
+  "closedTitle": "Sua conta está encerrada",
+  "closedAbout": "Você pode obter uma cópia dos seus dados ou apagá-los. Nada mais está aberto.",
+  "ssoClosedAccount": "Se a sua conta foi encerrada, veja seu e-mail: enviamos um link para obter ou apagar os seus dados."
 }

@@ -2,9 +2,10 @@ import type { AuthToken } from "@ignis/contracts";
 import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
-import { forgetJobId } from "./job.ts";
+import { forgetJobId, pendingJobId } from "./job.ts";
 import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
+import { MyData } from "./screens/MyData.tsx";
 import { ConfirmLink, RequestLink, SessionCode, SsoReturn } from "./screens/SignIn.tsx";
 import type { SessionStore } from "./session.ts";
 import type { SsoReturned } from "./sso.ts";
@@ -16,6 +17,8 @@ export interface AppProps {
   session: SessionStore;
   /** The token of the emailed link, already removed from the address. */
   linkToken: string | null;
+  /** That link is a deactivated person's data link (D-089). */
+  linkForData?: boolean;
   /** What the identity provider sent back, already removed from the address. */
   ssoReturned?: SsoReturned | null;
   /** The privacy page (VITE_PRIVACY_URL). Without one, no link is shown. */
@@ -36,6 +39,8 @@ type Screen =
   | { name: "sso"; returned: SsoReturned }
   | { name: "code"; code: string }
   | { name: "home" }
+  /** A deactivated person's session: their data and nothing else (D-089). */
+  | { name: "data" }
   | { name: "request" };
 
 export function App(props: AppProps) {
@@ -43,7 +48,8 @@ export function App(props: AppProps) {
   const [screen, setScreen] = useState<Screen>(() => {
     if (linkToken) return { name: "confirm", token: linkToken };
     if (props.ssoReturned) return { name: "sso", returned: props.ssoReturned };
-    return { name: session.token() ? "home" : "request" };
+    if (!session.token()) return { name: "request" };
+    return { name: session.dataOnly() ? "data" : "home" };
   });
   const [language, setLanguage] = useState<UiLanguage>(
     () => props.language ?? preferredLanguage(navigator.languages),
@@ -73,6 +79,7 @@ export function App(props: AppProps) {
   );
 
   const privacy = props.privacyUrl ? safeRedirect(props.privacyUrl) : null;
+  const forData = props.linkForData === true;
   const signedIn = useCallback(
     (token: AuthToken) => {
       session.save(token);
@@ -80,6 +87,19 @@ export function App(props: AppProps) {
     },
     [session],
   );
+  // No code for the desktop app: this session opens the data page only.
+  const signedInForData = useCallback(
+    (token: AuthToken) => {
+      session.save(token, true);
+      setScreen({ name: "data" });
+    },
+    [session],
+  );
+  const signOut = () => {
+    forgetJobId();
+    session.clear();
+    setScreen({ name: "request" });
+  };
 
   return (
     <main className="app">
@@ -114,7 +134,7 @@ export function App(props: AppProps) {
           api={api}
           t={t}
           token={screen.token}
-          onSignedIn={signedIn}
+          onSignedIn={forData ? signedInForData : signedIn}
           onGiveUp={() => setScreen({ name: "request" })}
         />
       )}
@@ -130,12 +150,27 @@ export function App(props: AppProps) {
           openRoomSocket={props.openRoomSocket}
           voiceDevices={props.voiceDevices}
           token={session.token}
-          onSignOut={() => {
-            forgetJobId();
-            session.clear();
-            setScreen({ name: "request" });
-          }}
+          onSignOut={signOut}
         />
+      )}
+      {screen.name === "data" && (
+        <>
+          <section className="card">
+            <h2>{t.closedTitle}</h2>
+            <p>{t.closedAbout}</p>
+            <button type="button" data-action="sign-out" onClick={signOut}>
+              {t.signOut}
+            </button>
+          </section>
+          {/* No profile is readable, so the job ids are kept under one name for the tab. */}
+          <MyData
+            api={api}
+            t={t}
+            userId="closed"
+            navigate={props.navigate}
+            openJob={pendingJobId()}
+          />
+        </>
       )}
       {privacy && (
         <footer>

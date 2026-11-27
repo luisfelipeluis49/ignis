@@ -59,11 +59,29 @@ export async function authenticate(
   return { identity: { company_id, user_id, role: account.role }, account };
 }
 
-export function sessionToken(identity: Identity, signingKey: string): AuthToken {
+/**
+ * A deactivated person, with the token of a data link (D-089), for their own export and deletion
+ * only. A token from before they were deactivated is not one, and neither is theirs once the
+ * account is active again.
+ */
+export async function authenticateClosed(
+  authorization: string | null,
+  signingKey: string,
+  people: People,
+): Promise<Caller | null> {
+  const claimed = bearer(authorization ?? undefined, signingKey, "data");
+  if (!claimed) return null;
+  const account = await people(claimed);
+  if (account?.status !== "deactivated") return null;
+  const { company_id, user_id } = claimed;
+  return { identity: { company_id, user_id, role: account.role }, account };
+}
+
+export function sessionToken(identity: Identity, signingKey: string, dataOnly = false): AuthToken {
   // signToken floors to whole seconds: the same here, never later than the token's own end.
   const expires = Math.floor(Date.now() / 1000) + SESSION_TOKEN_SECONDS;
   return {
-    token: signToken(identity, signingKey, SESSION_TOKEN_SECONDS),
+    token: signToken(identity, signingKey, SESSION_TOKEN_SECONDS, dataOnly ? "data" : undefined),
     expires_at: new Date(expires * 1000).toISOString(),
   };
 }

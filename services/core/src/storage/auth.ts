@@ -12,15 +12,23 @@ export interface SignInLink {
   user_id: string;
   display_name: string;
   native_language: Language;
+  /** A deactivated person's: it opens export and deletion of their data only (D-089). */
+  data_only: boolean;
 }
 
 export interface SignInRepository {
-  /** Null for an unknown or deactivated address: answer the same either way (D-036). */
+  /**
+   * Null for an unknown address, and for an active person whose domain requires SSO: answer the
+   * same either way (D-036). A deactivated person gets a data link.
+   */
   issueSignIn(email: string): Promise<SignInLink | null>;
-  /** Once. Null when the token is unknown, used, expired or its person deactivated. */
+  /**
+   * Once. Null when the token is unknown, used, expired or its person's status is no longer what
+   * it was made for.
+   */
   exchangeSignIn(
     token: string,
-  ): Promise<{ company_id: string; user_id: string; role: Role } | null>;
+  ): Promise<{ company_id: string; user_id: string; role: Role; data_only: boolean } | null>;
   /**
    * From the signature-checked webhook only. False when the company and person its tags name have
    * no such connection.
