@@ -8,8 +8,15 @@ const KIND_LABEL = {
   word_hint: "cardWordHint",
   asked_answer: "cardAnswer",
   listener_explain: "cardListener",
-  // Not shown yet (state.ts).
-  misread_alert: "cardListener",
+  // A possibility, never a claim about the speaker (F5).
+  misread_alert: "cardMisread",
+} as const;
+
+/** Whose text it is (7.6, D-045, D-076): a catalogue entry is curated, not written by a model. */
+const SOURCE_LABEL = {
+  glossary: "cardFromGlossary",
+  catalogue: "cardFromCatalogue",
+  model: "cardFromModel",
 } as const;
 
 /** Nothing here takes the focus: no autofocus, and new cards are only announced politely. */
@@ -97,7 +104,7 @@ export function Cards(props: {
             {/* Whose explanation it is (7.6, D-045). */}
             {card.meaning_source !== null && (
               <p className="hint" data-testid="meaning-source">
-                {card.meaning_source === "glossary" ? t.cardFromGlossary : t.cardFromModel}
+                {t[SOURCE_LABEL[card.meaning_source]]}
               </p>
             )}
             <Verdicts messages={t} id={card.intervention_id} onAnswer={onAnswer} />

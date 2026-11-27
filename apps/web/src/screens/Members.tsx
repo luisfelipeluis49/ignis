@@ -6,6 +6,7 @@ import type { Api } from "../api.ts";
 import { useAction, useLoad } from "../hooks.ts";
 import { Failure, Field, Select } from "../parts.tsx";
 import { fill, type Text } from "../text.ts";
+import { DeleteMemberData } from "./MyData.tsx";
 
 const roles = (t: Text) =>
   [
@@ -160,6 +161,10 @@ export function Members(props: { api: Api; t: Text; selfId: string; onSelfChange
               >
                 {t.deactivate}
               </button>
+            )}
+            {/* One's own data is deleted under "My data". */}
+            {member.user_id !== props.selfId && (
+              <DeleteMemberData api={api} t={t} member={member} />
             )}
           </li>
         ))}

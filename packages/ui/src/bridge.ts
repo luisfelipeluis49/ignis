@@ -184,6 +184,7 @@ export const KNOWN_ERROR_CODES = [
   "practice_unavailable",
   "model_unavailable",
   "tts_unavailable",
+  "sso_required",
 ] as const;
 
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];

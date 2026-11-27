@@ -102,8 +102,6 @@ const hearing = (state: PanelState) =>
 
 function withCard(state: PanelState, action: Extract<PanelAction, { type: "card" }>): PanelState {
   const { payload: card, at } = action.event;
-  // Misreading alerts have no screen yet.
-  if (card.kind === "misread_alert") return state;
   if (!hearing(state) || state.gone.includes(card.intervention_id)) return state;
   const until = deadline(at, card.expires_at, action.now);
   if (until === null) return state;
@@ -111,7 +109,8 @@ function withCard(state: PanelState, action: Extract<PanelAction, { type: "card"
   // A listener card never covers a word hint (7.6): hints stay above, and listener cards make
   // room first.
   const all = [{ card, until }, ...others];
-  const listener = (c: { card: Card }) => c.card.kind === "listener_explain";
+  const listener = (c: { card: Card }) =>
+    c.card.kind === "listener_explain" || c.card.kind === "misread_alert";
   const cards = [...all.filter((c) => !listener(c)), ...all.filter(listener)];
   return { ...state, cards: cards.slice(0, MAX_CARDS) };
 }

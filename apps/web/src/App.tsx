@@ -1,10 +1,12 @@
+import type { AuthToken } from "@ignis/contracts";
 import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
-import { useEffect, useMemo, useState } from "react";
-import { createApi } from "./api.ts";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createApi, safeRedirect } from "./api.ts";
 import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
-import { ConfirmLink, RequestLink, SessionCode } from "./screens/SignIn.tsx";
+import { ConfirmLink, RequestLink, SessionCode, SsoReturn } from "./screens/SignIn.tsx";
 import type { SessionStore } from "./session.ts";
+import type { SsoReturned } from "./sso.ts";
 import { TEXT } from "./text.ts";
 import type { VoiceDevices } from "./voice.ts";
 
@@ -13,6 +15,10 @@ export interface AppProps {
   session: SessionStore;
   /** The token of the emailed link, already removed from the address. */
   linkToken: string | null;
+  /** What the identity provider sent back, already removed from the address. */
+  ssoReturned?: SsoReturned | null;
+  /** The privacy page (VITE_PRIVACY_URL). Without one, no link is shown. */
+  privacyUrl?: string;
   /** From a room's join link, also across signing in. */
   joinCode?: string | null;
   /** How a joined phone opens the stream; the browser's WebSocket unless given. */
@@ -26,6 +32,7 @@ export interface AppProps {
 
 type Screen =
   | { name: "confirm"; token: string }
+  | { name: "sso"; returned: SsoReturned }
   | { name: "code"; code: string }
   | { name: "home" }
   | { name: "request" };
@@ -34,6 +41,7 @@ export function App(props: AppProps) {
   const { session, linkToken } = props;
   const [screen, setScreen] = useState<Screen>(() => {
     if (linkToken) return { name: "confirm", token: linkToken };
+    if (props.ssoReturned) return { name: "sso", returned: props.ssoReturned };
     return { name: session.token() ? "home" : "request" };
   });
   const [language, setLanguage] = useState<UiLanguage>(
@@ -63,6 +71,15 @@ export function App(props: AppProps) {
     [props.apiUrl, props.fetch, session],
   );
 
+  const privacy = props.privacyUrl ? safeRedirect(props.privacyUrl) : null;
+  const signedIn = useCallback(
+    (token: AuthToken) => {
+      session.save(token);
+      setScreen({ name: "code", code: token.token });
+    },
+    [session],
+  );
+
   return (
     <main className="app">
       <header className="row between">
@@ -80,17 +97,23 @@ export function App(props: AppProps) {
           ))}
         </select>
       </header>
-      {screen.name === "request" && <RequestLink api={api} t={t} />}
+      {screen.name === "request" && <RequestLink api={api} t={t} navigate={props.navigate} />}
+      {screen.name === "sso" && (
+        <SsoReturn
+          api={api}
+          t={t}
+          returned={screen.returned}
+          onSignedIn={signedIn}
+          onStartAgain={() => setScreen({ name: "request" })}
+        />
+      )}
       {screen.name === "confirm" && (
         <ConfirmLink
           key={screen.token}
           api={api}
           t={t}
           token={screen.token}
-          onSignedIn={(signedIn) => {
-            session.save(signedIn);
-            setScreen({ name: "code", code: signedIn.token });
-          }}
+          onSignedIn={signedIn}
           onGiveUp={() => setScreen({ name: "request" })}
         />
       )}
@@ -111,6 +134,13 @@ export function App(props: AppProps) {
             setScreen({ name: "request" });
           }}
         />
+      )}
+      {privacy && (
+        <footer>
+          <a href={privacy} target="_blank" rel="noopener noreferrer">
+            {t.privacyLink}
+          </a>
+        </footer>
       )}
     </main>
   );

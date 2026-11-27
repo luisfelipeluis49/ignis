@@ -28,3 +28,71 @@ textarea {
   padding: 6px 10px;
   resize: vertical;
 }
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.transcript {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.transcript p {
+  margin: 2px 0;
+}
+
+.translation {
+  color: var(--muted);
+}
+
+.gloss {
+  position: relative;
+}
+
+.gloss > button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  border-radius: 0;
+  padding: 0;
+  cursor: help;
+}
+
+/* Hidden from sight only: a screen reader still reads it as the word's description. */
+.tip {
+  visibility: hidden;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 0;
+  width: max-content;
+  max-width: min(260px, 70vw);
+  padding: 6px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.gloss:hover > .tip,
+.gloss:focus-within > .tip,
+.gloss.open > .tip {
+  visibility: visible;
+}

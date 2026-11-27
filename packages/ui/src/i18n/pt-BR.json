@@ -59,8 +59,10 @@
   "cardsLabel": "Dicas",
   "cardWordHint": "Dica de palavra",
   "cardListener": "Dito nesta reunião",
+  "cardMisread": "Pode ser entendido de outro jeito",
   "cardFromGlossary": "Do glossário da sua empresa",
   "cardFromModel": "Explicação da IA",
+  "cardFromCatalogue": "Da lista de expressões revisada do Ignis",
   "cardAnswer": "Resposta",
   "cardCandidates": "Talvez você esteja procurando",
   "cardExample": "Exemplo",
@@ -146,5 +148,6 @@
   "lang_es-419": "Espanhol (América Latina)",
   "save": "Salvar",
   "saved": "Salvo",
-  "error_rate_limited": "Muitas tentativas. Espere alguns minutos."
+  "error_rate_limited": "Muitas tentativas. Espere alguns minutos.",
+  "error_sso_required": "Sua empresa usa login único (SSO). Entre pelo app web e cole o código aqui."
 }
