@@ -11,3 +11,4 @@ The build follows the user's orchestration prompt: subagents do the work (Scout 
 **Commit trailers:** use whatever the current session's attribution reminder says.
 
 M9 (2026-11-27): `m8-built` tagged and pushed (ask before later pushes). M9 questions answered (D-093 to D-099); follow `docs/plans/M9.md`; T0 first, alone.
+Merged: T0, T1, T3 and the directory service. Running: T2 client lookup, T4 docs. Left: T5 demo, M9 gate, STATUS, tag `m9-built`, final report.
