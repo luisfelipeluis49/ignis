@@ -94,6 +94,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-088 | 2026-11-27 | With sentence retention 0, reports quote none of the person's sentences and word moments do not store what was heard | 8.4, 7.7 |
 | D-089 | 2026-11-27 | A deactivated member may sign in by email link only to export and delete their own data | D-080, 8.4 |
 | D-090 | 2026-11-27 | Session, meeting, attendance and listener-help records are deleted 12 months after the session ends, and unused devices after 12 months; anonymous weekly counts remain | 8.4, 11 |
+| D-091 | 2026-11-27 | Build the guest reading page of D-015: `GET /me/lines` (a guest's own kept sentences, newest first) and a web page | 13.5, D-015, D-054 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).

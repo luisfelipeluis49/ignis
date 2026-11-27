@@ -49,3 +49,10 @@ Card.meaning_source: glossary | model | catalogue | null
 ```
 
 Translation is only into `pt-BR` or `en`. `next_cursor` is null on the last page. `sso_not_configured` is also an error code.
+
+## Added at the gate (D-091)
+
+```text
+GET /me/lines?cursor=   (guest only)
+    → { items: [{ segment_id, session_id, meeting_id|null, at, text, language, expires_at }], next_cursor }
+```
