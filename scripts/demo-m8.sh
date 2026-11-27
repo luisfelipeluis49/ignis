@@ -2,7 +2,7 @@
 # The M8 demo, no keys: a company made by the operator script, with meetings of the last two weeks
 # the team view counts written straight into the throwaway database (it only counts whole weeks
 # that have ended, D-079, and no route can backdate anything). Fails unless an admin sees this
-# month's meetings and most needed expressions with no names, an expression needed by two people
+# month's meetings and most needed expressions with no names, an expression needed by two people (or by all but one)
 # is absent, the audit log shows the admin's actions, and export and deletion run (demo-m8.ts).
 # Mail and the export store are local fakes.
 #
