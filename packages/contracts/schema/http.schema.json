@@ -913,6 +913,29 @@
         }
       }
     },
+    "GuestLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "session_id", "meeting_id", "at", "text", "language", "expires_at"],
+      "properties": {
+        "segment_id": { "type": "string", "format": "uuid" },
+        "session_id": { "type": "string", "format": "uuid" },
+        "meeting_id": { "type": ["string", "null"], "format": "uuid" },
+        "at": { "type": "string", "format": "date-time" },
+        "text": { "type": "string" },
+        "language": { "$ref": "common.schema.json#/$defs/Language" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "LinesPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/GuestLine" } },
+        "next_cursor": { "type": ["string", "null"] }
+      }
+    },
     "DataExportRequest": {
       "type": "object",
       "additionalProperties": false,

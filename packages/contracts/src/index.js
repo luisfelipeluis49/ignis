@@ -182,6 +182,7 @@ export const validateConsentUpdateRequest = validator("http", "ConsentUpdateRequ
 export const validateSharedTranscriptConsent = validator("http", "SharedTranscriptConsent");
 export const validateMeetingsPage = validator("http", "MeetingsPage");
 export const validateSharedTranscript = validator("http", "SharedTranscript");
+export const validateLinesPage = validator("http", "LinesPage");
 export const validateDataExportRequest = validator("http", "DataExportRequest");
 export const validateDataDeleteRequest = validator("http", "DataDeleteRequest");
 export const validateJobAccepted = validator("http", "JobAccepted");

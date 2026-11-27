@@ -105,6 +105,7 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("shared-transcript-consent", through::<SharedTranscriptConsent>),
         ("meetings-page", through::<MeetingsPage>),
         ("shared-transcript", through::<SharedTranscript>),
+        ("lines-page", through::<LinesPage>),
         ("data-export-request", through::<DataExportRequest>),
         ("data-delete-request", through::<DataDeleteRequest>),
         ("job-accepted", through::<JobAccepted>),

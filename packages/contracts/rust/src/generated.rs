@@ -1258,6 +1258,19 @@ pub struct GuestCreateRequest {
 pub struct GuestCreated {
     pub user_id: ::std::string::String,
 }
+///`GuestLine`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GuestLine {
+    pub at: ::std::string::String,
+    pub expires_at: ::std::string::String,
+    pub language: Language,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub meeting_id: ::std::option::Option<::std::string::String>,
+    pub segment_id: ::std::string::String,
+    pub session_id: ::std::string::String,
+    pub text: ::std::string::String,
+}
 ///`IgnisSpeakingEndedEvent`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2279,6 +2292,14 @@ pub struct LearningStateCounts {
     pub reinforced: i64,
     #[serde(rename = "USED_INDEPENDENTLY")]
     pub used_independently: i64,
+}
+///`LinesPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LinesPage {
+    pub items: ::std::vec::Vec<GuestLine>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
 }
 ///`MagicLinkAccepted`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
