@@ -916,7 +916,15 @@
     "GuestLine": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["segment_id", "session_id", "meeting_id", "at", "text", "language", "expires_at"],
+      "required": [
+        "segment_id",
+        "session_id",
+        "meeting_id",
+        "at",
+        "text",
+        "language",
+        "expires_at"
+      ],
       "properties": {
         "segment_id": { "type": "string", "format": "uuid" },
         "session_id": { "type": "string", "format": "uuid" },
