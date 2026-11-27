@@ -111,7 +111,7 @@ of any model or recogniser.
 - [docs/PRIVACY.md](docs/PRIVACY.md): **draft, not reviewed by a lawyer, not for publication.**
 - [docs/SUBPROCESSORS.md](docs/SUBPROCESSORS.md): draft vendor list (generated).
 - [docs/security/](docs/security/): draft answer sheet, policies and open items.
-- [docs/design/](docs/design/): brand guide, logo files and pitch deck.
+- [docs/design/](docs/design/): brand guide and logo files (the pitch deck is kept outside the repository).
 - [infra/README.md](infra/README.md): local services, configuration and deployment notes.
 
 ## Work tracking

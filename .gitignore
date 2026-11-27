@@ -16,3 +16,6 @@ coverage/
 bench/reports/*-text.md
 # Downloaded by `pnpm --filter @ignis/core models`; never committed.
 services/core/models/
+
+# Pitch deck: kept on this machine only, never committed
+docs/design/pitch/
