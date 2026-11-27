@@ -12,7 +12,7 @@ resource "aws_cloudwatch_log_group" "migrate" {
 }
 
 resource "aws_iam_role" "migrate_execution" {
-  name               = "${local.name}-migrate-execution"
+  name               = "${local.name}-${var.region}-migrate-execution"
   assume_role_policy = local.ecs_assume_role
 }
 
@@ -56,10 +56,14 @@ resource "aws_ecs_task_definition" "migrate" {
     command   = ["bun", "--no-env-file", "--no-install", "src/storage/migrate.ts", "--app-login"]
 
     # No user or password in the URL: they come from PGUSER and PGPASSWORD.
-    environment = [{
-      name  = "DATABASE_URL"
-      value = "postgresql://${aws_db_instance.this.address}:5432/${aws_db_instance.this.db_name}?sslmode=verify-full&sslrootcert=/etc/ssl/rds-global-bundle.pem"
-    }]
+    environment = [
+      {
+        name  = "DATABASE_URL"
+        value = "postgresql://${aws_db_instance.this.address}:5432/${aws_db_instance.this.db_name}?sslmode=verify-full&sslrootcert=/etc/ssl/rds-global-bundle.pem"
+      },
+      { name = "IGNIS_ENV", value = var.environment },
+      { name = "AWS_REGION", value = var.region },
+    ]
 
     secrets = [
       { name = "PGUSER", valueFrom = "${local.database_master_secret_arn}:username::" },

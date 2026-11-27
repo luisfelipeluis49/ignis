@@ -108,6 +108,12 @@ override_resource {
   }
 }
 
+variables {
+  environment    = "staging"
+  region         = "sa-east-1"
+  aws_account_id = "123456789012"
+}
+
 run "staging_recogniser" {
   command = plan
 

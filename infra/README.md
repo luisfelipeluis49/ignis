@@ -77,33 +77,116 @@ task would write the secret and code to CloudWatch. A human decides how before t
 `device/roomd/check/check.sh` builds and tests the service in a container (CI runs it, and
 `cross.sh` for aarch64). `scripts/demo-m7.sh` shows a room end to end with a scripted device.
 
-## Terraform (staging only)
+## Terraform
 
 ```sh
-infra/terraform/check.sh   # fmt -check, init -backend=false, validate, test (mocked provider)
+infra/terraform/check.sh   # residency check, fmt -check, init -backend=false, validate, test (mocked provider)
 ```
 
 Needs Docker and network access to the Terraform registry. No AWS credentials.
 
 **A real `terraform plan` or `apply` is a human step.** Nothing here has been planned or applied
-against an AWS account, so quotas, engine versions, instance types and IAM have not been checked
-by AWS. State is local: there is no backend block.
+against an AWS account, so quotas, engine versions, instance types, regional availability and IAM
+have not been checked by AWS.
+
+### One stack per environment and region
+
+The same code makes every deployment (D-094: any region builds, one is deployed only when a
+customer asks; the tests use `sa-east-1` and `us-east-1`). Each stack has its own state and var
+file. **Staging and production are separate AWS accounts**; `aws_account_id` and the backend's
+`allowed_account_ids` refuse any other. `region`, `environment` and `aws_account_id` have no
+default.
+
+```sh
+cd infra/terraform
+stack=staging-sa-east-1            # <staging|prod>-<region>
+cp envs/$stack.tfvars.example envs/$stack.tfvars            # both copies are ignored by git
+cp envs/$stack.s3.tfbackend.example envs/$stack.s3.tfbackend
+terraform init -reconfigure -backend-config=envs/$stack.s3.tfbackend
+terraform plan -var-file=envs/$stack.tfvars
+```
+
+Always `init -reconfigure` with the same stack's backend file before a plan: a var file used on
+another stack's state would try to replace that stack. For another region, copy an example and
+change the region, state key and `vpc_cidr`. A state bucket is made by hand, in the stack's own
+account and region, versioned, encrypted and private; do not replicate it.
+
+Resources are named `ignis-<environment>` (IAM roles add the region, as they are account-wide).
+
+### What each region needs of its own
+
+| What | How |
+|---|---|
+| Session signing key | A new random `ignis-<env>/SESSION_SIGNING_KEY` in every stack, never copied: a token must not work in another region. Terraform cannot check that the values differ |
+| Other secrets | Set by hand in each stack, including `DATABASE_URL`. Prefer separate vendor API keys per region |
+| `AWS_REGION` | Terraform passes the stack's region to every service and the migration. A deployment serves only that region's companies: create them with `scripts/create-company.sh --region <region>` (its default is `sa-east-1`) |
+| Addresses | `api_url` (`IGNIS_API_URL`; the backend does not read it today), `sign_in_url` (`IGNIS_SIGN_IN_URL`) and `certificate_arn` (a certificate in that region). `practice_url` (`IGNIS_PRACTICE_URL`) only if practice does not go through the load balancer |
+| Web app | One build per region with `VITE_API_URL=<api_url>`, hosted with its `sign_in_url` |
+| Images | One ECR repository per stack: push the same image, with the same tag, to each (`ecr_repository_url` output), staging and production accounts included. There is no ECR replication: it is one setting for a whole registry, which two stacks would fight over |
+| Mail (SES) | `email_domain`, one per environment and region (for example a subdomain each). Terraform makes the identity; publish that stack's `email_dkim_tokens` in DNS (check the CNAME target SES shows for the region), plus SPF and DMARC. **Human step in every account and region:** ask SES for production access to leave the sandbox |
+| Webhooks | See below |
+
+### Webhooks need per-region setup
+
+Each region has its own database, so a vendor's event must reach the region that holds the
+company. The `webhook_urls` output has the addresses. None of this has been tried with a vendor.
+
+- **WorkOS** (SSO, SCIM): register each region's `sign_in_url` as a redirect URI and its
+  `https://<api>/v1/integrations/workos/webhook` as a webhook, and set that endpoint's own secret
+  as the region's `WORKOS_WEBHOOK_SECRET`.
+- **Nango** (calendars, Slack): `https://<api>/v1/integrations/webhook` per region. To confirm:
+  whether one Nango environment can send to more than one address; if not, use an environment per
+  region, with its own keys.
+- **Slack** is reached through Nango: there is no Slack webhook to Ignis. The Slack app's redirect
+  address and any event or webhook settings must still be checked for each Nango environment.
+
+Vendors may send an endpoint every region's events, and where a vendor processes or keeps data is
+not decided by this Terraform: it belongs in the subprocessor list (D-093).
+
+### Data stays in its region (D-093)
+
+Database backups and snapshots, the exports bucket, the cache and secrets stay in the stack's
+region; nothing replicates or copies them. `terraform/residency-check.sh`, run by `check.sh`,
+fails on replication, global clusters, secret replicas, snapshot copies, AWS Backup, multi-region
+keys, log forwarding, a second provider or a resource's own `region`. It reads the Terraform text
+only: it cannot see console changes or vendors. Copying a snapshot or moving a company to another
+region by hand is out of scope and must not be done. Deleted data stays in database backups for
+7 days.
+
+### Region directory (off by default)
+
+`directory_enabled = true` in **one** stack per environment makes the public directory of D-095:
+its own load balancer (HTTPS only, `directory_certificate_arn`), a firewall rate limit per address
+(429), one small service with no database, cache, secret or task role, and its own repository
+(`directory_ecr_repository_url`). `directory_entries` in the var file is the operator's list of
+`{domain, region, api_url}`; adding a company is an edit and an apply. Do not add public webmail
+domains (Terraform does not check this). Give its host name a DNS record to
+`directory_alb_dns_name`.
+
+The server (`services/directory`) is not part of this change, nor is its image or Dockerfile. The
+module expects: listens on `PORT`, reads the JSON array in the file `IGNIS_DIRECTORY_FILE`,
+answers `GET /v1/health` with 200, and starts from the image's working directory with
+`bun --no-env-file --no-install src/main.ts` (`start_command` in `modules/directory`). The image
+needs `/bin/sh`: the list is written to the file at start. Start with
+`directory_desired_count = 0` until the image is pushed.
+
+### Before the first apply of a stack
 
 Before the first apply, a human must:
 
-1. Confirm the region (`sa-east-1` is provisional) and choose where the state is kept.
+1. Confirm the region (`sa-east-1` first is still a proposal) and make the state bucket.
 2. Get a certificate and set `certificate_arn`. `wss://` needs TLS. Without a certificate the load
    balancer accepts nothing unless `http_ingress_cidrs` lists specific addresses.
-3. Set the values of the secrets `ignis-staging/DATABASE_URL` (see "Database migration"),
-   `ignis-staging/SESSION_SIGNING_KEY` and `ignis-staging/DEEPGRAM_API_KEY` (the gateway uses
+3. Set the values of the secrets `ignis-<env>/DATABASE_URL` (see "Database migration"),
+   `ignis-<env>/SESSION_SIGNING_KEY` and `ignis-<env>/DEEPGRAM_API_KEY` (the gateway uses
    Deepgram in staging). Terraform creates them empty, and tasks cannot start without values.
    Before real audio is sent, confirm Deepgram's data retention terms and list it as a
    subprocessor (`AGENTS.md` 8.4).
 4. Set `judge_model` (gateway) and `report_model` (workers) to `<vendor>:<model>` (`anthropic`,
    `google` or `openai`). There are no defaults (D-001), and a plan with tasks and either one
    missing fails. Apply with them, then set the value of each secret Terraform creates, empty, for
-   their vendors (one when both share a vendor): `ignis-staging/ANTHROPIC_API_KEY`,
-   `ignis-staging/GEMINI_API_KEY` or `ignis-staging/OPENAI_API_KEY`. Both models receive what
+   their vendors (one when both share a vendor): `ignis-<env>/ANTHROPIC_API_KEY`,
+   `ignis-<env>/GEMINI_API_KEY` or `ignis-<env>/OPENAI_API_KEY`. Both models receive what
    people said, so before any real data, for each vendor:
    - confirm the vendor is set to zero or minimal data retention (`AGENTS.md` 8.4);
    - for Gemini, use the paid tier;
@@ -116,8 +199,8 @@ Before the first apply, a human must:
      to verified addresses (the task policy allows the sender's identity only, so check what a
      sandbox send to a verified address needs). Confirm SES is offered in the region;
    - list AWS SES in the subprocessor list. Mail is the only place a sign-in link goes;
-   - for calendars and Slack, set `ignis-staging/NANGO_SECRET_KEY` and
-     `ignis-staging/NANGO_WEBHOOK_SIGNING_KEY`, then apply with `integrations_enabled = true`.
+   - for calendars and Slack, set `ignis-<env>/NANGO_SECRET_KEY` and
+     `ignis-<env>/NANGO_WEBHOOK_SIGNING_KEY`, then apply with `integrations_enabled = true`.
      Point Nango's webhook at `https://<api>/v1/integrations/webhook`, and list Nango as a
      subprocessor (D-024). Glossary extraction uses `report_model`, in the gateway too.
 6. The web app (`apps/web`) has no hosting in Terraform. Build it with
@@ -129,8 +212,8 @@ Before the first apply, a human must:
    `certificate_arn`: a browser blocks plain HTTP from an HTTPS page.
 7. Single sign-on and SCIM (M8, Enterprise only, D-077). The adapter has never been called
    live: check the points it lists as unverified (`services/core/src/integrations/workos.ts`)
-   first. Then set `ignis-staging/WORKOS_API_KEY`, `ignis-staging/WORKOS_CLIENT_ID` and
-   `ignis-staging/WORKOS_WEBHOOK_SECRET`, and apply with `sso_enabled = true`; it needs `sign_in_url` and `email_domain` (step 5).
+   first. Then set `ignis-<env>/WORKOS_API_KEY`, `ignis-<env>/WORKOS_CLIENT_ID` and
+   `ignis-<env>/WORKOS_WEBHOOK_SECRET`, and apply with `sso_enabled = true`; it needs `sign_in_url` and `email_domain` (step 5).
    In WorkOS, register `sign_in_url` as the redirect URI and point the webhook at
    `https://<api>/v1/integrations/workos/webhook`. List WorkOS as a subprocessor.
 
@@ -141,7 +224,7 @@ Before the first apply, a human must:
    both set; neither has a default, and no vendor is chosen (D-001, M5):
    - `practice_model` as `<vendor>:<model>`; set the value of its vendor's secret;
    - `tts_engine` (`cartesia` or `elevenlabs`) with `tts_voice_en` and `tts_voice_pt_br`; set
-     `ignis-staging/CARTESIA_API_KEY` or `ignis-staging/ELEVENLABS_API_KEY`. The gateway uses the
+     `ignis-<env>/CARTESIA_API_KEY` or `ignis-<env>/ELEVENLABS_API_KEY`. The gateway uses the
      same engine to say asked words, and runs without speech while it is unset. ElevenLabs needs
      `elevenlabs_zero_retention = true`; for Cartesia, zero retention is an account setting that a
      human must confirm;
@@ -155,13 +238,13 @@ Before the first apply, a human must:
 
 ### Database migration
 
-The database is private, so migrations run as a one-off ECS task (`ignis-staging-migrate`). It
+The database is private, so migrations run as a one-off ECS task (`ignis-<env>-migrate`). It
 runs what `scripts/migrate.sh --app-login` runs (the image has no `scripts/`):
 `src/storage/migrate.ts --app-login`. It connects as the RDS master user, with the user name and
 password taken from the secret RDS manages (so rotation does not matter), applies the migrations
 and makes the backend's login. Only its own execution role can read that secret.
 
-First set `ignis-staging/DATABASE_URL` to the backend's URL. Choose a user name that is not the
+First set `ignis-<env>/DATABASE_URL` to the backend's URL. Choose a user name that is not the
 master's and a random password (for example `openssl rand -hex 32`); the host is the
 `database_address` output:
 
@@ -184,14 +267,14 @@ aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
 aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].containers[0].exitCode'
 ```
 
-The exit code must be `0`. The log group `/ecs/ignis-staging/migrate` names the migrations applied,
+The exit code must be `0`. The log group `/ecs/ignis-<env>/migrate` names the migrations applied,
 or an error code.
 
 What is deliberately absent:
 
 - **Audio storage.** There is no audio bucket, not even for the benchmark audio that
   `AGENTS.md` 10.10 mentions. The only bucket holds data exports, deleted after 7 days.
-- Web app hosting, Route 53, autoscaling, alarms, tracing, the production account and CI deployment.
+- Web app hosting, Route 53, autoscaling, alarms, tracing, creating the accounts and CI deployment.
 
 Known limits:
 
@@ -200,7 +283,7 @@ Known limits:
   migration task, restart the services.
 - The migration task, TLS to RDS with its certificate bundle, and the commands above have not run
   against AWS.
-- `REDIS_URL` is `rediss://` (TLS) in staging. The cache has no password; its security group
+- `REDIS_URL` is `rediss://` (TLS). The cache has no password; its security group
   admits only the three services.
 - Behind the load balancer, `/v1/practice/*` (the practice sockets) goes to `practice` and the
   rest to `gateway`; `POST /v1/me/practice` answers with a `stream_url` on that path (D-021).

@@ -1,0 +1,18 @@
+# Staging, us-east-1. Copy to staging-us-east-1.tfvars (ignored by git) and fill in. No secrets here.
+environment    = "staging"
+region         = "us-east-1"
+aws_account_id = "000000000000" # the staging account's id: staging and prod are separate accounts
+vpc_cidr       = "10.21.0.0/16"
+db_multi_az    = false
+
+# This region's own addresses (ignis.example is a placeholder: no domain is registered).
+# api_url         = "https://api.us-east-1.staging.ignis.example"
+# sign_in_url     = "https://app.us-east-1.staging.ignis.example/sign-in"
+# email_domain    = "mail.us-east-1.staging.ignis.example" # use a real domain, one per environment and region
+# certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/<id>"
+
+# No model or speech engine is chosen (D-001).
+# judge_model   = "<vendor>:<model>"
+# report_model  = "<vendor>:<model>"
+# image_tag     = "<tag pushed to this region's repository>"
+# desired_count = 0

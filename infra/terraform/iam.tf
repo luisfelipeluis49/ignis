@@ -9,7 +9,8 @@ locals {
   })
 }
 
-# Empty containers only: no values in code or in state. A human sets each value.
+# Empty containers only: no values in code or in state. A human sets each value, separately in
+# each region and environment: no secret is shared between them.
 # The database master password is separate and managed by RDS (data.tf).
 resource "aws_secretsmanager_secret" "database_url" {
   name        = "${local.name}/DATABASE_URL"
@@ -18,7 +19,7 @@ resource "aws_secretsmanager_secret" "database_url" {
 
 resource "aws_secretsmanager_secret" "session_signing_key" {
   name        = "${local.name}/SESSION_SIGNING_KEY"
-  description = "Key that signs session tokens"
+  description = "Key that signs session tokens of this region only"
 }
 
 resource "aws_secretsmanager_secret" "deepgram_api_key" {
@@ -82,7 +83,7 @@ resource "aws_secretsmanager_secret" "workos" {
 
 # Used by ECS to pull the image, write logs and inject secrets.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name}-execution"
+  name               = "${local.name}-${var.region}-execution"
   assume_role_policy = local.ecs_assume_role
 }
 
@@ -117,14 +118,14 @@ resource "aws_iam_role_policy" "execution_secrets" {
 
 # The application's own identity. No permissions; the gateway has its own (email.tf).
 resource "aws_iam_role" "task" {
-  name               = "${local.name}-task"
+  name               = "${local.name}-${var.region}-task"
   assume_role_policy = local.ecs_assume_role
 }
 
 # Data exports (D-078). The gateway only reads, to presign the person's download link; the workers
 # write and delete. Both under exports/ only.
 resource "aws_iam_role" "workers_task" {
-  name               = "${local.name}-workers-task"
+  name               = "${local.name}-${var.region}-workers-task"
   assume_role_policy = local.ecs_assume_role
 }
 
