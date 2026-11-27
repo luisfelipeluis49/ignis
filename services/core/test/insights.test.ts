@@ -201,11 +201,11 @@ describe.skipIf(!enabled)("the team view", () => {
   });
 
   it("counts what three people share, and leaves out what two do", async () => {
-    const { admin, people } = await team(4);
-    const [a, b, c, d] = people as [Scope, Scope, Scope, Scope];
+    const { admin, people } = await team(5);
+    const [a, b, c, d, e] = people as [Scope, Scope, Scope, Scope, Scope];
     const shared = newUuid();
     await met([a, b, c], 0, shared);
-    await met([a, d], 0);
+    await met([a, d, e], 0);
     for (const who of [a, b, c]) {
       await needed(who, "postpone", 0);
       await mistaken(who, "verb_tense", 2, 0);
@@ -226,15 +226,15 @@ describe.skipIf(!enabled)("the team view", () => {
     expect(body).toMatchObject({
       min_people: 3,
       suppressed: false,
-      active_seats: 4,
-      meetings: 3,
+      active_seats: 5,
+      meetings: 4,
       needed_expressions: [
         { expression: "postpone", meaning: "adiar", language: "en", people: 3, times: 4 },
       ],
       mistakes: [{ kind: "grammar", topic: "verb_tense", people: 3, times: 6 }],
       terms_explained: [{ expression: "circle back", people: 3, times: 3 }],
       learning_states: { DISCOVERED: 3, ASSISTED: 3, REINFORCED: 3, USED_INDEPENDENTLY: 3 },
-      weekly: [{ week: isoWeek(lastWeek()), meetings: 3, active_seats: 4 }],
+      weekly: [{ week: isoWeek(lastWeek()), meetings: 4, active_seats: 5 }],
     });
     const text = JSON.stringify(body);
     expect(text).not.toMatch(/umbrella|articles|piece of cake|private|Person/);
@@ -268,8 +268,9 @@ describe.skipIf(!enabled)("the team view", () => {
   });
 
   it("gives learning states only when each has three people behind it", async () => {
-    const { admin, people } = await team(3);
-    await met(people, 0);
+    const { admin, people: all } = await team(5);
+    const people = all.slice(0, 3);
+    await met(all, 0);
     for (const who of people) await saved(who, ["DISCOVERED", "ASSISTED", "REINFORCED"], 0);
     await saved(people[0] as Scope, ["USED_INDEPENDENTLY"], 0);
     expect((await view(admin)).learning_states).toBeNull();
@@ -279,7 +280,7 @@ describe.skipIf(!enabled)("the team view", () => {
     const { admin, people } = await team(5);
     const [a, b, c, d, e] = people as [Scope, Scope, Scope, Scope, Scope];
     // Three people needed it last week; one more, alone, six weeks before.
-    await met([a, b, c], 0);
+    await met([a, b, c, d, e], 0);
     for (const who of [a, b, c]) await needed(who, "postpone", 0);
     await met([a, b, d], 6);
     await needed(d, "postpone", 6);
@@ -306,16 +307,16 @@ describe.skipIf(!enabled)("the team view", () => {
         { expression: "postpone", meaning: "adiar", language: "en", people: 3, times: 3 },
       ]);
       expect(body.mistakes).toEqual([]);
-      expect(body.active_seats).toBe(3);
+      expect(body.active_seats).toBe(5);
     }
-    // Only the meetings of whole weeks of three people ever differ: 3, then 6.
-    expect([...answers.values()].map((body) => body.meetings)).toEqual([3, 6]);
+    // Only the meetings of whole weeks of three people or more ever differ: 5, then 8.
+    expect([...answers.values()].map((body) => body.meetings)).toEqual([5, 8]);
   });
 
   it("keeps a counted week as it was, whatever is deleted, added or expired later", async () => {
-    const { admin, people } = await team(4);
-    const [a, b, c, d] = people as [Scope, Scope, Scope, Scope];
-    await met([a, b, c], 0);
+    const { admin, people } = await team(5);
+    const [a, b, c, d, e] = people as [Scope, Scope, Scope, Scope, Scope];
+    await met([a, b, c, d, e], 0);
     for (const who of [a, b, c]) {
       await needed(who, "postpone", 0);
       await explained(who, "circle back", 0);
@@ -329,6 +330,88 @@ describe.skipIf(!enabled)("the team view", () => {
     await needed(d, "postpone", 0);
     await storage.purgeExpired();
     expect(await view(admin)).toEqual(before);
+  });
+
+  it("hides what covers all, or all but one, of the week's active people (D-086)", async () => {
+    // Under five active people no figure at all: totals only.
+    const small = await team(4);
+    await met(small.people, 0);
+    for (const who of small.people.slice(0, 3)) await needed(who, "postpone", 0);
+    expect(await view(small.admin)).toMatchObject({
+      suppressed: false,
+      active_seats: 4,
+      meetings: 4,
+      needed_expressions: [],
+    });
+
+    const { admin, people } = await team(6);
+    await met(people, 0);
+    await met(people.slice(0, 5), 1);
+    const some = (count: number) => people.slice(0, count);
+    // Last week, of six: four may show, five and six may not.
+    for (const [word, count] of [
+      ["four", 4],
+      ["five", 5],
+      ["six", 6],
+    ] as const) {
+      for (const who of some(count)) {
+        await needed(who, word, 0);
+        await explained(who, word, 0);
+        await mistaken(who, word === "four" ? "articles" : "plurals", 1, 0);
+      }
+    }
+    for (const who of some(5))
+      await saved(who, ["DISCOVERED", "ASSISTED", "REINFORCED", "USED_INDEPENDENTLY"], 0);
+    // The week before, of five: three may show, four may not.
+    for (const who of some(3)) await needed(who, "three", 1);
+    for (const who of some(4)) await needed(who, "five", 1);
+
+    for (let days = 7; days <= 90; days++) {
+      const body = await view(admin, days);
+      const words = body.needed_expressions.map((n) => [n.expression, n.people, n.times]);
+      expect(words).toEqual(
+        days < 14
+          ? [["four", 4, 4]]
+          : [
+              ["four", 4, 4],
+              ["three", 3, 3],
+            ],
+      );
+      expect(body.terms_explained.map((t) => t.expression)).toEqual(["four"]);
+      expect(body.mistakes.map((m) => m.topic)).toEqual(["articles"]);
+      expect(body.learning_states).toBeNull();
+    }
+  });
+
+  it("holds weeks counted before to the same rule (D-086)", async () => {
+    const { admin } = await team(0);
+    const item = (people: number) => ({ expression: `p${people}`, people, times: people });
+    const figures = {
+      active_seats: 5,
+      meetings: 1,
+      needed_expressions: [item(3), item(4), item(5)],
+      mistakes: [item(4)],
+      terms_explained: [item(3)],
+      learning_states: { DISCOVERED: 9 },
+    };
+    await put("INSERT INTO insight_weeks (company_id, week_start, figures) VALUES ($1, $2, $3)", [
+      admin.company_id,
+      "2020-01-06",
+      figures,
+    ]);
+    const sql = await Bun.file(
+      new URL("../src/storage/migrations/0026_insights_bound.sql", import.meta.url),
+    ).text();
+    await put(sql.slice(sql.indexOf("UPDATE insight_weeks")), []);
+    const kept = await put("SELECT figures FROM insight_weeks WHERE company_id = $1", [
+      admin.company_id,
+    ]);
+    expect(kept.rows[0].figures).toEqual({
+      ...figures,
+      needed_expressions: [item(3)],
+      mistakes: [],
+      learning_states: {},
+    });
   });
 
   it("is for the company's admins, from 7 to 90 days, with no team filter", async () => {

@@ -131,7 +131,7 @@ export const START = (sources: Sources = ["mic", "system"]): ClientMessage => ({
   profile: "team",
   meeting_hint: { calendar_event_id: null, join_code: null },
   sources,
-  client: { kind: "desktop", version: "1.0.0", os: "test" },
+  client: { kind: "desktop", version: "1.0.0", os: "linux" },
 });
 
 export const STOP: ClientMessage = { type: "session.stop", reason: "user" };

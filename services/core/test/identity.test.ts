@@ -468,10 +468,39 @@ describe.skipIf(!enabled)("identity and administration", () => {
     expect((await gateway.post("/v1/sessions", dan.token)).status).toBe(401);
     expect(await refused(second.stream_url, dan.token)).toBe(401);
     expect((await exchange(code)).status).toBe(401);
-    const before = mail.length;
-    await gateway.call("POST", "/v1/auth/magic-link", null, { email: dan.email });
-    await Bun.sleep(100);
-    expect(mail.length).toBe(before);
+
+    // D-089: a link for their data and nothing else, with the same answer as for anybody.
+    const data = await link(dan.email);
+    expect(mail.at(-1)?.text).toContain("&for=data");
+    expect(mail.at(-1)?.text).not.toContain("desktop");
+    const closed = (await exchange(data)).body.token;
+    for (const [method, path, body] of [
+      ["GET", "/v1/me"],
+      ["PATCH", "/v1/me", { display_name: "x" }],
+      ["GET", "/v1/me/words"],
+      ["GET", "/v1/me/reports"],
+      ["GET", "/v1/me/digest"],
+      ["GET", "/v1/me/meetings"],
+      ["GET", `/v1/meetings/${newUuid()}/transcript`],
+      ["GET", "/v1/me/consents/shared_transcript"],
+      ["GET", "/v1/me/integrations"],
+      ["GET", "/v1/company/members"],
+      ["POST", "/v1/company/guests", {}],
+      ["POST", `/v1/company/members/${boss.user_id}/delete-data`, { confirm: "delete" }],
+      ["POST", "/v1/sessions"],
+    ] as const)
+      expect([path, (await gateway.call(method, path, closed, body)).status]).toEqual([path, 401]);
+    expect(await refused(second.stream_url, closed)).toBe(401);
+    // Their own deletion and its job are open; a token from before the deactivation is not.
+    const erase = { confirm: "delete" };
+    expect((await gateway.call("DELETE", "/v1/me/data", dan.token, erase)).status).toBe(401);
+    const accepted = await gateway.call<{ job_id: string }>("DELETE", "/v1/me/data", closed, erase);
+    expect(accepted.status).toBe(202);
+    const job = `/v1/me/jobs/${accepted.body.job_id}`;
+    expect((await gateway.call("GET", job, closed)).status).toBe(200);
+    expect((await gateway.call("GET", job, dan.token)).status).toBe(401);
+    // No export store in this gateway: past the door, it answers that it cannot.
+    expect((await gateway.call("POST", "/v1/me/export", closed, {})).status).toBe(503);
 
     const practice = createPracticeServer({
       env: "dev",
@@ -492,6 +521,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
     const port = practice.listen("127.0.0.1", 0);
     const stream = `ws://127.0.0.1:${port}/v1/practice/stream?session=x`;
     expect(await refused(stream, dan.token)).toBe(401);
+    expect(await refused(stream, closed)).toBe(401);
     await practice.close();
   });
 
@@ -605,6 +635,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       native_language: "pt-BR",
       proposals: [],
       heard: [],
+      quotes: true,
       sentences: [1, 2, 3].map((n) => ({ ...said(n), words: [] })),
       words_needed: [],
     });

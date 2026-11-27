@@ -233,12 +233,12 @@
   "span_idiom": "Expressão",
   "span_switch": "Outro idioma",
   "span_culture": "Como costuma ser entendido",
-  "insightsAbout": "Contagens da empresa inteira. Cada número exige pelo menos 3 pessoas, e ninguém é identificado. Só semanas completas são contadas, então a atividade mais recente pode levar cerca de 8 dias para aparecer.",
+  "insightsAbout": "Contagens da empresa inteira, sem nomes. Um número só aparece quando há pelo menos 3 pessoas por trás dele na semana e pelo menos outras 2 pessoas ativas fora dele; por isso, nada aparece numa semana com menos de 5 pessoas ativas. Só semanas completas são contadas, então a atividade mais recente pode levar uns 8 dias para aparecer.",
   "period": "Período",
   "lastDays": "Últimos {n} dias",
   "insightsPeriod": "De {from} a {to}.",
   "insightsSuppressed": "Nada é mostrado: menos de 3 pessoas estiveram ativas neste período.",
-  "insightsNothing": "Nada para mostrar com 3 pessoas ou mais.",
+  "insightsNothing": "Nada para mostrar.",
   "activeSeats": "Licenças ativas (maior número em uma semana): {n}",
   "meetingsCount": "Reuniões com o Ignis: {n}",
   "neededExpressions": "Expressões de que a equipe mais precisa",
@@ -290,5 +290,8 @@
   "ssoSetUp": "Configurar com seu provedor de identidade",
   "ssoRequire": "Exigir login único",
   "ssoRequireAbout": "Links de entrada por email deixam de funcionar nos domínios da empresa.",
-  "ssoIdentityAdmins": "Quem administra seu provedor de identidade pode entrar como qualquer membro. Cada pessoa recebe um email a cada entrada por login único."
+  "ssoIdentityAdmins": "Quem administra seu provedor de identidade pode entrar como qualquer membro. Cada pessoa recebe um email a cada entrada por login único.",
+  "closedTitle": "Sua conta está encerrada",
+  "closedAbout": "Você pode obter uma cópia dos seus dados ou apagá-los. Nada mais está aberto.",
+  "ssoClosedAccount": "Se a sua conta foi encerrada, veja seu e-mail: enviamos um link para obter ou apagar os seus dados."
 }

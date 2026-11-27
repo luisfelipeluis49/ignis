@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { takeJobId } from "./job.ts";
 import { pendingJoinCode, takeJoinCode } from "./join.ts";
-import { createSessionStore, takeLinkToken } from "./session.ts";
+import { createSessionStore, isDataLink, takeLinkToken } from "./session.ts";
 import { takeSsoReturn } from "./sso.ts";
 
 const root = document.getElementById("root");
@@ -26,6 +26,7 @@ const render = (linkToken: string | null) =>
         apiUrl={apiUrl}
         session={session}
         linkToken={linkToken}
+        linkForData={linkForData}
         ssoReturned={ssoReturned}
         // VITE_PRIVACY_URL: where the privacy page is published.
         privacyUrl={import.meta.env.VITE_PRIVACY_URL ?? ""}
@@ -34,6 +35,7 @@ const render = (linkToken: string | null) =>
       />
     </StrictMode>,
   );
+let linkForData = isDataLink(window.location);
 let linkToken = takeLinkToken(window.location, window.history);
 const ssoReturned = takeSsoReturn(window.location, window.history);
 takeJoinCode(window.location, window.history);
@@ -41,7 +43,10 @@ takeJobId(window.location, window.history);
 render(linkToken);
 
 window.addEventListener("hashchange", () => {
-  linkToken = takeLinkToken(window.location, window.history) ?? linkToken;
+  const forData = isDataLink(window.location);
+  const taken = takeLinkToken(window.location, window.history);
+  if (taken) linkForData = forData;
+  linkToken = taken ?? linkToken;
   takeJoinCode(window.location, window.history);
   render(linkToken);
 });

@@ -553,6 +553,23 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
       expect(reply.body).toMatchObject({ code: "sso_required" });
       expect(validateErrorBody(reply.body)).toBe(true);
     }
+    // D-089: a deactivated person of that domain gets a data link, with the same answer.
+    await add(acme, "left@acme.test");
+    await query(urlFor(database), "UPDATE users SET status = 'deactivated' WHERE email = $1", [
+      "left@acme.test",
+    ]);
+    const before = mail.length;
+    const closed = await magicLink("left@acme.test");
+    expect([closed.status, closed.body]).toEqual([403, (await magicLink("no@acme.test")).body]);
+    await eventually(() => expect(mail.length).toBe(before + 1));
+    expect(mail.at(-1)?.text).toContain("&for=data");
+    const data = codeIn(mail.at(-1) as Email);
+    secrets.push(data);
+    const entered = await gateway.call("POST", "/v1/auth/magic-link/exchange", null, {
+      token: data,
+    });
+    expect(entered.status).toBe(200);
+
     // A link made before does not work either, and none is made.
     const old = await gateway.call("POST", "/v1/auth/magic-link/exchange", null, { token: issued });
     expect(old.status).toBe(401);

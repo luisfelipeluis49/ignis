@@ -106,9 +106,34 @@ export function dataExportEmail(
   return { to, subject: text.subject, text: `${text.open}${address}\n\n${text.note}\n` };
 }
 
-/** The token goes in the link's fragment, which no server or proxy receives. */
-export function signInEmail(to: string, language: Language, url: string, token: string): Email {
+const DATA_TEXTS = {
+  en: {
+    subject: "Your Ignis data",
+    open: "Your Ignis account is closed. To get a copy of your data or to delete it, open this link and press the button:",
+  },
+  "pt-BR": {
+    subject: "Seus dados do Ignis",
+    open: "Sua conta do Ignis está encerrada. Para obter uma cópia dos seus dados ou apagá-los, abra este link e aperte o botão:",
+  },
+} as const;
+
+/**
+ * The token goes in the link's fragment, which no server or proxy receives. A deactivated person's
+ * link (D-089) is marked for the web app's data page, and has no code for the desktop app.
+ */
+export function signInEmail(
+  to: string,
+  language: Language,
+  url: string,
+  token: string,
+  dataOnly = false,
+): Email {
   const text = language === "pt-BR" ? TEXTS["pt-BR"] : TEXTS.en;
+  if (dataOnly) {
+    const data = language === "pt-BR" ? DATA_TEXTS["pt-BR"] : DATA_TEXTS.en;
+    const link = `${url}#token=${token}&for=data`;
+    return { to, subject: data.subject, text: `${data.open}\n${link}\n\n${text.note}\n` };
+  }
   return {
     to,
     subject: text.subject,

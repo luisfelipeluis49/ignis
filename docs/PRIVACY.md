@@ -9,7 +9,7 @@ This page is for people whose employer uses Ignis, and for guests who join their
 ## 1. The short version
 
 - Ignis does not save recordings of your voice. The speech company we pick may keep audio for a time (section 15).
-- Ignis does save some text of what you say.
+- Ignis does save some text of what you say. It does not save your sentences from Windows computers (section 2).
 - Your hints, words, practice and reports are for you only. The exceptions are in sections 6, 13 and 14.
 - Your admin sees counts about groups, not your mistakes.
 - If you choose to share a transcript, other people from that meeting can read your words. This can include your manager.
@@ -21,9 +21,11 @@ This page is for people whose employer uses Ignis, and for guests who join their
 - On your computer, Ignis starts only when you click. It stops when you stop it or the meeting ends.
 - While it is on, the app shows an "Ignis on" badge.
 - The app offers a notice to paste into the meeting chat. Your company can require you to tick that you posted it.
+- If you share the transcript (section 7), the notice says that what you say is shared as text with people in the meeting who also share, and does not call Ignis private. The app also uses this wording when it cannot find out whether you share. The app checks about every 30 seconds, so a change you just made on the website can take a moment. **The wording needs legal review.**
 - Ignis takes your microphone. It can also take your computer's sound, so it hears the others.
 - **"Your computer's sound" can mean everything your computer plays, not only the call.**
-- **On Windows there is no echo cancellation yet.** Without headphones, other people's voices can reach your microphone. Ignis may then treat their words as yours, and save them as yours. Their words, possibly from a client who never agreed, can end up in your report. If you share a transcript, they also go into it under your name.
+- **On Windows there is no echo cancellation yet.** Without headphones, other people's voices can reach your microphone, and Ignis may treat their words as yours. So until this is fixed, **our servers keep none of your sentences from a Windows computer**: none are stored, none go into a shared transcript, your reports quote none, and your saved words do not keep what was heard. The same applies to practice, and to a computer app that does not say which system it runs on.
+- What still happens on Windows: live help works as usual, so audio and text still go to the companies in section 4. Cards and saved words are still kept: the word suggested and its meaning, which can be the word that was said. Your report still counts kinds of mistakes, and your words can move forward. Any of these can come from another person's voice, and the kinds of mistakes are counted in the team view.
 - The app is meant to send audio only when it detects speech, plus a short moment around it.
 
 Capture has not been tested on real Mac or Windows machines. **To be confirmed.**
@@ -59,15 +61,18 @@ Your company chooses how long sentences are kept: **0 to 90 days**. The usual va
 | What | How long |
 |---|---|
 | Audio | Not saved |
-| Your own sentences, including your practice sentences | Your company's setting. With 0 days, they are not saved here (but see reports and words below). For guests, at most 30 days |
+| Your own sentences, including your practice sentences | Your company's setting. With 0 days, or from Windows, they are not saved. For guests, at most 30 days |
 | Cards shown to you, and your feedback on them | Same as your sentences |
-| Your saved words, and each time you needed one, **including the words you said at that moment** | Until you delete your data. No time limit, even with 0 days |
-| Your private reports. **They contain some of your sentences**, with corrections | 12 months, even with 0 days |
+| Your saved words, how far each one has moved, and each time you needed one, **including the words you said at that moment** | Until you delete your data. With 0 days, or from Windows, the words you said are not kept |
+| Your private reports. **They contain some of your sentences**, with corrections | 12 months. With 0 days, or from Windows, a report quotes nothing you said: only kinds of mistakes, how often, and the words you needed |
 | Practice scenes (who you played with, the topic, target words) | 30 days |
 | Shared transcript lines | Your company's setting, at most 30 days. None with 0 days |
 | Your voiceprint, if you made one | Until you withdraw, leave, or do not use it for 3 years |
 | Records of your consents | Until you delete your data |
-| Records of sessions and meetings (times, codes, no words), your devices, listening-help time | No time limit today. Sessions, devices and help time go when you delete your data. **To be confirmed** |
+| Records of sessions and meetings, including who was in them (times, codes, no words) | 12 months after the session ends |
+| Listening-help time | At most 12 months (counted by calendar month) |
+| Your devices, and room devices | Removed after 12 months without use. A room device then has to be paired again |
+| Which sentences were recognised by your voice (ids and times, no words), if voice recognition was used | No time limit while your account has your data. They are how withdrawing consent finds what came of them. **To be confirmed** |
 | Your account (name, email, languages, team, role) | No time limit. It stays even after you delete your data |
 | Company glossary, and a count of how often each term was said (no names) | While your company uses Ignis |
 | Log of admin actions | 24 months |
@@ -96,7 +101,7 @@ Your digest is worked out when you ask for it. It is not stored.
 **Limits you should know:**
 
 - The people who run the servers and database could technically reach stored data. The product gives no screen for this. Rules for staff access are not written yet. **To be confirmed.**
-- Sign-in links go to your work email. Whoever controls that mailbox, including your company's email administrators, could use a link to sign in as you.
+- Sign-in links go to your work email. Whoever controls that mailbox, including your company's email administrators, could use a link to sign in as you. This stays true after you leave (section 10).
 - With single sign-on, see section 14.
 - A sign-in lasts 12 hours. There is no "sign out everywhere".
 
@@ -104,21 +109,22 @@ Your digest is worked out when you ask for it. It is not stored.
 
 This is off for you until you agree. Agreeing once covers **all later meetings**, until you withdraw.
 
-**What goes in.** The text of what you say into your own microphone, in meetings with Ignis on. Practice, rooms and sentences recognised by voice do not go in. Hints, words and practice are never part of it.
+**What goes in.** The text of what you say into your own microphone, in meetings with Ignis on. Practice, rooms and sentences recognised by voice do not go in. Nothing from a Windows computer goes in, and no mark is left from it (section 2). Hints, words and practice are never part of it.
 
 **People who do not share.** Their words are not saved there. A mark shows that someone spoke, with the time and the language, and no name. The screen calls this "Someone who isn't sharing spoke". It can be someone who uses Ignis and does not share, or someone who does not use Ignis. In a small meeting, it is easy to guess who it was. These marks are kept as long as the lines.
 
 **Who can read it.** A person can read a meeting's transcript on the website, after the meeting, if:
 
-- they are sharing now, and
+- they are sharing now,
+- they were sharing when the meeting ended, and
 - their own Ignis was on in that meeting while something in it was being said.
 
-This can include your manager, if they meet those two rules. Admins get no extra access.
+This can include your manager, if they meet those rules. Admins get no extra access.
 
 Note:
 
 - A reader sees all the lines of that meeting, including parts when their own Ignis was off.
-- Someone who agrees to share **after** a meeting can then read it, while it is still kept.
+- Someone who agrees to share **after** a meeting ended cannot read it. Their choice applies to later meetings. If a meeting is started again and ends again, each part is judged by the end that followed it.
 - Readers see the names of participants who share.
 - Readers can ask for a translation. It is saved with the line.
 
@@ -139,8 +145,8 @@ The team view shows counts only, with no names:
 
 Rules:
 
-- Nothing is shown for a week with fewer than 3 active people.
-- A figure appears only if at least 3 different people are behind it, in that week.
+- Nothing is shown for a week with fewer than 3 active people. The number of active users and meetings are totals, not figures about some of the people.
+- A figure appears only if at least 3 different people are behind it, in that week, **and at least 2 other active people are not**. A figure that covers everyone, or everyone but one, is hidden. So a week with fewer than 5 active people shows only the number of active users and meetings.
 - Weeks are counted once, about a day after they end. Later deletions do not change them.
 - Guests are not counted.
 
@@ -174,7 +180,11 @@ You can delete your data yourself. An admin can also delete a member's data, wit
 
 Deleting here does not delete emails already sent, or anything an outside company kept (section 15). Terms already added to the company glossary stay.
 
-**Leaving your company.** When your account is deactivated, your voiceprint, voice consent, lines recognised by voice and shared lines are removed. **Everything else stays**, including your saved words and reports. You can no longer sign in, so you cannot export or delete it yourself. Ask your admin to delete it. There is no way today to get an export after deactivation. **To be confirmed.**
+**Leaving your company.** When your account is deactivated, your voiceprint, voice consent, lines recognised by voice and shared lines are removed. **Everything else stays**, including your saved words and reports.
+
+You can still get a copy of it or delete it yourself: ask for a sign-in link on the website with the same email address. The link opens a page that only exports or deletes your data; nothing else is open. This also works if your company uses single sign-on. The website then says you must use single sign-on, and the link is still emailed to you.
+
+**Limits:** the link goes to your account's email address. If that is your work address, you may no longer receive it, and **your former employer, if it still controls that mailbox, could use it to download or delete your data.** **To be confirmed** how a person who has lost the mailbox proves who they are.
 
 ## 11. Voice recognition (switched off)
 
@@ -249,11 +259,11 @@ We do not train AI models on your company's data. Whether each company above doe
 This section is for the team. Remove it only when each item is settled.
 
 - Legal review of the whole page, the consent texts, voice recognition, the shared transcript and the SSO clause.
-- The meeting-chat notice calls Ignis "private" and does not mention the shared transcript.
-- Reports (12 months) and saved words contain things you said, even when a company keeps sentences for 0 days.
-- A deactivated person cannot export or delete their own data.
-- Session and meeting records have no time limit.
+- The wording of the meeting-chat notice for someone who shares.
+- Saved words keep the word suggested and its meaning, which can be a word that was said, even with 0 days or from Windows.
+- A former employer who controls the mailbox could use a deactivated person's data link.
+- Records of which sentences were recognised by voice have no time limit.
 - Guest sentences cannot be read on the website.
-- Windows without headphones can save others' words as yours.
+- Windows without headphones can still produce cards, words and mistake counts from others' words.
 - The export leaves out some data.
 - Vendors, retention terms, region, staff access, backups, email delivery and contacts.

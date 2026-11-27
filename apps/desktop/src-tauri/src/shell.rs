@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use ignis_capture::platform::{default_call_detector, CallWatcher};
 use ignis_capture::StopReason;
-use ignis_contracts::{Digest, ErrorBody, Me, MeUpdateRequest, Report, ReportsPage, WordsPage};
+use ignis_contracts::{
+    Digest, ErrorBody, Me, MeUpdateRequest, Report, ReportsPage, SharedTranscriptConsent, WordsPage,
+};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -65,6 +67,13 @@ async fn update_me(
     request: MeUpdateRequest,
 ) -> Result<Me, ErrorBody> {
     blocking(controller, move |c| c.update_me(request)).await?
+}
+
+#[tauri::command]
+async fn get_shared_transcript_consent(
+    controller: State<'_, Shared>,
+) -> Result<SharedTranscriptConsent, ErrorBody> {
+    blocking(controller, |c| c.shared_transcript_consent()).await?
 }
 
 #[tauri::command]
@@ -290,7 +299,8 @@ pub fn run() {
             set_say_asked_words,
             request_sign_in_link,
             get_me,
-            update_me
+            update_me,
+            get_shared_transcript_consent
         ])
         .setup(move |app| {
             let (queue, events) = channel();

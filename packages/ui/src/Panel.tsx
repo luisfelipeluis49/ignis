@@ -141,6 +141,7 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
             messages={t}
             language={language}
             noticeRequired={state.noticeRequired}
+            sharing={state.sharing}
             offer={offer}
             busy={pending.has("start")}
             systemAudio={systemAudio}
@@ -166,7 +167,7 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
       {meeting && (
         <>
           {ear}
-          <ChatNotice language={language} />
+          <ChatNotice language={language} sharing={state.sharing} />
           <Transcript messages={t} lines={state.lines} />
         </>
       )}

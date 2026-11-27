@@ -28,7 +28,14 @@ import type { Dependencies } from "../storage/ready.ts";
 import type { AskedWordAudio } from "../tts/cache.ts";
 import { createVoice, VOICE_CONSENT_VERSION, type VoiceOptions } from "../voice/index.ts";
 import { auditRoutes } from "./audit.ts";
-import { authenticate, type Caller, deviceBearer, type People, socketCredentials } from "./auth.ts";
+import {
+  authenticate,
+  authenticateClosed,
+  type Caller,
+  deviceBearer,
+  type People,
+  socketCredentials,
+} from "./auth.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { dataRoutes } from "./data.ts";
 import { devLanguage } from "./devlanguage.ts";
@@ -324,6 +331,22 @@ export function createGateway(options: GatewayOptions) {
     }
   }
 
+  /**
+   * Who may export and delete their own data: anybody signed in, a guest too (D-080), and a
+   * deactivated person with a data link (D-089).
+   */
+  async function identifyOwner(request: Request): Promise<Caller | 401 | 503> {
+    const found = await identify(request, undefined, true);
+    if (found !== 401) return found;
+    try {
+      const authorization = request.headers.get("authorization");
+      return (await authenticateClosed(authorization, signingKey, people)) ?? 401;
+    } catch (error) {
+      log("auth_unavailable", { code: errorCode(error) });
+      return 503;
+    }
+  }
+
   const devices = slow?.storage.devices;
 
   /** The room device behind the header, as an identity that matches its own session only. */
@@ -582,12 +605,16 @@ export function createGateway(options: GatewayOptions) {
     method: Route["method"],
     pattern: string,
     run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
-    guests = false,
+    /** True admits guests; "own_data" also whoever may only export and delete (D-089). */
+    guests: boolean | "own_data" = false,
   ): Route => ({
     method,
     pattern,
     handle: async (request, id, body, query) => {
-      const caller = await identify(request, undefined, guests);
+      const caller =
+        guests === "own_data"
+          ? await identifyOwner(request)
+          : await identify(request, undefined, guests);
       if (typeof caller === "number") return fail(caller);
       const reply = await run(caller, id, body, query);
       if (reply.status === 204) return empty(204);
@@ -733,11 +760,16 @@ export function createGateway(options: GatewayOptions) {
         if (typeof found === "number") return { status: found };
         return "status" in found ? found : { body: found };
       }),
-      // D-080: guests too, for their own data.
-      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), true),
+      // D-080 and D-089: guests and deactivated people too, for their own data.
+      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), "own_data"),
       {
         // It carries its confirmation.
-        ...userRoute("DELETE", "/v1/me/data", (who, _id, body) => data.deleteMine(who, body), true),
+        ...userRoute(
+          "DELETE",
+          "/v1/me/data",
+          (who, _id, body) => data.deleteMine(who, body),
+          "own_data",
+        ),
         reads: true,
       },
       userRoute("POST", "/v1/company/members/:id/delete-data", (who, id, body) =>
@@ -748,7 +780,7 @@ export function createGateway(options: GatewayOptions) {
         method: "GET",
         pattern: "/v1/me/jobs/:id",
         handle: async (request, id) => {
-          const caller = await identify(request, undefined, true);
+          const caller = await identifyOwner(request);
           if (typeof caller === "number") return fail(caller);
           const reply = await data.job(caller, id);
           const headers = { "cache-control": "no-store" };

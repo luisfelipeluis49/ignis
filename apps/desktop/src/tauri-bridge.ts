@@ -11,6 +11,7 @@ import type {
   Me,
   Report,
   ReportsPage,
+  SharedTranscriptConsent,
   SuggestionShownEvent,
   TranscriptLinePayload,
   WordsPage,
@@ -42,6 +43,7 @@ export const COMMANDS = {
   requestSignInLink: "request_sign_in_link",
   me: "get_me",
   updateMe: "update_me",
+  sharedTranscriptConsent: "get_shared_transcript_consent",
 } as const;
 
 export const EVENTS = {
@@ -91,6 +93,7 @@ export const tauriBridge: IgnisBridge = {
   requestSignInLink: (request) => invoke(COMMANDS.requestSignInLink, { request }),
   me: () => invoke<Me>(COMMANDS.me),
   updateMe: (request) => invoke<Me>(COMMANDS.updateMe, { request }),
+  sharedTranscriptConsent: () => invoke<SharedTranscriptConsent>(COMMANDS.sharedTranscriptConsent),
   start: (request) => invoke(COMMANDS.start, { request }),
   practice: () => invoke(COMMANDS.practice),
   setSayAskedWords: (request) => invoke(COMMANDS.setSayAskedWords, { request }),

@@ -7,6 +7,7 @@ import { lineSpans } from "../intelligence/spans.ts";
 import type { ContextPack } from "../intelligence/types.ts";
 import type { Log } from "../log.ts";
 import { toLearningEvent } from "../memory/index.ts";
+import { withoutQuotes } from "../memory/quotes.ts";
 import type { ModelPort } from "../models/types.ts";
 import { approvedCatalogue } from "../pragmatics.ts";
 import type { Storage } from "../storage/index.ts";
@@ -114,7 +115,8 @@ export function slowPath(options: SlowPathOptions) {
       );
       // Asked again: consent may have been withdrawn while the model was writing.
       if (!body || (await takenBack())) return;
-      report_id = (await repository.saveReport(session_id, body)).report_id ?? undefined;
+      const kept = job.quotes === true ? body : withoutQuotes(body);
+      report_id = (await repository.saveReport(session_id, kept)).report_id ?? undefined;
     }
     if (!report_id) return;
     await notify({ ...scope, type: "report.ready", payload: { report_id, session_id } });

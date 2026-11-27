@@ -44,6 +44,8 @@ export type Job =
       native_language: Language;
       proposals: LearningProposal[];
       heard: [string, string][];
+      /** False: the report keeps no word of what was said (D-085). */
+      quotes: boolean;
       sentences: ReportOwnSentence[];
       words_needed: ReportWordNeeded[];
     });

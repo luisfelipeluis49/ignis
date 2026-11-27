@@ -47,6 +47,8 @@ export function RequestLink(props: { api: Api; t: Text; navigate: (url: string) 
       <Field label={t.email} name="email" type="email" value={email} onChange={setEmail} />
       {missing && <p role="alert">{t.missingEmail}</p>}
       <Failure t={t} code={error} />
+      {/* The same for every address of such a company (D-089). */}
+      {required && <p className="hint">{t.ssoClosedAccount}</p>}
       <button type="submit" className={required ? undefined : "primary"} disabled={busy}>
         {t.sendLink}
       </button>

@@ -4,6 +4,16 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import type { IgnisBridge, SignInLinkRequest, SignInRequest, StartRequest } from "./bridge.ts";
 import { INITIAL_STATE, reduce } from "./state.ts";
 
+/** How often the consent is read again: the person changes it on the website. */
+export const SHARING_POLL_MS = 30_000;
+
+/** Whether the notice must say that the person shares. Unreadable counts as sharing (D-087). */
+const readSharing = (bridge: IgnisBridge): Promise<boolean> =>
+  bridge.sharedTranscriptConsent().then(
+    (consent) => consent.granted !== false,
+    () => true,
+  );
+
 export type Command = "signIn" | "signOut" | "link" | "start" | "stop" | "ear";
 
 export function toErrorBody(error: unknown): ErrorBody {
@@ -64,6 +74,24 @@ export function usePanel(bridge: IgnisBridge) {
       live = false;
     };
   }, [bridge, state.signedIn]);
+
+  // The notice's wording, read at sign-in, at each change of capture, on coming back to the panel
+  // and from time to time.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of phase asks to read again
+  useEffect(() => {
+    if (state.signedIn !== true) return;
+    let live = true;
+    const read = () =>
+      readSharing(bridge).then((sharing) => live && dispatch({ type: "sharing", sharing }));
+    read();
+    window.addEventListener("focus", read);
+    const timer = setInterval(read, SHARING_POLL_MS);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", read);
+      clearInterval(timer);
+    };
+  }, [bridge, state.signedIn, state.capture.phase]);
 
   // One timer, for whatever leaves the screen first.
   useEffect(() => {
@@ -135,9 +163,14 @@ export function usePanel(bridge: IgnisBridge) {
     /** `posted` is the person's tick: the setting is read again, as it may have changed. */
     start: (request: StartRequest, posted: boolean) =>
       run("start", async () => {
-        const { notice_required } = await bridge.me();
+        const [{ notice_required }, sharing] = await Promise.all([
+          bridge.me(),
+          readSharing(bridge),
+        ]);
         dispatch({ type: "notice", required: notice_required });
-        if (notice_required && !posted) return;
+        dispatch({ type: "sharing", sharing });
+        // A notice posted without saying that their words are shared is not this one (D-087).
+        if (notice_required && (!posted || (sharing && !state.sharing))) return;
         await bridge.start(request);
       }),
     practice: () => run("start", () => bridge.practice()),

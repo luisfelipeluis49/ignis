@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { chatNotice, MESSAGES, type UiLanguage } from "../i18n/index.ts";
 
-export function ChatNotice(props: { language: UiLanguage }) {
+export function ChatNotice(props: { language: UiLanguage; sharing: boolean }) {
   const t = MESSAGES[props.language];
-  const text = chatNotice(props.language);
+  const text = chatNotice(props.language, props.sharing);
   /** The text last copied or refused, so that a language switch resets the message. */
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null);
 

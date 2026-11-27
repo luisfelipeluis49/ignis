@@ -572,6 +572,7 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
         learning_language: "en",
         proposals: [hint(heard.segment_id, "umbrella", heard.ended_at)],
         heard: [],
+        quotes: true,
         sentences: [{ segment_id: heard.segment_id, text: "x", language: "en", words: [] }],
         words_needed: [],
       },

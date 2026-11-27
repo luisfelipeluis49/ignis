@@ -6,7 +6,7 @@ import { App } from "../src/App.tsx";
 import { safeRedirect } from "../src/api.ts";
 import en from "../src/i18n/en.json";
 import ptBR from "../src/i18n/pt-BR.json";
-import { createSessionStore, takeLinkToken } from "../src/session.ts";
+import { createSessionStore, isDataLink, takeLinkToken } from "../src/session.ts";
 
 const API = "https://api.example.test";
 const LATER = "2099-01-01T00:00:00.000Z";
@@ -159,6 +159,43 @@ describe("sign-in (D-036, D-044)", () => {
     const store = createSessionStore();
     store.save({ token: "body.mac", expires_at: "2000-01-01T00:00:00.000Z" });
     expect(store.token()).toBeNull();
+  });
+});
+
+describe("a deactivated person's data link (D-089)", () => {
+  it("opens export and deletion, asks for no profile and shows no code", async () => {
+    const at = (hash: string) => ({ pathname: "/sign-in", hash }) as Location;
+    expect(isDataLink(at("#token=abc&for=data"))).toBe(true);
+    expect(isDataLink(at("#token=abc"))).toBe(false);
+
+    replies["POST /auth/magic-link/exchange"] = [200, { token: "body.mac", expires_at: LATER }];
+    replies["POST /me/export"] = [202, { job_id: "00000000-0000-7000-8000-00000000000a" }];
+    await act(async () =>
+      root.render(
+        <App
+          apiUrl={API}
+          session={createSessionStore()}
+          linkToken="emailed-token"
+          linkForData
+          navigate={navigate}
+          fetch={fakeFetch}
+          language="en"
+        />,
+      ),
+    );
+    await click('[data-action="confirm"]');
+    expect(text()).toContain("Your account is closed");
+    expect(find('textarea[name="code"]')).toBeNull();
+    expect(find("nav")).toBeNull();
+    expect(find('[data-action="delete-data"]')).not.toBeNull();
+    await click('[data-action="export"]');
+    expect(routes()).not.toContain("GET /me");
+    expect(routes()).toContain("POST /me/export");
+    // A reload stays on that page.
+    expect(createSessionStore().dataOnly()).toBe(true);
+    await click('[data-action="sign-out"]');
+    expect(find('input[name="email"]')).not.toBeNull();
+    expect(createSessionStore().dataOnly()).toBe(false);
   });
 });
 

@@ -85,7 +85,7 @@ socket.addEventListener("open", () => {
     profile: "team",
     meeting_hint: { calendar_event_id: null, join_code: null },
     sources: ["mic", "system"],
-    client: { kind: "desktop", version: "0.0.0", os: "dev-script" },
+    client: { kind: "desktop", version: "0.0.0", os: "linux" },
   });
 });
 

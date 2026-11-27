@@ -501,6 +501,7 @@ describe.skipIf(!enabled)("export and deletion", () => {
         learning_language: "en",
         proposals: [hers.proposal],
         heard: [],
+        quotes: true,
         sentences: [],
         words_needed: [],
       },
@@ -666,5 +667,46 @@ describe.skipIf(!enabled)("export and deletion", () => {
     await drain();
     expect((await call("GET", `/me/jobs/${gone.body.job_id}`, gil)).body.status).toBe("done");
     expect(await left(gil)).toEqual({});
+  });
+
+  it("runs a deactivated person's export and deletion from their data link (D-089)", async () => {
+    const lia = await person("lia");
+    await fill(lia, "lia", meeting_id);
+    await storage.forCompany(boss).updateMember(lia.user_id, { status: "deactivated" });
+    const link = await storage.signIn.issueSignIn("lia@acme.test");
+    expect(await storage.signIn.exchangeSignIn(link?.token as string)).toMatchObject({
+      data_only: true,
+    });
+    const auth = signToken({ ...lia, role: "member" }, KEY, 600, "data");
+    const as = async (method: string, path: string, body?: unknown) => {
+      const response = await fetch(`${gateway.base}/v1${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${auth}`,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: response.status, body: (await response.json()) as DataJob };
+    };
+
+    const asked = await as("POST", "/me/export", {});
+    expect(asked.status).toBe(202);
+    await drain();
+    const done = (await as("GET", `/me/jobs/${asked.body.job_id}`)).body;
+    expect(done.status).toBe("done");
+    const files = unzip(await readFile(fileURLToPath(done.download_url as string)));
+    expect(Object.keys(files).sort()).toEqual(FILES);
+    expect(files["my_lines.json"]).toContain("lia said the invoices are late.");
+    expect(files["words.json"]).toContain("liaword");
+    expect(JSON.parse(files["profile.json"] as string).status).toBe("deactivated");
+    expect(Object.values(files).join("")).not.toMatch(/anaword|benword/);
+    expect(mail.at(-1)?.to).toBe("lia@acme.test");
+
+    const gone = await as("DELETE", "/me/data", CONFIRM);
+    expect(gone.status).toBe(202);
+    await drain();
+    expect((await as("GET", `/me/jobs/${gone.body.job_id}`)).body.status).toBe("done");
+    expect(await left(lia)).toEqual({});
   });
 });

@@ -27,6 +27,8 @@ export interface PanelState {
   sayAskedWords: boolean;
   /** The company wants the "I posted the notice" tick before Start (D-046), as last read. */
   noticeRequired: boolean;
+  /** The notice's wording (D-087): true unless the server last said the person does not share. */
+  sharing: boolean;
   /** In a practice, whether Ignis is speaking. */
   speaking: boolean;
   /** A practice has ended since the panel opened. */
@@ -54,6 +56,7 @@ export const INITIAL_STATE: PanelState = {
   call: null,
   sayAskedWords: false,
   noticeRequired: false,
+  sharing: true,
   speaking: false,
   practised: false,
   offerDismissed: false,
@@ -84,7 +87,8 @@ export type PanelAction =
   | { type: "failed"; error: ErrorBody }
   | { type: "clear_error" }
   | { type: "ear"; on: boolean }
-  | { type: "notice"; required: boolean };
+  | { type: "notice"; required: boolean }
+  | { type: "sharing"; sharing: boolean };
 
 const NO_CARDS = { cards: [], suggestions: [], gone: [] } satisfies Partial<PanelState>;
 
@@ -233,6 +237,7 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         signedIn: false,
         serverUrl: null,
         noticeRequired: false,
+        sharing: true,
         lines: [],
         error: null,
       };
@@ -248,5 +253,7 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return { ...state, sayAskedWords: action.on };
     case "notice":
       return { ...state, noticeRequired: action.required };
+    case "sharing":
+      return { ...state, sharing: action.sharing };
   }
 }

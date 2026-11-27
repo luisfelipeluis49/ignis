@@ -16,6 +16,7 @@ fn main() {
         "request_sign_in_link",
         "get_me",
         "update_me",
+        "get_shared_transcript_consent",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

@@ -139,6 +139,8 @@ function background(input: SceneInput, chosen: WordCard[]): PreparedScene["backg
     ...newest.filter((m) => !wanted.has(m.segment_id)),
   ].map((m) => m.heard as string);
   const mistakes = input.mistakes
+    // A report without quotes (D-085, D-088) has nothing to build on here.
+    .filter((mistake) => mistake.said !== "")
     .slice(0, BACKGROUND)
     .map(({ topic, said, better }) => ({ topic, said, better }));
   return { said: [...new Set(said)].slice(0, BACKGROUND), mistakes };

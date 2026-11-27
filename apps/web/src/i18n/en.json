@@ -233,12 +233,12 @@
   "span_idiom": "Expression",
   "span_switch": "Other language",
   "span_culture": "How it is often understood",
-  "insightsAbout": "Counts for the whole company. Every figure needs at least 3 people, and no one is named. Only complete weeks are counted, so the newest activity can take about 8 days to appear.",
+  "insightsAbout": "Counts for the whole company, with no names. A figure appears only when at least 3 people are behind it in a week, and at least 2 other active people are not, so nothing shows for a week with fewer than 5 active people. Only complete weeks are counted, so the newest activity can take about 8 days to appear.",
   "period": "Period",
   "lastDays": "Last {n} days",
   "insightsPeriod": "From {from} to {to}.",
   "insightsSuppressed": "Nothing is shown: fewer than 3 people were active in this period.",
-  "insightsNothing": "Nothing to show for 3 or more people.",
+  "insightsNothing": "Nothing to show.",
   "activeSeats": "Active seats (most in one week): {n}",
   "meetingsCount": "Meetings with Ignis: {n}",
   "neededExpressions": "Expressions the team needs most",
@@ -290,5 +290,8 @@
   "ssoSetUp": "Set up with your identity provider",
   "ssoRequire": "Require single sign-on",
   "ssoRequireAbout": "Emailed sign-in links stop working for your company's domains.",
-  "ssoIdentityAdmins": "Whoever administers your identity provider can sign in as any member. Each person is emailed on every single sign-on."
+  "ssoIdentityAdmins": "Whoever administers your identity provider can sign in as any member. Each person is emailed on every single sign-on.",
+  "closedTitle": "Your account is closed",
+  "closedAbout": "You can get a copy of your data or delete it. Nothing else is open.",
+  "ssoClosedAccount": "If your account has been closed, check your email: a link to get or delete your data was sent to it."
 }

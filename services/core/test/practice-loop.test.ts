@@ -438,7 +438,7 @@ const PRACTICE_START: ClientMessage = {
   profile: "team",
   meeting_hint: { calendar_event_id: null, join_code: null },
   sources: ["mic"],
-  client: { kind: "desktop", version: "1.0.0", os: "test" },
+  client: { kind: "desktop", version: "1.0.0", os: "linux" },
 };
 
 describe("practice service", () => {
@@ -532,7 +532,7 @@ describe("asked words on a meeting socket", () => {
     client.send({
       ...START(["mic"]),
       profile,
-      client: { kind, version: "1", os: "test" },
+      client: { kind, version: "1", os: "linux" },
     } as ClientMessage);
     await client.next("session.state");
     await gateway.post(

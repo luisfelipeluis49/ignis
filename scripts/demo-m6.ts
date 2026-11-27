@@ -240,7 +240,7 @@ async function join(person: Member) {
     profile: "team",
     meeting_hint: { calendar_event_id: null, join_code: null },
     sources: ["mic", "system"],
-    client: { kind: "desktop", version: "0.0.0", os: "dev-script" },
+    client: { kind: "desktop", version: "0.0.0", os: "linux" },
   };
   socket.send(JSON.stringify(message));
   const state = () => events.findLast((event) => event.type === "session.state")?.payload;

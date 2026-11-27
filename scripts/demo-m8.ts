@@ -120,7 +120,7 @@ async function call<T>(method: string, path: string, token: string, body?: objec
   return (text ? JSON.parse(text) : null) as T;
 }
 
-// The company, its admin and four members.
+// The company, its admin and six members.
 const { company_id, user_id } = JSON.parse(env("IGNIS_DEMO_COMPANY"));
 const token = (id: string) => signToken({ company_id, user_id: id, role: "member" }, signingKey);
 const admin = token(user_id);
@@ -140,7 +140,9 @@ const marina = await member("Marina");
 const rafael = await member("Rafael");
 const beatriz = await member("Beatriz");
 const thiago = await member("Thiago");
-const people = [marina, rafael, beatriz, thiago];
+const julia = await member("Julia");
+const pedro = await member("Pedro");
+const people = [marina, rafael, beatriz, thiago, julia, pedro];
 
 const settings = await call<object>("GET", "/company/settings", admin);
 await call("PUT", "/company/settings", admin, { ...settings, notice_required: true });
@@ -218,7 +220,9 @@ const first = await met(people, earlier);
 await needed(first, [marina, rafael, beatriz], "umbrella", "guarda-chuva", earlier);
 const recent = await wednesday(0);
 const second = await met(people, recent);
-await needed(second, people, "postpone", "adiar", recent);
+await needed(second, [marina, rafael, beatriz, thiago], "postpone", "adiar", recent);
+// All but one of the six: must never be shown (D-086).
+await needed(second, [rafael, beatriz, thiago, julia, pedro], "invoice", "boleto", recent);
 // Two people only: must never be shown.
 await needed(second, [marina, rafael], "receipt", "recibo", recent);
 await met([marina, rafael, beatriz], recent);
@@ -238,7 +242,7 @@ for (const person of [marina, rafael])
     ],
   );
 await db.end();
-console.log("ok: a company, four members and two weeks of backdated meetings");
+console.log("ok: a company, six members and two weeks of backdated meetings");
 
 // The team view.
 const view = await request("GET", "/company/insights?days=30", admin);
@@ -246,20 +250,21 @@ check(view.status === 200, `the team view answered ${view.status}`);
 const insights = JSON.parse(view.text) as CompanyInsights;
 check(validateCompanyInsights(insights), "the team view breaks the contract");
 check(!insights.suppressed && insights.meetings === 3, "the month's meetings are not the 3 held");
-check(insights.active_seats === 4, "the active seats are wrong");
+check(insights.active_seats === 6, "the active seats are wrong");
 check(
   insights.needed_expressions.map((e) => `${e.expression} ${e.people}`).join() ===
     "postpone 4,umbrella 3",
   "the most needed expressions are wrong",
 );
 check(!/receipt|recibo/.test(view.text), "an expression needed by two people is shown");
+check(!/invoice|boleto/.test(view.text), "an expression of all but one active person is shown");
 for (const person of [{ user_id, name: "Admin", email: "admin@demo.invalid" }, ...people])
   for (const named of [person.name, person.email, person.user_id])
     check(!view.text.includes(named), "the team view names somebody");
 check((await request("GET", "/company/insights", marina.token)).status === 403, "not admin only");
 const shown = insights.needed_expressions.map((e) => `"${e.expression}" (${e.people} people)`);
 console.log(`ok: the admin sees ${insights.meetings} meetings and ${shown.join(", ")}`);
-console.log('ok: no names, and "receipt", needed by two people, is absent');
+console.log('ok: no names; "receipt" (two people) and "invoice" (five of six) are absent');
 
 // Export: the person's own data and nobody else's.
 async function done(job_id: string, who: string): Promise<Job> {

@@ -162,20 +162,27 @@ function ReportView(props: { messages: Messages; language: UiLanguage; report: R
       {body.mistakes.length > 0 && (
         <section>
           <h3>{t.reportMistakes}</h3>
+          {body.mistakes.some((mistake) => !mistake.said) && (
+            <p className="hint">{t.reportNoQuotes}</p>
+          )}
           {body.mistakes.map((mistake) => (
-            <div key={`${mistake.topic}:${mistake.said}`} className="card">
+            <div key={`${mistake.kind}:${mistake.topic}:${mistake.said}`} className="card">
               <p className="hint">
                 {t[`kind_${mistake.kind}`]} · {t[`topic_${mistake.topic}`]}
                 {mistake.count > 1 && ` · ${fill(t.reportTimes, "n", mistake.count)}`}
               </p>
-              <p>
-                <span className="hint">{t.reportSaid}:</span> {mistake.said}
-              </p>
-              <p>
-                <span className="hint">{t.reportBetter}:</span> <strong>{mistake.better}</strong>
-              </p>
+              {mistake.said && (
+                <p>
+                  <span className="hint">{t.reportSaid}:</span> {mistake.said}
+                </p>
+              )}
+              {mistake.better && (
+                <p>
+                  <span className="hint">{t.reportBetter}:</span> <strong>{mistake.better}</strong>
+                </p>
+              )}
               {/* In the person's own language, whatever the panel is set to. */}
-              <p>{mistake.why}</p>
+              {mistake.why && <p>{mistake.why}</p>}
             </div>
           ))}
         </section>
@@ -204,10 +211,12 @@ function ReportView(props: { messages: Messages; language: UiLanguage; report: R
           </ul>
         </section>
       )}
-      <section>
-        <h3>{t.reportFocus}</h3>
-        <p>{body.focus_next}</p>
-      </section>
+      {body.focus_next && (
+        <section>
+          <h3>{t.reportFocus}</h3>
+          <p>{body.focus_next}</p>
+        </section>
+      )}
     </article>
   );
 }
