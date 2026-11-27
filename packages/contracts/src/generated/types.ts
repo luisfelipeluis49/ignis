@@ -864,6 +864,27 @@ export interface SharedTranscript {
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "GuestLine".
+ */
+export interface GuestLine {
+  segment_id: string;
+  session_id: string;
+  meeting_id: string | null;
+  at: string;
+  text: string;
+  language: Language;
+  expires_at: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "LinesPage".
+ */
+export interface LinesPage {
+  items: GuestLine[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "DataExportRequest".
  */
 export interface DataExportRequest {}

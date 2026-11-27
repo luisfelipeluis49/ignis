@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "segment_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e32",
+      "session_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e11",
+      "meeting_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e20",
+      "at": "2026-11-26T16:00:12.700Z",
+      "text": "Friday works for me.",
+      "language": "en",
+      "expires_at": "2026-12-26T16:00:12.700Z"
+    },
+    {
+      "segment_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e33",
+      "session_id": "0190c3a2-7b1e-7c4a-9f2d-1a2b3c4d5e12",
+      "meeting_id": null,
+      "at": "2026-11-25T14:30:00Z",
+      "text": "Podemos adiar para segunda?",
+      "language": "pt-BR",
+      "expires_at": "2026-12-25T14:30:00Z"
+    }
+  ],
+  "next_cursor": "cur_002"
+}

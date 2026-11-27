@@ -46,6 +46,7 @@ import type {
   MeaningSource,
   MeetingSessionCreated,
   MeetingsPage,
+  LinesPage,
   Member,
   MemberCreateRequest,
   MemberStatus,
@@ -220,6 +221,7 @@ export declare const validateConsentUpdateRequest: Validator<ConsentUpdateReques
 export declare const validateSharedTranscriptConsent: Validator<SharedTranscriptConsent>;
 export declare const validateMeetingsPage: Validator<MeetingsPage>;
 export declare const validateSharedTranscript: Validator<SharedTranscript>;
+export declare const validateLinesPage: Validator<LinesPage>;
 export declare const validateDataExportRequest: Validator<DataExportRequest>;
 export declare const validateDataDeleteRequest: Validator<DataDeleteRequest>;
 export declare const validateJobAccepted: Validator<JobAccepted>;
