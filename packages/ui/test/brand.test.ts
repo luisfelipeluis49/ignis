@@ -76,6 +76,10 @@ describe("the stylesheets", () => {
     expect(rules).not.toMatch(/var\(--it-heat|gradient\(|box-shadow|text-shadow/);
   });
 
+  it("show placeholders in the secondary text colour, which is tested above", () => {
+    expect(shared).toMatch(/::placeholder \{\s*color: var\(--muted\);\s*opacity: 1;/);
+  });
+
   it("load no font from elsewhere", () => {
     expect(rules).not.toMatch(/https?:\/\/|googleapis|gstatic/);
   });

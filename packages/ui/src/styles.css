@@ -160,6 +160,12 @@ button {
   padding: 8px 12px;
 }
 
+/* The engine's own pale grey does not reach 4.5:1. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 button {
   font-weight: 500;
   cursor: pointer;
