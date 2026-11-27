@@ -2,6 +2,7 @@ import type { AuthToken } from "@ignis/contracts";
 import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
+import { createServerFinder, type DirectoryConfig } from "./directory.ts";
 import { forgetJobId } from "./job.ts";
 import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
@@ -14,6 +15,8 @@ import type { VoiceDevices } from "./voice.ts";
 
 export interface AppProps {
   apiUrl: string;
+  /** The region directory (D-095), asked before a sign-in. Without one, `apiUrl` is used. */
+  directory?: DirectoryConfig | null;
   session: SessionStore;
   /** The token of the emailed link, already removed from the address. */
   linkToken: string | null;
@@ -68,6 +71,8 @@ export function App(props: AppProps) {
     () =>
       createApi({
         base: props.apiUrl,
+        // Only sign-in requests: what an emailed link or a provider brings back stays at `apiUrl`.
+        serverFor: createServerFinder(props.apiUrl, props.directory ?? null, props.fetch),
         session,
         ...(props.fetch ? { fetch: props.fetch } : {}),
         onSignedOut: () => {
@@ -75,7 +80,7 @@ export function App(props: AppProps) {
           setScreen({ name: "request" });
         },
       }),
-    [props.apiUrl, props.fetch, session],
+    [props.apiUrl, props.directory, props.fetch, session],
   );
 
   const privacy = props.privacyUrl ? safeRedirect(props.privacyUrl) : null;

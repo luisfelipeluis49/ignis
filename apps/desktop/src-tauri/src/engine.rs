@@ -7,8 +7,8 @@ use std::sync::Arc;
 use ignis_capture::contracts::FeedbackVerdict;
 use ignis_capture::platform::{default_output_device_id, AudioSource, SourceKind};
 use ignis_capture::{
-    desktop_sources, Event, FetchError, SessionConfig, SessionHandle, StartError, StopReason,
-    Stopper, Token, Verb,
+    desktop_sources, Directory, Event, FetchError, Lookup, SessionConfig, SessionHandle,
+    StartError, StopReason, Stopper, Token, Verb,
 };
 
 /// A started session.
@@ -40,6 +40,9 @@ pub trait Engine: Send + Sync {
     fn attempt(&self) -> Arc<dyn Attempt>;
     fn default_output_device(&self) -> Option<String>;
 
+    /// Asks the region directory for a domain (D-095). Blocks. No token.
+    fn look_up(&self, directory: &Directory, domain: &str) -> Lookup;
+
     /// One read of the person's own data (13.5). Blocks.
     fn fetch(
         &self,
@@ -70,6 +73,10 @@ impl Engine for Desktop {
 
     fn default_output_device(&self) -> Option<String> {
         default_output_device_id()
+    }
+
+    fn look_up(&self, directory: &Directory, domain: &str) -> Lookup {
+        directory.look_up(domain)
     }
 
     fn fetch(

@@ -22,6 +22,8 @@ export interface PanelState {
   /** Null until the shell has answered `status`. */
   signedIn: boolean | null;
   serverUrl: string | null;
+  /** The shell can find the server: its address is optional at sign-in. */
+  findsServer: boolean;
   capture: CaptureState;
   call: DetectedCall | null;
   sayAskedWords: boolean;
@@ -52,6 +54,7 @@ export interface PanelState {
 export const INITIAL_STATE: PanelState = {
   signedIn: null,
   serverUrl: null,
+  findsServer: false,
   capture: IDLE_CAPTURE,
   call: null,
   sayAskedWords: false,
@@ -187,6 +190,7 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         ...next,
         signedIn: status.signed_in,
         serverUrl: status.server_url,
+        findsServer: status.finds_server === true,
         sayAskedWords: status.say_asked_words,
       };
     }

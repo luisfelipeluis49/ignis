@@ -57,10 +57,15 @@ export interface ShellStatus {
   call: DetectedCall | null;
   /** "Say asked words in my ear" (D-032): off unless the person switched it on. */
   say_asked_words: boolean;
+  /** The server address may be left empty at sign-in: the shell finds it (D-095). */
+  finds_server?: boolean;
 }
 
 export interface SignInRequest {
+  /** Empty, only with `finds_server`: the shell finds the server. */
   server_url: string;
+  /** Sent with an empty `server_url`: only its domain is looked up. */
+  email?: string;
   /**
    * A pasted code (D-044): a session code from the web app, or the one in the sign-in email, which
    * the shell exchanges. The shell keeps the session token in the OS keychain.
@@ -69,6 +74,7 @@ export interface SignInRequest {
 }
 
 export interface SignInLinkRequest {
+  /** As in `SignInRequest`. */
   server_url: string;
   email: string;
 }
@@ -188,6 +194,7 @@ export const KNOWN_ERROR_CODES = [
   "model_unavailable",
   "tts_unavailable",
   "sso_required",
+  "server_needed",
 ] as const;
 
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];

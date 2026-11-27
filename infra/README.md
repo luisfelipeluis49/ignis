@@ -121,7 +121,7 @@ Resources are named `ignis-<environment>` (IAM roles add the region, as they are
 | Other secrets | Set by hand in each stack, including `DATABASE_URL`. Prefer separate vendor API keys per region |
 | `AWS_REGION` | Terraform passes the stack's region to every service and the migration. A deployment serves only that region's companies: create them with `scripts/create-company.sh --region <region>` (its default is `sa-east-1`) |
 | Addresses | `api_url` (`IGNIS_API_URL`; the backend does not read it today), `sign_in_url` (`IGNIS_SIGN_IN_URL`) and `certificate_arn` (a certificate in that region). `practice_url` (`IGNIS_PRACTICE_URL`) only if practice does not go through the load balancer |
-| Web app | One build per region with `VITE_API_URL=<api_url>`, hosted with its `sign_in_url` |
+| Web app | One build per region with `VITE_API_URL=<api_url>`, hosted with its `sign_in_url`, on its own host (see "Clients and the directory") |
 | Images | One ECR repository per stack: push the same image, with the same tag, to each (`ecr_repository_url` output), staging and production accounts included. There is no ECR replication: it is one setting for a whole registry, which two stacks would fight over |
 | Mail (SES) | `email_domain`, one per environment and region (for example a subdomain each). Terraform makes the identity; publish that stack's `email_dkim_tokens` in DNS (check the CNAME target SES shows for the region), plus SPF and DMARC. **Human step in every account and region:** ask SES for production access to leave the sandbox |
 | Webhooks | See below |
@@ -163,12 +163,46 @@ its own load balancer (HTTPS only, `directory_certificate_arn`), a firewall rate
 domains (Terraform does not check this). Give its host name a DNS record to
 `directory_alb_dns_name`.
 
-The server (`services/directory`) is not part of this change, nor is its image or Dockerfile. The
-module expects: listens on `PORT`, reads the JSON array in the file `IGNIS_DIRECTORY_FILE`,
-answers `GET /v1/health` with 200, and starts from the image's working directory with
-`bun --no-env-file --no-install src/main.ts` (`start_command` in `modules/directory`). The image
-needs `/bin/sh`: the list is written to the file at start. Start with
-`directory_desired_count = 0` until the image is pushed.
+The server is `services/directory`; its image is `infra/docker/directory.Dockerfile`, built from
+the repository root. Terraform writes the list to the file named by `IGNIS_DIRECTORY_FILE` at
+start (the image needs `/bin/sh`) and the server reads it once. `GET /v1/health` is its health
+check. `directory_allowed_origins` becomes `IGNIS_DIRECTORY_ORIGINS`: list **each region's web
+app origin**, or browsers cannot read its answers. Start with `directory_desired_count = 0` until
+the image is pushed.
+
+### Clients and the directory
+
+The web and desktop apps ask the directory before a sign-in, with the domain of the address only.
+All values are fixed when an app is built:
+
+| Web | Desktop | Meaning |
+|---|---|---|
+| `VITE_API_URL` | `IGNIS_CLIENT_API_URL` | The built-in server, used without a directory and on any failure or 404 |
+| `VITE_DIRECTORY_URL` | `IGNIS_CLIENT_DIRECTORY_URL` | The directory's address (https). Unset: no lookup |
+| `VITE_API_HOST_SUFFIXES` | `IGNIS_CLIENT_API_HOST_SUFFIXES` | Comma-separated hosts an answer may name, each with every name under it |
+
+An answer is used only if it is `https://<host>` (no port, path or user) under a suffix; anything
+else counts as a failure. Name only domains that Ignis controls (for example `api.example.com`):
+whoever controls a name under a suffix can receive sign-in email addresses and codes. Without a
+usable suffix there is no lookup; the web build fails if a directory is set without one.
+
+- **Web.** The built page carries a `connect-src` policy: itself, `VITE_API_URL` (and its socket),
+  the directory and the suffixes. A host that sets its own `Content-Security-Policy` header must
+  allow the same. Only the magic-link and single sign-on starts go to another region; its emails
+  and redirects land on that region's web app, which uses its own built-in server. Each region
+  therefore needs its own web host.
+- **Desktop.** The call is made by the Rust side, so the webview's policy is unchanged. A typed
+  server address is used as it is, without a lookup. With `IGNIS_CLIENT_API_URL` the address may
+  be left empty. Without it, the address must be typed, as before, and nothing is looked up.
+
+**Known limits of the web app across regions (to fix before a second region is used):**
+
+1. The API accepts browser requests from its own region's `sign_in_url` origin only
+   (`services/core`, `webAppCors`). A sign-in started on another region's web app is blocked by
+   the browser and shows "server unreachable". The API must also allow the other regions' web
+   origins on `/v1/auth/magic-link` and `/v1/auth/sso/start`.
+2. Single sign-on started on another region's web app comes back to the company's own web app,
+   which did not start it: the person is asked to start again there.
 
 ### Before the first apply of a stack
 

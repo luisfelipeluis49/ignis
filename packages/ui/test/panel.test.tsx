@@ -107,6 +107,24 @@ describe("sign-in (D-009)", () => {
     expect(host.textContent).toContain("If that address has an account");
   });
 
+  it("lets the address be empty where the shell can find it, and sends the email", async () => {
+    const bridge = await show({
+      status: { signed_in: false, server_url: null, finds_server: true },
+    });
+    expect(host.textContent).toContain("Only the part of your email address after the @");
+    await type('input[name="email"]', "ana@example.test");
+    await click('[data-action="send-link"]');
+    await type('input[name="token"]', "abc.def");
+    await click('button[type="submit"]');
+    expect(bridge.calls).toEqual([
+      { command: "requestSignInLink", request: { server_url: "", email: "ana@example.test" } },
+      {
+        command: "signIn",
+        request: { server_url: "", token: "abc.def", email: "ana@example.test" },
+      },
+    ]);
+  });
+
   it("shows and saves the person's own profile", async () => {
     const bridge = await show({ status: SIGNED_IN });
     await click('[data-view="profile"]');

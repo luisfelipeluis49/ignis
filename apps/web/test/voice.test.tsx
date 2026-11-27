@@ -131,7 +131,10 @@ const state = (status: string) =>
 describe("voice recognition", () => {
   it("is all a guest has, and records only after consent", async () => {
     replies["GET /me/voiceprint"] = [200, NONE];
-    replies["POST /me/voiceprint"] = [200, { session_id: "ses_1", stream_url: "wss://x/s" }];
+    replies["POST /me/voiceprint"] = [
+      200,
+      { session_id: "ses_1", stream_url: "wss://api.example.test/s" },
+    ];
     await show({ ...MEMBER, role: "guest" });
     const views = [...host.querySelectorAll("[data-view]")].map((b) => b.getAttribute("data-view"));
     // Their sentences (D-091), voice recognition, and their own data (D-080).
