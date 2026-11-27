@@ -276,3 +276,5 @@ D-084 to D-090 as built (provisional): migrations 0025-0028; 5 s grace at meetin
 D-091 as built (provisional): the lines page is the guest's landing page; 600 reads per 15 minutes per person; data-only (deactivated) sessions get 401; no new migration.
 
 D-092 as built (provisional): migration 0029; data-only sessions get 401 on export and 404 on export jobs; pending exports of a deactivated member fail with no email; an already-issued download link works until the next worker sweep (about 5 s). How a manual copy is requested and identity checked is not defined.
+
+M9 T3 Terraform (provisional): one stack per environment and region with example variable files and an account guard; IAM role names carry the region; secrets, SES identity, URLs and image push are per region; S3 state backend per region; the region directory is an off-by-default module behind a WAF rate limit (429). Nothing applied. Webhooks (WorkOS, Nango, Slack) need per-region setup.
