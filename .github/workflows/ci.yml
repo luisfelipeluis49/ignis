@@ -114,6 +114,11 @@ jobs:
       # Its own database and ports.
       - name: M8 demo, what the company sees
         run: scripts/demo-m8.sh
+      # Terraform is skipped here: the infra job runs its tests.
+      - name: M9 demo, regions, retention and the security documents
+        env:
+          IGNIS_DEMO_TERRAFORM: skip
+        run: scripts/demo-m9.sh
 
   infra:
     name: Terraform and image

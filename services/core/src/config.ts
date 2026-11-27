@@ -95,9 +95,11 @@ function millis(env: Env, name: string, fallback: number, max: number): number {
 
 // AGENTS.md 8.2: no training on a company's data without its written opt-in. These vendors train on
 // what they are sent unless the account says otherwise (for Google: unless the key is on the paid
-// service), and none documents a way to say so in a request (docs/security/subprocessors.yaml).
-// Outside dev each needs a person's statement that training is off for the account.
+// service) or, for Cartesia, do not say whether they do; none documents a way to say no in a request
+// (docs/security/subprocessors.yaml). Outside dev each needs a person's statement that training is
+// off for the account.
 export const TRAINING_OFF_VARIABLES = {
+  cartesia: "IGNIS_CARTESIA_TRAINING_OFF",
   elevenlabs: "IGNIS_ELEVENLABS_TRAINING_OFF",
   gladia: "IGNIS_GLADIA_TRAINING_OFF",
   assemblyai: "IGNIS_ASSEMBLYAI_TRAINING_OFF",

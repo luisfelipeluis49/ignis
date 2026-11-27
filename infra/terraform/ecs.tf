@@ -26,6 +26,7 @@ locals {
     IGNIS_TTS_ENGINE                = var.tts_engine
     IGNIS_TTS_VOICE_EN              = var.tts_engine == null ? null : var.tts_voice_en
     IGNIS_TTS_VOICE_PT_BR           = var.tts_engine == null ? null : var.tts_voice_pt_br
+    IGNIS_CARTESIA_TRAINING_OFF     = var.tts_engine == "cartesia" && var.cartesia_training_off_confirmed ? "confirmed" : null
     IGNIS_ELEVENLABS_ZERO_RETENTION = var.tts_engine == "elevenlabs" ? tostring(var.elevenlabs_zero_retention) : null
     IGNIS_ELEVENLABS_TRAINING_OFF   = var.tts_engine == "elevenlabs" && var.elevenlabs_training_off_confirmed ? "confirmed" : null
   }

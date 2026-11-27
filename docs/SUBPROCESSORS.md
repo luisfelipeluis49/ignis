@@ -177,6 +177,8 @@ The code sends store=false.
 
 Candidate, not chosen. Speech output. Receives: Text to be spoken.
 
+Outside development the configuration refuses Cartesia unless IGNIS_CARTESIA_TRAINING_OFF=confirmed says a person has checked that training on our data is off for the account.
+
 **Processing location**
 
 - The default address, which the code uses, routes each request to the closest endpoint; fixed regions are for Enterprise customers. ([page](https://docs.cartesia.ai/enterprise/regional-endpoints), read 2026-11-27)
@@ -219,7 +221,8 @@ The Terraform (written, not deployed) sets a configuration set with TlsPolicy RE
 
 - Offered in São Paulo and US East; the code uses the deployment's region. ([page](https://docs.aws.amazon.com/general/latest/gr/ses.html), read 2026-11-27)
 - By default a message is sent unencrypted if the receiving server does not support encryption. ([page](https://docs.aws.amazon.com/ses/latest/dg/data-protection.html), read 2026-11-27)
-- With a configuration set whose TLS policy is REQUIRE, which ours is, it sends only over a secure connection and otherwise drops the message. ([page](https://docs.aws.amazon.com/ses/latest/dg/security-protocols.html), read 2026-11-27)
+- With a configuration set whose TLS policy is REQUIRE, it sends only over a secure connection and otherwise drops the message. ([page](https://docs.aws.amazon.com/ses/latest/dg/security-protocols.html), read 2026-11-27)
+- To be confirmed: Our mail setting requires TLS: it is in the Terraform, which is written, not deployed.
 
 **Retention**
 

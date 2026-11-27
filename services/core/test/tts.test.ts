@@ -301,11 +301,18 @@ describe("configuration", () => {
   });
 
   it("needs a key and one voice per language", () => {
-    expect(loadTtsConfig(real, "prod")).toMatchObject({ voices: { en: "v1", "pt-BR": "v2" } });
+    const confirmed = { ...real, IGNIS_CARTESIA_TRAINING_OFF: "confirmed" };
+    expect(loadTtsConfig(confirmed, "prod")).toMatchObject({ voices: { en: "v1", "pt-BR": "v2" } });
     for (const name of ["CARTESIA_API_KEY", "IGNIS_TTS_VOICE_EN", "IGNIS_TTS_VOICE_PT_BR"])
       expect(() => loadTtsConfig({ ...real, [name]: "" }, "dev")).toThrow(name);
     expect(() => loadTtsConfig({ ...real, IGNIS_TTS_VOICE_EN: "../x" }, "dev")).toThrow("voice id");
     expect(() => loadTtsConfig({ IGNIS_TTS_ENGINE: "azure" }, "dev")).toThrow("one of");
+  });
+
+  it("uses Cartesia outside dev only once training is confirmed off", () => {
+    expect(loadTtsConfig(real, "dev").engine).toBe("cartesia");
+    for (const env of ["staging", "prod"] as const)
+      expect(() => loadTtsConfig(real, env)).toThrow("IGNIS_CARTESIA_TRAINING_OFF");
   });
 
   it("uses ElevenLabs outside dev only with zero retention", () => {

@@ -147,6 +147,12 @@ variable "tts_engine" {
     error_message = "A speech engine needs tts_voice_en and tts_voice_pt_br."
   }
 
+  # Cartesia does not say whether it trains on what it is sent (AGENTS.md 8.2).
+  validation {
+    condition     = var.tts_engine != "cartesia" || var.cartesia_training_off_confirmed
+    error_message = "cartesia needs cartesia_training_off_confirmed = true."
+  }
+
   # ElevenLabs keeps text and audio unless told otherwise (AGENTS.md 8.4).
   validation {
     condition     = var.tts_engine != "elevenlabs" || var.elevenlabs_zero_retention
@@ -170,6 +176,12 @@ variable "tts_voice_pt_br" {
   description = "The engine's voice id for Brazilian Portuguese (IGNIS_TTS_VOICE_PT_BR)."
   type        = string
   default     = null
+}
+
+variable "cartesia_training_off_confirmed" {
+  description = "A person has confirmed that training is off for the Cartesia account (IGNIS_CARTESIA_TRAINING_OFF)."
+  type        = bool
+  default     = false
 }
 
 variable "elevenlabs_zero_retention" {
