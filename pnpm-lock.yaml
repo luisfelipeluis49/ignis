@@ -248,6 +248,21 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  services/directory:
+    devDependencies:
+      '@ignis/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@types/bun':
+        specifier: 1.4.5
+        version: 1.4.5
+      bun:
+        specifier: 1.4.5
+        version: 1.4.5
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
 packages:
 
   '@apidevtools/json-schema-ref-parser@11.9.3':

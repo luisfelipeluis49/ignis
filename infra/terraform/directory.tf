@@ -13,6 +13,7 @@ module "directory" {
   cluster_id               = aws_ecs_cluster.this.id
   certificate_arn          = var.directory_certificate_arn
   entries                  = var.directory_entries
+  allowed_origins          = var.directory_allowed_origins
   image_tag                = var.directory_image_tag
   desired_count            = var.directory_desired_count
   rate_limit_per_minute    = var.directory_rate_limit

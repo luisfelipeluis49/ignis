@@ -1,0 +1,5 @@
+[
+  { "domain": "acme.example", "region": "sa-east-1", "api_url": "https://api.br.example.test" },
+  { "domain": "globex.example", "region": "us-east-1", "api_url": "https://api.us.example.test" },
+  { "domain": "bücher.example", "region": "us-east-1", "api_url": "https://api.us.example.test" }
+]

@@ -39,6 +39,7 @@ run "public_https_rate_limited_and_empty_handed" {
     image_tag                = "unset"
     desired_count            = 0
     rate_limit_per_minute    = 100
+    allowed_origins          = ["https://app.br.example.test", "https://app.us.example.test"]
     log_retention_days       = 30
   }
 
@@ -47,9 +48,17 @@ run "public_https_rate_limited_and_empty_handed" {
     condition = (
       !can(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].secrets) &&
       aws_ecs_task_definition.this.task_role_arn == null &&
-      toset([for e in jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment : e.name]) == toset(["PORT", "IGNIS_DIRECTORY_FILE", "IGNIS_DIRECTORY_ENTRIES"])
+      toset([for e in jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment : e.name]) == toset(["PORT", "IGNIS_DIRECTORY_FILE", "IGNIS_DIRECTORY_ENTRIES", "IGNIS_DIRECTORY_ORIGINS", "IGNIS_DIRECTORY_PROXY_HOPS", "IGNIS_DIRECTORY_RATE_LIMIT"])
     )
-    error_message = "The directory gets its list and its port, and nothing else."
+    error_message = "The directory gets its list, its port and its CORS, proxy and rate settings, and nothing else."
+  }
+
+  assert {
+    condition = (
+      contains(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment, { name = "IGNIS_DIRECTORY_ORIGINS", value = "https://app.br.example.test,https://app.us.example.test" }) &&
+      contains(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment, { name = "IGNIS_DIRECTORY_PROXY_HOPS", value = "1" })
+    )
+    error_message = "The web apps' origins, and one load balancer in front."
   }
 
   assert {

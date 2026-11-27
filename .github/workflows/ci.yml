@@ -124,6 +124,8 @@ jobs:
         run: infra/terraform/check.sh
       - name: Build the image
         run: docker build -f infra/docker/Dockerfile -t ignis-core:ci .
+      - name: Build the region directory image
+        run: docker build -f infra/docker/directory.Dockerfile -t ignis-directory:ci .
 
   # Fake hardware; the aarch64 build is compiled and linked, never run.
   room-device:

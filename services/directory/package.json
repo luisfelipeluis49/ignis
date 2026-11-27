@@ -1,0 +1,20 @@
+{
+  "name": "@ignis/directory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bun": "1.4.5"
+  },
+  "scripts": {
+    "start": "bun --no-env-file --no-install src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun --no-env-file --no-install test"
+  },
+  "devDependencies": {
+    "@ignis/contracts": "workspace:*",
+    "@types/bun": "1.4.5",
+    "bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
