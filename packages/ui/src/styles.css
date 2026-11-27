@@ -1,28 +1,52 @@
-/* Sized for a small floating panel. */
+@import "@fontsource/space-grotesk/400.css";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/600.css";
+@import "@fontsource/space-grotesk/700.css";
+
+/*
+ * IgnisTalks brand (docs/design/brand-logo): its palette (3.1, 3.2), type scale (4), spacing and
+ * radius (5). Heat tones belong to the logo: no rule here uses them. Ember is a fill or a border,
+ * never a text colour. test/brand.test.ts checks the contrast of the text pairs.
+ * Sized for a small floating panel.
+ */
 :root {
-  --bg: #ffffff;
-  --fg: #1b1d21;
-  --muted: #5c626c;
-  --line: #d8dbe0;
-  --accent: #a3410f;
-  --accent-fg: #ffffff;
+  --it-ember: #f0461a;
+  --it-ember-bright: #ff5a26;
+  --it-ink: #0e0e0d;
+  --it-ink-deep: #0b0b0a;
+  --it-paper: #f6f6f3;
+  --it-white: #ffffff;
+  --it-graphite: #5e5c57;
+  --it-ash: #9c9991;
+  --it-line-light: #dad8d2;
+  --it-line-dark: #2a2926;
+
+  --bg: var(--it-paper);
+  --surface: var(--it-white);
+  --fg: var(--it-ink);
+  --muted: var(--it-graphite);
+  --line: var(--it-line-light);
+  --accent: var(--it-ember);
+  --accent-fg: var(--it-ink);
+  /* Status colours, not brand colours: green means "Ignis is on" (6.3 rule 4). */
   --on: #146c3a;
   --on-fg: #ffffff;
   --warn-bg: #fff3d6;
   --error-bg: #fde5e3;
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  font-family: "Space Grotesk", system-ui, sans-serif;
   font-size: 14px;
+  line-height: 1.5;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #17181b;
-    --fg: #eceef1;
-    --muted: #a4abb6;
-    --line: #33363d;
-    --accent: #f0895a;
-    --accent-fg: #17181b;
+    --bg: var(--it-ink-deep);
+    --surface: #161614;
+    --fg: #f4f3ef;
+    --muted: var(--it-ash);
+    --line: var(--it-line-dark);
+    --accent: var(--it-ember-bright);
     --on: #52c785;
     --on-fg: #0d1f15;
     --warn-bg: #3d3217;
@@ -39,7 +63,7 @@ body {
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   max-width: 420px;
   margin: 0 auto;
   padding: 12px;
@@ -66,11 +90,37 @@ p {
 }
 
 h1 {
-  font-size: 1.15rem;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: 1rem;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--fg);
+  text-decoration-color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+/* The mark beside or in place of the product name, with clear space of at least one bar. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+}
+
+.brand img {
+  display: block;
+  width: auto;
+  height: 28px;
 }
 
 .card {
@@ -78,8 +128,9 @@ h2 {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .offer {
@@ -103,14 +154,25 @@ select,
 button {
   font: inherit;
   color: inherit;
-  background: var(--bg);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+/* The engine's own pale grey does not reach 4.5:1. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 button {
+  font-weight: 500;
   cursor: pointer;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
 }
 
 button:disabled {
@@ -122,6 +184,7 @@ button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-fg);
+  font-weight: 600;
 }
 
 :focus-visible {
@@ -144,7 +207,7 @@ button.primary {
 .on {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 0;
 }
 
@@ -166,12 +229,14 @@ button.primary {
 
 .hint-card ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
 }
 
 .expression {
-  font-size: 1.4rem;
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .on .row {
@@ -182,7 +247,7 @@ button.primary {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-radius: 999px;
   background: var(--on);
   color: var(--on-fg);
@@ -198,14 +263,14 @@ button.primary {
 
 .hint {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 
 .warning,
 .error {
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
   background: var(--warn-bg);
 }
 
@@ -239,14 +304,14 @@ button.primary {
 }
 
 .speaker {
-  margin-right: 6px;
+  margin-right: 8px;
   font-weight: 600;
 }
 
 .views {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .views [aria-current="page"] {
@@ -269,10 +334,11 @@ button.primary {
 
 .review ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
 }
 
 h3 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 14px;
+  font-weight: 600;
 }

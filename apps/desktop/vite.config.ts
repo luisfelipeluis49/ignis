@@ -9,4 +9,6 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**"] },
   },
   clearScreen: false,
+  // The shell's CSP allows no data: URL, which small logos and font files would become.
+  build: { assetsInlineLimit: 0 },
 });

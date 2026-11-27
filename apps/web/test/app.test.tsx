@@ -108,6 +108,20 @@ const last = () => asked.at(-1) as Asked;
 const text = () => host.textContent ?? "";
 
 describe("sign-in (D-036, D-044)", () => {
+  it("shows the company's logo until there is a session, then the mark beside the name", async () => {
+    await show();
+    expect(get<HTMLImageElement>(".logo img").alt).toBe("IgnisTalks");
+    expect(get("h1").textContent).toBe("Ignis");
+    expect(find("h1 img")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    await signedIn(MEMBER);
+    expect(find(".logo")).toBeNull();
+    // Decoration: the name beside it is what is read.
+    expect(get<HTMLImageElement>("h1 img").getAttribute("alt")).toBe("");
+    expect(get("h1").textContent).toBe("Ignis");
+  });
+
   it("takes the token from the fragment and removes it from the history", () => {
     const history = { replaceState: vi.fn() } as unknown as History;
     const at = (pathname: string, hash: string) => ({ pathname, hash }) as Location;
@@ -249,7 +263,7 @@ describe("administration", () => {
     replies["GET /company/members"] = [200, { items: [row], next_cursor: null }];
     await click('[data-view="members"]');
     // The company's data is text, never markup.
-    expect(find("img")).toBeNull();
+    expect(find('img[src="x"]')).toBeNull();
     expect(text()).toContain("<img src=x");
 
     replies["POST /company/members"] = [409, { code: "email_taken", message: "server words" }];

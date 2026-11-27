@@ -1,7 +1,9 @@
 import type { AuthToken } from "@ignis/contracts";
-import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
+import { BrandMark, preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
+import logoOnDark from "./assets/ignistalks-horizontal-on-dark.svg";
+import logoOnLight from "./assets/ignistalks-horizontal-on-light.svg";
 import { createServerFinder, type DirectoryConfig } from "./directory.ts";
 import { forgetJobId } from "./job.ts";
 import type { OpenRoomSocket } from "./room.ts";
@@ -102,6 +104,8 @@ export function App(props: AppProps) {
     },
     [session],
   );
+  // Before there is a session: the company's logo, above the product's name.
+  const signingIn = screen.name === "request" || screen.name === "confirm" || screen.name === "sso";
   const signOut = () => {
     forgetJobId();
     session.clear();
@@ -110,8 +114,18 @@ export function App(props: AppProps) {
 
   return (
     <main className="app">
+      {signingIn && (
+        <picture className="logo">
+          <source srcSet={logoOnDark} media="(prefers-color-scheme: dark)" />
+          <img src={logoOnLight} alt="IgnisTalks" />
+        </picture>
+      )}
       <header className="row between">
-        <h1>Ignis</h1>
+        <h1 className="brand">
+          {/* Not under the logo, which has the mark already. */}
+          {!signingIn && <BrandMark alt="" />}
+          Ignis
+        </h1>
         <select
           aria-label={t.languageSwitch}
           name="ui_language"

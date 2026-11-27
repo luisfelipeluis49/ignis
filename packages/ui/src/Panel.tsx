@@ -2,6 +2,7 @@
 // practice.
 import { useEffect, useState } from "react";
 import type { IgnisBridge } from "./bridge.ts";
+import { BrandMark } from "./components/BrandMark.tsx";
 import { Cards } from "./components/Cards.tsx";
 import { ChatNotice } from "./components/ChatNotice.tsx";
 import { MyProfile } from "./components/MyProfile.tsx";
@@ -53,7 +54,10 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
   return (
     <main className="panel">
       <header>
-        <h1>Ignis</h1>
+        {/* The mark alone (D-100): its text is the product's name. */}
+        <h1 className="brand">
+          <BrandMark alt="Ignis" />
+        </h1>
         <select
           aria-label={t.languageSwitch}
           value={language}
