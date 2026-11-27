@@ -294,6 +294,7 @@ vendors:
     gets: Text to be spoken
     names: [cartesia]
     hosts: [api.cartesia.ai]
+    notes: Outside development the configuration refuses Cartesia unless IGNIS_CARTESIA_TRAINING_OFF=confirmed says a person has checked that training on our data is off for the account.
     location:
       - {
           verified: true,
@@ -377,9 +378,13 @@ vendors:
         }
       - {
           verified: true,
-          text: "With a configuration set whose TLS policy is REQUIRE, which ours is, it sends only over a secure connection and otherwise drops the message",
+          text: "With a configuration set whose TLS policy is REQUIRE, it sends only over a secure connection and otherwise drops the message",
           url: "https://docs.aws.amazon.com/ses/latest/dg/security-protocols.html",
           read: 2026-11-27,
+        }
+      - {
+          verified: false,
+          text: "Our mail setting requires TLS: it is in the Terraform, which is written, not deployed",
         }
     retention:
       - { verified: false, text: "How long SES keeps messages and delivery data" }

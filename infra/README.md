@@ -36,6 +36,27 @@ superuser URL: they make and drop their own database.
 pgvector is available but not enabled: run `CREATE EXTENSION vector;` (a migration will).
 Valkey keeps nothing across restarts.
 
+## Other variables
+
+Names not described elsewhere on this page (`.env.example` and `AGENTS.md` 14 list more).
+
+| Variable | Meaning |
+|---|---|
+| `IGNIS_CARTESIA_TRAINING_OFF`, `IGNIS_ELEVENLABS_TRAINING_OFF`, `IGNIS_GLADIA_TRAINING_OFF`, `IGNIS_ASSEMBLYAI_TRAINING_OFF`, `IGNIS_GOOGLE_TRAINING_OFF` | Outside dev only: `confirmed`, once a person has checked that training on our data is off for that vendor's account (Google: that the key is on the paid service). Without it the service using the vendor does not start. Terraform sets the Cartesia, ElevenLabs and Google ones from `*_training_off_confirmed`; other recognisers than Deepgram stay refused outside dev |
+| `IGNIS_ELEVENLABS_ZERO_RETENTION` | `true` or `false`; must be `true` to use ElevenLabs speech output outside dev. Terraform: `elevenlabs_zero_retention` |
+| `IGNIS_TTS_VOICE_EN`, `IGNIS_TTS_VOICE_PT_BR`, `IGNIS_TTS_VOICE_ES_419` | The speech engine's voice ids; the first two are required with a real engine |
+| `IGNIS_ELEVENLABS_MODEL`, `IGNIS_ASSEMBLYAI_MODEL` | Recogniser model, for development and the benchmark |
+| `IGNIS_DIRECTORY_FILE`, `IGNIS_DIRECTORY_ORIGINS` | Region directory server: the entries file (required) and the browser origins that may read it |
+| `IGNIS_DIRECTORY_PROXY_HOPS` | Region directory server: proxies in front that append to `X-Forwarded-For` (default 0; 1 behind one load balancer) |
+| `IGNIS_DIRECTORY_RATE_LIMIT` | Region directory server: requests per address in 60 seconds (default 100) |
+| `IGNIS_DIRECTORY_ENTRIES` | Set by Terraform only: the list, written to `IGNIS_DIRECTORY_FILE` at start |
+| `IGNIS_NANGO_GOOGLE_ID`, `IGNIS_NANGO_MICROSOFT_ID`, `IGNIS_NANGO_SLACK_ID` | Nango integration ids, when they differ from the defaults |
+| `IGNIS_DEV_MAIL_FILE` | Dev only: sign-in mail is appended to this file instead of being sent |
+| `IGNIS_SAY_TIMEOUT_MS` | `scripts/say.sh`: how long it waits (default 5000) |
+| `IGNIS_VOICE_MODELS_DIR` | Practice service: the folder of the voice models |
+| `IGNIS_ROOM_IDENTITY` | Room device: the path of its identity file |
+| `VITE_PRIVACY_URL` | Web build: where the privacy page is published |
+
 ## Voice recognition (off)
 
 Voiceprints are biometric data. **Nothing here switches them on, and nobody should outside
@@ -269,9 +290,10 @@ Before the first apply, a human must:
      same engine to say asked words, and runs without speech while it is unset. ElevenLabs needs
      `elevenlabs_zero_retention = true`; for Cartesia, zero retention is an account setting that a
      human must confirm;
-   - ElevenLabs trains on what it is sent unless the account opts out, and an unpaid Gemini key
-     does too. After a person has checked the account, set `elevenlabs_training_off_confirmed` or
-     `google_training_off_confirmed` (the latter for any `google:` model); without it the plan is
+   - ElevenLabs trains on what it is sent unless the account opts out, an unpaid Gemini key does
+     too, and Cartesia's default is not documented. After a person has checked the account, set
+     `cartesia_training_off_confirmed`, `elevenlabs_training_off_confirmed` or
+     `google_training_off_confirmed` (the last for any `google:` model); without it the plan is
      refused, and the services do not start;
    - before real data, confirm each vendor's retention terms and list it as a subprocessor.
 9. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,

@@ -540,14 +540,15 @@ run "practice_with_choices" {
   command = plan
 
   variables {
-    google_training_off_confirmed = true
-    desired_count                 = 1
-    judge_model                   = "openai:some-model"
-    report_model                  = "openai:report-model"
-    practice_model                = "google:practice-model"
-    tts_engine                    = "cartesia"
-    tts_voice_en                  = "voice-en"
-    tts_voice_pt_br               = "voice-pt"
+    google_training_off_confirmed   = true
+    cartesia_training_off_confirmed = true
+    desired_count                   = 1
+    judge_model                     = "openai:some-model"
+    report_model                    = "openai:report-model"
+    practice_model                  = "google:practice-model"
+    tts_engine                      = "cartesia"
+    tts_voice_en                    = "voice-en"
+    tts_voice_pt_br                 = "voice-pt"
   }
 
   assert {
@@ -567,6 +568,7 @@ run "practice_with_choices" {
       for wanted in [
         { name = "IGNIS_PRACTICE_MODEL", value = "google:practice-model" },
         { name = "IGNIS_TTS_ENGINE", value = "cartesia" },
+        { name = "IGNIS_CARTESIA_TRAINING_OFF", value = "confirmed" },
         { name = "IGNIS_TTS_VOICE_EN", value = "voice-en" },
         { name = "IGNIS_TTS_VOICE_PT_BR", value = "voice-pt" },
       ] : contains(jsondecode(aws_ecs_task_definition.service["practice"].container_definitions)[0].environment, wanted)
@@ -719,6 +721,39 @@ run "mail_only_over_tls" {
       ])
     ])
     error_message = "Sending is allowed with this identity and this set, and no other."
+  }
+}
+
+run "refuses_cartesia_without_training_off" {
+  command = plan
+
+  variables {
+    tts_engine      = "cartesia"
+    tts_voice_en    = "voice-en"
+    tts_voice_pt_br = "voice-pt"
+  }
+
+  expect_failures = [var.tts_engine]
+}
+
+run "the_cartesia_statement_reaches_who_speaks" {
+  command = plan
+
+  variables {
+    tts_engine                      = "cartesia"
+    tts_voice_en                    = "voice-en"
+    tts_voice_pt_br                 = "voice-pt"
+    cartesia_training_off_confirmed = true
+  }
+
+  assert {
+    condition = [
+      for service in ["gateway", "practice", "workers"] : contains(
+        jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment,
+        { name = "IGNIS_CARTESIA_TRAINING_OFF", value = "confirmed" },
+      )
+    ] == [true, true, false]
+    error_message = "Only whoever speaks through Cartesia receives the statement."
   }
 }
 

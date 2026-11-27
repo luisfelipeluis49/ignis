@@ -85,6 +85,7 @@ of any model or recogniser.
 | `scripts/demo-m6.sh` | A company glossary term in a meeting of two |
 | `scripts/demo-m7.sh` | A simulated room with four phones |
 | `scripts/demo-m8.sh` | The admin team view, export and deletion |
+| `scripts/demo-m9.sh` | Region refusal, the region directory, retention, Terraform tests and the security documents |
 
 ## Repository layout
 
