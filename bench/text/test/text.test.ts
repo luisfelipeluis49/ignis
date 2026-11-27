@@ -1,6 +1,6 @@
 // The harness, not the rules: no test here asserts how well the gate does. No network: `fetch`
 // throws, and the live paths run against a fake vendor.
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,10 @@ import { forModels, loadCases, loadTalk } from "../src/cases.ts";
 import { estimateUsd, modelItems, plannedCalls, runLive } from "../src/live.ts";
 import { priceOf } from "../src/pricing.ts";
 import { bySignal, lenient, type Pair, perMeetingHour, total } from "../src/score.ts";
+
+// Several tests replay every case more than once (each case compiles its own context pack), which
+// takes seconds on a CI runner: more than the 5 s default.
+setDefaultTimeout(60_000);
 
 const folder = mkdtempSync(join(tmpdir(), "ignis-bench-text-"));
 const realFetch = globalThis.fetch;
