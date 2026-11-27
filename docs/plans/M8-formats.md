@@ -3,7 +3,9 @@
 All under `/v1`; ids are UUIDs; times RFC 3339.
 
 ```text
-PUT  /me/consents/shared_transcript   { granted } → { kind: "shared_transcript", granted, at, text_version }
+GET  /me/consents/shared_transcript   → { kind: "shared_transcript", granted, at|null, text_version|null,
+                                          current_text_version }                           (D-083)
+PUT  /me/consents/shared_transcript   { granted, text_version } → as GET | 409 stale_consent_text
 GET  /me/meetings?cursor=             → { items: [{ meeting_id, title|null, started_at, ended_at,
                                           participants: [{ user_id, display_name }] }], next_cursor }
 GET  /meetings/{id}/transcript?translate=pt-BR|en
