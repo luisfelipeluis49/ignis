@@ -1,11 +1,10 @@
 // The shared transcript's consent and lines (D-017, D-069 to D-072) for the scope's person, through
 // the functions of 0017 only. What is shared is what people said: never log it.
 import type { Language, MeetingParticipant, SharedTranscriptConsent } from "@ignis/contracts";
+import { TRANSCRIPT_CONSENT_VERSION } from "../consent-text.ts";
 import type { StoredSpan } from "../intelligence/spans.ts";
 import { type Db, newUuid, type Scope, type Tx, uuid } from "./db.ts";
 
-/** The version of the consent text the web app shows. The text is a DRAFT until legal review. */
-export const TRANSCRIPT_CONSENT_VERSION = "2026-11-26-draft";
 /** Shared lines are kept for the shorter of the company's retention and this (D-072). */
 export const MAX_SHARED_DAYS = 30;
 
@@ -39,6 +38,11 @@ export interface StoredLine {
 }
 
 export interface PrivacyRepository {
+  /**
+   * What the person chose last (D-083). `granted` says it was not withdrawn: a consent to an
+   * earlier `text_version` stands, but nothing more is shared under it.
+   */
+  transcriptConsent(): Promise<SharedTranscriptConsent>;
   /** Agrees to the text in force, or withdraws, which removes the person's lines (D-018). */
   setTranscriptConsent(granted: boolean): Promise<SharedTranscriptConsent>;
   /**
@@ -86,19 +90,34 @@ export function privacyRepository(db: Db, scope: Scope, retentionDays: number): 
     new Date(spoken.at),
   ];
 
+  /** The consent that stands, else the one withdrawn last. */
+  async function consent(tx: Tx): Promise<SharedTranscriptConsent> {
+    const found = await tx.query<{ text_version: string; since: Date; withdrawn_at: Date | null }>(
+      `SELECT text_version, consented_at AS since, withdrawn_at FROM transcript_consents
+        WHERE user_id = $1 ORDER BY withdrawn_at DESC NULLS FIRST LIMIT 1`,
+      [own.user_id],
+    );
+    const last = found.rows[0];
+    return {
+      kind: "shared_transcript",
+      granted: last !== undefined && last.withdrawn_at === null,
+      at: (last?.withdrawn_at ?? last?.since)?.toISOString() ?? null,
+      text_version: last?.text_version ?? null,
+      current_text_version: TRANSCRIPT_CONSENT_VERSION,
+    };
+  }
+
   return {
+    transcriptConsent: () => run(consent),
+
     setTranscriptConsent: (granted) =>
       run(async (tx) => {
-        const found = await tx.query<{ at: Date }>(
-          "SELECT ignis_transcript_consent($1, $2, $3) AS at",
-          [newUuid(), granted, TRANSCRIPT_CONSENT_VERSION],
-        );
-        return {
-          kind: "shared_transcript",
+        await tx.query("SELECT ignis_transcript_consent($1, $2, $3)", [
+          newUuid(),
           granted,
-          at: (found.rows[0] as { at: Date }).at.toISOString(),
-          text_version: TRANSCRIPT_CONSENT_VERSION,
-        };
+          TRANSCRIPT_CONSENT_VERSION,
+        ]);
+        return consent(tx);
       }),
 
     shareLine: (session_id, line) =>

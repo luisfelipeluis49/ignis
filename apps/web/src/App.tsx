@@ -2,6 +2,7 @@ import type { AuthToken } from "@ignis/contracts";
 import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
+import { forgetJobId } from "./job.ts";
 import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
 import { ConfirmLink, RequestLink, SessionCode, SsoReturn } from "./screens/SignIn.tsx";
@@ -130,6 +131,7 @@ export function App(props: AppProps) {
           voiceDevices={props.voiceDevices}
           token={session.token}
           onSignOut={() => {
+            forgetJobId();
             session.clear();
             setScreen({ name: "request" });
           }}

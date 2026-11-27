@@ -414,7 +414,7 @@ describe.skipIf(!enabled)("export and deletion", () => {
     expect(Object.values(bossFiles).join("")).not.toMatch(/ana|ben/);
 
     expect(mail[0]?.to).toBe("ana@acme.test");
-    expect(mail[0]?.text).toContain("https://app.ignis.test/");
+    expect(mail[0]?.text).toContain(`\nhttps://app.ignis.test/?job=${exportJob}\n`);
     expect(mail[0]?.text).not.toMatch(/zip|exports\/|token/);
     expect(logs.join("")).not.toMatch(/invoices|@acme|\.zip/);
   });
@@ -650,7 +650,8 @@ describe.skipIf(!enabled)("export and deletion", () => {
       ["GET", "/me/words"],
       ["GET", "/me/reports"],
       ["GET", "/me/meetings"],
-      ["PUT", "/me/consents/shared_transcript", { granted: true }],
+      ["GET", "/me/consents/shared_transcript"],
+      ["PUT", "/me/consents/shared_transcript", { granted: true, text_version: "v" }],
       ["POST", `/company/members/${ana.user_id}/delete-data`, CONFIRM],
     ];
     for (const [method, path, body] of refused) {

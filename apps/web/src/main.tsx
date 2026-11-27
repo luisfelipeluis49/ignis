@@ -3,6 +3,7 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { takeJobId } from "./job.ts";
 import { pendingJoinCode, takeJoinCode } from "./join.ts";
 import { createSessionStore, takeLinkToken } from "./session.ts";
 import { takeSsoReturn } from "./sso.ts";
@@ -36,6 +37,7 @@ const render = (linkToken: string | null) =>
 let linkToken = takeLinkToken(window.location, window.history);
 const ssoReturned = takeSsoReturn(window.location, window.history);
 takeJoinCode(window.location, window.history);
+takeJobId(window.location, window.history);
 render(linkToken);
 
 window.addEventListener("hashchange", () => {

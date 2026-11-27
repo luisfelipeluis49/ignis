@@ -314,6 +314,10 @@ check(
 for (const other of [rafael, beatriz, thiago])
   check(!Object.values(files).join().includes(other.user_id), "the export holds another's data");
 check(mailed.length === 1 && !mailed[0]?.includes("file:"), "no notice, or it links to the file");
+check(
+  mailed[0]?.includes(`http://localhost:5173/?job=${asked.job_id}\n`),
+  "the notice does not link to the job",
+);
 console.log("ok: a member exports their own data; the admin cannot see the job");
 
 // Deletion: their own, and a member's by the admin. The accounts stay.

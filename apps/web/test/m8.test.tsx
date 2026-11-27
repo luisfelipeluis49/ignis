@@ -2,7 +2,9 @@ import type { Me, SharedTranscript } from "@ignis/contracts";
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TRANSCRIPT_CONSENT_VERSION as SERVER_CONSENT_VERSION } from "../../../services/core/src/consent-text.ts";
 import { App, type AppProps } from "../src/App.tsx";
+import { pendingJobId, takeJobId } from "../src/job.ts";
 import { pieces, TRANSCRIPT_CONSENT_VERSION } from "../src/screens/Transcripts.tsx";
 import { createSessionStore } from "../src/session.ts";
 import { takeSsoReturn } from "../src/sso.ts";
@@ -254,28 +256,94 @@ describe("shared transcript (D-016, D-069, D-070)", () => {
     await signedIn(MEMBER, "transcripts");
   }
 
+  const consentRoute = "/me/consents/shared_transcript";
+  const never = {
+    kind: "shared_transcript",
+    granted: false,
+    at: null,
+    text_version: null,
+    current_text_version: TRANSCRIPT_CONSENT_VERSION,
+  };
+  const given = { ...never, granted: true, at: AT, text_version: TRANSCRIPT_CONSENT_VERSION };
+  beforeEach(() => {
+    replies[`GET ${consentRoute}`] = [200, never];
+  });
+  const share = async () => {
+    await click('input[name="share_agree"]');
+    await click('[data-action="share"]');
+  };
+  const stop = async () => {
+    await click('[data-action="unshare"]');
+    await click('[data-action="unshare-yes"]');
+  };
+
+  it("shows the wording of the version in force on the server (D-083)", () => {
+    expect(TRANSCRIPT_CONSENT_VERSION).toBe(SERVER_CONSENT_VERSION);
+  });
+
   it("shares only after agreeing, and stops only after a second click", async () => {
     await reading();
     expect(text()).toContain("DRAFT");
+    expect(text()).toContain("You are not sharing.");
+    expect(find('[data-action="unshare"]')).toBeNull();
     expect(get<HTMLButtonElement>('[data-action="share"]').disabled).toBe(true);
-    const reply = {
-      kind: "shared_transcript",
-      granted: true,
-      at: AT,
-      text_version: TRANSCRIPT_CONSENT_VERSION,
-    };
-    replies["PUT /me/consents/shared_transcript"] = [200, reply];
-    await click('input[name="share_agree"]');
-    await click('[data-action="share"]');
+    replies[`PUT ${consentRoute}`] = [200, given];
+    await share();
     expect(text()).toContain("You are sharing");
-    replies["PUT /me/consents/shared_transcript"] = [200, { ...reply, granted: false }];
-    await click('[data-action="unshare"]');
-    await click('[data-action="unshare-yes"]');
-    expect(sent("PUT /me/consents/shared_transcript").map((r) => r.body)).toEqual([
-      { granted: true },
-      { granted: false },
+    expect(find('[data-action="share"]')).toBeNull();
+    replies[`PUT ${consentRoute}`] = [200, { ...given, granted: false }];
+    await stop();
+    expect(sent(`PUT ${consentRoute}`).map((r) => r.body)).toEqual([
+      { granted: true, text_version: TRANSCRIPT_CONSENT_VERSION },
+      { granted: false, text_version: TRANSCRIPT_CONSENT_VERSION },
     ]);
     expect(text()).toContain("You are not sharing");
+  });
+
+  it("reads what the person chose before, with its version", async () => {
+    replies[`GET ${consentRoute}`] = [200, given];
+    await reading();
+    expect(text()).toContain("You are sharing");
+    expect(text()).toContain(`text version ${TRANSCRIPT_CONSENT_VERSION}`);
+    expect(find('[data-action="unshare"]')).not.toBeNull();
+  });
+
+  it("asks again about a consent to an earlier text", async () => {
+    replies[`GET ${consentRoute}`] = [200, { ...given, text_version: "2020-01-01" }];
+    await reading();
+    expect(text()).toContain("an earlier version of this text (2020-01-01)");
+    expect(find('[data-action="share"]')).not.toBeNull();
+    expect(find('[data-action="unshare"]')).not.toBeNull();
+  });
+
+  it("reads again after a refused wording, and agrees to nothing it does not show", async () => {
+    await reading();
+    replies[`PUT ${consentRoute}`] = [409, { code: "stale_consent_text" }];
+    replies[`GET ${consentRoute}`] = [200, { ...given, current_text_version: "2099-01-01" }];
+    await share();
+    expect(sent(`GET ${consentRoute}`).length).toBeGreaterThan(1);
+    expect(text()).toContain("This page shows an older version");
+    expect(sent(`PUT ${consentRoute}`).map((r) => r.body)).toEqual([
+      { granted: true, text_version: TRANSCRIPT_CONSENT_VERSION },
+    ]);
+    expect(get<HTMLInputElement>('input[name="share_agree"]').checked).toBe(false);
+    expect(get<HTMLInputElement>('input[name="share_agree"]').disabled).toBe(true);
+    expect(get<HTMLButtonElement>('[data-action="share"]').disabled).toBe(true);
+    await click('[data-action="reload-page"]');
+    expect(navigate).toHaveBeenCalledWith(window.location.href);
+    // Stopping stays possible, with the wording this page shows.
+    replies[`PUT ${consentRoute}`] = [200, { ...given, granted: false }];
+    await stop();
+    expect(sent(`PUT ${consentRoute}`).at(-1)?.body).toEqual({
+      granted: false,
+      text_version: TRANSCRIPT_CONSENT_VERSION,
+    });
+  });
+
+  it("offers to stop even when the choice cannot be read", async () => {
+    replies[`GET ${consentRoute}`] = [500, { code: "internal" }];
+    await reading();
+    expect(find('[data-action="unshare"]')).not.toBeNull();
   });
 
   it("shows meanings on request, no words of somebody not sharing, and text as text", async () => {
@@ -323,6 +391,57 @@ describe("shared transcript (D-016, D-069, D-070)", () => {
       ["abc", true],
       ["def", false],
     ]);
+  });
+});
+
+describe("the export notice's link", () => {
+  const id = "01890000-0000-7000-8000-0000000000e1";
+  const ready = {
+    job_id: id,
+    kind: "export",
+    status: "done",
+    created_at: AT,
+    finished_at: AT,
+    download_url: "https://files.example.test/x.zip?sig=1",
+    download_expires_at: LATER,
+  };
+  const history = () => ({ replaceState: vi.fn() }) as unknown as History;
+  const at = (pathname: string, search: string) => ({ pathname, search, hash: "" }) as Location;
+
+  it("takes the job from the address, and nothing else", () => {
+    const taken = history();
+    takeJobId(at("/", `?job=${id}&x=1`), taken);
+    expect(taken.replaceState).toHaveBeenCalledWith(null, "", "/?x=1");
+    expect(pendingJobId()).toBe(id);
+    sessionStorage.clear();
+    takeJobId(at("/", "?job=../../me"), history());
+    takeJobId(at("/join", `?job=${id}`), history());
+    expect(pendingJobId()).toBeNull();
+  });
+
+  it("opens the job after signing in at the identity provider", async () => {
+    takeJobId(at("/", `?job=${id}`), history());
+    sessionStorage.setItem("ignis.sso_flow", "secret-1");
+    replies["POST /auth/sso/exchange"] = [200, { token: "body.mac", expires_at: LATER }];
+    replies["GET /me"] = [200, MEMBER];
+    replies[`GET /me/jobs/${id}`] = [200, ready];
+    await show({ ssoReturned: { code: "c1", state: "s1" } });
+    await click('[data-action="continue"]');
+    expect(find('[data-action="download"]')).not.toBeNull();
+    expect(pendingJobId()).toBeNull();
+    expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe(id);
+  });
+
+  it("shows nothing of another person's job, and keeps one's own", async () => {
+    takeJobId(at("/", `?job=${id}`), history());
+    sessionStorage.setItem(`ignis.job.${MEMBER.user_id}.export`, "mine");
+    replies[`GET /me/jobs/${id}`] = [404, { code: "job_not_found" }];
+    replies["GET /me/jobs/mine"] = [200, { ...ready, job_id: "mine" }];
+    await signedIn(MEMBER);
+    expect(text()).toContain("not available to this account");
+    expect(routes()).toContain("GET /me/jobs/mine");
+    expect(pendingJobId()).toBeNull();
+    expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe("mine");
   });
 });
 

@@ -27,6 +27,7 @@ import {
 } from "./sso.ts";
 import { type VoiceRepository, voiceRepository } from "./voice.ts";
 
+export { TRANSCRIPT_CONSENT_VERSION } from "../consent-text.ts";
 export type { AuditFilter, AuditRepository } from "./audit.ts";
 export type { SignInLink, SignInRepository } from "./auth.ts";
 export {
@@ -49,7 +50,6 @@ export {
   type ReadableMeeting,
   type Spoken,
   type StoredLine,
-  TRANSCRIPT_CONSENT_VERSION,
 } from "./privacy.ts";
 export type {
   ReportSummary,

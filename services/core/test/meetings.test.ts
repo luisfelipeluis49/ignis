@@ -16,6 +16,7 @@ import OpusScript from "opusscript";
 import pg from "pg";
 import { FakeAsr, FakeAsrStream } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
+import { TRANSCRIPT_CONSENT_VERSION } from "../src/consent-text.ts";
 import { storagePeople } from "../src/gateway/auth.ts";
 import { loud } from "../src/gateway/meetings.ts";
 import { type CalendarEvent, eventsRequest, parseEvents } from "../src/integrations/calendar.ts";
@@ -654,7 +655,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       const response = await fetch(`${gateway.base}/v1/me/consents/shared_transcript`, {
         method: "PUT",
         headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
-        body: JSON.stringify({ granted }),
+        body: JSON.stringify({ granted, text_version: TRANSCRIPT_CONSENT_VERSION }),
       });
       expect(response.status).toBe(200);
       const body = await response.json();
@@ -709,6 +710,69 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       await drain();
       return a.state.meeting_id as string;
     }
+
+    it("reads one's own consent, and agrees only to the wording in force (D-083)", async () => {
+      const ask = async (person: Person, body?: object) => {
+        const auth = signToken({ ...person, role: "member" }, KEY);
+        const response = await fetch(`${gateway.base}/v1/me/consents/shared_transcript`, {
+          method: body ? "PUT" : "GET",
+          headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        // biome-ignore lint/suspicious/noExplicitAny: a JSON reply, checked field by field below
+        const reply = (await response.json()) as any;
+        if (response.ok) expect(validateSharedTranscriptConsent(reply)).toBe(true);
+        return { status: response.status, body: reply };
+      };
+      const rows = () =>
+        sql(
+          urlFor(database),
+          `SELECT text_version, withdrawn_at FROM transcript_consents
+            WHERE user_id = '${ana.user_id}' ORDER BY consented_at`,
+        );
+      const current = TRANSCRIPT_CONSENT_VERSION;
+      const never = {
+        kind: "shared_transcript",
+        granted: false,
+        at: null,
+        text_version: null,
+        current_text_version: current,
+      };
+      const stale = { granted: true, text_version: "2020-01-01" };
+      const refused = { status: 409, body: { code: "stale_consent_text" } };
+
+      expect((await ask(ana)).body).toEqual(never);
+      expect(await ask(ana, stale)).toMatchObject(refused);
+      expect((await ask(ana, { granted: true })).status).toBe(422);
+      expect(await rows()).toEqual([]);
+
+      const agreed = (await ask(ana, { granted: true, text_version: current })).body;
+      expect(agreed).toMatchObject({ granted: true, text_version: current });
+      expect((await ask(ana)).body).toEqual(agreed);
+      // Hers alone.
+      expect((await ask(ben)).body).toEqual(never);
+      expect(await ask(ana, stale)).toMatchObject(refused);
+      expect(await rows()).toEqual([{ text_version: current, withdrawn_at: null }]);
+
+      // A page still open on an earlier wording can always stop.
+      const stopped = (await ask(ana, { ...stale, granted: false })).body;
+      expect(stopped).toMatchObject({ granted: false, text_version: current });
+      expect(Date.parse(stopped.at)).toBeGreaterThanOrEqual(Date.parse(agreed.at));
+      expect((await ask(ana)).body).toEqual(stopped);
+
+      // A consent to an earlier wording is read as such.
+      await sql(
+        urlFor(database),
+        `INSERT INTO transcript_consents (company_id, id, user_id, text_version)
+           VALUES ('${ana.company_id}', '${newUuid()}', '${ana.user_id}', '2020-01-01')`,
+      );
+      expect((await ask(ana)).body).toMatchObject({
+        granted: true,
+        text_version: "2020-01-01",
+        current_text_version: current,
+      });
+      expect((await ask(ana, { granted: false, text_version: current })).body.granted).toBe(false);
+    });
 
     it("keeps words of consenting microphones only, for the people who attended", async () => {
       jobs.length = 0;
