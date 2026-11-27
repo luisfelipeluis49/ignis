@@ -744,17 +744,20 @@
     "ConsentUpdateRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["granted"],
+      "required": ["granted", "text_version"],
       "properties": {
         "granted": {
           "type": "boolean"
+        },
+        "text_version": {
+          "type": "string"
         }
       }
     },
     "SharedTranscriptConsent": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "granted", "at", "text_version"],
+      "required": ["kind", "granted", "at", "text_version", "current_text_version"],
       "properties": {
         "kind": {
           "const": "shared_transcript"
@@ -763,10 +766,13 @@
           "type": "boolean"
         },
         "at": {
-          "type": "string",
+          "type": ["string", "null"],
           "format": "date-time"
         },
         "text_version": {
+          "type": ["string", "null"]
+        },
+        "current_text_version": {
           "type": "string"
         }
       }

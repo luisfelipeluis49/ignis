@@ -326,6 +326,13 @@ describe("enums", () => {
     expect(contracts.validateCard({ ...example("card"), meaning_source: "catalogue" })).toBe(true);
   });
 
+  it("reads a consent never given and needs the wording version to change it (D-083)", () => {
+    const never = { granted: false, at: null, text_version: null };
+    const reply = { ...example("shared-transcript-consent"), ...never };
+    expect(contracts.validateSharedTranscriptConsent(reply)).toBe(true);
+    expect(contracts.validateConsentUpdateRequest({ granted: true })).toBe(false);
+  });
+
   it("rejects an id that is not a uuid", () => {
     expect(contracts.validateMe({ ...example("me"), user_id: "usr_ana" })).toBe(false);
   });
