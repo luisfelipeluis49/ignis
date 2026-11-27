@@ -14,10 +14,10 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M5 It practises | built (not yet seen working) |
 | M6 It knows the company | built (not yet seen working) |
 | M7 The room | built (not yet seen working) |
-| M8 The company sees | building (audit, team view, shared transcript storage, export and deletion merged; reading, alerts, SSO, screens left) |
+| M8 The company sees | built (not yet seen working) |
 | M9 Enterprise ready | planned |
 
-**CI correction (2026-11-26):** earlier notes below say CI never ran. It has run on GitHub since the repository was first pushed, and those runs failed. Two causes are fixed locally and not yet confirmed by a run: the Linux desktop job running out of disk, and benchmark replay tests timing out on slow runners. The macOS, Windows, room, Terraform/image and dev-script jobs have passed.
+**CI (2026-11-27):** notes below that say CI never ran are out of date. It runs on GitHub; all seven jobs passed on commit `1edce8d`. M8 work merged after that commit has not been through CI.
 
 ## M0 Skeleton
 
@@ -96,6 +96,29 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Not written / never run:** real hardware adapters (array audio and direction over USB, speaker, ring, button and mute wiring), wake-phrase model (button only), iOS/Android apps and push (deferred), any real browser microphone test, a voice-recognition model.
 - **A human must:** hire or contract a hardware engineer (5.10); bring up the Raspberry Pi and array (study steps 0–e); decide the voice model and consent text with a lawyer before turning voiceprints on; find a safe way to register a device in staging; then four people around a table: cards reach the right phones, ring and mute behave, interpreter works both ways.
 - **Known:** one gateway instance only (room state and grouping); recognition in rooms has only "Ignis" as keyterm; a claimed seat can be misattributed by direction errors.
+
+## M8 The company sees
+
+**Built:** team view (weekly, 3-person minimum, near-everyone figures hidden), admin audit log with CSV, data export and deletion (members and guests), shared transcript with consent, hover meanings and translation, guest reading page, misreading alerts from a curated catalogue, SSO and SCIM behind a WorkOS adapter and fake, web screens, `docs/PRIVACY.md` (draft). Decisions D-069 to D-092; provisional behaviour is in `docs/DECISIONS.md`.
+
+**Demo:** `scripts/demo-m8.sh` (fakes, backdated data): an admin sees the month's meetings and needed expressions without names; an expression needed by two people is absent; export, deletion and audit entries run.
+
+**Not seen / not working yet:**
+- No misreading alert appears: all 32 catalogue entries are unapproved drafts.
+- Never called live: WorkOS, S3, SES, any model for alerts or translation. Terraform was not applied.
+- Windows keeps no sentences until echo cancellation exists (D-085).
+- The desktop app has no single sign-on of its own; the web code is pasted into it.
+
+**A human must:**
+1. Run the demo, then "Seen working": an admin looks at a real month.
+2. Tasnim or Matheus review and approve catalogue entries, including the Portuguese.
+3. Legal review of the privacy page, consent and deletion texts, chat notice, and the identity-provider impersonation clause.
+4. A real WorkOS round trip and a real export download; set `VITE_PRIVACY_URL` and host the privacy page; web hosting must serve `/sign-in` with a query.
+5. Check hover meanings on phones, Safari and WebView2, with a screen reader; check the misreading card in the desktop panel; review pt-BR wording.
+6. Define how a deactivated person asks for a copy of their data and how identity is checked (D-092).
+7. Deploy workers before the gateway (D-085 behaviour).
+
+**Known limits:** team figures under 5 active people show totals only; words echoed on Windows can still shape learning states and mistake counts; the export omits the cards a person was shown and their session list.
 
 ## Open questions
 
