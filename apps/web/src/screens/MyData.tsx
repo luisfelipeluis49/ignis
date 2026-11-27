@@ -5,6 +5,7 @@ import type { Job, JobKind, Member } from "@ignis/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { type Api, ApiError, safeRedirect } from "../api.ts";
 import { useAction } from "../hooks.ts";
+import { forgetJobId } from "../job.ts";
 import { Failure } from "../parts.tsx";
 import { fill, type Text } from "../text.ts";
 
@@ -34,9 +35,10 @@ function JobStatus(props: {
   id: string;
   /** Only for one's own export. */
   navigate?: (url: string) => void;
+  onFound?: () => void;
   onGone?: () => void;
 }) {
-  const { api, t, id, navigate, onGone } = props;
+  const { api, t, id, navigate, onFound, onGone } = props;
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -52,6 +54,7 @@ function JobStatus(props: {
         if (!live) return;
         setJob(next);
         setError(null);
+        onFound?.();
         if (next.status === "queued" || next.status === "running") {
           timer = setTimeout(read, JOB_POLL_MS);
         }
@@ -110,9 +113,13 @@ export function MyData(props: {
   t: Text;
   userId: string;
   navigate: (url: string) => void;
+  /** The job of the emailed link: shown, and kept only once it proves to be this person's. */
+  openJob?: string | null;
+  onJobOpened?: () => void;
 }) {
-  const { api, t, userId } = props;
-  const [exported, setExported] = useState(() => recall(userId, "export"));
+  const { api, t, userId, onJobOpened } = props;
+  const [linked] = useState(props.openJob ?? null);
+  const [exported, setExported] = useState(() => linked ?? recall(userId, "export"));
   const [deleted, setDeleted] = useState(() => recall(userId, "delete"));
   const [asking, setAsking] = useState(false);
   const exporting = useAction();
@@ -133,10 +140,25 @@ export function MyData(props: {
       setAsking(false);
     });
 
-  const forgetExport = useCallback(() => {
+  const opened = () => {
+    forgetJobId();
+    onJobOpened?.();
+  };
+  const foundExport = () => {
+    if (exported !== linked || !linked) return;
+    keep(userId, "export", linked);
+    opened();
+  };
+  const forgetExport = () => {
+    const own = recall(userId, "export");
+    if (linked && exported === linked) {
+      opened();
+      // Somebody else's, or no longer kept: nothing is said of it, and what this tab had stays.
+      if (own !== linked) return setExported(own);
+    }
     keep(userId, "export", null);
     setExported(null);
-  }, [userId]);
+  };
   const forgetDeletion = useCallback(() => {
     keep(userId, "delete", null);
     setDeleted(null);
@@ -158,6 +180,7 @@ export function MyData(props: {
             t={t}
             id={exported}
             navigate={props.navigate}
+            onFound={foundExport}
             onGone={forgetExport}
           />
         )}

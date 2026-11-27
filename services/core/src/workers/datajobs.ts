@@ -44,7 +44,7 @@ export function dataJobs({ storage, caches, objects, email, webUrl, log }: DataJ
     try {
       const account = await storage.forCompany(scope).account();
       if (email && account?.email)
-        await email.send(dataExportEmail(account.email, account.native_language, webUrl));
+        await email.send(dataExportEmail(account.email, account.native_language, webUrl, job_id));
     } catch (error) {
       log("export_notice_failed", { company_id: scope.company_id, code: errorCode(error) });
     }

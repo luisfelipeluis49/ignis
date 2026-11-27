@@ -91,10 +91,18 @@ export function ssoSignInEmail(to: string, language: Language, at: Date): Email 
   return { to, subject: text.subject, text: `${text.happened} ${when}.\n\n${text.note}\n` };
 }
 
-/** A notice only: no link to the file, and no token. */
-export function dataExportEmail(to: string, language: Language, url: string): Email {
+/**
+ * A notice only: no link to the file, and no token. The link opens the web app's data page at this
+ * job, which only its owner can read once signed in.
+ */
+export function dataExportEmail(
+  to: string,
+  language: Language,
+  url: string,
+  job_id: string,
+): Email {
   const text = language === "pt-BR" ? EXPORT_TEXTS["pt-BR"] : EXPORT_TEXTS.en;
-  const address = url ? `\n${new URL("/", url).href}` : "";
+  const address = url ? `\n${new URL(`/?job=${encodeURIComponent(job_id)}`, url).href}` : "";
   return { to, subject: text.subject, text: `${text.open}${address}\n\n${text.note}\n` };
 }
 

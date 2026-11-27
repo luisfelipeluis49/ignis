@@ -9,12 +9,19 @@ import {
   validateConsentUpdateRequest,
 } from "@ignis/contracts";
 import type { Identity } from "../auth.ts";
+import { TRANSCRIPT_CONSENT_VERSION } from "../consent-text.ts";
 import { isUuid } from "../ids.ts";
 import { toLearningEvent } from "../memory/index.ts";
 import type { Storage } from "../storage/index.ts";
 import { digest, isoWeek, weekRange } from "../workers/digest.ts";
 
 export const PAGE_SIZE = 50;
+
+const STALE_CONSENT = {
+  status: 409,
+  code: "stale_consent_text",
+  message: "the consent wording has changed: read it again",
+} as const;
 
 /** The cursor is opaque to clients: the id of the last item they were given. */
 const cursorOf = (id: string): string => Buffer.from(id).toString("base64url");
@@ -44,10 +51,20 @@ export function page<T>(
 /** Each answers with the status that refuses, or the body. */
 export function meRoutes(storage: Storage, size = PAGE_SIZE) {
   return {
-    /** D-069: the person's own consent to the shared transcript, given or taken back. */
-    async sharedTranscript(identity: Identity, body: unknown) {
+    /** D-083: what the person chose last, and the wording in force. */
+    sharedTranscriptConsent(identity: Identity) {
+      return storage.forPrivacy(identity).transcriptConsent();
+    },
+
+    /**
+     * D-069: the person's own consent to the shared transcript, given or taken back. Agreeing
+     * names the wording the person saw, and another one records nothing (D-083). Withdrawing is
+     * accepted whatever wording it names: a page left open must not keep somebody sharing.
+     */
+    async setSharedTranscriptConsent(identity: Identity, body: unknown) {
       if (!validateConsentUpdateRequest(body)) return 422;
-      const { granted } = body as ConsentUpdateRequest;
+      const { granted, text_version } = body as ConsentUpdateRequest;
+      if (granted && text_version !== TRANSCRIPT_CONSENT_VERSION) return STALE_CONSENT;
       return storage.forPrivacy(identity).setTranscriptConsent(granted);
     },
 

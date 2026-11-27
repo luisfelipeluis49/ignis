@@ -178,8 +178,12 @@ export function createApi(options: ApiOptions) {
     enrolVoice: (consent_text_version: string) =>
       call<SessionCreated>("POST", "/me/voiceprint", { json: { consent_text_version } }),
     deleteVoiceprint: () => call<void>("DELETE", "/me/voiceprint"),
-    shareTranscript: (granted: boolean) =>
-      call<SharedTranscriptConsent>("PUT", "/me/consents/shared_transcript", { json: { granted } }),
+    transcriptConsent: () => call<SharedTranscriptConsent>("GET", "/me/consents/shared_transcript"),
+    /** `text_version`: the wording the person was shown (D-083). */
+    shareTranscript: (granted: boolean, text_version: string) =>
+      call<SharedTranscriptConsent>("PUT", "/me/consents/shared_transcript", {
+        json: { granted, text_version },
+      }),
     meetings: (cursor: string | null) => call<MeetingsPage>("GET", `/me/meetings${page(cursor)}`),
     transcript: (id: string, translate: Language | null) =>
       call<SharedTranscript>(

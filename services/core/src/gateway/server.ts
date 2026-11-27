@@ -725,9 +725,14 @@ export function createGateway(options: GatewayOptions) {
       // A guest's page needs to know who it is.
       userRoute("GET", "/v1/me", (who) => company.me(who), true),
       userRoute("PATCH", "/v1/me", (who, _id, body) => company.updateMe(who, body)),
-      userRoute("PUT", "/v1/me/consents/shared_transcript", (who, _id, body) =>
-        mine(me.sharedTranscript(who.identity, body)),
-      ),
+      userRoute("GET", "/v1/me/consents/shared_transcript", async (who) => ({
+        body: await me.sharedTranscriptConsent(who.identity),
+      })),
+      userRoute("PUT", "/v1/me/consents/shared_transcript", async (who, _id, body) => {
+        const found = await me.setSharedTranscriptConsent(who.identity, body);
+        if (typeof found === "number") return { status: found };
+        return "status" in found ? found : { body: found };
+      }),
       // D-080: guests too, for their own data.
       userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), true),
       {

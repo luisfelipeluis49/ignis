@@ -27,20 +27,43 @@ const CONSENT = [
   "share_choice",
 ] as const;
 
-/**
- * The server does not say what the person chose before, so both choices are offered and only the
- * reply of this visit is shown.
- */
-function Consent(props: { api: Api; t: Text; onChanged: () => void }) {
+/** What the server holds about the person's choice (D-083). */
+function consentState(t: Text, now: SharedTranscriptConsent): string {
+  if (!now.at) return t.shareNever;
+  const date = new Date(now.at).toLocaleString(t.dateLocale);
+  if (!now.granted) return fill(t.shareOff, "date", date);
+  // Nothing more is shared under a consent to an earlier wording.
+  const line = now.text_version === now.current_text_version ? t.shareOn : t.shareEarlier;
+  return fill(fill(line, "date", date), "version", now.text_version ?? "");
+}
+
+function Consent(props: { api: Api; t: Text; onChanged: () => void; onReload: () => void }) {
   const { api, t } = props;
   const [agreed, setAgreed] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [now, setNow] = useState<SharedTranscriptConsent | null>(null);
+  /** The server refused the wording of this page. */
+  const [refused, setRefused] = useState(false);
+  const read = useLoad(useCallback(() => api.transcriptConsent(), [api]));
+  const { data: now, setData: setNow } = read;
   const { busy, error, run } = useAction();
+
+  // This page shows another wording than the one in force: only a newer page can be agreed to.
+  const outdated = now !== null && now.current_text_version !== TRANSCRIPT_CONSENT_VERSION;
+  const sharing = !!now?.granted && now.text_version === now.current_text_version;
 
   const set = (granted: boolean) =>
     run(async () => {
-      setNow(await api.shareTranscript(granted));
+      try {
+        setNow(await api.shareTranscript(granted, TRANSCRIPT_CONSENT_VERSION));
+      } catch (failure) {
+        if (!(failure instanceof ApiError) || failure.code !== "stale_consent_text") throw failure;
+        // Nothing was recorded: read again, and ask again.
+        setAgreed(false);
+        setRefused(true);
+        await read.reload();
+        return;
+      }
+      setRefused(false);
       setAgreed(false);
       setAsking(false);
       props.onChanged();
@@ -55,26 +78,44 @@ function Consent(props: { api: Api; t: Text; onChanged: () => void }) {
       {CONSENT.map((line) => (
         <p key={line}>{t[line]}</p>
       ))}
-      <p className="hint">{t.shareUnknown}</p>
-      <label className="check">
-        <input
-          type="checkbox"
-          name="share_agree"
-          checked={agreed}
-          onChange={(event) => setAgreed(event.target.checked)}
-        />
-        {t.shareAgree}
-      </label>
-      <button
-        type="button"
-        className="primary"
-        data-action="share"
-        disabled={!agreed || busy}
-        onClick={() => set(true)}
-      >
-        {t.shareStart}
-      </button>
-      {asking ? (
+      <Failure t={t} code={read.error} onRetry={read.reload} />
+      {!now && !read.error && <p className="hint">{t.loading}</p>}
+      {now && <output>{consentState(t, now)}</output>}
+      {(outdated || refused) && (
+        <div role="alert">
+          <p>{outdated ? t.shareOutdated : t.shareChanged}</p>
+          {outdated && (
+            <button type="button" data-action="reload-page" onClick={props.onReload}>
+              {t.shareReload}
+            </button>
+          )}
+        </div>
+      )}
+      {!sharing && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="share_agree"
+              checked={agreed}
+              disabled={outdated}
+              onChange={(event) => setAgreed(event.target.checked)}
+            />
+            {t.shareAgree}
+          </label>
+          <button
+            type="button"
+            className="primary"
+            data-action="share"
+            disabled={!agreed || outdated || busy}
+            onClick={() => set(true)}
+          >
+            {t.shareStart}
+          </button>
+        </>
+      )}
+      {/* Offered unless the server says there is nothing to stop: never lost to a failed read. */}
+      {now?.granted === false ? null : asking ? (
         <div className="row">
           <span>{t.shareStopConfirm}</span>
           <button
@@ -95,18 +136,6 @@ function Consent(props: { api: Api; t: Text; onChanged: () => void }) {
         </button>
       )}
       <Failure t={t} code={error} />
-      {now && (
-        <output>
-          {fill(
-            now.granted ? t.shareOn : t.shareOff,
-            "date",
-            new Date(now.at).toLocaleString(t.dateLocale),
-          )}
-        </output>
-      )}
-      {now?.granted && now.text_version !== TRANSCRIPT_CONSENT_VERSION && (
-        <p role="alert">{t.shareOtherText}</p>
-      )}
     </section>
   );
 }
@@ -279,7 +308,7 @@ function Meeting(props: { api: Api; t: Text; id: string; onBack: () => void }) {
   );
 }
 
-export function Transcripts(props: { api: Api; t: Text }) {
+export function Transcripts(props: { api: Api; t: Text; onReload: () => void }) {
   const { api, t } = props;
   const { data, setData, error, reload } = useLoad(useCallback(() => api.meetings(null), [api]));
   const action = useAction();
@@ -301,7 +330,7 @@ export function Transcripts(props: { api: Api; t: Text }) {
 
   return (
     <>
-      <Consent api={api} t={t} onChanged={reload} />
+      <Consent api={api} t={t} onChanged={reload} onReload={props.onReload} />
       <h2>{t.meetingsTitle}</h2>
       <Failure t={t} code={error} onRetry={reload} />
       <Failure t={t} code={action.error} />

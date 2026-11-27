@@ -4,6 +4,7 @@ import { Profile } from "@ignis/ui";
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "../api.ts";
 import { useAction, useLoad } from "../hooks.ts";
+import { pendingJobId } from "../job.ts";
 import { Failure } from "../parts.tsx";
 import type { OpenRoomSocket } from "../room.ts";
 import type { Text } from "../text.ts";
@@ -68,7 +69,9 @@ export function Home(props: {
 }) {
   const { api, t, joinCode } = props;
   const { data: me, setData: setMe, error, reload } = useLoad(useCallback(() => api.me(), [api]));
-  const [view, setView] = useState<View>(joinCode ? "join" : "profile");
+  // From the "export is ready" email's link, also across signing in.
+  const [linkedJob, setLinkedJob] = useState(pendingJobId);
+  const [view, setView] = useState<View>(joinCode ? "join" : linkedJob ? "data" : "profile");
   useEffect(() => {
     if (joinCode) setView("join");
   }, [joinCode]);
@@ -125,9 +128,19 @@ export function Home(props: {
         />
       )}
       {me && shown === "guests" && <Guests api={api} t={t} />}
-      {me && shown === "transcripts" && <Transcripts api={api} t={t} />}
+      {me && shown === "transcripts" && (
+        // The same address again: the newest page.
+        <Transcripts api={api} t={t} onReload={() => props.navigate(window.location.href)} />
+      )}
       {me && shown === "data" && (
-        <MyData api={api} t={t} userId={me.user_id} navigate={props.navigate} />
+        <MyData
+          api={api}
+          t={t}
+          userId={me.user_id}
+          navigate={props.navigate}
+          openJob={linkedJob}
+          onJobOpened={() => setLinkedJob(null)}
+        />
       )}
       {me && shown === "insights" && <Insights api={api} t={t} />}
       {me && shown === "audit" && <Audit api={api} t={t} />}

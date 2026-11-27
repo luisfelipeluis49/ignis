@@ -781,6 +781,7 @@ export interface VoiceprintEnrolRequest {
  */
 export interface ConsentUpdateRequest {
   granted: boolean;
+  text_version: string;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
@@ -789,8 +790,9 @@ export interface ConsentUpdateRequest {
 export interface SharedTranscriptConsent {
   kind: "shared_transcript";
   granted: boolean;
-  at: string;
-  text_version: string;
+  at: string | null;
+  text_version: string | null;
+  current_text_version: string;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema

@@ -879,6 +879,7 @@ pub struct CompanySsoUpdateRequest {
 #[serde(deny_unknown_fields)]
 pub struct ConsentUpdateRequest {
     pub granted: bool,
+    pub text_version: ::std::string::String,
 }
 ///`DataDeleteRequest`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -3880,10 +3881,13 @@ pub struct SharedTranscript {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct SharedTranscriptConsent {
-    pub at: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub at: ::std::option::Option<::std::string::String>,
+    pub current_text_version: ::std::string::String,
     pub granted: bool,
     pub kind: SharedTranscriptConsentKind,
-    pub text_version: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub text_version: ::std::option::Option<::std::string::String>,
 }
 ///`SharedTranscriptConsentKind`
 #[derive(
