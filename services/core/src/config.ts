@@ -185,9 +185,7 @@ export function loadModelConfig(env: Env, ignisEnv: IgnisEnv): ModelConfig {
   return {
     fake: false,
     primary: modelChoice(env, ignisEnv, "IGNIS_JUDGE_MODEL", value),
-    fallback: second
-      ? modelChoice(env, ignisEnv, "IGNIS_JUDGE_FALLBACK_MODEL", second)
-      : null,
+    fallback: second ? modelChoice(env, ignisEnv, "IGNIS_JUDGE_FALLBACK_MODEL", second) : null,
   };
 }
 
@@ -223,7 +221,6 @@ export function loadTtsConfig(env: Env, ignisEnv: IgnisEnv): TtsConfig {
       throw new ConfigError("IGNIS_TTS_ENGINE must not be fake unless IGNIS_ENV is dev");
     return { engine, voices: { en: "fake", "pt-BR": "fake", "es-419": "fake" } };
   }
-  requireTrainingOff(env, ignisEnv, engine);
   const apiKey = required(env, TTS_KEY_VARIABLES[engine]);
   const voices: TtsVoices = {};
   for (const [language, variable] of Object.entries(TTS_VOICE_VARIABLES)) {
@@ -242,6 +239,7 @@ export function loadTtsConfig(env: Env, ignisEnv: IgnisEnv): TtsConfig {
     throw new ConfigError(
       "IGNIS_ELEVENLABS_ZERO_RETENTION must be true to use elevenlabs unless IGNIS_ENV is dev",
     );
+  requireTrainingOff(env, ignisEnv, engine);
   return { engine, apiKey, voices, zeroRetention };
 }
 

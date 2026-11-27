@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken, verifyToken } from "../src/auth.ts";
-import {
-  loadGatewayConfig,
-  requireTrainingOff,
-  TRAINING_OFF_VARIABLES,
-} from "../src/config.ts";
+import { loadGatewayConfig, requireTrainingOff, TRAINING_OFF_VARIABLES } from "../src/config.ts";
 import { devId } from "../src/dev/ids.ts";
 import { createLog } from "../src/log.ts";
 import { FakeModel } from "../src/models/fake.ts";

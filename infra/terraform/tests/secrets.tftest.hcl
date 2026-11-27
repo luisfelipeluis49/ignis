@@ -184,9 +184,9 @@ run "judge_anthropic" {
 
   variables {
     google_training_off_confirmed = true
-    desired_count = 1
-    judge_model   = "anthropic:some-model"
-    report_model  = "google:report-model"
+    desired_count                 = 1
+    judge_model                   = "anthropic:some-model"
+    report_model                  = "google:report-model"
   }
 
   assert {
@@ -256,9 +256,9 @@ run "judge_google" {
 
   variables {
     google_training_off_confirmed = true
-    desired_count = 1
-    judge_model   = "google:some-model"
-    report_model  = "openai:report-model"
+    desired_count                 = 1
+    judge_model                   = "google:some-model"
+    report_model                  = "openai:report-model"
   }
 
   assert {
@@ -541,13 +541,13 @@ run "practice_with_choices" {
 
   variables {
     google_training_off_confirmed = true
-    desired_count   = 1
-    judge_model     = "openai:some-model"
-    report_model    = "openai:report-model"
-    practice_model  = "google:practice-model"
-    tts_engine      = "cartesia"
-    tts_voice_en    = "voice-en"
-    tts_voice_pt_br = "voice-pt"
+    desired_count                 = 1
+    judge_model                   = "openai:some-model"
+    report_model                  = "openai:report-model"
+    practice_model                = "google:practice-model"
+    tts_engine                    = "cartesia"
+    tts_voice_en                  = "voice-en"
+    tts_voice_pt_br               = "voice-pt"
   }
 
   assert {
