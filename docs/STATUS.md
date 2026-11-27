@@ -17,6 +17,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M8 The company sees | building (audit, team view, shared transcript storage, export and deletion merged; reading, alerts, SSO, screens left) |
 | M9 Enterprise ready | planned |
 
+**CI correction (2026-11-26):** earlier notes below say CI never ran. It has run on GitHub since the repository was first pushed, and those runs failed. Two causes are fixed locally and not yet confirmed by a run: the Linux desktop job running out of disk, and benchmark replay tests timing out on slow runners. The macOS, Windows, room, Terraform/image and dev-script jobs have passed.
+
 ## M0 Skeleton
 
 - **Built:** pnpm workspace and `packages/contracts` (13.1–13.5); backend skeleton on Bun in `services/core` (health, ready, sessions, stream socket, dev `say`, fake recogniser and model); `infra/compose.yaml`, `infra/docker/`, `infra/terraform/` (staging, validated and mock-tested only); `scripts/{dev,say,reset}.sh`; `.github/workflows/ci.yml`; runtime spike in `bench/runtime-spike/`.
