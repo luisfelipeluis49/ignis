@@ -1,0 +1,32 @@
+# SOC 2 Type I readiness: gap list
+
+> **DRAFT. No SOC 2 audit has been done or booked. No report exists. Ignis claims no certification.** This is our own list, not an auditor's. No SOC 2 tool is chosen (D-098). Proposed owner of every item: Luís, until the team assigns them.
+
+A Type I report says whether controls are suitably designed at one date. Most gaps are that controls are not written down, approved or running, because nothing is deployed and the team has no formal processes yet.
+
+Trust Services criteria ids below are our own proposal and **have not been checked against the AICPA publication** (it needs an account to download). The auditor decides the scope; Security is the proposed starting point, with Confidentiality and Privacy to be decided.
+
+| # | Gap | Criteria (proposed) | Needed |
+|---|---|---|---|
+| 1 | No approved policies; three drafts only | CC1.1, CC5.3 | Approve; write the missing ones (information security, data handling, vendor, risk, continuity, acceptable use, cryptography, vulnerability) |
+| 2 | No organisation chart, named roles or board-level oversight | CC1.2, CC1.3 | Assign roles; founders' roles are still open (AGENTS.md 20.2) |
+| 3 | No hiring checks, signed confidentiality terms or security training | CC1.4, CC1.5, CC2.2 | Contracts, training, records |
+| 4 | No risk assessment or risk register | CC3.1 to CC3.4, CC9.1 | First assessment, yearly review |
+| 5 | No vendor review; no agreements signed; zero retention not confirmed | CC9.2 | Agreements, review per vendor, vendors' own audit reports (AWS first) |
+| 6 | Nothing deployed: infrastructure is written only | CC6, CC7, A1 | Deploy staging and production, keep evidence |
+| 7 | No account activity log, network flow log, access logs or alarms in Terraform | CC7.1 to CC7.3 | Add and name who watches |
+| 8 | No dependency or code scanning in CI; image scan results are not read by anyone | CC7.1 | Scanning, fix times, owner |
+| 9 | No penetration test | CC4.1, CC7.1 | Commission one (`PENTEST-SCOPE.md`) |
+| 10 | No staff access register, multi-factor rule, access reviews or record of database access | CC6.1 to CC6.3 | Access policy in force |
+| 11 | Incident plan never exercised; no contacts or on-call | CC7.3 to CC7.5 | Contacts, exercise |
+| 12 | Branch protection and review not confirmed | CC8.1 | Set and evidence |
+| 13 | Backups never restored; no continuity or disaster plan; one region per company; cache has no failover | A1.2, A1.3 | Restore test, plan, targets |
+| 14 | No capacity monitoring or load test of the whole system | A1.1 | Monitoring, targets |
+| 15 | No control monitoring or internal review | CC4.1, CC4.2 | Calendar of checks |
+| 16 | Privacy page is a draft without legal review; no contact, controller, legal basis or request process | P1.1, P4.1, P5.1, P6.1, P8.1 | Legal review (if Privacy is in scope) |
+| 17 | No customer agreement or processing addendum | CC2.3, P6.1 | Draft with counsel |
+| 18 | No system description | CC2.1 | Write it for the auditor |
+
+## Order proposed
+
+Before the first pilot: 1 (three drafts approved), 5, 6, 10, 11, 16. Before booking an audit: the rest. AGENTS.md 5.9 places SOC 2 around month 15.

@@ -1,0 +1,485 @@
+# The one source of truth for the companies that would receive data (D-093, AGENTS.md 8.4).
+# docs/SUBPROCESSORS.md and the table in docs/PRIVACY.md section 15 are generated from it:
+#   scripts/security-docs.sh          writes them
+#   scripts/security-docs.sh --check  fails if they differ, or if the code can call a company
+#                                     that is not listed here
+#
+# A fact is `verified` only when it has the company's own page and the date it was read. A verified
+# fact says what that page says: it is not a contract, an agreement or a test. Everything else is
+# `unverified` and is printed as "To be confirmed".
+#
+# status: candidate (not chosen), decided (chosen by a decision, no account or agreement),
+#         source (the customer's own system, read when the customer connects it)
+
+vendors:
+  - id: deepgram
+    name: Deepgram
+    status: candidate
+    purpose: Speech to text
+    gets: Audio, word lists (company terms, colleagues' names)
+    names: [deepgram]
+    hosts: [api.deepgram.com]
+    notes: The only recogniser the configuration accepts outside development. That is not a choice (M2). The code calls the global endpoint and sends mip_opt_out=true.
+    location:
+      - {
+          verified: true,
+          text: "Its global endpoint, which the code uses, carries no data residency guarantee. Regional endpoints exist, including one in the EU",
+          url: "https://developers.deepgram.com/trust-security/your-data",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "By default requests join its model improvement programme and are retained. With the opt-out the code sends, audio and text are not stored after the response",
+          url: "https://developers.deepgram.com/trust-security/your-data",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "Only data in the model improvement programme is used for training; the code opts out",
+          url: "https://developers.deepgram.com/trust-security/your-data",
+          read: 2026-11-27,
+        }
+
+  - id: soniox
+    name: Soniox
+    status: candidate
+    purpose: Speech to text
+    gets: Audio, word lists
+    names: [soniox]
+    hosts: [stt-rt.soniox.com]
+    location:
+      - {
+          verified: true,
+          text: "Offers US, EU, Japan and India regions. Account, usage and billing data may be processed outside the chosen region",
+          url: "https://docs.soniox.com/data-residency",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "Which region the address in the code uses" }
+    retention:
+      - {
+          verified: true,
+          text: "Its page for the EU says audio is processed in memory and not retained",
+          url: "https://soniox.com/europe",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "Audio, transcripts and metadata sent to the API are never used to train its models",
+          url: "https://docs.soniox.com/data-residency",
+          read: 2026-11-27,
+        }
+
+  - id: gladia
+    name: Gladia
+    status: candidate
+    purpose: Speech to text
+    gets: Audio, word lists
+    names: [gladia]
+    hosts: [api.gladia.io]
+    notes: Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort.
+    location:
+      - {
+          verified: true,
+          text: "By default it uses a European provider based in France",
+          url: "https://www.gladia.io/security",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "By default data is stored up to 12 months; shorter periods, down to none, are offered",
+          url: "https://www.gladia.io/security",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "Its pricing page says self-serve accounts are used for training unless they opt out",
+          url: "https://www.gladia.io/pricing",
+          read: 2026-11-27,
+        }
+      - {
+          verified: true,
+          text: "Its security page says only free-plan data is used for training",
+          url: "https://www.gladia.io/security",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "Which of the two applies" }
+
+  - id: assemblyai
+    name: AssemblyAI
+    status: candidate
+    purpose: Speech to text
+    gets: Audio, word lists
+    names: [assemblyai]
+    hosts: [streaming.assemblyai.com]
+    location:
+      - {
+          verified: true,
+          text: "The default address, which the code uses, may process in any of its US or EU locations",
+          url: "https://www.assemblyai.com/docs/streaming/endpoints-and-data-zones",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Streaming keeps no audio or transcripts only for accounts opted out of model training; some metadata is kept",
+          url: "https://www.assemblyai.com/docs/data-retention-and-model-training",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "Retention for accounts that have not opted out" }
+    training:
+      - {
+          verified: true,
+          text: "Some files are used for training as the contract permits, unless the account has opted out",
+          url: "https://www.assemblyai.com/docs/data-retention-and-model-training",
+          read: 2026-11-27,
+        }
+
+  - id: elevenlabs
+    name: ElevenLabs
+    status: candidate
+    purpose: Speech to text and speech output
+    gets: Audio and word lists (speech to text), text to be spoken (speech output)
+    names: [elevenlabs]
+    hosts: [api.elevenlabs.io]
+    notes: Outside development the configuration refuses ElevenLabs speech output without zero retention. Nothing in the code turns off training.
+    location:
+      - {
+          verified: true,
+          text: "Stored in the US as standard; EU, India and Singapore only for Enterprise customers",
+          url: "https://elevenlabs.io/docs/overview/administration/data-residency",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Retains data by default; zero retention is for Enterprise customers",
+          url: "https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "Its privacy policy says it uses inputs and outputs to train its models, with an opt-out in the account",
+          url: "https://elevenlabs.io/privacy-policy",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "Whether a business agreement changes this" }
+
+  - id: anthropic
+    name: Anthropic
+    status: candidate
+    purpose: AI model
+    gets: Text (what you said and the context around it, company terms, past words and mistakes, chosen Slack messages)
+    names: [anthropic]
+    hosts: [api.anthropic.com]
+    location:
+      - {
+          verified: true,
+          text: "Models may run in any geography by default (the code does not restrict it); stored data is in the US",
+          url: "https://platform.claude.com/docs/en/manage-claude/data-residency",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Inputs and outputs are deleted within 30 days, with exceptions such as usage policy enforcement and law",
+          url: "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+          read: 2026-11-27,
+        }
+      - {
+          verified: true,
+          text: "Zero retention needs an arrangement with its sales team; flagged content may be kept up to 2 years even then",
+          url: "https://platform.claude.com/docs/en/manage-claude/api-and-data-retention",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "Commercial inputs and outputs are not used for training by default",
+          url: "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
+          read: 2026-11-27,
+        }
+
+  - id: google-gemini
+    name: Google (Gemini API)
+    status: candidate
+    purpose: AI model
+    gets: Text, as for the other AI models
+    names: [google]
+    hosts: [generativelanguage.googleapis.com]
+    notes: Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one.
+    location:
+      - {
+          verified: true,
+          text: "Data may be stored transiently or cached in any country where Google or its agents have facilities",
+          url: "https://aistudio.google.com/docs/terms",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Prompts and responses are retained 55 days to detect policy violations",
+          url: "https://aistudio.google.com/docs/usage-policies",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "Paid service: not used to improve its products. Unpaid service: used to improve them, and people may read it",
+          url: "https://aistudio.google.com/docs/terms",
+          read: 2026-11-27,
+        }
+
+  - id: openai
+    name: OpenAI
+    status: candidate
+    purpose: AI model
+    gets: Text, as for the other AI models
+    names: [openai]
+    hosts: [api.openai.com]
+    notes: The code sends store=false.
+    location:
+      - {
+          verified: true,
+          text: "A standard project is Global; regional processing or storage is for eligible organisations",
+          url: "https://developers.openai.com/api/docs/guides/data-residency",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Abuse monitoring logs are retained up to 30 days by default; zero retention needs approval",
+          url: "https://developers.openai.com/api/docs/guides/your-data",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: true,
+          text: "API data is not used to train its models unless the customer opts in",
+          url: "https://developers.openai.com/api/docs/guides/your-data",
+          read: 2026-11-27,
+        }
+
+  - id: cartesia
+    name: Cartesia
+    status: candidate
+    purpose: Speech output
+    gets: Text to be spoken
+    names: [cartesia]
+    hosts: [api.cartesia.ai]
+    location:
+      - {
+          verified: true,
+          text: "The default address, which the code uses, routes each request to the closest endpoint; fixed regions are for Enterprise customers",
+          url: "https://docs.cartesia.ai/enterprise/regional-endpoints",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Zero retention is for Enterprise customers and switched on in the account",
+          url: "https://docs.cartesia.ai/enterprise/zero-data-retention",
+          read: 2026-11-27,
+        }
+      - {
+          verified: true,
+          text: "Otherwise personal data is retained as long as necessary for the purpose",
+          url: "https://www.cartesia.ai/legal/dpa",
+          read: 2026-11-27,
+        }
+    training:
+      - {
+          verified: false,
+          text: "Training on content when zero retention is off: its data processing addendum, as read, does not say",
+        }
+
+  - id: aws
+    name: Amazon Web Services (hosting, database, cache, files, secrets, logs)
+    status: decided
+    purpose: Hosting, database, cache, export files, secrets, logs, images
+    gets: All stored data; audio and text pass through the services in memory
+    names: []
+    hosts: [truststore.pki.rds.amazonaws.com]
+    sdk: ["@aws-sdk/client-s3", "@aws-sdk/s3-request-presigner"]
+    notes: D-003, D-004. Services in the Terraform - ECS Fargate, ECR, RDS for PostgreSQL, ElastiCache for Valkey, S3, Secrets Manager, CloudWatch Logs, load balancers, VPC, IAM, WAF (region directory only). Written, not deployed. The truststore address is only used while the image is built.
+    location:
+      - {
+          verified: true,
+          text: "The customer chooses the region; AWS does not move content out of it without agreement, except to provide services the customer started or to obey the law",
+          url: "https://aws.amazon.com/compliance/data-privacy-faq/",
+          read: 2026-11-27,
+        }
+      - {
+          verified: false,
+          text: "The first region (São Paulo is proposed). The region directory holds company email domains only",
+        }
+    retention:
+      - {
+          verified: false,
+          text: "Set by us in Terraform, never deployed: database backups 7 days, logs 30 days, export files 7 days, no cache snapshots",
+        }
+    training:
+      - {
+          verified: true,
+          text: "AWS says it does not access or use customer content without agreement",
+          url: "https://aws.amazon.com/compliance/data-privacy-faq/",
+          read: 2026-11-27,
+        }
+
+  - id: aws-ses
+    name: Amazon SES
+    status: decided
+    purpose: Email
+    gets: Your address and the message (sign-in link, export ready, sign-in notice)
+    names: []
+    hosts: []
+    sdk: ["@aws-sdk/client-sesv2"]
+    notes: The Terraform does not require encryption to the receiving mail server.
+    location:
+      - {
+          verified: true,
+          text: "Offered in São Paulo and US East; the code uses the deployment's region",
+          url: "https://docs.aws.amazon.com/general/latest/gr/ses.html",
+          read: 2026-11-27,
+        }
+      - {
+          verified: true,
+          text: "By default a message is sent unencrypted if the receiving server does not support encryption",
+          url: "https://docs.aws.amazon.com/ses/latest/dg/data-protection.html",
+          read: 2026-11-27,
+        }
+    retention:
+      - { verified: false, text: "How long SES keeps messages and delivery data" }
+    training:
+      - { verified: false, text: "Use of message content" }
+
+  - id: workos
+    name: WorkOS
+    status: decided
+    purpose: Single sign-on and directory sync (Enterprise)
+    gets: Company id and email domains; sign-in and directory details of members from the company's identity system
+    names: []
+    hosts: [api.workos.com]
+    notes: D-029. No account yet.
+    location:
+      - {
+          verified: true,
+          text: "Processes data in the United States",
+          url: "https://workos.com/legal/dpa",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Deletes personal data when the agreement ends; backups follow its own schedule",
+          url: "https://workos.com/legal/dpa",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "Retention while the agreement runs" }
+    training:
+      - {
+          verified: true,
+          text: "Its addendum lets it use data to improve its services where the law permits",
+          url: "https://workos.com/legal/dpa",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "Training of models" }
+
+  - id: nango
+    name: Nango
+    status: decided
+    purpose: Connections to calendars and Slack
+    gets: Our ids; the access to your calendar or Slack, and the data read through it
+    names: []
+    hosts: [api.nango.dev]
+    notes: D-024. No account yet.
+    location:
+      - {
+          verified: true,
+          text: "Its cloud service is hosted on AWS in the US",
+          url: "https://nango.dev/platform/request-proxy",
+          read: 2026-11-27,
+        }
+    retention:
+      - {
+          verified: true,
+          text: "Logs are kept 15 days, without request or response bodies; access credentials are stored encrypted",
+          url: "https://nango.dev/docs/guides/platform/security",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "How long connections stay after deletion" }
+    training:
+      - { verified: false, text: "Use of data for training" }
+
+  - id: google-calendar
+    name: Google (Calendar)
+    status: source
+    purpose: A calendar you connect
+    gets: Requests to read your events
+    names: []
+    hosts: []
+    location: [{ verified: false, text: "Your company's own agreement with Google" }]
+    retention: [{ verified: false, text: "Your company's own agreement" }]
+    training: [{ verified: false, text: "Your company's own agreement" }]
+
+  - id: microsoft
+    name: Microsoft (Microsoft 365 calendar)
+    status: source
+    purpose: A calendar you connect
+    gets: Requests to read your events
+    names: []
+    hosts: []
+    location: [{ verified: false, text: "Your company's own agreement with Microsoft" }]
+    retention: [{ verified: false, text: "Your company's own agreement" }]
+    training: [{ verified: false, text: "Your company's own agreement" }]
+
+  - id: slack
+    name: Slack
+    status: source
+    purpose: Channels chosen for the company glossary
+    gets: Requests to read those channels
+    names: []
+    hosts: []
+    location: [{ verified: false, text: "Your company's own agreement with Slack" }]
+    retention: [{ verified: false, text: "Your company's own agreement" }]
+    training: [{ verified: false, text: "Your company's own agreement" }]
+
+# Reached while building or testing the software. They receive no customer data.
+build_only:
+  - { name: GitHub (repository and CI), hosts: [], use: Source code and checks }
+  - {
+      name: GitHub downloads,
+      hosts: [raw.githubusercontent.com],
+      use: Voice activity model,
+      downloaded when the image is built,
+    }
+  - {
+      name: Hugging Face,
+      hosts: [huggingface.co],
+      use: Turn detection model,
+      downloaded when the image is built,
+    }
+  - {
+      name: ONNX Runtime binaries from pyke,
+      hosts: [],
+      use: Downloaded by the desktop and room builds,
+    }
+  - {
+      name: Package and image registries (npm,
+      crates.io,
+      Docker),
+      hosts: [],
+      use: Dependencies and base images,
+    }
+
+# Named in AGENTS.md or planned, but nothing in the code calls them.
+not_used:
+  - Sentry and OpenTelemetry (AGENTS.md 10.10 names them; neither is in the code)
+  - Recall.ai (capture fallback, AGENTS.md 10.4; not built)
+  - Apple and Google push services (D-027; not built)
+  - A voice recognition model vendor (none; recognition is off, D-064)

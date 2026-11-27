@@ -1,0 +1,393 @@
+# SOURCE of docs/security/CAIQ-ANSWERS.md. Edit this file, then run scripts/security-docs.sh.
+#
+# One line per question:  CAIQ id | answer | SOC 2 ids | our question | note | citations
+#   answer     yes, partly, planned, no. "planned!legal" = waits for legal review.
+#   note       text, or @aliases (may be followed by more text)
+#   citations  $aliases or path::text, separated by ";". The text must be in the file.
+# The questions are written in our own words. CSA's wording is licensed and must not be copied here.
+# Rules enforced by the check: yes and partly need a citation; yes needs a test among them;
+# a citation under infra/ forbids yes and needs "written, not deployed" in the note.
+
+## Read first
+> - **Database backups keep deleted data for 7 days** (a final snapshot taken at shutdown has no end date). Written, not deployed.
+> - **Webhooks and mail need per-region setup**: each region needs its own webhook addresses and secrets at WorkOS and Nango, and its own mail identity, DNS records and SES production access.
+> - **Moving a company between regions is out of scope**, and must not be done by hand.
+> - **The region directory reveals customer domains**: anyone can ask whether a domain belongs to a customer, and in which region.
+> - **Data residency covers our own stores only.** Several companies that would receive data process or keep it outside the company's region, including WorkOS and Nango in the US (docs/SUBPROCESSORS.md).
+> - **A customer's identity-system administrator could sign in to Ignis as a member** (D-082). There is no second factor of our own. The person is emailed on each single sign-on; the contract ban waits for legal review.
+> - **No penetration test and no SOC 2 audit has been done.** No certification is claimed.
+
+@none = Not done.
+@draft = A draft exists; not approved or in force.
+@nopolicy = No written policy yet.
+@review = No review cycle exists yet.
+@aws = Left to AWS as host; its audit reports have not been obtained or reviewed.
+@premises = No policy yet; the team has no premises or equipment process.
+@infra = Infrastructure written, not deployed.
+@people = No people process written yet.
+@legal = Waits for legal review.
+
+$rls = services/core/test/storage.test.ts::works as a role that cannot get around row-level security
+$own = services/core/test/storage.test.ts::lets the person read their own data
+$purge = services/core/test/storage.test.ts::deletes expired sentences and reports
+$retain = services/core/test/retention.test.ts::is applied by the purge to what exists
+$audit = services/core/test/audit.test.ts::records one entry for each admin action
+$auditro = services/core/test/audit.test.ts::append-only for the application
+$export = services/core/test/datajobs.test.ts::exports the person's own data and nobody else's
+$delete = services/core/test/datajobs.test.ts::deletes everything of one person
+$expire = services/core/test/datajobs.test.ts::drops an export's link and file after 24 hours
+$region = services/core/test/region.test.ts::is refused on every signed-in route
+$token = services/core/test/unit.test.ts::rejects another key, a changed body, an expired token
+$log = services/core/test/unit.test.ts::writes only the allowed fields
+$sso = services/core/test/sso.test.ts::signs in nobody across companies
+$ssomail = services/core/test/sso.test.ts::emails the person after each sign-in
+$mac = services/core/src/auth.ts::createHmac
+$seal = services/core/src/voice/seal.ts::aes-256-gcm
+$signed = services/core/src/integrations/port.ts::signedBy
+$limits = services/core/src/gateway/ratelimit.ts::rate
+$ci = .github/workflows/ci.yml::corepack pnpm test
+$lint = .github/workflows/ci.yml::corepack pnpm lint
+$lock = .github/workflows/ci.yml::install --frozen-lockfile
+$contracts = .github/workflows/ci.yml::Contract drift
+$tfcheck = .github/workflows/ci.yml::infra/terraform/check.sh
+$residency = infra/terraform/residency-check.sh::Stored data stays in its region
+$rds = infra/terraform/data.tf::storage_encrypted     = true
+$backup = infra/terraform/data.tf::backup_retention_period   = 7
+$cache = infra/terraform/data.tf::transit_encryption_enabled = true
+$s3 = infra/terraform/data.tf::DenyInsecureTransport
+$dbssl = infra/terraform/data.tf::rds.force_ssl
+$private = infra/terraform/data.tf::publicly_accessible    = false
+$tls = infra/terraform/alb.tf::ELBSecurityPolicy-TLS13
+$ecr = infra/terraform/ecs.tf::scan_on_push = true
+$immut = infra/terraform/ecs.tf::IMMUTABLE
+$logs = infra/terraform/variables.tf::CloudWatch log retention
+$secrets = infra/terraform/iam.tf::aws_secretsmanager_secret
+$accounts = infra/terraform/versions.tf::allowed_account_ids
+$sg = infra/terraform/security.tf::aws_security_group
+$multiaz = infra/terraform/envs/prod-sa-east-1.tfvars.example::db_multi_az
+$waf = infra/terraform/modules/directory/main.tf::aws_wafv2_web_acl
+$deps = docs/DECISIONS.md::Dependencies added
+$subs = docs/SUBPROCESSORS.md::Subprocessors
+$privacy = docs/PRIVACY.md::Companies that would process your data
+$accessp = docs/security/policies/access.md::DRAFT
+$incidentp = docs/security/policies/incident-response.md::DRAFT
+$changep = docs/security/policies/change-management.md::DRAFT
+$gaps = docs/security/SOC2-GAPS.md::gap list
+$pentest = docs/security/PENTEST-SCOPE.md::DRAFT
+
+## A&A Audit and assurance
+A&A-01.1 | planned | CC1.1,CC5.3 | Written audit and assurance policy in use? | @nopolicy | $gaps
+A&A-01.2 | no | CC5.3 | Audit policy reviewed yearly? | @review |
+A&A-02.1 | planned | CC4.1 | Yearly independent assessment? | No audit or penetration test has been done or booked. | $gaps
+A&A-03.1 | no | CC3.2,CC4.1 | Audits planned by risk and after big changes? | @none |
+A&A-04.1 | planned!legal | CC2.3,CC4.1 | Compliance with laws and contracts verified? | @legal |
+A&A-05.1 | no | CC4.1,CC4.2 | Audit management process? | @none |
+A&A-06.1 | no | CC4.2 | Plan for fixing audit findings? | No audit, so no findings. |
+A&A-06.2 | no | CC4.2 | Progress on findings reported? | @none |
+
+## AIS Application and interface security
+AIS-01.1 | planned | CC5.3,CC8.1 | Application security policy in use? | @nopolicy Change rules are drafted. | $changep
+AIS-01.2 | no | CC5.3 | That policy reviewed yearly? | @review |
+AIS-02.1 | partly | CC5.2,CC8.1 | Security baseline for applications? | Product and engineering rules are written for developers; no separate security baseline. | AGENTS.md::Rules for coding agents
+AIS-03.1 | planned | CC4.1,CC7.2 | Security metrics for applications? | @none |
+AIS-04.1 | partly | CC8.1 | Defined secure development lifecycle? | Tasks, tests and recorded decisions; no formal secure lifecycle. | $ci ; $changep
+AIS-05.1 | partly | CC8.1 | Criteria for accepting releases? | Checks in CI; no release acceptance, nothing released. | $ci ; $contracts
+AIS-05.2 | yes | CC8.1 | Tests automated where possible? | Automated in CI. Tests use stand-ins for every vendor; real devices and vendors are not tested. | $ci ; $region
+AIS-06.1 | planned | CC8.1 | Secure, standard way to deploy? | @infra Deployment steps are manual and have never run. | infra/README.md::Before the first apply
+AIS-06.2 | planned | CC8.1 | Deployment automated? | @infra No CI deployment. | infra/README.md::CI deployment
+AIS-07.1 | planned | CC7.1,CC7.4 | Application vulnerabilities fixed by a defined process? | Fix times are only proposed. | $pentest
+AIS-07.2 | no | CC7.1 | Fixing automated? | @none |
+AIS-08.1 | partly | CC6.1,CC6.6 | Measures securing the APIs? | Signed tokens, role checks, database row security, some rate limits. No outside test. | $token ; $rls ; $limits
+AIS-08.2 | no | CC4.1 | API measures reviewed yearly? | @review |
+
+## BCR Business continuity and resilience
+BCR-01.1 | planned | A1.2,CC9.1 | Continuity policy in use? | @nopolicy | $gaps
+BCR-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+BCR-02.1 | no | CC9.1 | Continuity strategy based on impact? | @none |
+BCR-02.2 | no | CC3.4 | Risk and impact analysis reviewed? | @none |
+BCR-03.1 | partly | A1.2,CC9.1 | Measures to limit disruption? | @infra Database standby set in the production example, backups, a fallback judge model by configuration. Cache has one node; one gateway instance. | $multiaz ; $backup
+BCR-04.1 | planned | A1.2,CC7.5 | Continuity plan? | @none | $gaps
+BCR-05.1 | no | A1.2 | Supporting continuity documentation gathered? | @none |
+BCR-05.2 | no | A1.2 | Available to those who need it? | @none |
+BCR-05.3 | no | A1.2 | Reviewed yearly? | @none |
+BCR-06.1 | no | A1.3 | Continuity plan exercised? | @none |
+BCR-07.1 | planned | CC2.3 | Channels to stakeholders in a disruption? | @draft Contacts are not set. | $incidentp
+BCR-08.1 | partly | A1.2 | Regular backups? | @infra Database point-in-time backups kept 7 days, so deleted data stays in them for up to 7 days. A final snapshot at shutdown has no end date. | $backup
+BCR-08.2 | partly | A1.2,C1.1 | Backups protected? | @infra Encrypted with the database; no integrity or restore check. | $rds ; $backup
+BCR-08.3 | planned | A1.3 | Backups proven restorable? | No restore has been tried. | $gaps
+BCR-09.1 | planned | A1.2,CC7.5 | Disaster recovery plan? | @none | $gaps
+BCR-09.2 | no | CC7.5 | Updated yearly? | @none |
+BCR-10.1 | no | A1.3 | Disaster plan exercised? | @none |
+BCR-10.2 | no | CC7.5 | Local authorities in exercises? | @none |
+BCR-11.1 | partly | A1.2 | Redundant equipment in separate places? | @infra Standby in a second zone in the production example only. No second region: data stays in one region and moving a company between regions is out of scope. | $multiaz ; $residency
+
+## CCC Change control and configuration
+CCC-01.1 | planned | CC8.1 | Change management policy in use? | @draft | $changep
+CCC-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+CCC-02.1 | partly | CC8.1 | Change testing and release standard? | CI checks exist; no approval gate confirmed and no release made. | $ci ; $lint ; $changep
+CCC-03.1 | planned | CC8.1,CC9.1 | Change procedure that manages risk in operation? | @draft | $changep
+CCC-04.1 | planned | CC6.1,CC8.1 | Adding and removing assets authorised? | @none |
+CCC-05.1 | planned!legal | CC2.3,CC8.1 | Limits on changes to a customer's environment, by agreement? | @legal No customer contract. |
+CCC-06.1 | partly | CC7.1,CC8.1 | Configuration baselines? | @infra Infrastructure is described in code and checked. | $tfcheck ; $secrets
+CCC-06.2 | no | CC8.1 | Baselines reviewed yearly? | @review |
+CCC-07.1 | no | CC7.1 | Alerts on drift from the baseline? | @none |
+CCC-08.1 | planned | CC8.1 | Emergency and exception changes handled? | @draft | $changep
+CCC-08.2 | no | CC8.1 | Tied to a policy exception process? | No exception process. |
+CCC-09.1 | planned | CC7.5,CC8.1 | Rollback to a good state? | @infra Image tags cannot be overwritten; no rollback procedure run. | $immut ; $changep
+
+## CEK Cryptography, encryption and keys
+CEK-01.1 | planned | CC5.3,CC6.1 | Encryption and key policy in use? | @nopolicy |
+CEK-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+CEK-02.1 | no | CC1.3,CC6.1 | Key roles assigned? | @none |
+CEK-03.1 | partly | CC6.1,CC6.7 | Is stored and moving data encrypted by certified libraries? | @infra Database, cache, export bucket encrypted and TLS set. Certification of libraries not checked. | $rds ; $cache ; $s3 ; $tls
+CEK-04.1 | partly | CC6.1,CC6.7 | Standard algorithms suited to the data? | @infra AES-256 and TLS 1.2 or later. Mail from SES may travel unencrypted to a receiving server without TLS. | $seal ; $tls ; $dbssl
+CEK-05.1 | planned | CC8.1 | Changes to cryptography go through change control? | @draft | $changep
+CEK-06.1 | no | CC8.1,CC9.1 | Their wider effects assessed? | @none |
+CEK-07.1 | no | CC3.2 | Cryptographic risk programme? | @none |
+CEK-08.1 | no | CC6.1 | Customers can manage their own keys? | Not offered. |
+CEK-09.1 | no | CC4.1 | Key management audited by risk and after events? | @none |
+CEK-09.2 | no | CC4.1 | Audited yearly or continuously? | @none |
+CEK-10.1 | partly | CC6.1 | Keys made with accepted libraries? | The runtime's cryptography and AWS managed keys; how operators make secrets is only documented. | $seal ; $mac
+CEK-11.1 | partly | CC6.1 | Each secret key has one purpose and is kept secret? | @infra The voiceprint key must differ from the signing key; secrets held in Secrets Manager. | services/core/src/config.ts::must not be the session signing key ; $secrets
+CEK-12.1 | planned | CC6.1 | Keys rotated on a schedule? | @infra The database master password is managed by RDS; other keys are not rotated. | infra/README.md::does not rotate
+CEK-13.1 | planned | CC6.1,CC6.3 | Keys revoked when compromised or no longer needed? | @draft Replacing the signing key signs everyone out. | $incidentp
+CEK-14.1 | no | CC6.5 | Keys destroyed safely when unused? | @none |
+CEK-15.1 | no | CC6.1 | Keys held inactive before use? | @none |
+CEK-16.1 | no | CC6.1 | Key state changes approved and watched? | @none |
+CEK-17.1 | no | CC6.1 | Keys deactivated at expiry? | @none |
+CEK-18.1 | no | CC6.1 | Archived keys stored securely? | @none |
+CEK-19.1 | no | CC6.1 | Rules for using a compromised key to decrypt only? | @none |
+CEK-20.1 | no | CC9.1,A1.2 | Risk of losing keys weighed against exposure? | Losing the voiceprint key makes voiceprints useless; no further assessment. |
+CEK-21.1 | no | CC6.1 | All keys and their states tracked? | @none |
+
+## DCS Data centre and physical security
+DCS-01.1 | planned | CC6.4 | Physical security policy in use? | @premises |
+DCS-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+DCS-02.1 | planned | CC6.5 | Is off-premises kit disposed of safely? | @premises |
+DCS-02.2 | planned | CC6.5 | Data destroyed beyond recovery when equipment is kept? | @premises |
+DCS-02.3 | no | CC5.3 | Disposal policy reviewed yearly? | @review |
+DCS-03.1 | planned | CC6.7 | Rules for moving hardware, software or data off site? | @premises |
+DCS-03.2 | no | CC6.7 | Such moves need verifiable approval? | @none |
+DCS-03.3 | no | CC5.3 | Reviewed yearly? | @review |
+DCS-04.1 | planned | CC6.4 | Safe and secure workplaces policy? | @premises |
+DCS-04.2 | no | CC5.3 | Reviewed yearly? | @review |
+DCS-05.1 | planned | CC6.7 | Secure transport of physical media? | @premises |
+DCS-05.2 | no | CC5.3 | Reviewed yearly? | @review |
+DCS-06.1 | planned | CC3.2,CC6.1 | Assets classified by business risk? | @none |
+DCS-06.2 | no | CC3.4 | Classification reviewed yearly? | @review |
+DCS-07.1 | planned | CC6.1 | All assets at the provider's sites catalogued? | @aws |
+DCS-07.2 | no | CC6.1 | Catalogue reviewed yearly? | @review |
+DCS-08.1 | planned | CC6.4 | Physical perimeters around systems and people? | @aws |
+DCS-09.1 | planned | CC6.1,CC6.6 | Equipment identity used to authenticate connections? | Room devices use a serial, secret and revocable token; a device certificate is planned before sale. | docs/DECISIONS.md::D-026
+DCS-10.1 | planned | CC6.4 | Only authorised people in secure areas? | @aws |
+DCS-10.2 | planned | CC6.4 | Physical access records kept? | @aws |
+DCS-11.1 | planned | CC6.4,CC7.2 | Surveillance at data centre entrances? | @aws |
+DCS-12.1 | planned | CC1.4,CC6.4 | Data centre staff trained for intrusions? | @aws |
+DCS-13.1 | planned | CC6.4,A1.2 | Power and network cabling protected? | @aws |
+DCS-14.1 | planned | A1.2 | Temperature and humidity controlled? | @aws |
+DCS-15.1 | planned | A1.2 | Utilities secured and tested? | @aws |
+DCS-16.1 | planned | A1.2 | Critical equipment away from environmental risk? | @aws |
+DCS-17.1 | planned | CC4.1,CC6.4 | Data centre security measured and reported? | @aws |
+DCS-18.1 | planned | A1.2 | Measures for continuous data centre operation? | @aws |
+
+## DSP Data security and privacy
+DSP-01.1 | planned!legal | CC5.3,C1.1,P1.1 | Data lifecycle protection policy in use? | @legal Handling rules are written in the specification and privacy draft, not as an approved policy. | $privacy
+DSP-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+DSP-02.1 | planned | CC6.5,C1.2 | Storage media disposed of so nothing can be recovered? | @aws |
+DSP-03.1 | partly | CC6.1,C1.1,P3.1 | Inventory of personal and sensitive data? | What is stored and for how long is listed in a draft; no formal inventory. | docs/PRIVACY.md::What is saved, and for how long
+DSP-03.2 | no | C1.1 | Inventory reviewed yearly? | @review |
+DSP-04.1 | planned | C1.1 | Data classified by sensitivity? | @none |
+DSP-05.1 | partly | CC2.1,P6.1 | Data flows documented? | Described in the privacy draft and subprocessor list; no diagram, nothing deployed. | $privacy ; $subs
+DSP-05.2 | no | CC2.1 | Data flow documents reviewed on schedule? | A check keeps the vendor table in step; no dated review. |
+DSP-06.1 | planned!legal | CC1.3,P1.1 | Data ownership and stewardship documented? | @legal Controller and processor roles are open. |
+DSP-06.2 | no | CC1.3 | Reviewed yearly? | @review |
+DSP-07.1 | partly | CC5.2,CC8.1 | Designed with security principles? | Least-privilege database role, row security, no audio stored. No outside assessment. | $rls ; AGENTS.md::Product rules
+DSP-08.1 | partly | CC5.2,P4.1 | Designed with privacy principles? | Private by default, group counts need 3 people, no scores or emotion inference. No legal review. | $own ; services/core/src/storage/insights.ts::MIN_PEOPLE = 3
+DSP-08.2 | planned!legal | P2.1,P4.1 | Privacy settings default to what the law requires? | @legal Sharing and voice recognition are off until a person agrees. |
+DSP-09.1 | planned!legal | CC3.2,P4.1 | Data protection impact assessment done? | @legal None done. |
+DSP-10.1 | planned!legal | CC6.7,P6.1 | Transfers of personal data protected and kept to lawful purpose? | @legal Several vendors process outside the company's region. | $subs
+DSP-11.1 | partly | P5.1,P5.2 | Can people access, correct and delete their data? | Export and delete in the product. Export omits some data; closed accounts have no defined way to get a copy; no correction. | $export ; $delete
+DSP-12.1 | planned!legal | P3.1,P4.1 | Processing limited to lawful, declared purposes? | @legal |
+DSP-13.1 | planned!legal | CC9.2,P6.4 | Rules for transfer to subprocessors? | @legal No agreement signed. | $subs
+DSP-14.1 | planned!legal | P6.1,CC2.3 | Customers told of subprocessor access before it starts? | @legal A draft list exists. | $subs
+DSP-15.1 | planned | CC8.1,C1.1 | Approval before production data is used elsewhere? | No production data exists. |
+DSP-16.1 | planned!legal | C1.2,P4.2,P4.3 | Retention and deletion follow law and business needs? | @legal Automatic purges are built and configurable. Database backups keep deleted data for 7 days. | $purge ; $retain ; $expire
+DSP-17.1 | partly | C1.1,CC6.1 | Sensitive data protected through its life? | Row security, no audio stored, voiceprints encrypted. Disk encryption is written, not deployed. | $rls ; $seal ; $rds
+DSP-18.1 | planned!legal | P6.1,CC2.3 | Procedure for law enforcement requests, told to customers? | @legal None written. |
+DSP-19.1 | partly | CC2.1,C1.1 | Physical data locations documented? | @infra Vendor locations are listed from their pages, several not confirmed. No region is deployed. WorkOS and Nango process or host in the US. | $subs ; $residency
+
+## GRC Governance, risk and compliance
+GRC-01.1 | planned | CC1.1,CC5.3 | Governance policies backed by leadership? | Three drafts with a proposed owner. | $accessp ; $gaps
+GRC-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+GRC-02.1 | no | CC3.1,CC3.2,CC9.1 | Enterprise risk management programme? | Business risks are listed in the specification; no programme. |
+GRC-03.1 | no | CC5.3 | All policies reviewed yearly? | @review |
+GRC-04.1 | no | CC5.3 | Policy exception process? | @none |
+GRC-05.1 | planned | CC1.1,CC5.1 | Information security programme in place? | @none | $gaps
+GRC-06.1 | planned | CC1.3 | Governance roles defined? | Only a proposed owner for drafts. | $accessp
+GRC-07.1 | planned!legal | CC2.3,CC3.1 | Applicable laws and obligations identified? | @legal A first list is in the specification. | AGENTS.md::The legal facts that shape the design
+GRC-07.2 | no | CC3.4 | Reviewed yearly? | @review |
+GRC-08.1 | no | CC2.3 | Contact with interest groups? | @none |
+
+## HRS Human resources
+HRS-01.1 | planned!legal | CC1.4 | Background checks policy? | @people @legal |
+HRS-01.2 | planned!legal | CC1.4 | Checks proportionate and lawful? | @people @legal |
+HRS-01.3 | no | CC5.3 | Reviewed yearly? | @review |
+HRS-02.1 | planned | CC1.1,CC6.8 | Acceptable use policy for company assets? | @people |
+HRS-02.2 | no | CC5.3 | Reviewed yearly? | @review |
+HRS-03.1 | planned | CC6.4 | Clear desk and screen policy? | @people |
+HRS-03.2 | no | CC5.3 | Reviewed yearly? | @review |
+HRS-04.1 | planned | CC6.7 | Remote working protection policy? | @people |
+HRS-04.2 | no | CC5.3 | Reviewed yearly? | @review |
+HRS-05.1 | planned | CC6.2,CC6.3 | Leavers return assets? | @people |
+HRS-06.1 | planned | CC1.4,CC6.3 | Responsibilities on role change or exit? | @draft Access removal only. | $accessp
+HRS-07.1 | planned!legal | CC1.4 | Employment agreement before access? | @people @legal |
+HRS-08.1 | planned!legal | CC1.5 | Agreements require following security policy? | @people @legal |
+HRS-09.1 | planned | CC1.3,CC2.2 | Security and privacy duties of staff communicated? | @people |
+HRS-10.1 | planned!legal | CC1.5,C1.1 | Confidentiality agreements defined and reviewed? | @people @legal |
+HRS-11.1 | planned | CC1.4,CC2.2 | Security awareness training? | @people |
+HRS-11.2 | no | CC2.2 | Regular training updates? | @none |
+HRS-12.1 | planned | CC1.4,CC2.2 | Training for those who handle sensitive data? | @people |
+HRS-12.2 | no | CC2.2 | Updates on procedures for their role? | @none |
+HRS-13.1 | planned | CC1.5,CC2.2 | Staff told of their compliance duties? | @people |
+
+## IAM Identity and access management
+IAM-01.1 | planned | CC6.1,CC5.3 | Access policy in use? | @draft | $accessp
+IAM-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+IAM-02.1 | planned | CC6.1 | Credential management policy in use? | @draft The product has no passwords. | $accessp
+IAM-02.2 | no | CC5.3 | Reviewed yearly? | @review |
+IAM-03.1 | planned | CC6.2,CC6.3 | Identities inventoried and reviewed? | Admins see their member list; no staff inventory or review. | $accessp
+IAM-04.1 | partly | CC1.3,CC6.3 | Separation of duties? | Migration owner and application database roles are separate. No separation among people. | $rls
+IAM-05.1 | partly | CC6.1,CC6.3 | Least privilege? | Restricted database role and member roles are built; cloud task roles are written, not deployed. | $rls ; $secrets
+IAM-06.1 | planned | CC6.2 | Process to grant and record access? | Product member changes are audited; no process for staff. | $audit ; $accessp
+IAM-07.1 | planned | CC6.3 | Access removed or changed promptly? | Deactivating a member ends product access (a running practice within 7 minutes); no staff process. | $accessp
+IAM-08.1 | no | CC6.2,CC6.3 | Access reviewed at least yearly? | @none |
+IAM-09.1 | planned | CC6.3 | Privileged roles segregated? | @draft | $accessp
+IAM-10.1 | planned | CC6.3 | Privileged access time-limited? | @draft | $accessp
+IAM-10.2 | no | CC6.3 | Build-up of privileges prevented? | @none |
+IAM-11.1 | no | CC6.3 | Customers approve high-risk privileged access? | Not offered. |
+IAM-12.1 | partly | CC6.1,CC7.2 | Actions traceable to one identity? | Admin actions are logged by user. Direct database access by operators is not recorded. | $audit
+IAM-13.1 | planned | CC6.1,CC6.6 | Strong, multi-factor authentication? | Emailed one-time links or single sign-on; Ignis adds no second factor. A customer's identity-system administrator could sign in as a member: documented, the person is emailed, a contract ban waits for legal review (D-082). | $ssomail ; $accessp
+IAM-13.2 | partly | CC6.1 | Certificates or equal strength for system identities? | Signed expiring tokens and webhook signatures; device certificates not yet. | $token ; $signed
+IAM-14.1 | partly | CC6.1 | Credentials managed securely? | Sign-in links stored as hashes; secrets in a secrets store that is written, not deployed. | services/core/src/storage/auth.ts::sha256(token) ; $secrets
+IAM-15.1 | yes | CC6.1,CC6.3 | Access to data and functions checked for authorisation? | Checked in the backend and by database row security, tested with made-up data. Not tested by an outside party. | $rls ; $own ; $sso
+
+## IPY Interoperability and portability
+IPY-01.1 | planned | CC5.3 | Policy for communication between interfaces? | @nopolicy The interfaces themselves are specified. |
+IPY-01.2 | planned | CC5.3 | Policy for processing interoperability? | @nopolicy |
+IPY-01.3 | planned | CC5.3 | Policy for application portability? | @nopolicy |
+IPY-01.4 | planned | CC5.3,C1.1 | Policy for data exchange and portability? | @nopolicy |
+IPY-01.5 | no | CC5.3 | Reviewed yearly? | @review |
+IPY-02.1 | partly | P5.1 | Can customers fetch their data through an interface? | Each person can export their own data; admins can export the audit log. No company-wide export. | $export ; services/core/test/audit.test.ts::exports CSV for Enterprise only
+IPY-03.1 | partly | CC6.7 | Secure protocols for management, import and export? | @infra HTTPS and TLS only once a certificate is set. | $tls ; $s3
+IPY-04.1 | planned!legal | C1.2,CC2.3 | Contract says what happens to data at termination (format, time, scope, deletion)? | @legal No contract written. |
+
+## I&S Infrastructure security
+I&S-01.1 | planned | CC5.3,CC6.6 | Infrastructure security policy in use? | @nopolicy |
+I&S-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+I&S-02.1 | no | A1.1 | Capacity planned and watched? | One load test of the audio path only. |
+I&S-03.1 | no | CC7.2 | Communication between services monitored? | No flow logs or tracing in the infrastructure code. |
+I&S-03.2 | partly | CC6.7 | Communication encrypted? | @infra TLS to the load balancer, database, cache and bucket. | $tls ; $dbssl ; $cache
+I&S-03.3 | partly | CC6.1,CC6.6 | Only authorised connections allowed? | @infra Private subnets and security groups; the cache has no password. | $sg ; $private
+I&S-03.4 | no | CC6.6 | Network settings reviewed yearly? | @review |
+I&S-03.5 | partly | CC6.6 | Allowed services and ports justified in writing? | @infra Rules are in code with comments; no review record. | $sg
+I&S-04.1 | partly | CC6.8,CC7.1 | Systems hardened to a baseline? | @infra Managed containers running as a non-root user; no formal baseline. | infra/docker/Dockerfile::USER 1000:1000
+I&S-05.1 | partly | CC8.1 | Production separated from non-production? | @infra Separate accounts and state per environment and region. | $accounts
+I&S-05.2 | planned | C1.1,CC8.1 | Production data cleaned before other use? | No production data exists. |
+I&S-06.1 | partly | CC6.1,CC6.6 | Customers kept apart from each other? | Row security by company and region-bound tokens, tested; nothing deployed. | $rls ; $region
+I&S-07.1 | planned | CC6.7 | Encrypted channels when migrating into the cloud? | Nothing to migrate yet. |
+I&S-08.1 | no | CC3.2 | High-risk environments identified? | @none |
+I&S-09.1 | partly | CC6.6,CC7.2 | Protection, detection and response against network attacks? | @infra Private network; firewall rate limit on the region directory only; no detection or alerts. | $sg ; $waf
+
+## LOG Logging and monitoring
+LOG-01.1 | planned | CC5.3,CC7.2 | Logging policy in use? | @nopolicy |
+LOG-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+LOG-02.1 | partly | CC7.2 | Audit logs secured and retained? | Product audit log is append-only and retention is set per company. Infrastructure log retention is written, not deployed. | $auditro ; $logs
+LOG-03.1 | planned | CC7.2 | Security events identified and watched? | Applications log fixed codes; nobody watches them. | $gaps
+LOG-03.2 | no | CC7.2,CC7.3 | Alerts to responsible people? | No alarms are defined. |
+LOG-04.1 | partly | CC6.1,CC7.2 | Audit log access restricted and recorded? | Company admins only; reads of the log are not recorded. | services/core/test/audit.test.ts::for admins only
+LOG-05.1 | no | CC7.2,CC7.3 | Logs correlated to find anomalies? | @none |
+LOG-05.2 | no | CC7.3,CC7.4 | Anomalies reviewed and acted on? | @none |
+LOG-06.1 | planned | CC7.2 | Reliable time source? | @aws |
+LOG-07.1 | partly | CC7.2 | Is it defined what gets logged? | Only listed fields are written, never user text. No wider logging standard. | $log
+LOG-07.2 | no | CC7.2 | Scope reviewed yearly? | @review |
+LOG-08.1 | no | C1.1 | Can customers find and remove sensitive data in logs? | Not offered. Logs are built to hold no user text. |
+LOG-09.1 | partly | CC7.2 | Audit records with security detail produced? | Admin, operator and directory-sync actions only; no cloud account activity log. | $audit
+LOG-10.1 | partly | CC6.1,CC7.2 | Audit records protected from change? | The application cannot change or delete them; a database owner could. | $auditro
+LOG-11.1 | no | CC7.2 | Cryptographic operations monitored and reported? | @none |
+LOG-12.1 | no | CC7.2 | Key lifecycle events logged? | @none |
+LOG-13.1 | planned | CC6.4,CC7.2 | Physical access logged? | @aws |
+LOG-14.1 | no | CC7.3 | Failures of monitoring reported? | No monitoring is set up. |
+LOG-14.2 | no | CC7.3,CC7.4 | Owners told at once? | @none |
+
+## SEF Security incidents, discovery and forensics
+SEF-01.1 | planned | CC7.3,CC5.3 | Incident, e-discovery and forensics policy? | @draft Discovery and forensics are not covered. | $incidentp
+SEF-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+SEF-02.1 | planned | CC7.4 | Policy for timely incident handling? | @draft | $incidentp
+SEF-02.2 | no | CC5.3 | Reviewed yearly? | @review |
+SEF-03.1 | planned!legal | CC2.3,CC7.4 | Response plan with communication to customers and suppliers? | @draft @legal | $incidentp
+SEF-04.1 | no | CC7.5 | Plan effectiveness evaluated? | @none |
+SEF-05.1 | no | CC4.1,CC7.3 | Incident metrics tracked? | @none |
+SEF-06.1 | planned | CC7.3 | Triage of security events? | @draft | $incidentp
+SEF-07.1 | planned | CC7.4 | Response by category and severity? | @draft | $incidentp
+SEF-07.2 | no | CC7.5 | Reviewed and tested yearly? | @none |
+SEF-08.1 | planned!legal | CC7.4,P6.3,P6.6 | Breach notification procedure? | @legal | $incidentp
+SEF-08.2 | planned!legal | P6.6,CC2.3 | Breaches reported as law and contract require? | @legal No service is running yet. | $incidentp
+SEF-09.1 | planned | CC7.3,P6.3 | Secure store of incident records? | @draft Store not chosen. | $incidentp
+SEF-09.2 | planned | CC7.5 | Records reviewed for causes and fixes? | @draft | $incidentp
+SEF-10.1 | planned!legal | CC2.3 | Contacts for authorities kept? | @legal |
+SEF-10.2 | no | CC2.3 | Contacts reviewed yearly? | @review |
+
+## STA Supply chain, transparency and accountability
+STA-01.1 | planned | CC9.2,CC5.3 | Supply chain risk policy in use? | @nopolicy |
+STA-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+STA-02.1 | planned | CC9.2 | Policy for shared security responsibility? | @nopolicy |
+STA-02.2 | no | CC5.3 | Reviewed yearly? | @review |
+STA-03.1 | no | CC9.2 | Shared responsibility applied along the supply chain? | @none |
+STA-04.1 | planned!legal | CC2.3 | Customers given shared responsibility guidance? | @legal |
+STA-05.1 | no | CC9.2 | Ownership of every cloud control mapped? | @none |
+STA-06.1 | no | CC9.2 | That mapping reviewed? | @none |
+STA-07.1 | no | CC4.1 | Our share of it operated and assessed? | @none |
+STA-08.1 | partly | CC9.2 | Inventory of supply chain relationships? | Companies that would receive data, and build-time sources, are listed; none contracted. | $subs
+STA-09.1 | partly | CC8.1,CC9.2 | Bill of materials for the service? | Locked dependency files and a record of additions; no generated bill of materials. | $lock ; $deps
+STA-09.2 | no | CC9.2 | Reviewed yearly? | @review |
+STA-10.1 | no | CC9.2,CC3.4 | Supplier risks reviewed periodically? | @none |
+STA-11.1 | planned!legal | CC2.3,CC9.2 | Customer contracts cover the expected security and privacy terms? | @legal No contract written. |
+STA-12.1 | no | CC9.2 | Supplier agreements reviewed yearly? | No agreements exist. |
+STA-13.1 | no | CC4.1 | Yearly internal assessment? | @none |
+STA-14.1 | planned | CC9.2 | Suppliers required to meet our security and privacy requirements? | @nopolicy |
+STA-15.1 | no | CC9.2 | Suppliers' governance reviewed yearly? | @none |
+STA-16.1 | planned | CC9.2 | Risk-based supplier security assessments? | Vendor pages on data handling were read; that is not an assessment. | $gaps
+
+## TVM Threats and vulnerabilities
+TVM-01.1 | planned | CC7.1,CC5.3 | Vulnerability management policy in use? | @nopolicy | $gaps
+TVM-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+TVM-02.1 | planned | CC6.8 | Malware protection policy? | @nopolicy |
+TVM-02.2 | no | CC5.3 | Reviewed yearly? | @review |
+TVM-03.1 | planned | CC7.1 | Monthly vulnerability detection? | @infra Image scan on push only; no dependency scan or schedule. | $ecr
+TVM-04.1 | no | CC3.2 | Threat analysis process? | @none |
+TVM-04.2 | no | CC3.2 | Threat models built? | @none |
+TVM-05.1 | no | CC7.1 | Detection signatures updated weekly? | @none |
+TVM-06.1 | planned | CC7.1 | Updates for third-party libraries identified? | Versions are pinned; nothing watches for fixes. | $deps
+TVM-07.1 | planned | CC4.1,CC7.1 | Periodic independent penetration tests? | None done. A scope is drafted. | $pentest
+TVM-08.1 | planned | CC7.1,CC7.4 | Scheduled and emergency response to vulnerabilities? | Fix times only proposed. | $pentest
+TVM-09.1 | planned | CC7.1 | Fixes ranked by a recognised method? | Proposed in the test scope. | $pentest
+TVM-10.1 | no | CC3.2 | Threats prioritised by a recognised framework? | @none |
+TVM-11.1 | no | CC2.3,CC7.1 | Vulnerabilities tracked and reported? | @none |
+TVM-12.1 | no | CC4.1 | Vulnerability metrics reported? | @none |
+
+## UEM Endpoint management
+UEM-01.1 | planned | CC6.8,CC5.3 | Endpoint policy in use? | @nopolicy Covers staff devices. |
+UEM-01.2 | no | CC5.3 | Reviewed yearly? | @review |
+UEM-02.1 | no | CC6.8 | Approved software list for endpoints? | @none |
+UEM-03.1 | no | CC8.1 | Endpoint compatibility checked? | @none |
+UEM-04.1 | no | CC6.1 | Inventory of staff endpoints? | @none |
+UEM-05.1 | no | CC6.7,CC6.8 | Controls enforced on endpoints? | @none |
+UEM-06.1 | planned | CC6.1 | Automatic screen lock? | @people |
+UEM-07.1 | no | CC8.1 | Endpoint changes under change control? | @none |
+UEM-08.1 | planned | CC6.1,CC6.7 | Endpoint disks encrypted? | @people |
+UEM-09.1 | planned | CC6.8 | Anti-malware on endpoints? | @people |
+UEM-10.1 | planned | CC6.6 | Firewalls on endpoints? | @people |
+UEM-11.1 | no | CC6.7 | Data loss prevention on endpoints? | @none |
+UEM-12.1 | no | CC6.7 | Location of managed mobiles? | @none |
+UEM-13.1 | no | CC6.5,CC6.7 | Remote wipe of company data? | @none |
+UEM-14.1 | planned!legal | CC6.7,CC9.2 | Are outsiders' devices that reach our assets secured? | @legal |
