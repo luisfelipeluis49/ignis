@@ -6,6 +6,7 @@ import type {
   Card,
   CardKind,
   FeedbackVerdict,
+  GuestLine,
   Language,
   LearningState,
   ReportBody,
@@ -86,6 +87,11 @@ export interface Repository {
   forgotten(segment_ids: readonly string[]): Promise<Set<string>>;
   /** The user's unexpired sentences of one session, oldest first. */
   sentences(session_id: string): Promise<StoredSentence[]>;
+  /**
+   * A guest's own unexpired sentences, newest first (D-091). Empty for anybody who is not a
+   * guest: the database is asked, not the token.
+   */
+  guestLines(): Promise<GuestLine[]>;
   /**
    * Records a card of the user's, shown or dropped, once per `intervention_id`, for as long as
    * their sentences are kept. A card with no target (it may hold other people's words) is never
@@ -337,6 +343,27 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         ended_at: row.ended_at.getTime(),
         asr_confidence: row.asr_confidence,
         mode: row.mode,
+      }));
+    },
+
+    async guestLines() {
+      const found = await run((tx) =>
+        tx.query(
+          `SELECT id, session_id, meeting_id, text, language, ended_at, expires_at
+             FROM utterances
+            WHERE user_id = $1 AND expires_at > now() AND ignis_is_guest()
+            ORDER BY ended_at DESC, id DESC`,
+          [user],
+        ),
+      );
+      return found.rows.map((row) => ({
+        segment_id: row.id,
+        session_id: row.session_id,
+        meeting_id: row.meeting_id,
+        at: iso(row.ended_at),
+        text: row.text,
+        language: row.language,
+        expires_at: iso(row.expires_at),
       }));
     },
 

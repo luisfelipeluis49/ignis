@@ -16,6 +16,7 @@ import type {
   Job,
   JobAccepted,
   Language,
+  LinesPage,
   Me,
   MeetingSessionCreated,
   MeetingsPage,
@@ -145,6 +146,8 @@ export function createApi(options: ApiOptions) {
         anonymous: true,
       }),
     me: () => call<Me>("GET", "/me"),
+    /** A guest's own kept sentences (D-091). */
+    lines: (cursor: string | null) => call<LinesPage>("GET", `/me/lines${page(cursor)}`),
     updateMe: (change: MeUpdateRequest) => call<Me>("PATCH", "/me", { json: change }),
     members: (cursor: string | null) => call<MembersPage>("GET", `/company/members${page(cursor)}`),
     addMember: (member: MemberCreateRequest) =>

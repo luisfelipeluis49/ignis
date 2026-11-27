@@ -293,5 +293,11 @@
   "ssoIdentityAdmins": "Quem administra seu provedor de identidade pode entrar como qualquer membro. Cada pessoa recebe um email a cada entrada por login único.",
   "closedTitle": "Sua conta está encerrada",
   "closedAbout": "Você pode obter uma cópia dos seus dados ou apagá-los. Nada mais está aberto.",
-  "ssoClosedAccount": "Se a sua conta foi encerrada, veja seu e-mail: enviamos um link para obter ou apagar os seus dados."
+  "ssoClosedAccount": "Se a sua conta foi encerrada, veja seu e-mail: enviamos um link para obter ou apagar os seus dados.",
+  "nav_lines": "O que eu disse",
+  "linesTitle": "O que eu disse",
+  "linesAbout": "Frases suas que o Ignis reconheceu pela sua voz e guardou. O Ignis as mostra só para você. Cada uma é apagada na data indicada. Para receber uma cópia ou apagar seus dados, abra a página de dados.",
+  "linesNone": "Não há nada guardado para você agora.",
+  "linesExpires": "Será apagada em {date}",
+  "linesMore": "Mostrar anteriores"
 }

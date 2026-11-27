@@ -16,6 +16,8 @@ import type { Storage } from "../storage/index.ts";
 import { digest, isoWeek, weekRange } from "../workers/digest.ts";
 
 export const PAGE_SIZE = 50;
+/** Reads of a guest's lines per person per window (D-091). */
+export const LINE_READS_PER_WINDOW = 600;
 
 const STALE_CONSENT = {
   status: 409,
@@ -81,6 +83,12 @@ export function meRoutes(storage: Storage, size = PAGE_SIZE) {
         (card) => state === null || card.learning_state === state,
       );
       return found ? { ...found, items: found.items.map(toLearningEvent) } : 400;
+    },
+
+    /** D-091: a guest's own kept sentences. The route refuses everybody else. */
+    async lines(identity: Identity, query: URLSearchParams) {
+      const lines = await storage.forUser(identity).guestLines();
+      return page(lines, (line) => line.segment_id, query.get("cursor"), size) ?? 400;
     },
 
     async reports(identity: Identity, query: URLSearchParams) {

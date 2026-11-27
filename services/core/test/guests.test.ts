@@ -1,12 +1,13 @@
 // Guests (D-054) through the gateway against a real Postgres: any member adds one on any domain,
 // and a guest is refused everything not made for them. Skipped without DATABASE_URL, except in CI.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { validateGuestCreated, validateMember } from "@ignis/contracts";
+import { validateGuestCreated, validateLinesPage, validateMember } from "@ignis/contracts";
 import pg from "pg";
 import { signToken } from "../src/auth.ts";
 import { storagePeople } from "../src/gateway/auth.ts";
 import { GUESTS_PER_PERSON } from "../src/gateway/company.ts";
-import { memoryRateLimiter } from "../src/gateway/ratelimit.ts";
+import { LINE_READS_PER_WINDOW } from "../src/gateway/me.ts";
+import { memoryRateLimiter, rateKey } from "../src/gateway/ratelimit.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
 import { addMember, createCompany } from "../src/storage/operator.ts";
@@ -52,6 +53,7 @@ describe.skipIf(!enabled)("guests", () => {
   let admin: Scope;
   let member: Scope;
   let guest: Scope;
+  const limiter = memoryRateLimiter();
   const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
 
   async function call(method: string, path: string, scope: Scope, body?: unknown) {
@@ -93,7 +95,8 @@ describe.skipIf(!enabled)("guests", () => {
         storage,
         queue: { publish: async () => {}, subscribe: async () => {}, close: async () => {} },
       },
-      limiter: memoryRateLimiter(),
+      limiter,
+      pageSize: 2,
     });
   });
 
@@ -170,6 +173,115 @@ describe.skipIf(!enabled)("guests", () => {
     }
     // Only who they are.
     expect((await call("GET", "/me", guest)).body).toMatchObject({ role: "guest" });
+  });
+
+  it("read their own kept sentences, and nobody else's (D-091)", async () => {
+    const invite = async (by: Scope, email: string) => {
+      const made = await call("POST", "/company/guests", by, person(email));
+      return { company_id: by.company_id, user_id: made.body.user_id as string };
+    };
+    const reader = await invite(member, "reader@outside.test");
+    const other = await invite(member, "other@outside.test");
+    const globex = await createCompany(urlFor(database), {
+      name: "globex",
+      plan: "team",
+      region: "sa-east-1",
+      domains: ["globex.test"],
+      admin: person("boss@globex.test"),
+    });
+    const abroad = await invite(globex, "abroad@elsewhere.test");
+
+    const DAY = 86_400_000;
+    /** A sentence recognised as theirs, said `ago` milliseconds ago. */
+    const say = async (who: Scope, text: string, ago: number) => {
+      const segment_id = newUuid();
+      const ended_at = Date.now() - ago;
+      await storage.forVoice(who).consent("v1");
+      const kept = await storage.forUser(who).saveSentence(newUuid(), {
+        segment_id,
+        source: "system",
+        recognised: true,
+        user_id: who.user_id,
+        text,
+        language: "en",
+        started_at: ended_at - 1000,
+        ended_at,
+        asr_confidence: 0.9,
+      });
+      expect(kept).toBe("stored");
+      return segment_id;
+    };
+    const empty = await call("GET", "/me/lines", reader);
+    expect(empty).toEqual({ status: 200, body: { items: [], next_cursor: null } });
+    const oldest = await say(reader, "one", 3 * DAY);
+    const newest = await say(reader, "three", 1000);
+    const middle = await say(reader, "two", DAY);
+    await say(reader, "expired", 31 * DAY);
+    const theirs = await say(other, "other's", 2000);
+    const foreign = await say(abroad, "abroad's", 2000);
+    await say(member, "a member's", 2000);
+
+    const idsOf = (body: { items: { segment_id: string }[] }) =>
+      body.items.map((line) => line.segment_id);
+    const first = await call("GET", "/me/lines", reader);
+    expect(first.status).toBe(200);
+    expect(validateLinesPage(first.body)).toBe(true);
+    expect(idsOf(first.body)).toEqual([newest, middle]);
+    const [line] = first.body.items;
+    expect(line).toMatchObject({ text: "three", language: "en", meeting_id: null });
+    expect(Date.parse(line.expires_at) - Date.parse(line.at)).toBe(30 * DAY);
+    const rest = await call("GET", `/me/lines?cursor=${first.body.next_cursor}`, reader);
+    expect(validateLinesPage(rest.body)).toBe(true);
+    expect(idsOf(rest.body)).toEqual([oldest]);
+    expect(rest.body.next_cursor).toBeNull();
+    expect((await call("GET", "/me/lines?cursor=nonsense", reader)).status).toBe(400);
+
+    expect(idsOf((await call("GET", "/me/lines", other)).body)).toEqual([theirs]);
+    expect(idsOf((await call("GET", "/me/lines", abroad)).body)).toEqual([foreign]);
+    // Somebody else's cursor opens nothing of theirs.
+    const borrowed = await call("GET", `/me/lines?cursor=${first.body.next_cursor}`, other);
+    expect(borrowed.body.items).toEqual([]);
+
+    // Members and admins are refused, by the route and by the database.
+    for (const who of [member, admin]) {
+      expect((await call("GET", "/me/lines", who)).status).toBe(403);
+      expect(await storage.forUser(who).guestLines()).toEqual([]);
+    }
+    // A guest's id under another company is nobody, and sees nothing.
+    const crossed = { company_id: globex.company_id, user_id: reader.user_id };
+    expect((await call("GET", "/me/lines", crossed)).status).toBe(401);
+    expect(await storage.forUser(crossed).guestLines()).toEqual([]);
+    // Row-level security: asked for by id, as the application's role, nothing comes back.
+    const client = new pg.Client({ connectionString: urlFor(database, login) });
+    await client.connect();
+    try {
+      for (const who of [other, abroad, admin]) {
+        await client.query(
+          "SELECT set_config('app.company_id', $1, false), set_config('app.user_id', $2, false)",
+          [who.company_id, who.user_id],
+        );
+        const found = await client.query("SELECT 1 FROM utterances WHERE id = $1", [newest]);
+        expect(found.rowCount).toBe(0);
+      }
+    } finally {
+      await client.end();
+    }
+
+    const key = rateKey(KEY, "lines", other.user_id);
+    for (let n = 0; n < LINE_READS_PER_WINDOW; n++) await limiter.take(key, LINE_READS_PER_WINDOW);
+    expect((await call("GET", "/me/lines", other)).status).toBe(429);
+    expect((await call("GET", "/me/lines", reader)).status).toBe(200);
+
+    // A data-only session opens export and deletion, not this: active or deactivated.
+    const dataOnly = async () => {
+      const token = signToken({ ...reader, role: "guest" }, KEY, 600, "data");
+      const headers = { authorization: `Bearer ${token}` };
+      return (await fetch(`${gateway.base}/v1/me/lines`, { headers })).status;
+    };
+    expect(await dataOnly()).toBe(401);
+    await storage.forCompany(admin).updateMember(reader.user_id, { status: "deactivated" });
+    expect(await dataOnly()).toBe(401);
+    expect((await call("GET", "/me/lines", reader)).status).toBe(401);
   });
 
   it("are refused by the database too, and are nobody's colleague", async () => {

@@ -293,5 +293,11 @@
   "ssoIdentityAdmins": "Whoever administers your identity provider can sign in as any member. Each person is emailed on every single sign-on.",
   "closedTitle": "Your account is closed",
   "closedAbout": "You can get a copy of your data or delete it. Nothing else is open.",
-  "ssoClosedAccount": "If your account has been closed, check your email: a link to get or delete your data was sent to it."
+  "ssoClosedAccount": "If your account has been closed, check your email: a link to get or delete your data was sent to it.",
+  "nav_lines": "What I said",
+  "linesTitle": "What I said",
+  "linesAbout": "Sentences of yours that Ignis recognised by your voice and kept. Ignis shows them only to you. Each one is deleted on the date shown. To get a copy or delete your data, open the data page.",
+  "linesNone": "Nothing is kept for you right now.",
+  "linesExpires": "Deleted on {date}",
+  "linesMore": "Show older"
 }
