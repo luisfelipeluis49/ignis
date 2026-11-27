@@ -8,6 +8,7 @@ db_multi_az    = true
 # This region's own addresses (ignis.example is a placeholder: no domain is registered).
 # api_url         = "https://api.us-east-1.ignis.example"
 # sign_in_url     = "https://app.us-east-1.ignis.example/sign-in"
+# sign_in_other_origins = ["https://app.sa-east-1.ignis.example"] # may start a sign-in here
 # email_domain    = "mail.us-east-1.ignis.example" # use a real domain, one per environment and region
 # certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/<id>"
 

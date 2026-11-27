@@ -324,6 +324,19 @@ variable "sign_in_url" {
   }
 }
 
+variable "sign_in_other_origins" {
+  description = "Other regions' web app origins, https://<host>, that may start a sign-in here and do nothing else (IGNIS_SIGN_IN_ORIGINS)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for o in var.sign_in_other_origins : can(regex("^https://[a-z0-9-]+([.][a-z0-9-]+)*(:[0-9]{1,5})?$", o)) && !endswith(o, ":443")
+    ])
+    error_message = "Each origin is https://host[:port] in lower case, with no path, no \"*\" and no :443."
+  }
+}
+
 # A task cannot start with a secret that has no value: set the values first.
 variable "integrations_enabled" {
   description = "Give the gateway the Nango secrets, once both have values. Off: the integration routes answer 503."

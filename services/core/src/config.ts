@@ -61,6 +61,23 @@ export function loadRegion(env: Env, ignisEnv: IgnisEnv): string {
   return region;
 }
 
+/**
+ * IGNIS_SIGN_IN_ORIGINS: other regions' web app origins that may start a sign-in here (D-095),
+ * comma-separated. Each exactly as a browser sends it: https, no wildcard, no path.
+ */
+export function loadSignInOrigins(env: Env): ReadonlySet<string> {
+  const origins = (env.IGNIS_SIGN_IN_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const exact = (origin: string) =>
+    /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?$/.test(origin) &&
+    URL.parse(origin)?.origin === origin;
+  if (!origins.every(exact))
+    throw new ConfigError("IGNIS_SIGN_IN_ORIGINS must be https://host[:port] origins");
+  return new Set(origins);
+}
+
 function minutes(env: Env, name: string, fallback: number): number {
   const value = Number(env[name] || fallback);
   if (!Number.isFinite(value) || value <= 0)

@@ -19,6 +19,7 @@ import {
 import pg from "pg";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
+import { loadSignInOrigins } from "../src/config.ts";
 import { storagePeople } from "../src/gateway/auth.ts";
 import { memoryRateLimiter, rateKey, valkeyRateLimiter } from "../src/gateway/ratelimit.ts";
 import {
@@ -97,6 +98,32 @@ const company = (name: string) =>
 
 const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
 const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
+
+describe("other regions' sign-in origins", () => {
+  it("are empty by default, and exact https origins otherwise", () => {
+    expect(loadSignInOrigins({}).size).toBe(0);
+    const two = "https://app.br.test, https://app.eu.test:8443,";
+    expect([...loadSignInOrigins({ IGNIS_SIGN_IN_ORIGINS: two })]).toEqual([
+      "https://app.br.test",
+      "https://app.eu.test:8443",
+    ]);
+    for (const bad of [
+      "*",
+      "null",
+      "https://*.ignis.test",
+      "http://app.br.test",
+      "https://app.br.test/",
+      "https://app.br.test/sign-in",
+      "https://App.br.test",
+      "https://app.br.test:443",
+      "https://user@app.br.test",
+      "app.br.test",
+    ])
+      expect(() => loadSignInOrigins({ IGNIS_SIGN_IN_ORIGINS: bad })).toThrow(
+        "IGNIS_SIGN_IN_ORIGINS",
+      );
+  });
+});
 
 describe("the mail sender", () => {
   const file = { IGNIS_DEV_MAIL_FILE: "mail.jsonl" };
@@ -192,6 +219,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       signIn: {
         email: email ? { send: async (message) => void mail.push(message) } : null,
         url: URL_OF_WEB_APP,
+        otherOrigins: new Set(["https://app.other.test"]),
         limiter: memoryRateLimiter(),
       },
     });
@@ -354,6 +382,67 @@ describe.skipIf(!enabled)("identity and administration", () => {
     // Not a browser's business.
     for (const of of ["/v1/integrations/webhook", "/v1/sessions", "/v1/health"])
       expect(allowed(await send(of, "OPTIONS", web))).toBeNull();
+  });
+
+  it("lets another region's web app start a sign-in, and nothing else", async () => {
+    const web = new URL(URL_OF_WEB_APP).origin;
+    const other = "https://app.other.test";
+    const send = (path: string, method: string, origin: string, asked = "POST", ip = newUuid()) =>
+      fetch(`${gateway.base}${path}`, {
+        method,
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-forwarded-for": ip,
+          ...(method === "OPTIONS" ? { "access-control-request-method": asked } : {}),
+        },
+        ...(method === "POST"
+          ? { body: JSON.stringify({ email: `${newUuid()}@limit.test` }) }
+          : {}),
+      });
+    const cors = (response: Response) =>
+      Object.fromEntries(
+        [...response.headers].filter(([name]) => name.startsWith("access-control-")),
+      );
+    for (const path of ["/v1/auth/magic-link", "/v1/auth/sso/start"]) {
+      const preflight = await send(path, "OPTIONS", other);
+      expect(preflight.status).toBe(204);
+      expect(cors(preflight)).toEqual({
+        "access-control-allow-origin": other,
+        "access-control-allow-methods": "POST",
+        "access-control-allow-headers": "content-type",
+        "access-control-max-age": "600",
+      });
+      expect(cors(await send(path, "POST", other))).toEqual({
+        "access-control-allow-origin": other,
+      });
+      expect(cors(await send(path, "OPTIONS", other, "DELETE"))).toEqual({});
+      expect(cors(await send(path, "GET", other))).toEqual({});
+      for (const unlisted of ["https://elsewhere.test", `${other}:8443`, "null"]) {
+        expect(cors(await send(path, "OPTIONS", unlisted))).toEqual({});
+        expect(cors(await send(path, "POST", unlisted))).toEqual({});
+      }
+    }
+    for (const path of [
+      "/v1/auth/magic-link/exchange",
+      "/v1/auth/sso/exchange",
+      "/v1/me",
+      "/v1/company/sso",
+      "/v1/auth/magic-link/",
+    ]) {
+      expect(cors(await send(path, "OPTIONS", other))).toEqual({});
+      expect(cors(await send(path, "POST", other))).toEqual({});
+    }
+    // The own web app keeps its full preflight.
+    const own = await send("/v1/auth/magic-link", "OPTIONS", web);
+    expect(cors(own)["access-control-allow-headers"]).toBe("authorization, content-type");
+    // The limit per caller still holds, and the other web app can read the refusal.
+    const ip = "10.0.0.9";
+    const ask = () => send("/v1/auth/magic-link", "POST", other, "POST", ip);
+    for (let i = 0; i < LINKS_PER_IP; i++) expect((await ask()).status).toBe(202);
+    const limited = await ask();
+    expect(limited.status).toBe(429);
+    expect(cors(limited)).toEqual({ "access-control-allow-origin": other });
   });
 
   it("limits both sign-in requests per address, per token and per caller", async () => {

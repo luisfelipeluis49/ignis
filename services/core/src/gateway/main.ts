@@ -4,6 +4,7 @@ import {
   ConfigError,
   loadGatewayConfig,
   loadModelConfig,
+  loadSignInOrigins,
   loadTtsConfig,
   loadVoiceConfig,
 } from "../config.ts";
@@ -69,7 +70,7 @@ function config() {
     const email = createEmail(process.env);
     if (email && loaded.env !== "dev" && !url.startsWith("https://"))
       throw new ConfigError("IGNIS_SIGN_IN_URL must be https to send sign-in links");
-    const signIn = { url, email };
+    const signIn = { url, email, otherOrigins: loadSignInOrigins(process.env) };
     // The identity service sends the browser back to the same page, with a code (D-077).
     const identity = createIdentity(process.env);
     if (identity && loaded.env !== "dev" && !url.startsWith("https://"))
