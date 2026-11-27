@@ -179,7 +179,7 @@ Before the first apply, a human must:
    balancer accepts nothing unless `http_ingress_cidrs` lists specific addresses.
 3. Set the values of the secrets `ignis-<env>/DATABASE_URL` (see "Database migration"),
    `ignis-<env>/SESSION_SIGNING_KEY` and `ignis-<env>/DEEPGRAM_API_KEY` (the gateway uses
-   Deepgram in staging). Terraform creates them empty, and tasks cannot start without values.
+   Deepgram). Terraform creates them empty, and tasks cannot start without values.
    Before real audio is sent, confirm Deepgram's data retention terms and list it as a
    subprocessor (`AGENTS.md` 8.4).
 4. Set `judge_model` (gateway) and `report_model` (workers) to `<vendor>:<model>` (`anthropic`,
