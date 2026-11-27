@@ -250,3 +250,5 @@ M8 T7 SSO and SCIM as built (provisional): migration 0022; variables `WORKOS_API
 D-081 and D-082 as built (provisional): migration 0023 `sso_flows` (hashes only, 10 minutes, single use; spent before the provider is called, so a provider failure means starting again; a wrong state or secret spends nothing); `state` and `flow_secret` 1-512 characters; the email gives the time in UTC and failures log codes only. Residual: the provider's code itself is not bound to a flow (no PKCE).
 
 M8 demo and infra (provisional): `scripts/demo-m8.sh` backdates rows as superuser of its own throwaway local database (refuses unless dev and 127.0.0.1); Terraform `sso_enabled` is off by default and requires `sign_in_url` and `email_domain`; `export_expiry_days` limited to 1-7; the demo runs in the CI `dev-scripts` job. Nothing applied.
+
+D-083 as built (provisional): a withdrawal (`granted: false`) is accepted with any `text_version`; the export email links to the web data page with the job id (no token), readable only by its owner.
