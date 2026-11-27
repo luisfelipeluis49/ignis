@@ -14,7 +14,7 @@ import { page } from "./me.ts";
 import { type RateLimiter, rateKey } from "./ratelimit.ts";
 
 const TARGETS: readonly string[] = ["en", "pt-BR"];
-export const NOT_SHARING = "Someone not on Ignis spoke";
+export const NOT_SHARING = "Someone who isn't sharing spoke";
 /** Model calls a person may cause per window. What is cached costs none. */
 export const TRANSLATIONS_PER_WINDOW = 600;
 /** Per request: the rest comes with the next one. */

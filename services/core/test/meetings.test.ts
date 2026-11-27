@@ -968,7 +968,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       expect(read.body.lines.map((l: { speaker: { label: string } }) => l.speaker.label)).toEqual([
         "ana",
         "ben",
-        "Someone not on Ignis spoke",
+        "Someone who isn't sharing spoke",
       ]);
       expect(read.body.lines[2]).toMatchObject({ text: "", spans: [], translation: null });
       expect(read.body.lines[0].translation).toBeNull();

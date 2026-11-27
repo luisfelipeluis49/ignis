@@ -354,7 +354,7 @@ describe("shared transcript (D-016, D-069, D-070)", () => {
     await click('[data-action="open"]');
     expect(find("b")).toBeNull();
     expect(text()).toContain("<b>later</b>");
-    expect(text()).toContain("Someone not on Ignis spoke");
+    expect(text()).toContain("Someone who isn't sharing spoke");
     expect(text()).not.toContain("server words");
     const word = get<HTMLButtonElement>('[data-span="idiom"]');
     expect(word.textContent).toBe("circle back");
