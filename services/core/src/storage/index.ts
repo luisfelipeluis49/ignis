@@ -148,6 +148,8 @@ export function openStorage(options: {
       );
       const found = await db.unscoped((tx) => tx.query("SELECT * FROM ignis_purge_expired()"));
       const row = found.rows[0];
+      // Session, meeting, listener-help and unused device records go after 12 months (D-090).
+      await db.unscoped((tx) => tx.query("SELECT ignis_purge_old_records()"));
       // Audit entries go after 24 months (D-078).
       await db.unscoped((tx) => tx.query("SELECT ignis_purge_audit()"));
       if (failed) throw failed.error;

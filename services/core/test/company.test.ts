@@ -550,6 +550,105 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     expect(await repo(other).colleagues([added.user_id])).toEqual([]);
   });
 
+  it("drops records 12 months old, and keeps the words and the weekly counts (D-090)", async () => {
+    const db = urlFor(database);
+    const { company_id, user_id } = ana;
+    const count = async (table: string, id: string, column = "id") =>
+      (await query(db, `SELECT 1 FROM ${table} WHERE ${column} = $1`, [id])).rowCount;
+    /** A meeting, a device and a session on it, all that many days ago. */
+    async function past(days: number, ended: boolean) {
+      const [meeting, device, session] = [newUuid(), newUuid(), newUuid()];
+      const when = `now() - interval '${days} days'`;
+      await query(
+        db,
+        `INSERT INTO meetings (company_id, id, profile, language_pair, started_at, ended_at)
+         VALUES ($1, $2, 'team', 'en__pt-BR', ${when}, ${ended ? when : "NULL"})`,
+        [company_id, meeting],
+      );
+      await query(
+        db,
+        `INSERT INTO devices (company_id, id, kind, owner_user_id, name, created_at)
+         VALUES ($1, $2, 'desktop', $3, 'd', ${when})`,
+        [company_id, device, user_id],
+      );
+      await query(
+        db,
+        `INSERT INTO sessions (company_id, id, meeting_id, device_id, user_id, mode, started_at,
+           ended_at)
+         VALUES ($1, $2, $3, $4, $5, 'meeting', ${when}, ${ended ? when : "NULL"})`,
+        [company_id, session, meeting, device, user_id],
+      );
+      return { meeting, device, session };
+    }
+    const old = await past(367, true);
+    const crashed = await past(367, false);
+    const recent = await past(360, true);
+    const month = (months: number) =>
+      `date_trunc('month', now() - interval '${months} months')::date`;
+    for (const months of [13, 12, 2])
+      await query(
+        db,
+        `INSERT INTO listener_help_usage (company_id, user_id, month, meeting_id, seconds)
+         VALUES ($1, $2, ${month(months)}, $3, 60)`,
+        [company_id, user_id, old.meeting],
+      );
+    // Devices with no session: one seen lately, one not.
+    const [seen, unused] = [newUuid(), newUuid()];
+    await query(
+      db,
+      `INSERT INTO devices (company_id, id, kind, name, created_at, last_seen_at)
+       VALUES ($1, $2, 'room', 'seen', now() - interval '2 years', now()),
+              ($1, $3, 'room', 'unused', now() - interval '2 years',
+               now() - interval '13 months')`,
+      [company_id, seen, unused],
+    );
+    // The word, its moment and its states, of that old session.
+    const word = newUuid();
+    await query(
+      db,
+      `INSERT INTO learning_events (company_id, id, user_id, expression, expression_key, language,
+         meaning, first_signal, learning_state, state_history, last_moment_at, created_at)
+       VALUES ($1, $2, $3, 'old word', 'old word', 'en', 'm', 'code_switch', 'DISCOVERED', '[]',
+         now() - interval '367 days', now() - interval '367 days')`,
+      [company_id, word, user_id],
+    );
+    await query(
+      db,
+      `INSERT INTO word_moments (company_id, id, user_id, session_id, segment_id, expression,
+         expression_key, language, signal, at)
+       VALUES ($1, $2, $3, $4, $2, 'old word', 'old word', 'en', 'code_switch',
+         now() - interval '367 days')`,
+      [company_id, newUuid(), user_id, old.session],
+    );
+    await query(
+      db,
+      `INSERT INTO insight_weeks (company_id, week_start, figures)
+       VALUES ($1, date_trunc('week', now() - interval '3 weeks')::date, '{}')
+       ON CONFLICT DO NOTHING`,
+      [company_id],
+    );
+    const weeks = async () => (await count("insight_weeks", company_id, "company_id")) ?? 0;
+    const before = await weeks();
+
+    await storage.purgeExpired();
+    await storage.purgeExpired();
+
+    for (const gone of [old, crashed]) {
+      expect(await count("sessions", gone.session)).toBe(0);
+      expect(await count("meetings", gone.meeting)).toBe(0);
+      expect(await count("meeting_ends", gone.meeting, "meeting_id")).toBe(0);
+      expect(await count("devices", gone.device)).toBe(0);
+    }
+    expect(await count("sessions", recent.session)).toBe(1);
+    expect(await count("meetings", recent.meeting)).toBe(1);
+    expect(await count("devices", recent.device)).toBe(1);
+    expect([await count("devices", seen), await count("devices", unused)]).toEqual([1, 0]);
+    expect(await count("listener_help_usage", old.meeting, "meeting_id")).toBe(1);
+    expect(await count("learning_events", word)).toBe(1);
+    expect(await count("word_moments", old.session, "session_id")).toBe(1);
+    expect(await weeks()).toBeGreaterThanOrEqual(before);
+  });
+
   it("gives an earlier company the domains of its active admins (D-047)", async () => {
     const old = `${database}_domains`;
     await query(adminUrl as string, `CREATE DATABASE ${old}`);
@@ -593,6 +692,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0025_consent_at_end.sql",
         "0026_insights_bound.sql",
         "0027_closed_account_data.sql",
+        "0028_old_records.sql",
       ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
@@ -651,6 +751,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0025_consent_at_end.sql",
         "0026_insights_bound.sql",
         "0027_closed_account_data.sql",
+        "0028_old_records.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);
