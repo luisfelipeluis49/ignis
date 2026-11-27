@@ -805,9 +805,9 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
                  now() + interval '5 minutes')`,
       );
       expect(await reads(eve, meeting)).toEqual([]);
-      // Ben opts in: he was there, so he reads it, and still none of his words from before.
+      // Ben opts in after the meeting ended: he was there, and still reads nothing of it (D-084).
       await consent(ben, true);
-      expect((await reads(ben, meeting)).length).toBe(3);
+      expect(await reads(ben, meeting)).toEqual([]);
 
       // Withdrawing removes the person's lines, and their reading (D-018).
       await consent(ana, false);
@@ -844,6 +844,58 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       expect(await all(week)).toEqual([]);
       await consent(ana, false);
     }, 40_000);
+
+    it("is read only by those sharing when it ended, sitting by sitting (D-084)", async () => {
+      jobs.length = 0;
+      const reader = await startGateway("dev", undefined, {
+        people: storagePeople(storage),
+        slow: { storage, queue },
+        model: { translate: async () => "x" } as Pick<ModelPort, "translate"> as ModelPort,
+      });
+      const status = async (who: Person, path: string) => {
+        const auth = signToken({ ...who, role: "member" }, KEY);
+        const response = await fetch(`${reader.base}/v1${path}`, {
+          headers: { authorization: `Bearer ${auth}` },
+        });
+        return { status: response.status, text: await response.text() };
+      };
+      await consent(ana, true);
+      await consent(ben, true);
+      // Ben stops sharing before the end, and agrees again after it.
+      const meeting = await meet("uid-shared-at-end", async () => {
+        await consent(ben, false);
+      });
+      const path = `/meetings/${meeting}/transcript`;
+      await consent(ben, true);
+      expect(await reads(ben, meeting)).toEqual([]);
+      expect((await status(ben, path)).status).toBe(404);
+      expect((await status(ben, `${path}?translate=pt-BR`)).status).toBe(404);
+      expect((await status(ben, "/me/meetings")).text).not.toContain(meeting);
+      // Ana shared throughout. Ben is not named: he cannot read it.
+      expect((await reads(ana, meeting)).length).toBeGreaterThan(0);
+      const listed = JSON.parse((await status(ana, "/me/meetings")).text).items.find(
+        (m: { meeting_id: string }) => m.meeting_id === meeting,
+      );
+      expect(listed.participants.map((p: { display_name: string }) => p.display_name)).toEqual([
+        "ana",
+      ]);
+      // Withdrawing and agreeing again after the end keeps the reading: she shared at the end.
+      await consent(ana, false);
+      await consent(ana, true);
+      const before = (await reads(ana, meeting)).length;
+      expect(before).toBeGreaterThan(0);
+
+      // The meeting is reopened and ends again: that opens nothing of the first sitting.
+      await sql(
+        urlFor(database),
+        `UPDATE meetings SET ended_at = now() + interval '1 hour' WHERE id = '${meeting}'`,
+      );
+      expect(await reads(ben, meeting)).toEqual([]);
+      expect((await reads(ana, meeting)).length).toBe(before);
+      await reader.close();
+      await consent(ana, false);
+      await consent(ben, false);
+    }, 30_000);
 
     it("marks an approved culture expression, and only while it stays approved", async () => {
       jobs.length = 0;

@@ -49,6 +49,7 @@ const TABLES = [
   "integration_connections",
   "sign_in_tokens",
   "listener_help_usage",
+  "meeting_ends",
   "term_usage",
   "rooms",
   "room_units",
@@ -255,6 +256,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0022_sso.sql",
       "0023_sso_flows.sql",
       "0024_guest_retention.sql",
+      "0025_consent_at_end.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -629,6 +631,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0022_sso.sql",
         "0023_sso_flows.sql",
         "0024_guest_retention.sql",
+        "0025_consent_at_end.sql",
       ]);
       const rows = await query(
         urlFor(old),
