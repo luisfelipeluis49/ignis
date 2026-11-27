@@ -57,6 +57,9 @@ jobs:
         run: bench/audio/check-no-audio.sh
       - run: corepack pnpm lint
       - run: corepack pnpm typecheck
+      # Subprocessor list, the privacy page's vendor table and the security answer sheet (M9).
+      - name: Security documents in step, citations hold
+        run: scripts/security-docs.sh --check
       - name: Contract drift
         run: corepack pnpm --filter @ignis/contracts run check:generated
       - name: Rust contract types

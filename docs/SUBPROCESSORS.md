@@ -1,0 +1,326 @@
+<!-- Generated from docs/security/subprocessors.yaml by scripts/security-docs.sh. Do not edit. -->
+# Subprocessors
+
+> **DRAFT. Not reviewed by a lawyer.** No agreement is signed with any company here, nothing is deployed, and no company has received real data from Ignis.
+
+A line with a page and a date says what that page said when it was read (latest: 2026-11-27). It is not a contract, an agreement or a test, and zero data retention is confirmed for nobody. Everything else is **to be confirmed**.
+
+| Company | Status | Purpose |
+|---|---|---|
+| Deepgram | Candidate, not chosen | Speech to text |
+| Soniox | Candidate, not chosen | Speech to text |
+| Gladia | Candidate, not chosen | Speech to text |
+| AssemblyAI | Candidate, not chosen | Speech to text |
+| ElevenLabs | Candidate, not chosen | Speech to text and speech output |
+| Anthropic | Candidate, not chosen | AI model |
+| Google (Gemini API) | Candidate, not chosen | AI model |
+| OpenAI | Candidate, not chosen | AI model |
+| Cartesia | Candidate, not chosen | Speech output |
+| Amazon Web Services (hosting, database, cache, files, secrets, logs) | Decided, no agreement | Hosting, database, cache, export files, secrets, logs, images |
+| Amazon SES | Decided, no agreement | Email |
+| WorkOS | Decided, no agreement | Single sign-on and directory sync (Enterprise) |
+| Nango | Decided, no agreement | Connections to calendars and Slack |
+| Google (Calendar) | Your own system | A calendar you connect |
+| Microsoft (Microsoft 365 calendar) | Your own system | A calendar you connect |
+| Slack | Your own system | Channels chosen for the company glossary |
+
+## Deepgram
+
+Candidate, not chosen. Speech to text. Receives: Audio, word lists (company terms, colleagues' names).
+
+The only recogniser the configuration accepts outside development. That is not a choice (M2). The code calls the global endpoint and sends mip_opt_out=true.
+
+**Processing location**
+
+- Its global endpoint, which the code uses, carries no data residency guarantee. Regional endpoints exist, including one in the EU. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-27)
+
+**Retention**
+
+- By default requests join its model improvement programme and are retained. With the opt-out the code sends, audio and text are not stored after the response. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-27)
+
+**Training**
+
+- Only data in the model improvement programme is used for training; the code opts out. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-27)
+
+## Soniox
+
+Candidate, not chosen. Speech to text. Receives: Audio, word lists.
+
+**Processing location**
+
+- Offers US, EU, Japan and India regions. Account, usage and billing data may be processed outside the chosen region. ([page](https://docs.soniox.com/data-residency), read 2026-11-27)
+- To be confirmed: Which region the address in the code uses.
+
+**Retention**
+
+- Its page for the EU says audio is processed in memory and not retained. ([page](https://soniox.com/europe), read 2026-11-27)
+
+**Training**
+
+- Audio, transcripts and metadata sent to the API are never used to train its models. ([page](https://docs.soniox.com/data-residency), read 2026-11-27)
+
+## Gladia
+
+Candidate, not chosen. Speech to text. Receives: Audio, word lists.
+
+Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort.
+
+**Processing location**
+
+- By default it uses a European provider based in France. ([page](https://www.gladia.io/security), read 2026-11-27)
+
+**Retention**
+
+- By default data is stored up to 12 months; shorter periods, down to none, are offered. ([page](https://www.gladia.io/security), read 2026-11-27)
+
+**Training**
+
+- Its pricing page says self-serve accounts are used for training unless they opt out. ([page](https://www.gladia.io/pricing), read 2026-11-27)
+- Its security page says only free-plan data is used for training. ([page](https://www.gladia.io/security), read 2026-11-27)
+- To be confirmed: Which of the two applies.
+
+## AssemblyAI
+
+Candidate, not chosen. Speech to text. Receives: Audio, word lists.
+
+**Processing location**
+
+- The default address, which the code uses, may process in any of its US or EU locations. ([page](https://www.assemblyai.com/docs/streaming/endpoints-and-data-zones), read 2026-11-27)
+
+**Retention**
+
+- Streaming keeps no audio or transcripts only for accounts opted out of model training; some metadata is kept. ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-27)
+- To be confirmed: Retention for accounts that have not opted out.
+
+**Training**
+
+- Some files are used for training as the contract permits, unless the account has opted out. ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-27)
+
+## ElevenLabs
+
+Candidate, not chosen. Speech to text and speech output. Receives: Audio and word lists (speech to text), text to be spoken (speech output).
+
+Outside development the configuration refuses ElevenLabs speech output without zero retention. Nothing in the code turns off training.
+
+**Processing location**
+
+- Stored in the US as standard; EU, India and Singapore only for Enterprise customers. ([page](https://elevenlabs.io/docs/overview/administration/data-residency), read 2026-11-27)
+
+**Retention**
+
+- Retains data by default; zero retention is for Enterprise customers. ([page](https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode), read 2026-11-27)
+
+**Training**
+
+- Its privacy policy says it uses inputs and outputs to train its models, with an opt-out in the account. ([page](https://elevenlabs.io/privacy-policy), read 2026-11-27)
+- To be confirmed: Whether a business agreement changes this.
+
+## Anthropic
+
+Candidate, not chosen. AI model. Receives: Text (what you said and the context around it, company terms, past words and mistakes, chosen Slack messages).
+
+**Processing location**
+
+- Models may run in any geography by default (the code does not restrict it); stored data is in the US. ([page](https://platform.claude.com/docs/en/manage-claude/data-residency), read 2026-11-27)
+
+**Retention**
+
+- Inputs and outputs are deleted within 30 days, with exceptions such as usage policy enforcement and law. ([page](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), read 2026-11-27)
+- Zero retention needs an arrangement with its sales team; flagged content may be kept up to 2 years even then. ([page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), read 2026-11-27)
+
+**Training**
+
+- Commercial inputs and outputs are not used for training by default. ([page](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), read 2026-11-27)
+
+## Google (Gemini API)
+
+Candidate, not chosen. AI model. Receives: Text, as for the other AI models.
+
+Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one.
+
+**Processing location**
+
+- Data may be stored transiently or cached in any country where Google or its agents have facilities. ([page](https://aistudio.google.com/docs/terms), read 2026-11-27)
+
+**Retention**
+
+- Prompts and responses are retained 55 days to detect policy violations. ([page](https://aistudio.google.com/docs/usage-policies), read 2026-11-27)
+
+**Training**
+
+- Paid service: not used to improve its products. Unpaid service: used to improve them, and people may read it. ([page](https://aistudio.google.com/docs/terms), read 2026-11-27)
+
+## OpenAI
+
+Candidate, not chosen. AI model. Receives: Text, as for the other AI models.
+
+The code sends store=false.
+
+**Processing location**
+
+- A standard project is Global; regional processing or storage is for eligible organisations. ([page](https://developers.openai.com/api/docs/guides/data-residency), read 2026-11-27)
+
+**Retention**
+
+- Abuse monitoring logs are retained up to 30 days by default; zero retention needs approval. ([page](https://developers.openai.com/api/docs/guides/your-data), read 2026-11-27)
+
+**Training**
+
+- API data is not used to train its models unless the customer opts in. ([page](https://developers.openai.com/api/docs/guides/your-data), read 2026-11-27)
+
+## Cartesia
+
+Candidate, not chosen. Speech output. Receives: Text to be spoken.
+
+**Processing location**
+
+- The default address, which the code uses, routes each request to the closest endpoint; fixed regions are for Enterprise customers. ([page](https://docs.cartesia.ai/enterprise/regional-endpoints), read 2026-11-27)
+
+**Retention**
+
+- Zero retention is for Enterprise customers and switched on in the account. ([page](https://docs.cartesia.ai/enterprise/zero-data-retention), read 2026-11-27)
+- Otherwise personal data is retained as long as necessary for the purpose. ([page](https://www.cartesia.ai/legal/dpa), read 2026-11-27)
+
+**Training**
+
+- To be confirmed: Training on content when zero retention is off: its data processing addendum, as read, does not say.
+
+## Amazon Web Services (hosting, database, cache, files, secrets, logs)
+
+Decided, no agreement. Hosting, database, cache, export files, secrets, logs, images. Receives: All stored data; audio and text pass through the services in memory.
+
+D-003, D-004. Services in the Terraform - ECS Fargate, ECR, RDS for PostgreSQL, ElastiCache for Valkey, S3, Secrets Manager, CloudWatch Logs, load balancers, VPC, IAM, WAF (region directory only). Written, not deployed. The truststore address is only used while the image is built.
+
+**Processing location**
+
+- The customer chooses the region; AWS does not move content out of it without agreement, except to provide services the customer started or to obey the law. ([page](https://aws.amazon.com/compliance/data-privacy-faq/), read 2026-11-27)
+- To be confirmed: The first region (São Paulo is proposed). The region directory holds company email domains only.
+
+**Retention**
+
+- To be confirmed: Set by us in Terraform, never deployed: database backups 7 days, logs 30 days, export files 7 days, no cache snapshots.
+
+**Training**
+
+- AWS says it does not access or use customer content without agreement. ([page](https://aws.amazon.com/compliance/data-privacy-faq/), read 2026-11-27)
+
+## Amazon SES
+
+Decided, no agreement. Email. Receives: Your address and the message (sign-in link, export ready, sign-in notice).
+
+The Terraform does not require encryption to the receiving mail server.
+
+**Processing location**
+
+- Offered in São Paulo and US East; the code uses the deployment's region. ([page](https://docs.aws.amazon.com/general/latest/gr/ses.html), read 2026-11-27)
+- By default a message is sent unencrypted if the receiving server does not support encryption. ([page](https://docs.aws.amazon.com/ses/latest/dg/data-protection.html), read 2026-11-27)
+
+**Retention**
+
+- To be confirmed: How long SES keeps messages and delivery data.
+
+**Training**
+
+- To be confirmed: Use of message content.
+
+## WorkOS
+
+Decided, no agreement. Single sign-on and directory sync (Enterprise). Receives: Company id and email domains; sign-in and directory details of members from the company's identity system.
+
+D-029. No account yet.
+
+**Processing location**
+
+- Processes data in the United States. ([page](https://workos.com/legal/dpa), read 2026-11-27)
+
+**Retention**
+
+- Deletes personal data when the agreement ends; backups follow its own schedule. ([page](https://workos.com/legal/dpa), read 2026-11-27)
+- To be confirmed: Retention while the agreement runs.
+
+**Training**
+
+- Its addendum lets it use data to improve its services where the law permits. ([page](https://workos.com/legal/dpa), read 2026-11-27)
+- To be confirmed: Training of models.
+
+## Nango
+
+Decided, no agreement. Connections to calendars and Slack. Receives: Our ids; the access to your calendar or Slack, and the data read through it.
+
+D-024. No account yet.
+
+**Processing location**
+
+- Its cloud service is hosted on AWS in the US. ([page](https://nango.dev/platform/request-proxy), read 2026-11-27)
+
+**Retention**
+
+- Logs are kept 15 days, without request or response bodies; access credentials are stored encrypted. ([page](https://nango.dev/docs/guides/platform/security), read 2026-11-27)
+- To be confirmed: How long connections stay after deletion.
+
+**Training**
+
+- To be confirmed: Use of data for training.
+
+## Google (Calendar)
+
+Your own system. A calendar you connect. Receives: Requests to read your events.
+
+**Processing location**
+
+- To be confirmed: Your company's own agreement with Google.
+
+**Retention**
+
+- To be confirmed: Your company's own agreement.
+
+**Training**
+
+- To be confirmed: Your company's own agreement.
+
+## Microsoft (Microsoft 365 calendar)
+
+Your own system. A calendar you connect. Receives: Requests to read your events.
+
+**Processing location**
+
+- To be confirmed: Your company's own agreement with Microsoft.
+
+**Retention**
+
+- To be confirmed: Your company's own agreement.
+
+**Training**
+
+- To be confirmed: Your company's own agreement.
+
+## Slack
+
+Your own system. Channels chosen for the company glossary. Receives: Requests to read those channels.
+
+**Processing location**
+
+- To be confirmed: Your company's own agreement with Slack.
+
+**Retention**
+
+- To be confirmed: Your company's own agreement.
+
+**Training**
+
+- To be confirmed: Your company's own agreement.
+
+## Used to build, not given customer data
+
+- GitHub (repository and CI): Source code and checks.
+- GitHub downloads: Voice activity model.
+- Hugging Face: Turn detection model.
+- ONNX Runtime binaries from pyke: Downloaded by the desktop and room builds.
+- Package and image registries (npm: Dependencies and base images.
+
+## Named in plans, not called by the code
+
+- Sentry and OpenTelemetry (AGENTS.md 10.10 names them; neither is in the code)
+- Recall.ai (capture fallback, AGENTS.md 10.4; not built)
+- Apple and Google push services (D-027; not built)
+- A voice recognition model vendor (none; recognition is off, D-064)
