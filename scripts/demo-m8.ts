@@ -347,6 +347,20 @@ const after = await request("GET", "/company/insights?days=30", admin);
 check(after.text === view.text, "deletion changed the frozen team view");
 console.log("ok: deletion removes personal data, keeps the accounts and the anonymous counts");
 
+// A closed account (D-092): its data link deletes, and exports nothing.
+await call("PATCH", `/company/members/${julia.user_id}`, admin, { status: "deactivated" });
+const closed = signToken(
+  { company_id, user_id: julia.user_id, role: "member" },
+  signingKey,
+  600,
+  "data",
+);
+const refused = await request("POST", "/me/export", closed, {});
+check(refused.status === 401, "a deactivated person could ask for an export");
+const last = await call<{ job_id: string }>("DELETE", "/me/data", closed, confirm);
+await done(last.job_id, closed);
+console.log("ok: a deactivated member can delete their data, and cannot export it");
+
 // The audit log: what the operator and the admin did, and nothing members did (D-075).
 const audit = await call<{ items: AuditEvent[] }>("GET", "/company/audit", admin);
 const by = (kind: string) => audit.items.filter((e) => e.actor.kind === kind).map((e) => e.action);

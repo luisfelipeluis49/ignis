@@ -333,8 +333,8 @@ export function createGateway(options: GatewayOptions) {
   }
 
   /**
-   * Who may export and delete their own data: anybody signed in, a guest too (D-080), and a
-   * deactivated person with a data link (D-089).
+   * Who may delete their own data and see how a job went: anybody signed in, a guest too (D-080),
+   * and a deactivated person with a data link (D-089, D-092).
    */
   async function identifyOwner(request: Request): Promise<Caller | 401 | 503> {
     const found = await identify(request, undefined, true);
@@ -606,7 +606,7 @@ export function createGateway(options: GatewayOptions) {
     method: Route["method"],
     pattern: string,
     run: (caller: Caller, id: string, body: unknown, query: URLSearchParams) => Promise<Reply>,
-    /** True admits guests; "own_data" also whoever may only export and delete (D-089). */
+    /** True admits guests; "own_data" also whoever may only delete (D-089, D-092). */
     guests: boolean | "own_data" = false,
   ): Route => ({
     method,
@@ -762,8 +762,9 @@ export function createGateway(options: GatewayOptions) {
         if (typeof found === "number") return { status: found };
         return "status" in found ? found : { body: found };
       }),
-      // D-080 and D-089: guests and deactivated people too, for their own data.
-      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), "own_data"),
+      // D-080: guests too, for their own data. Not a deactivated person (D-092).
+      userRoute("POST", "/v1/me/export", (who, _id, body) => data.export(who, body), true),
+      // D-089: a deactivated person too, for the deletion of their own data.
       {
         // It carries its confirmation.
         ...userRoute(

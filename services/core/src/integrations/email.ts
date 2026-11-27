@@ -109,11 +109,13 @@ export function dataExportEmail(
 const DATA_TEXTS = {
   en: {
     subject: "Your Ignis data",
-    open: "Your Ignis account is closed. To get a copy of your data or to delete it, open this link and press the button:",
+    open: "Your Ignis account is closed. To delete your data, open this link and press the button:",
+    copy: "This link gives no copy. For a copy, ask Ignis or your company before you delete; your identity will be checked.",
   },
   "pt-BR": {
     subject: "Seus dados do Ignis",
-    open: "Sua conta do Ignis está encerrada. Para obter uma cópia dos seus dados ou apagá-los, abra este link e aperte o botão:",
+    open: "Sua conta do Ignis está encerrada. Para apagar os seus dados, abra este link e aperte o botão:",
+    copy: "Este link não dá uma cópia. Se quiser uma cópia, peça ao Ignis ou à sua empresa antes de apagar; sua identidade será conferida.",
   },
 } as const;
 
@@ -132,7 +134,11 @@ export function signInEmail(
   if (dataOnly) {
     const data = language === "pt-BR" ? DATA_TEXTS["pt-BR"] : DATA_TEXTS.en;
     const link = `${url}#token=${token}&for=data`;
-    return { to, subject: data.subject, text: `${data.open}\n${link}\n\n${text.note}\n` };
+    return {
+      to,
+      subject: data.subject,
+      text: `${data.open}\n${link}\n\n${data.copy}\n\n${text.note}\n`,
+    };
   }
   return {
     to,

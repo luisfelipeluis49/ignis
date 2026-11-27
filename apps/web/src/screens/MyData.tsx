@@ -116,8 +116,10 @@ export function MyData(props: {
   /** The job of the emailed link: shown, and kept only once it proves to be this person's. */
   openJob?: string | null;
   onJobOpened?: () => void;
+  /** A deactivated person's page: no export is offered or read (D-092). */
+  deleteOnly?: boolean;
 }) {
-  const { api, t, userId, onJobOpened } = props;
+  const { api, t, userId, onJobOpened, deleteOnly } = props;
   const [linked] = useState(props.openJob ?? null);
   const [exported, setExported] = useState(() => linked ?? recall(userId, "export"));
   const [deleted, setDeleted] = useState(() => recall(userId, "delete"));
@@ -166,29 +168,31 @@ export function MyData(props: {
 
   return (
     <>
-      <section className="card">
-        <h2>{t.exportTitle}</h2>
-        <p>{t.exportAbout}</p>
-        <button type="button" data-action="export" disabled={exporting.busy} onClick={start}>
-          {t.exportStart}
-        </button>
-        <Failure t={t} code={exporting.error} />
-        {exported && (
-          <JobStatus
-            key={exported}
-            api={api}
-            t={t}
-            id={exported}
-            navigate={props.navigate}
-            onFound={foundExport}
-            onGone={forgetExport}
-          />
-        )}
-      </section>
+      {!deleteOnly && (
+        <section className="card">
+          <h2>{t.exportTitle}</h2>
+          <p>{t.exportAbout}</p>
+          <button type="button" data-action="export" disabled={exporting.busy} onClick={start}>
+            {t.exportStart}
+          </button>
+          <Failure t={t} code={exporting.error} />
+          {exported && (
+            <JobStatus
+              key={exported}
+              api={api}
+              t={t}
+              id={exported}
+              navigate={props.navigate}
+              onFound={foundExport}
+              onGone={forgetExport}
+            />
+          )}
+        </section>
+      )}
       <section className="card">
         <h2>{t.deleteTitle}</h2>
         {DELETED.map((line) => (
-          <p key={line}>{t[line]}</p>
+          <p key={line}>{t[deleteOnly && line === "deleteFinal" ? "deleteFinalClosed" : line]}</p>
         ))}
         {asking ? (
           <div className="row">

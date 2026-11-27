@@ -2,7 +2,7 @@ import type { AuthToken } from "@ignis/contracts";
 import { preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
-import { forgetJobId, pendingJobId } from "./job.ts";
+import { forgetJobId } from "./job.ts";
 import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
 import { MyData } from "./screens/MyData.tsx";
@@ -39,7 +39,7 @@ type Screen =
   | { name: "sso"; returned: SsoReturned }
   | { name: "code"; code: string }
   | { name: "home" }
-  /** A deactivated person's session: their data and nothing else (D-089). */
+  /** A deactivated person's session: deleting their data and nothing else (D-092). */
   | { name: "data" }
   | { name: "request" };
 
@@ -90,6 +90,8 @@ export function App(props: AppProps) {
   // No code for the desktop app: this session opens the data page only.
   const signedInForData = useCallback(
     (token: AuthToken) => {
+      // An export notice's job is not opened there (D-092).
+      forgetJobId();
       session.save(token, true);
       setScreen({ name: "data" });
     },
@@ -163,13 +165,7 @@ export function App(props: AppProps) {
             </button>
           </section>
           {/* No profile is readable, so the job ids are kept under one name for the tab. */}
-          <MyData
-            api={api}
-            t={t}
-            userId="closed"
-            navigate={props.navigate}
-            openJob={pendingJobId()}
-          />
+          <MyData api={api} t={t} userId="closed" navigate={props.navigate} deleteOnly />
         </>
       )}
       {privacy && (

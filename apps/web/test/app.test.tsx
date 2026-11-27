@@ -163,13 +163,17 @@ describe("sign-in (D-036, D-044)", () => {
 });
 
 describe("a deactivated person's data link (D-089)", () => {
-  it("opens export and deletion, asks for no profile and shows no code", async () => {
+  it("opens deletion only, asks for no profile and shows no code", async () => {
     const at = (hash: string) => ({ pathname: "/sign-in", hash }) as Location;
     expect(isDataLink(at("#token=abc&for=data"))).toBe(true);
     expect(isDataLink(at("#token=abc"))).toBe(false);
 
     replies["POST /auth/magic-link/exchange"] = [200, { token: "body.mac", expires_at: LATER }];
-    replies["POST /me/export"] = [202, { job_id: "00000000-0000-7000-8000-00000000000a" }];
+    // Left by an export notice's link before the account was closed.
+    const notice = { id: "00000000-0000-7000-8000-00000000000a", until: Date.now() + 60_000 };
+    localStorage.setItem("ignis.open_job", JSON.stringify(notice));
+    // That write is the test's own, not the app's.
+    writes.length = 0;
     await act(async () =>
       root.render(
         <App
@@ -188,9 +192,12 @@ describe("a deactivated person's data link (D-089)", () => {
     expect(find('textarea[name="code"]')).toBeNull();
     expect(find("nav")).toBeNull();
     expect(find('[data-action="delete-data"]')).not.toBeNull();
-    await click('[data-action="export"]');
-    expect(routes()).not.toContain("GET /me");
-    expect(routes()).toContain("POST /me/export");
+    expect(find('[data-action="export"]')).toBeNull();
+    expect(find('[data-testid="job"]')).toBeNull();
+    expect(text()).not.toContain("Export first");
+    expect(text()).toContain("ask Ignis or your company");
+    expect(localStorage.getItem("ignis.open_job")).toBeNull();
+    expect(routes()).toEqual(["POST /auth/magic-link/exchange"]);
     // A reload stays on that page.
     expect(createSessionStore().dataOnly()).toBe(true);
     await click('[data-action="sign-out"]');

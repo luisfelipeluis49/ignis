@@ -499,8 +499,8 @@ describe.skipIf(!enabled)("identity and administration", () => {
     const job = `/v1/me/jobs/${accepted.body.job_id}`;
     expect((await gateway.call("GET", job, closed)).status).toBe(200);
     expect((await gateway.call("GET", job, dan.token)).status).toBe(401);
-    // No export store in this gateway: past the door, it answers that it cannot.
-    expect((await gateway.call("POST", "/v1/me/export", closed, {})).status).toBe(503);
+    // No export (D-092).
+    expect((await gateway.call("POST", "/v1/me/export", closed, {})).status).toBe(401);
 
     const practice = createPracticeServer({
       env: "dev",

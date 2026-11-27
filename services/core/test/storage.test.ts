@@ -260,6 +260,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0026_insights_bound.sql",
       "0027_closed_account_data.sql",
       "0028_old_records.sql",
+      "0029_closed_account_no_export.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -638,6 +639,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0026_insights_bound.sql",
         "0027_closed_account_data.sql",
         "0028_old_records.sql",
+        "0029_closed_account_no_export.sql",
       ]);
       const rows = await query(
         urlFor(old),
