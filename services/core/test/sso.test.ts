@@ -498,12 +498,29 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
     const client = await Client.open(session.stream_url, token);
     await practice.create("ses_practice_gone", { ...scope, role: "member" } as Scope);
     expect(practice.all.size).toBe(1);
+    await storage.forVoice(scope).consent("test-text");
+    // A sentence recognised by voice, to be forgotten with the consent (D-065).
+    await query(
+      urlFor(database),
+      `INSERT INTO recognised_lines (company_id, user_id, segment_id, session_id, ended_at)
+       VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), now())`,
+      [acme.company_id, gone.id],
+    );
 
     await directory(acme, "updated", "du_gone", "gone@acme.test", { state: "inactive" });
     await client.closed;
     expect(practice.all.size).toBe(0);
     expect((await gateway.call("GET", "/v1/me", token)).status).toBe(401);
     expect((await person("gone@acme.test"))?.status).toBe("deactivated");
+    const kept = await query(
+      urlFor(database),
+      `SELECT (SELECT count(*) FROM consents WHERE user_id = $1 AND withdrawn_at IS NULL)::int
+                AS consents,
+              (SELECT count(*) FROM recognised_lines
+                WHERE user_id = $1 AND forgotten_at IS NULL)::int AS lines`,
+      [gone.id],
+    );
+    expect(kept.rows[0]).toEqual({ consents: 0, lines: 0 });
     expect((await exchange(granted(acme, "gone@acme.test"))).status).toBe(401);
 
     // Never reactivated by the directory, even as a new directory user.
