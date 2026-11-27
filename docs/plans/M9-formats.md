@@ -22,7 +22,7 @@ audit_retention_months    12-84   default 24
 ```
 
 - Changing either from the default is Enterprise only; otherwise 403.
-- A shorter period applies to existing rows at the next purge. The change is audited (`settings.updated`).
+- A shorter period applies to existing rows at the next purge, except the audit log, where it takes effect 30 days after the change (D-102). The change is audited (`settings.updated`).
 
 ## Deployment region
 

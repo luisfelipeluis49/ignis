@@ -293,3 +293,5 @@ M9 vendor safeguards (provisional): mail goes through SES configuration set `ign
 Brand applied (D-100, provisional): new dependency `@fontsource/space-grotesk` 5.3.0 (OFL-1.1), self-hosted so no request goes to Google Fonts; `apps/web/biome.json` skips the supplied favicon; desktop icons use the dark rounded app icon.
 
 M9 demo (provisional): `scripts/demo-m9.sh` runs in CI; `IGNIS_DEMO_TERRAFORM=skip` skips its Terraform step; Cartesia needs `IGNIS_CARTESIA_TRAINING_OFF=confirmed` outside dev.
+
+M9 gate fixes as built (provisional): migration 0031 (D-102); `IGNIS_API_URL` builds `stream_url` when set (http or a port only in dev); the directory refuses ports and non-https origins; session tokens carry environment and region, so earlier tokens are refused. The Docker load test (`bench/gateway-load/run.mjs`) was not rerun and likely needs migrations and users now.

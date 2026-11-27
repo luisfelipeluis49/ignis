@@ -15,9 +15,9 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M6 It knows the company | built (not yet seen working) |
 | M7 The room | built (not yet seen working) |
 | M8 The company sees | built (not yet seen working) |
-| M9 Enterprise ready | building (region, retention, directory and security documents merged; demo and review left) |
+| M9 Enterprise ready | built (not yet seen working) |
 
-**CI (2026-11-27):** notes below that say CI never ran are out of date. It runs on GitHub; all seven jobs passed on commit `1edce8d`. M8 work merged after that commit has not been through CI.
+**CI (2026-11-27):** notes below that say CI never ran are out of date. All seven jobs passed on commit `bdb2104`. Work merged after it has not been through CI.
 
 ## M0 Skeleton
 
@@ -119,6 +119,26 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 7. Deploy workers before the gateway (D-085 behaviour).
 
 **Known limits:** team figures under 5 active people show totals only; words echoed on Windows can still shape learning states and mistake counts; the export omits the cards a person was shown and their session list.
+
+## M9 Enterprise ready
+
+**Built:** a deployment serves only its own region's companies; session tokens carry region and environment; a region directory service and client lookup; per-region Terraform (never applied); report and audit retention settings (Enterprise; a shorter audit period waits 30 days); mail over TLS only; vendors that train on inputs by default are refused outside dev until a human confirms the opt-out; subprocessor list, CAIQ v4 answer sheet mapped to SOC 2, penetration-test scope, SOC 2 gap list and draft policies. Decisions D-093 to D-102.
+
+**Demo:** `scripts/demo-m9.sh` (fakes): another region's company and token are refused, the directory answers listed domains only, retention purges, Terraform tests and the security-document check pass.
+
+**Not seen / not working yet:**
+- Nothing is deployed; no second region exists; no penetration test or SOC 2 audit has happened.
+- The answer sheet at the gate had 1 "yes" of 283; most answers are "planned" or "no".
+- SOC 2 criteria ids were proposed without access to the AICPA text; vendor pages were read through a summarising tool.
+- Zero data retention is confirmed with no vendor.
+- Cross-region web single sign-on needs a restart on the home app; webhooks and mail need per-region setup; moving a company between regions is not possible.
+
+**A human must:**
+1. Answer a real security questionnaire from `docs/security/` without engineering changes ("Seen working").
+2. Reread the vendor pages behind each "verified" fact; check the CAIQ and SOC 2 ids.
+3. Adopt or edit the draft policies (proposed owner Luís); commission a penetration test; choose a SOC 2 tool and timing.
+4. Before a real deployment: SES production access and DKIM per region, WorkOS and Nango webhooks per region, web hosting per region, directory entries, Terraform inputs.
+5. Legal review (see the M8 list), including the customer agreement.
 
 ## Open questions
 
