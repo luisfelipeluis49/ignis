@@ -605,6 +605,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
       native_language: "pt-BR",
       proposals: [],
       heard: [],
+      quotes: true,
       sentences: [1, 2, 3].map((n) => ({ ...said(n), words: [] })),
       words_needed: [],
     });

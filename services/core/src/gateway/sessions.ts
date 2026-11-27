@@ -33,6 +33,7 @@ import type { CompanyRepository, DeviceRepository, Scope } from "../storage/inde
 import type { AskedWordAudio } from "../tts/cache.ts";
 import type { Voice } from "../voice/index.ts";
 import type { Job, Notification } from "../workers/queue.ts";
+import { keepsText } from "./client.ts";
 import { Enrolment } from "./enrol.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { endedAt, FastPath, type Heard } from "./fastpath.ts";
@@ -660,6 +661,8 @@ export class Connection {
     const sources = new Map<AudioSource, Source>();
     const { cards } = this.context;
     const { companyId, id, userId, shown, person } = this.session;
+    // Before anything is heard.
+    this.session.record?.client(client);
     const planner = mode === "meeting" ? this.context.grouping?.planner : undefined;
     // Beside the capture: audio that arrives meanwhile waits in its source.
     const planned: Promise<Plan | null> = planner
@@ -721,7 +724,12 @@ export class Connection {
     };
     let unavailable = false;
     // Only call audio of a desktop is matched (D-056): the microphone is its owner (8.5).
-    const matched = this.context.voice !== undefined && mode === "meeting" && !this.session.room;
+    // Nor anything of a client whose text is not kept (D-085).
+    const matched =
+      this.context.voice !== undefined &&
+      mode === "meeting" &&
+      !this.session.room &&
+      keepsText(client);
     // The mic first: what waited is handed on in this order, and it covers the system audio.
     for (const name of [...names].sort()) {
       const source = new Source({

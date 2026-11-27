@@ -22,6 +22,7 @@ import type { AsrAdapter, AsrStream } from "../asr/types.ts";
 import type { Identity } from "../auth.ts";
 import type { IgnisEnv, TtsVoices } from "../config.ts";
 import { authenticate, type Caller, type People, socketCredentials } from "../gateway/auth.ts";
+import { keepsText } from "../gateway/client.ts";
 import { devLanguage } from "../gateway/devlanguage.ts";
 import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
@@ -83,6 +84,8 @@ class Connection {
   private source: Source | null = null;
   private loop: PracticeLoop | null = null;
   private starting = false;
+  /** Whether this client's sentences may be stored (D-085). */
+  private keeps = false;
   private ended = false;
   private finishing = false;
   private recogniser: AsrStream | null = null;
@@ -269,6 +272,7 @@ class Connection {
     if (this.ended) return this.error("session_stopped", "the session was stopped");
     if (this.starting) return this.error("already_started", "the session is already active");
     this.starting = true;
+    this.keeps = keepsText(message.client);
     const { options, sessionId } = this;
     const { user_id } = this.identity;
     // The recogniser's stream, with what it is given also going to the turn detector.
@@ -370,18 +374,20 @@ class Connection {
     const base = { scope: { company_id, user_id }, session_id: this.sessionId };
     const first = words[0];
     const last = words.at(-1);
-    this.publish({
-      ...base,
-      type: "sentence",
-      sentence: {
-        ...said,
-        started_at: ended_at - (first && last ? Math.max(0, last.endMs - first.startMs) : 0),
-        asr_confidence: words.length
-          ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
-          : null,
-        mode: "practice",
-      },
-    });
+    // Not stored for a client whose text is not kept (D-085); the learning still counts.
+    if (this.keeps)
+      this.publish({
+        ...base,
+        type: "sentence",
+        sentence: {
+          ...said,
+          started_at: ended_at - (first && last ? Math.max(0, last.endMs - first.startMs) : 0),
+          asr_confidence: words.length
+            ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
+            : null,
+          mode: "practice",
+        },
+      });
     // The targets are cards in the learning language; the rules need no more of them.
     const cards = result.recalled.map(
       (expression) =>

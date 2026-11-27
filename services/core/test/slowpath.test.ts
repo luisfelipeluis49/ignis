@@ -46,6 +46,7 @@ import {
   type Gateway,
   KEY,
   people,
+  START,
   startGateway,
   token,
 } from "./helpers.ts";
@@ -117,7 +118,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     await query(adminUrl as string, `CREATE DATABASE ${database}`);
     await migrate(urlFor(database));
     await seedDev(urlFor(database));
-    for (const name of ["usr_boss", "usr_carla", "usr_rec"])
+    for (const name of ["usr_boss", "usr_carla", "usr_rec", "usr_win"])
       await query(
         urlFor(database),
         `INSERT INTO users (company_id, id, email, display_name, native_language,
@@ -308,6 +309,53 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     await drained();
   });
 
+  it("keeps nothing a Windows client said, and still helps (D-085)", async () => {
+    const user = devId("usr_win");
+    const auth = token("usr_win");
+    for (const [os, kept] of [
+      ["windows", false],
+      ["unknown", false],
+      ["macos", true],
+    ] as const) {
+      const session = await gateway.createSession(auth);
+      const client = await Client.open(session.stream_url, auth);
+      client.send({ ...START(), client: { kind: "desktop", version: "1.0.0", os } } as never);
+      await client.next("session.state");
+      jobs.length = 0;
+      const say = async (text: string, source: "mic" | "system" = "mic") => {
+        const body = JSON.stringify({ text, source, speaker_user_id: user });
+        await gateway.post(`/v1/dev/sessions/${session.session_id}/say`, auth, body);
+        await client.next("transcript.line");
+      };
+      await say(CHUVA);
+      // Live help is the same.
+      await client.next("card.shown");
+      await say(WRONG);
+      await say(FILLER);
+      await say(USED);
+      await say("The client says no.", "system");
+      client.send({ type: "session.stop", reason: "user" });
+      await eventually(() => expect(jobs.some((j) => j.type === "stopped")).toBe(true), 5000);
+      await drained();
+      const types = new Set(jobs.map((j) => j.type));
+      expect([types.has("sentence"), types.has("other_spoke") && !kept]).toEqual([kept, false]);
+      const rows = async (sql: string) => (await query(urlFor(database), sql)).rows;
+      const of = `WHERE session_id = '${session.session_id}'`;
+      const stored = await rows(`SELECT text FROM utterances ${of}`);
+      expect(stored.length > 0).toBe(kept);
+      const heard = await rows(`SELECT heard FROM word_moments ${of}`);
+      if (heard.length) expect(heard.some((m) => m.heard !== null)).toBe(kept);
+      const [report] = await rows(`SELECT body FROM conversation_reports ${of}`);
+      expect(report.body.my_sentences.length > 0).toBe(kept);
+      if (!kept) {
+        expect(JSON.stringify(report.body)).not.toContain("slides");
+        for (const mistake of report.body.mistakes)
+          expect(mistake).toMatchObject({ said: "", better: "", why: "" });
+      }
+      client.socket.close();
+    }
+  }, 30_000);
+
   it("writes a report when no sentence is stored", async () => {
     const none = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 0 });
     const scope = { company_id: devId("cmp_dev"), user_id: devId("usr_carla") };
@@ -330,6 +378,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
         native_language: "pt-BR",
         proposals: [],
         heard: [],
+        quotes: true,
         sentences,
         words_needed: [],
       },
@@ -430,7 +479,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
       profile: "team",
       meeting_hint: { calendar_event_id: null, join_code: null },
       sources: ["mic"],
-      client: { kind: "desktop", version: "1.0.0", os: "test" },
+      client: { kind: "desktop", version: "1.0.0", os: "linux" },
     });
     await client.next("session.state");
     await client.next("ignis.speaking.ended");
@@ -456,6 +505,36 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     expect((await api.post(`/v1/sessions/${session_id}/stop`, auth)).status).toBe(204);
     for (;;) if ((await client.next("session.state")).payload.status === "stopped") break;
     client.socket.close();
+
+    // The same on Windows: nothing the person says is stored (D-085).
+    const windows = await create();
+    const other = await Client.open(windows.stream_url, auth);
+    other.send({
+      type: "session.start",
+      mode: "practice",
+      profile: "team",
+      meeting_hint: { calendar_event_id: null, join_code: null },
+      sources: ["mic"],
+      client: { kind: "desktop", version: "1.0.0", os: "windows" },
+    });
+    await other.next("session.state");
+    await other.next("ignis.speaking.ended");
+    await other.next("ignis.speaking.ended");
+    await fetch(`${url.replace("ws", "http")}/v1/dev/sessions/${windows.session_id}/say`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${auth}` },
+      body: JSON.stringify({ text: said, speaker_user_id: user, source: "mic" }),
+    });
+    await Bun.sleep(300);
+    await Bun.sleep(100);
+    await drained();
+    const none = await query(
+      urlFor(database),
+      `SELECT 1 FROM utterances WHERE session_id = '${windows.session_id}'`,
+    );
+    expect(none.rows).toEqual([]);
+    other.socket.close();
+
     earlier.client.socket.close();
     await api.close();
     await server.close();

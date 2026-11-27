@@ -180,7 +180,7 @@ const PRACTICE_START: ClientMessage = {
   profile: "team",
   meeting_hint: { calendar_event_id: null, join_code: null },
   sources: ["mic"],
-  client: { kind: "desktop", version: "1.0.0", os: "test" },
+  client: { kind: "desktop", version: "1.0.0", os: "linux" },
 };
 
 describe("how a practice ends", () => {

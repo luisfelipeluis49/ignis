@@ -3,7 +3,7 @@
 // of cards and the hints; at stop the rules that need the whole meeting (used with help, used on
 // your own) run here, so that other people's sentences never leave this process, and the buffer is
 // forgotten. Nothing here makes the fast path wait.
-import type { SessionMode } from "@ignis/contracts";
+import type { ClientInfo, SessionMode } from "@ignis/contracts";
 import { words as wordsOf } from "../intelligence/text.ts";
 import type { Intervention } from "../intelligence/types.ts";
 import { errorCode, type Log } from "../log.ts";
@@ -13,6 +13,7 @@ import type { ReportOwnSentence } from "../models/types.ts";
 import type { Scope } from "../storage/db.ts";
 import type { Storage } from "../storage/index.ts";
 import type { Job, Publisher } from "../workers/queue.ts";
+import { keepsText } from "./client.ts";
 import { endedAt, type Heard } from "./fastpath.ts";
 import type { Person } from "./participants.ts";
 
@@ -29,6 +30,8 @@ export class SessionRecord {
   /** The session's user as they are now: their languages go with the report. */
   private readonly person: () => Person;
   private mode: SessionMode = "meeting";
+  /** Null until a client has said what it is: nothing is kept without that (D-085). */
+  private text: boolean | null = null;
   /** Wall clock, as the sentences' and cards' times are. */
   private startedAt: number | null = null;
   private said: Utterance[] = [];
@@ -47,6 +50,14 @@ export class SessionRecord {
     this.log = log;
     this.scope = scope;
     this.sessionId = sessionId;
+  }
+
+  /**
+   * The client of a start. One that may not keep text settles it for the whole session, also
+   * after a reconnect from another.
+   */
+  client(client: ClientInfo): void {
+    this.text = this.text !== false && keepsText(client);
   }
 
   /** The first start decides the mode. */
@@ -75,7 +86,7 @@ export class SessionRecord {
   otherSpoke(heard: Heard): void {
     const { final, segment_id, language } = heard.line;
     const meeting_id = this.meetingId;
-    if (this.finished || !final || this.mode !== "meeting" || !meeting_id) return;
+    if (this.finished || !final || this.mode !== "meeting" || !meeting_id || !this.text) return;
     const spoken = { meeting_id, segment_id, language, at: endedAt(heard) };
     this.publishInMeeting({ ...this.base(), type: "other_spoke", spoken });
   }
@@ -107,21 +118,23 @@ export class SessionRecord {
     const first = words[0];
     const last = words.at(-1);
     const length = first && last ? Math.max(0, last.endMs - first.startMs) : 0;
-    this.publishInMeeting({
-      ...this.base(),
-      type: "sentence",
-      sentence: {
-        ...said,
-        ...(heard.unrecognised ? { unrecognised_command: true } : {}),
-        ...(heard.recognised ? { recognised: true } : {}),
-        meeting_id: this.meetingId,
-        started_at: ended_at - length,
-        asr_confidence: words.length
-          ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
-          : null,
-        mode: this.mode,
-      },
-    });
+    // Without text: no stored sentence and no shared line (D-085). The report still reads it.
+    if (this.text)
+      this.publishInMeeting({
+        ...this.base(),
+        type: "sentence",
+        sentence: {
+          ...said,
+          ...(heard.unrecognised ? { unrecognised_command: true } : {}),
+          ...(heard.recognised ? { recognised: true } : {}),
+          meeting_id: this.meetingId,
+          started_at: ended_at - length,
+          asr_confidence: words.length
+            ? words.reduce((sum, word) => sum + word.confidence, 0) / words.length
+            : null,
+          mode: this.mode,
+        },
+      });
     this.hinted(said.segment_id);
   }
 
@@ -207,8 +220,9 @@ export class SessionRecord {
       native_language: this.person().native_language,
       learning_language: this.person().learning_language,
       proposals,
+      quotes: this.text === true,
       // The user's own sentences only.
-      heard: heardBy(interventions).filter(([segment]) => own.has(segment)),
+      heard: this.text ? heardBy(interventions).filter(([segment]) => own.has(segment)) : [],
       sentences: [...own.values()],
       words_needed: [...needed.values()],
     });
@@ -221,7 +235,8 @@ export class SessionRecord {
     const records = this.interventions.filter((i) => i.segment_id === segment_id);
     const proposals = meetingProposals(records, [sentence], this.scope.user_id);
     if (!proposals.length) return;
-    this.publish({ ...this.base(), type: "learning", proposals, heard: heardBy(records) });
+    const heard = this.text ? heardBy(records) : [];
+    this.publish({ ...this.base(), type: "learning", proposals, heard });
   }
 
   private isOwn(said: Utterance): boolean {

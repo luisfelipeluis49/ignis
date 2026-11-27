@@ -501,6 +501,7 @@ describe.skipIf(!enabled)("export and deletion", () => {
         learning_language: "en",
         proposals: [hers.proposal],
         heard: [],
+        quotes: true,
         sentences: [],
         words_needed: [],
       },

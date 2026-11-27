@@ -132,7 +132,7 @@ const start = (kind: "room" | "desktop", sources: "room"[]): ClientMessage => ({
   profile: "team",
   meeting_hint: { calendar_event_id: null, join_code: null },
   sources,
-  client: { kind, version: "0.0.0", os: "dev-script" },
+  client: { kind, version: "0.0.0", os: "linux" },
 });
 
 // The admin and four people.
