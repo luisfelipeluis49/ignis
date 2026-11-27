@@ -1229,20 +1229,35 @@
     "SsoStarted": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["redirect_url"],
+      "required": ["redirect_url", "flow_secret"],
       "properties": {
         "redirect_url": {
           "type": "string"
+        },
+        "flow_secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
         }
       }
     },
     "SsoExchangeRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["code"],
+      "required": ["code", "state", "flow_secret"],
       "properties": {
         "code": {
           "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "flow_secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
         }
       }
     },

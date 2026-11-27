@@ -1010,6 +1010,7 @@ export interface SsoStartRequest {
  */
 export interface SsoStarted {
   redirect_url: string;
+  flow_secret: string;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
@@ -1017,6 +1018,8 @@ export interface SsoStarted {
  */
 export interface SsoExchangeRequest {
   code: string;
+  state: string;
+  flow_secret: string;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
