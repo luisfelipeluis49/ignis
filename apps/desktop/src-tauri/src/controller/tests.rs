@@ -859,6 +859,13 @@ fn a_sign_in_link_and_the_profile_go_through_the_shell() {
 }
 
 #[test]
+fn reads_whether_the_person_shares_their_words() {
+    let rig = Rig::signed_out();
+    let signed_out = rig.controller.shared_transcript_consent();
+    assert_eq!(signed_out.unwrap_err().code, "unauthorized");
+}
+
+#[test]
 fn without_a_keychain_signing_in_fails() {
     let rig = Rig::signed_out();
     rig.vault.broken.store(true, Ordering::SeqCst);

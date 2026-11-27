@@ -15,7 +15,8 @@ use ignis_capture::{
 };
 use ignis_contracts::{
     AudioSource, AuthToken, Digest, ErrorBody, MagicLinkExchangeRequest, MagicLinkRequest, Me,
-    MeUpdateRequest, Report, ReportsPage, ServerEvent, SessionMode, WordsPage,
+    MeUpdateRequest, Report, ReportsPage, ServerEvent, SessionMode, SharedTranscriptConsent,
+    WordsPage,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -255,6 +256,11 @@ impl Controller {
     /// The person's own profile (D-036). Held nowhere here.
     pub fn me(&self) -> Result<Me, ErrorBody> {
         self.read(&["me"], &[])
+    }
+
+    /// Whether the person shares their words as text (D-069), for the chat notice (D-087).
+    pub fn shared_transcript_consent(&self) -> Result<SharedTranscriptConsent, ErrorBody> {
+        self.read(&["me", "consents", "shared_transcript"], &[])
     }
 
     pub fn update_me(&self, request: MeUpdateRequest) -> Result<Me, ErrorBody> {

@@ -104,6 +104,7 @@ describe("fetching (D-019)", () => {
       "digest",
       "me",
       "reports",
+      "sharedTranscriptConsent",
       "words",
     ]);
     await click('[data-view="words"]');

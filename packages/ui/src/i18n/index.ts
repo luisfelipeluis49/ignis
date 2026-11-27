@@ -21,11 +21,13 @@ export function preferredLanguage(languages: readonly string[]): UiLanguage {
 
 /**
  * The line to paste into the meeting chat: in the person's language and in English (F1), once when
- * that language is English. It says an AI assistant is on (8.1).
+ * that language is English. It says an AI assistant is on (8.1), and when the person shares, that
+ * their words are shared as text (D-087). Wording: legal review needed.
  */
-export function chatNotice(language: UiLanguage): string {
-  const own = MESSAGES[language].notice;
-  return language === "en" ? own : `${own} / ${MESSAGES.en.notice}`;
+export function chatNotice(language: UiLanguage, sharing: boolean): string {
+  const key = sharing ? "noticeSharing" : "notice";
+  const own = MESSAGES[language][key];
+  return language === "en" ? own : `${own} / ${MESSAGES.en[key]}`;
 }
 
 const isKnown = (code: string): code is KnownErrorCode =>

@@ -308,6 +308,55 @@ describe("chat notice", () => {
   });
 });
 
+describe("the notice of someone who shares (D-087)", () => {
+  const notice = () => get('[data-testid="notice"]').textContent ?? "";
+
+  it("says their words are shared, in both languages, and drops private", async () => {
+    await show({ status: { ...SIGNED_IN, capture: ACTIVE }, data: { sharing: true } }, "pt-BR");
+    expect(notice()).toContain("compartilhado em texto");
+    expect(notice()).toContain("shared as text with people in this meeting who also share");
+    expect(notice()).not.toMatch(/private|privado/);
+  });
+
+  it("keeps the private wording only once the server says they do not share", async () => {
+    await show({ status: { ...SIGNED_IN, capture: ACTIVE } });
+    expect(notice()).toContain("private AI language assistant");
+  });
+
+  it("says the safer wording when the consent cannot be read", async () => {
+    const bridge = new FakeBridge({ status: { ...SIGNED_IN, capture: ACTIVE } });
+    bridge.sharedTranscriptConsent = async () => {
+      throw { code: "server_unreachable", message: "" };
+    };
+    await act(async () => root.render(<Panel bridge={bridge} language="en" />));
+    expect(notice()).toContain("shared as text");
+  });
+
+  it("asks again for the tick when they turn out to share", async () => {
+    const me = {
+      user_id: "00000000-0000-7000-8000-000000000001",
+      company_id: "00000000-0000-7000-8000-000000000002",
+      email: "ana@example.test",
+      display_name: "Ana",
+      role: "member" as const,
+      native_language: "pt-BR" as const,
+      learning_language: "en" as const,
+      team: null,
+      notice_required: true,
+    };
+    const bridge = await show({ status: SIGNED_IN, data: { me } });
+    await click('input[name="notice_posted"]');
+    bridge.data.sharing = true;
+    await click('[data-action="start"]');
+    expect(commands(bridge)).not.toContain("start");
+    expect(notice()).toContain("shared as text");
+    expect(get<HTMLInputElement>('input[name="notice_posted"]').checked).toBe(false);
+    await click('input[name="notice_posted"]');
+    await click('[data-action="start"]');
+    expect(commands(bridge)).toContain("start");
+  });
+});
+
 describe("private transcript (F2)", () => {
   it("is off by default, replaces partials and is cleared at stop", async () => {
     const bridge = await show({ status: { ...SIGNED_IN, capture: ACTIVE } });

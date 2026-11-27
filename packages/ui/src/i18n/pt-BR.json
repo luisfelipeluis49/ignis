@@ -29,6 +29,7 @@
   "endedWithCall": "A chamada terminou, então o Ignis foi parado.",
   "noticeTitle": "Avise os outros: cole isto no chat da reunião",
   "notice": "Estou usando o Ignis, um assistente de idiomas com IA, privado; ele não grava áudio.",
+  "noticeSharing": "Estou usando o Ignis, um assistente de idiomas com IA; ele não grava áudio. O que eu digo é compartilhado em texto com quem está nesta reunião e também compartilha o que diz.",
   "noticePosted": "Colei o aviso no chat da reunião",
   "copy": "Copiar",
   "copied": "Copiado",

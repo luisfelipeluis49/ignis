@@ -45,6 +45,7 @@ describe("Tauri bridge", () => {
     await tauriBridge.requestSignInLink({ server_url: "https://x.test", email: "a@b.test" });
     await tauriBridge.me();
     await tauriBridge.updateMe({ display_name: "Ana" });
+    await tauriBridge.sharedTranscriptConsent();
     await tauriBridge.signOut();
     expect(tauri.invoked).toEqual([
       ["sign_in", { request: { server_url: "https://x.test", token: "t" } }],
@@ -61,6 +62,7 @@ describe("Tauri bridge", () => {
       ["request_sign_in_link", { request: { server_url: "https://x.test", email: "a@b.test" } }],
       ["get_me"],
       ["update_me", { request: { display_name: "Ana" } }],
+      ["get_shared_transcript_consent"],
       ["sign_out"],
     ]);
   });

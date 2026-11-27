@@ -6,6 +6,7 @@ import type {
   MeUpdateRequest,
   Report,
   ReportsPage,
+  SharedTranscriptConsent,
   WordsPage,
 } from "@ignis/contracts";
 import type {
@@ -40,7 +41,8 @@ export type FakeFetch =
   | { command: "reports"; request: ReportsRequest }
   | { command: "report"; request: ReportRequest }
   | { command: "digest" }
-  | { command: "me" };
+  | { command: "me" }
+  | { command: "sharedTranscriptConsent" };
 
 /** What the fake server holds for the person. Tests may change it at any time. */
 export interface FakeData {
@@ -48,6 +50,8 @@ export interface FakeData {
   reports: Report[];
   digest: Digest;
   me: Me;
+  /** Whether the person shares their words (D-069). */
+  sharing: boolean;
 }
 
 const NO_ONE: Me = {
@@ -67,10 +71,12 @@ const NO_DATA: FakeData = {
   reports: [],
   digest: { week: "2026-W48", meetings: 0, words_needed: [], moved: [], encouragement: "" },
   me: NO_ONE,
+  sharing: false,
 };
 
 const DEMO_DATA: FakeData = {
   me: NO_ONE,
+  sharing: false,
   words: [
     {
       learning_event_id: "le_demo",
@@ -187,6 +193,17 @@ export class FakeBridge implements IgnisBridge {
     this.calls.push({ command: "updateMe", request });
     this.data.me = { ...this.data.me, ...request };
     return this.data.me;
+  }
+
+  async sharedTranscriptConsent(): Promise<SharedTranscriptConsent> {
+    this.fetches.push({ command: "sharedTranscriptConsent" });
+    return {
+      kind: "shared_transcript",
+      granted: this.data.sharing,
+      at: null,
+      text_version: null,
+      current_text_version: "demo",
+    };
   }
 
   async signOut(): Promise<void> {

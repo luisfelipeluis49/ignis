@@ -14,6 +14,7 @@ import type {
   MeUpdateRequest,
   Report,
   ReportsPage,
+  SharedTranscriptConsent,
   SuggestionShownEvent,
   TranscriptLinePayload,
   WordsPage,
@@ -143,6 +144,8 @@ export interface IgnisBridge {
   /** The person's own profile (D-036). */
   me(): Promise<Me>;
   updateMe(request: MeUpdateRequest): Promise<Me>;
+  /** Whether the person shares their words as text: the chat notice says so (D-087). */
+  sharedTranscriptConsent(): Promise<SharedTranscriptConsent>;
   /** Stops capture if on, then forgets the token. */
   signOut(): Promise<void>;
   start(request: StartRequest): Promise<void>;

@@ -13,6 +13,8 @@ export function StartCard(props: {
   messages: Messages;
   language: UiLanguage;
   noticeRequired: boolean;
+  /** The person shares their words as text, or it cannot be told: the notice says it (D-087). */
+  sharing: boolean;
   /** The call being offered, or null for a start by hand. */
   offer: DetectedCall | null;
   busy: boolean;
@@ -23,7 +25,9 @@ export function StartCard(props: {
 }) {
   const { messages: t, offer } = props;
   const [crossLanguage, setCrossLanguage] = useState(false);
-  const [posted, setPosted] = useState(false);
+  /** The wording ticked as posted: the tick of one says nothing of the other (D-087). */
+  const [postedFor, setPostedFor] = useState<boolean | null>(null);
+  const posted = postedFor === props.sharing;
   const app = offer?.app;
   const title = !offer
     ? t.startTitle
@@ -60,7 +64,7 @@ export function StartCard(props: {
             type="checkbox"
             name="notice_posted"
             checked={posted}
-            onChange={(event) => setPosted(event.target.checked)}
+            onChange={(event) => setPostedFor(event.target.checked ? props.sharing : null)}
           />
           {t.noticePosted}
         </label>
@@ -96,7 +100,7 @@ export function StartCard(props: {
 
   return (
     <>
-      {props.noticeRequired && <ChatNotice language={props.language} />}
+      {props.noticeRequired && <ChatNotice language={props.language} sharing={props.sharing} />}
       {card}
     </>
   );
