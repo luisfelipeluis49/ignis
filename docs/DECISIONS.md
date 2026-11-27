@@ -96,6 +96,13 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-090 | 2026-11-27 | Session, meeting, attendance and listener-help records are deleted 12 months after the session ends, and unused devices after 12 months; anonymous weekly counts remain | 8.4, 11 |
 | D-091 | 2026-11-27 | Build the guest reading page of D-015: `GET /me/lines` (a guest's own kept sentences, newest first) and a web page | 13.5, D-015, D-054 |
 | D-092 | 2026-11-27 | A deactivated member's data-only sign-in allows deletion only, not export; copies are requested from Ignis or the company with identity checked | D-089, D-073 |
+| D-093 | 2026-11-27 | Data residency means stored data stays in the company's region; each vendor's processing location is listed in the subprocessor list | 5.1, 8 |
+| D-094 | 2026-11-27 | M9 builds for any region (tests: `sa-east-1` and `us-east-1`); a region is deployed only when a customer asks | 10.1, 15, 20.2 |
+| D-095 | 2026-11-27 | A small global region directory (email domain to region, no personal data) lets one client build reach the right region | 9, 13.5 |
+| D-096 | 2026-11-27 | Companies may set report retention (0-12 months) and audit retention (12-84 months), besides sentence retention | 5.1, 8.4 |
+| D-097 | 2026-11-27 | The security answer sheet follows CSA CAIQ v4 question ids, in our own short wording, mapped to SOC 2 criteria | 15 M9 |
+| D-098 | 2026-11-27 | Draft security policies name Luís as proposed owner; no SOC 2 tool is chosen yet | 15 M9, 20.2 |
+| D-099 | 2026-11-27 | M9 formats approved (`docs/plans/M9-formats.md`): directory request, two retention settings (Enterprise only), 403 `wrong_region` | 13.5 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).

@@ -9,3 +9,5 @@ The build follows the user's orchestration prompt: subagents do the work (Scout 
 
 **Merge routine:** `git merge --no-ff <branch>`; `corepack pnpm install --frozen-lockfile`; `corepack pnpm lint|typecheck|test`; `scripts/demo-m3..m7.sh`, `e2e.sh`; as relevant `check:generated`, cargo test (contracts), `apps/desktop/check/check.sh`, `device/roomd/check/check.sh`, `infra/terraform/check.sh`, docker backend build. When stopping dev processes use patterns like `[d]ev\.sh` so pkill does not match itself.
 **Commit trailers:** use whatever the current session's attribution reminder says.
+
+M9 (2026-11-27): `m8-built` tagged and pushed (ask before later pushes). M9 questions answered (D-093 to D-099); follow `docs/plans/M9.md`; T0 first, alone.
