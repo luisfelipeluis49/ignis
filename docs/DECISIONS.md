@@ -290,3 +290,5 @@ M9 client lookup as built (provisional): only magic-link and SSO starts use the 
 M9 vendor safeguards (provisional): mail goes through SES configuration set `ignis-<env>-mail` with TLS required (`IGNIS_EMAIL_CONFIGURATION_SET`; without it no mail outside dev), so a receiving server without TLS gets nothing and the person silently gets no link; ElevenLabs, Gladia, AssemblyAI and Google need `IGNIS_<VENDOR>_TRAINING_OFF=confirmed` outside dev (Google: paid key), because training opt-outs are account settings.
 
 Brand applied (D-100, provisional): new dependency `@fontsource/space-grotesk` 5.3.0 (OFL-1.1), self-hosted so no request goes to Google Fonts; `apps/web/biome.json` skips the supplied favicon; desktop icons use the dark rounded app icon.
+
+M9 demo (provisional): `scripts/demo-m9.sh` runs in CI; `IGNIS_DEMO_TERRAFORM=skip` skips its Terraform step; Cartesia needs `IGNIS_CARTESIA_TRAINING_OFF=confirmed` outside dev.
