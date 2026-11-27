@@ -243,7 +243,8 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
   /** Everything that must never be logged. */
   const secrets: string[] = [];
 
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
+  const tokenFor = (scope: Scope) =>
+    signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev");
   /** The device now on each room, by join code: its button lets phones in. */
   const doors = new Map<string, Client>();
 

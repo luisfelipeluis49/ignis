@@ -289,7 +289,7 @@
 |---|---|---|---|---|---|
 | LOG-01.1 | Logging policy in use? | planned | CC5.3, CC7.2 | No written policy yet. |  |
 | LOG-01.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
-| LOG-02.1 | Audit logs secured and retained? | partly | CC7.2 | Product audit log is append-only and retention is set per company. Infrastructure log retention is written, not deployed. | `services/core/test/audit.test.ts`, `infra/terraform/variables.tf` |
+| LOG-02.1 | Audit logs secured and retained? | partly | CC7.2 | The application only adds to the product audit log; an hourly purge deletes entries older than the company's retention (12 to 84 months, set by its admin; shorter starts after 30 days). Infrastructure log retention is written, not deployed. | `services/core/test/audit.test.ts`, `services/core/test/retention.test.ts`, `infra/terraform/variables.tf` |
 | LOG-03.1 | Security events identified and watched? | planned | CC7.2 | Applications log fixed codes; nobody watches them. | `docs/security/SOC2-GAPS.md` |
 | LOG-03.2 | Alerts to responsible people? | no | CC7.2, CC7.3 | No alarms are defined. |  |
 | LOG-04.1 | Audit log access restricted and recorded? | partly | CC6.1, CC7.2 | Company admins only; reads of the log are not recorded. | `services/core/test/audit.test.ts` |
@@ -300,7 +300,7 @@
 | LOG-07.2 | Scope reviewed yearly? | no | CC7.2 | No review cycle exists yet. |  |
 | LOG-08.1 | Can customers find and remove sensitive data in logs? | no | C1.1 | Not offered. Logs are built to hold no user text. |  |
 | LOG-09.1 | Audit records with security detail produced? | partly | CC7.2 | Admin, operator and directory-sync actions only; no cloud account activity log. | `services/core/test/audit.test.ts` |
-| LOG-10.1 | Audit records protected from change? | partly | CC6.1, CC7.2 | The application cannot change or delete them; a database owner could. | `services/core/test/audit.test.ts` |
+| LOG-10.1 | Audit records protected from change? | partly | CC6.1, CC7.2 | The application cannot change or delete any single entry. An hourly purge deletes those older than the company's retention (12 to 84 months, set by its admin). A shorter retention takes effect 30 days after the change: until then the longest value of the last 30 days is used, and leaving the Enterprise plan does not shorten it. A database owner could change or delete any. | `services/core/test/audit.test.ts`, `services/core/test/retention.test.ts` |
 | LOG-11.1 | Cryptographic operations monitored and reported? | no | CC7.2 | Not done. |  |
 | LOG-12.1 | Key lifecycle events logged? | no | CC7.2 | Not done. |  |
 | LOG-13.1 | Physical access logged? | planned | CC6.4, CC7.2 | Left to AWS as host; its audit reports have not been obtained or reviewed. |  |

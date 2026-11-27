@@ -8,6 +8,7 @@ import {
   validateMagicLinkExchangeRequest,
   validateMagicLinkRequest,
 } from "@ignis/contracts";
+import type { IgnisEnv } from "../config.ts";
 import { type EmailPort, signInEmail } from "../integrations/email.ts";
 import { errorCode, type Log } from "../log.ts";
 import { WrongRegion } from "../region.ts";
@@ -42,6 +43,7 @@ export function signInRoutes(
   ssoRequired: (email: string) => Promise<boolean>,
   signingKey: string,
   region: string,
+  env: IgnisEnv,
   /** The region of a person's company. */
   regionOf: (person: { company_id: string; user_id: string }) => Promise<string>,
   { email, url, limiter }: SignInOptions,
@@ -90,7 +92,7 @@ export function signInRoutes(
       if (!person) return 401;
       const { data_only, ...identity } = person;
       if ((await regionOf(identity)) !== region) throw new WrongRegion();
-      return sessionToken(identity, signingKey, region, data_only);
+      return sessionToken(identity, signingKey, region, env, data_only);
     },
 
     /** Resolves once the links asked for so far are sent. */

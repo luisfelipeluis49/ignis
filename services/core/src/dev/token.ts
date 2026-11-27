@@ -24,5 +24,6 @@ console.log(
     { company_id: devId(values.company), user_id: devId(values.user), role: values.role as Role },
     loadSigningKey(process.env),
     loadRegion(process.env, "dev"),
+    "dev",
   ),
 );

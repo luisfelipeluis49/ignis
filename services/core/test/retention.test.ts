@@ -100,7 +100,7 @@ describe.skipIf(!enabled)("report and audit retention", () => {
     const response = await fetch(`${gateway.base}/v1/company/settings`, {
       method: "PUT",
       headers: {
-        authorization: `Bearer ${signToken({ ...scope, role: "member" }, KEY, "sa-east-1")}`,
+        authorization: `Bearer ${signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev")}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({ ...(await settings(scope)), ...change }),
@@ -141,6 +141,15 @@ describe.skipIf(!enabled)("report and audit retention", () => {
     const kept = new Set(found.rows.map((row) => row.id));
     return ids.map((id) => kept.has(id));
   };
+
+  /** As if the company's audit retention changes so far were `days` older. */
+  const daysPass = (scope: Scope, days: number) =>
+    query(
+      urlFor(database),
+      `UPDATE audit_retention_changes SET replaced_at = replaced_at - make_interval(days => $2)
+       WHERE company_id = $1`,
+      [scope.company_id, days],
+    );
 
   it("is 12 and 24 months, and changing it needs Enterprise", async () => {
     const team = await company("small", "team");
@@ -225,12 +234,88 @@ describe.skipIf(!enabled)("report and audit retention", () => {
     expect(await storage.forUser(short).report(reports.short[1] as string)).toBeNull();
 
     await storage.purgeExpired();
+    // A shorter audit period waits 30 days (D-102); a longer one is at once.
+    expect(await left("audit_events", audits.short)).toEqual([true, true]);
+    expect(await left("audit_events", audits.long)).toEqual([true, false]);
+    await daysPass(short, 31);
+    await storage.purgeExpired();
     expect(await left("conversation_reports", reports.short)).toEqual([true, false]);
     expect(await left("conversation_reports", reports.usual)).toEqual([true, true]);
     expect(await left("conversation_reports", [reports.usualOld])).toEqual([false]);
     expect(await left("audit_events", audits.short)).toEqual([true, false]);
     expect(await left("audit_events", audits.long)).toEqual([true, false]);
     expect(await left("audit_events", audits.usual)).toEqual([true, false]);
+  });
+
+  it("keeps the longest audit period of the last 30 days through several changes", async () => {
+    const many = await company("several", "enterprise");
+    // 50, 36 and 13 months old, each just inside what some value here keeps.
+    const ids = [
+      await entry(many, 50, false),
+      await entry(many, 36, false),
+      await entry(many, 13, false),
+    ];
+    const kept = async () => {
+      await storage.purgeExpired();
+      return left("audit_events", ids);
+    };
+    expect((await save(many, { audit_retention_months: 60 })).status).toBe(200);
+    await daysPass(many, 100);
+    expect((await save(many, { audit_retention_months: 48 })).status).toBe(200);
+    await daysPass(many, 20);
+    expect((await save(many, { audit_retention_months: 12 })).status).toBe(200);
+    // 60 was replaced 20 days ago: it still counts. The reply shows what was chosen.
+    expect(await settings(many)).toMatchObject({ audit_retention_months: 12 });
+    expect(await kept()).toEqual([true, true, true]);
+    // Now 31 days ago: 48, in force until 11 days ago, is the longest.
+    await daysPass(many, 11);
+    expect(await kept()).toEqual([false, true, true]);
+    await daysPass(many, 20);
+    expect(await kept()).toEqual([false, false, false]);
+    const changes = await query(
+      urlFor(database),
+      "SELECT count(*)::int AS n FROM audit_retention_changes WHERE company_id = $1",
+      [many.company_id],
+    );
+    expect(changes.rows[0].n).toBe(0);
+  });
+
+  it("is not shortened by leaving Enterprise, nor at once by the default after it", async () => {
+    const gone = await company("downgraded", "enterprise");
+    expect((await save(gone, { audit_retention_months: 84 })).status).toBe(200);
+    const old = await entry(gone, 36, false);
+    await query(urlFor(database), "UPDATE companies SET plan = 'team' WHERE id = $1", [
+      gone.company_id,
+    ]);
+    await daysPass(gone, 31);
+    await storage.purgeExpired();
+    expect(await left("audit_events", [old])).toEqual([true]);
+    expect((await save(gone, { audit_retention_months: 24 })).status).toBe(200);
+    await storage.purgeExpired();
+    expect(await left("audit_events", [old])).toEqual([true]);
+    await daysPass(gone, 31);
+    await storage.purgeExpired();
+    expect(await left("audit_events", [old])).toEqual([false]);
+  });
+
+  it("lets the application neither write nor remove what it replaced", async () => {
+    const own = await company("history", "enterprise");
+    expect((await save(own, { audit_retention_months: 36 })).status).toBe(200);
+    const client = new pg.Client({ connectionString: urlFor(database, login) });
+    await client.connect();
+    try {
+      await client.query("SELECT set_config('app.company_id', $1, false)", [own.company_id]);
+      await client.query("SELECT set_config('app.user_id', $1, false)", [own.user_id]);
+      for (const sql of [
+        "DELETE FROM audit_retention_changes",
+        "UPDATE audit_retention_changes SET months = 12",
+        `INSERT INTO audit_retention_changes (company_id, months)
+         VALUES (current_setting('app.company_id')::uuid, 12)`,
+      ])
+        await expect(client.query(sql)).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await client.end();
+    }
   });
 
   it("with 0 months writes no report and purges the ones there are", async () => {

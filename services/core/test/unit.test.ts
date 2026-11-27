@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken, verifyToken } from "../src/auth.ts";
-import { loadGatewayConfig, requireTrainingOff, TRAINING_OFF_VARIABLES } from "../src/config.ts";
+import {
+  loadApiUrl,
+  loadGatewayConfig,
+  requireTrainingOff,
+  TRAINING_OFF_VARIABLES,
+} from "../src/config.ts";
 import { devId } from "../src/dev/ids.ts";
 import { createLog } from "../src/log.ts";
 import { FakeModel } from "../src/models/fake.ts";
@@ -16,17 +21,41 @@ const identity = {
 
 describe("tokens", () => {
   it("round-trips an identity", () => {
-    expect(verifyToken(signToken(identity, KEY, "sa-east-1"), KEY, "sa-east-1")).toEqual(identity);
+    expect(
+      verifyToken(signToken(identity, KEY, "sa-east-1", "dev"), KEY, "sa-east-1", "dev"),
+    ).toEqual(identity);
   });
   it("rejects another key, a changed body, an expired token and noise", () => {
-    const good = signToken(identity, KEY, "sa-east-1");
+    const good = signToken(identity, KEY, "sa-east-1", "dev");
     const forged = Buffer.from(JSON.stringify({ ...identity, role: "admin", exp: 9e9 }));
-    expect(verifyToken(good, `${KEY}x`, "sa-east-1")).toBeNull();
+    expect(verifyToken(good, `${KEY}x`, "sa-east-1", "dev")).toBeNull();
     expect(
-      verifyToken(`${forged.toString("base64url")}.${good.split(".")[1]}`, KEY, "sa-east-1"),
+      verifyToken(`${forged.toString("base64url")}.${good.split(".")[1]}`, KEY, "sa-east-1", "dev"),
     ).toBeNull();
-    expect(verifyToken(signToken(identity, KEY, "sa-east-1", -1), KEY, "sa-east-1")).toBeNull();
-    expect(verifyToken("nonsense", KEY, "sa-east-1")).toBeNull();
+    expect(
+      verifyToken(signToken(identity, KEY, "sa-east-1", "dev", -1), KEY, "sa-east-1", "dev"),
+    ).toBeNull();
+    expect(verifyToken("nonsense", KEY, "sa-east-1", "dev")).toBeNull();
+  });
+});
+
+describe("IGNIS_API_URL", () => {
+  const load = (url: string, env: "dev" | "prod") => loadApiUrl({ IGNIS_API_URL: url }, env);
+
+  it("is https with no port and no path outside dev; unset is nothing", () => {
+    expect(loadApiUrl({}, "prod")).toBeUndefined();
+    expect(load("", "prod")).toBeUndefined();
+    expect(load("https://api.example.test", "prod")).toBe("https://api.example.test");
+    expect(load("http://127.0.0.1:8080", "dev")).toBe("http://127.0.0.1:8080");
+    for (const url of [
+      "http://api.example.test",
+      "https://api.example.test:8443",
+      "https://api.example.test:443",
+      "https://api.example.test/",
+      "https://user@api.example.test",
+      "wss://api.example.test",
+    ])
+      expect(() => load(url, "prod")).toThrow("IGNIS_API_URL");
   });
 });
 
@@ -173,15 +202,15 @@ describe("readiness", () => {
 describe("token ids (D-011)", () => {
   const key = "test-only-signing-key-0123456789abcdef";
   const sign = (company_id: string, user_id: string) =>
-    signToken({ company_id, user_id, role: "member" }, key, "sa-east-1");
+    signToken({ company_id, user_id, role: "member" }, key, "sa-east-1", "dev");
 
   it("refuses ids that are not UUIDs", () => {
-    expect(verifyToken(sign("cmp_dev", identity.user_id), key, "sa-east-1")).toBeNull();
-    expect(verifyToken(sign(identity.company_id, "usr_ana"), key, "sa-east-1")).toBeNull();
+    expect(verifyToken(sign("cmp_dev", identity.user_id), key, "sa-east-1", "dev")).toBeNull();
+    expect(verifyToken(sign(identity.company_id, "usr_ana"), key, "sa-east-1", "dev")).toBeNull();
   });
 
   it("reads a UUID in any case as lower case", () => {
     const token = sign(identity.company_id.toUpperCase(), identity.user_id.toUpperCase());
-    expect(verifyToken(token, key, "sa-east-1")).toEqual(identity);
+    expect(verifyToken(token, key, "sa-east-1", "dev")).toEqual(identity);
   });
 });

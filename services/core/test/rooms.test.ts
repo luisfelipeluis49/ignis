@@ -73,7 +73,8 @@ describe.skipIf(!enabled)("rooms and room devices", () => {
   /** Everything that must never be logged. */
   const secrets: string[] = [];
 
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
+  const tokenFor = (scope: Scope) =>
+    signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev");
 
   async function call<T = Record<string, string>>(
     method: string,

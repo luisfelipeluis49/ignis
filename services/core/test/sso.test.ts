@@ -72,7 +72,7 @@ const company = (name: string, plan: "team" | "enterprise") =>
     },
   });
 
-const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
+const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev");
 const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
 
 describe("the web app's SSO paths", () => {

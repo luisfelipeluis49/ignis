@@ -23,6 +23,7 @@ const tokenOf = (user: string) =>
     { company_id: devId("cmp_dev"), user_id: devId(user), role: "member" },
     key,
     "sa-east-1",
+    "dev",
   );
 const ana = tokenOf("usr_ana");
 const ben = tokenOf("usr_ben");

@@ -62,6 +62,20 @@ export function loadRegion(env: Env, ignisEnv: IgnisEnv): string {
 }
 
 /**
+ * IGNIS_API_URL: this region's public API, https://<host> with no port (clients refuse one) and no
+ * path. Dev may use plain http and a port. Unset: undefined.
+ */
+export function loadApiUrl(env: Env, ignisEnv: IgnisEnv): string | undefined {
+  const url = env.IGNIS_API_URL || undefined;
+  if (!url) return undefined;
+  const shape =
+    ignisEnv === "dev" ? /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/ : /^https:\/\/[A-Za-z0-9.-]+$/;
+  if (!shape.test(url) || !URL.canParse(url))
+    throw new ConfigError("IGNIS_API_URL must be https://<host> with no port and no path");
+  return url;
+}
+
+/**
  * IGNIS_SIGN_IN_ORIGINS: other regions' web app origins that may start a sign-in here (D-095),
  * comma-separated. Each exactly as a browser sends it: https, no wildcard, no path.
  */

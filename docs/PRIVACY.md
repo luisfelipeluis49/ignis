@@ -58,7 +58,7 @@ The speech-to-text company also gets a list of words to listen for. It can inclu
 
 Your company chooses how long sentences are kept: **0 to 90 days**. The usual value is 30. A shorter setting for sentences does not delete what is already saved.
 
-Companies on the Enterprise plan can also choose how long private reports are kept (**0 to 12 months**, usually 12) and how long the log of admin actions is kept (**12 to 84 months**, usually 24). **A shorter choice here does apply to what is already saved:** older reports and log entries are deleted at the next hourly clean-up. With 0 months, no reports are written and the existing ones are deleted. If a company leaves the Enterprise plan, its chosen periods stay until it returns to the usual ones.
+Companies on the Enterprise plan can also choose how long private reports are kept (**0 to 12 months**, usually 12) and how long the log of admin actions is kept (**12 to 84 months**, usually 24). **A shorter choice here does apply to what is already saved.** Older reports are deleted at the next hourly clean-up. With 0 months, no reports are written and the existing ones are deleted. A shorter period for the log of admin actions starts **30 days after the change**: until then the log is kept for the longest period that applied in those 30 days. A longer period applies at once. If a company leaves the Enterprise plan, its chosen periods stay until it returns to the usual ones.
 
 | What | How long |
 |---|---|
@@ -77,7 +77,7 @@ Companies on the Enterprise plan can also choose how long private reports are ke
 | Which sentences were recognised by your voice (ids and times, no words), if voice recognition was used | No time limit while your account has your data. They are how withdrawing consent finds what came of them. **To be confirmed** |
 | Your account (name, email, languages, team, role) | No time limit. It stays even after you delete your data |
 | Company glossary, and a count of how often each term was said (no names) | While your company uses Ignis |
-| Log of admin actions | Your company's setting, 12 to 84 months (usually 24) |
+| Log of admin actions | Your company's setting, 12 to 84 months (usually 24). A shorter setting starts 30 days after the change |
 | Team view counts | About 6 months |
 | Items waiting to be processed (can contain text) | Removed when processed; meant to last at most 24 hours |
 | Short-lived meeting setup data (can contain your recent words) | At most 4 hours |
@@ -169,7 +169,7 @@ While your account is active, you can ask for an export. You get a zip file with
 
 ## 10. Deleting your data
 
-You can delete your data yourself. An admin can also delete a member's data, without seeing it. The admin can see whether that job finished. It cannot be undone.
+You can delete your data yourself. An admin can also delete a member's data, without seeing it. The admin can see whether that job finished. It cannot be undone. Database backups keep deleted data for 7 days (section 5).
 
 **It removes:** your sentences, shared lines and translations, cards and feedback, saved words, reports, practice scenes, voiceprint and consents, session records, your devices, listening-help time, and old export files. Your meetings in progress end. Cards that colleagues got about your saved sentences are removed too. Your calendar is disconnected. If the connection service fails to disconnect it, the connection record stays.
 

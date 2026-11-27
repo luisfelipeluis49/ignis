@@ -48,14 +48,27 @@ describe("the deployment's region", () => {
 
   it("is in each session token, which counts nowhere else even with the same key", () => {
     const who = { company_id: newUuid(), user_id: newUuid(), role: "member" as const };
-    const token = signToken(who, KEY, THERE);
-    expect(verifyToken(token, KEY, THERE)).toEqual(who);
-    expect(verifyToken(token, KEY, HERE)).toBeNull();
+    const token = signToken(who, KEY, THERE, "dev");
+    expect(verifyToken(token, KEY, THERE, "dev")).toEqual(who);
+    expect(verifyToken(token, KEY, HERE, "dev")).toBeNull();
     // A token of before, with no region.
     const claims = { ...who, exp: Math.floor(Date.now() / 1000) + 60 };
     const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
     const mac = createHmac("sha256", KEY).update(body).digest("base64url");
-    expect(verifyToken(`${body}.${mac}`, KEY, HERE)).toBeNull();
+    expect(verifyToken(`${body}.${mac}`, KEY, HERE, "dev")).toBeNull();
+  });
+
+  it("is in each session token too: another environment's counts nowhere", () => {
+    const who = { company_id: newUuid(), user_id: newUuid(), role: "member" as const };
+    const token = signToken(who, KEY, HERE, "staging");
+    expect(verifyToken(token, KEY, HERE, "staging")).toEqual(who);
+    for (const env of ["dev", "prod"] as const)
+      expect(verifyToken(token, KEY, HERE, env)).toBeNull();
+    // A token of before, with no environment.
+    const claims = { ...who, region: HERE, exp: Math.floor(Date.now() / 1000) + 60 };
+    const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
+    const mac = createHmac("sha256", KEY).update(body).digest("base64url");
+    expect(verifyToken(`${body}.${mac}`, KEY, HERE, "dev")).toBeNull();
   });
 });
 
@@ -156,7 +169,7 @@ describe.skipIf(!enabled)("another region's company", () => {
   let there: Awaited<ReturnType<typeof gatewayOf>>;
 
   const tokenFor = (scope: Scope, region: string) =>
-    signToken({ ...scope, role: "member" }, KEY, region);
+    signToken({ ...scope, role: "member" }, KEY, region, "dev");
 
   const upgrade = (base: string, path: string, auth: string) =>
     fetch(`${base}${path}`, {

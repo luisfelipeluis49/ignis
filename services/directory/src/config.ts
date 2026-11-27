@@ -1,7 +1,7 @@
 // The environment, as infra/terraform/modules/directory sets it:
 //   IGNIS_DIRECTORY_FILE        the entries, a JSON array of {domain, region, api_url} (required)
 //   PORT                        default 8080
-//   IGNIS_DIRECTORY_ORIGINS     browser origins allowed by CORS, comma-separated (default none)
+//   IGNIS_DIRECTORY_ORIGINS     https browser origins allowed by CORS, comma-separated (default none)
 //   IGNIS_DIRECTORY_PROXY_HOPS  proxies in front that append to X-Forwarded-For (default 0;
 //                               1 behind one load balancer)
 //   IGNIS_DIRECTORY_RATE_LIMIT  requests per client address in 60 seconds (default 100)
@@ -41,9 +41,11 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
-  // scheme://host[:port] as a browser sends it: no "*", no "null", no path.
-  if (!origins.every((origin) => /^[a-z]+:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(origin)))
-    throw new ConfigError("IGNIS_DIRECTORY_ORIGINS");
+  // https://host[:port] exactly as a browser sends it: no "*", no "null", no path, no :443.
+  const exact = (origin: string) =>
+    /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?$/.test(origin) &&
+    URL.parse(origin)?.origin === origin;
+  if (!origins.every(exact)) throw new ConfigError("IGNIS_DIRECTORY_ORIGINS");
 
   return {
     file,

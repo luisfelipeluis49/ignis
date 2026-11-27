@@ -16,8 +16,13 @@ export const ANA = devId("usr_ana");
 export const BEN = devId("usr_ben");
 
 /** Names stand for the development UUIDs. */
-export const token = (user = "usr_ana", company = "cmp_dev") =>
-  signToken({ company_id: devId(company), user_id: devId(user), role: "member" }, KEY, "sa-east-1");
+export const token = (user = "usr_ana", company = "cmp_dev", env: IgnisEnv = "dev") =>
+  signToken(
+    { company_id: devId(company), user_id: devId(user), role: "member" },
+    KEY,
+    "sa-east-1",
+    env,
+  );
 
 /** Stands in for `users`: every signed identity is an active person, pt-BR learning en. */
 export const people: People = async ({ company_id, user_id, role }) => ({
@@ -58,6 +63,7 @@ export async function startGateway(
       | "joinWaitMs"
       | "exports"
       | "region"
+      | "apiUrl"
       | "pragmatics"
     >
   > = {},

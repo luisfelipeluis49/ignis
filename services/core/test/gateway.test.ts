@@ -107,9 +107,10 @@ describe("HTTP", () => {
   it("has no say route outside dev", async () => {
     for (const env of ["staging", "prod"] as const) {
       const other = await startGateway(env);
-      const { session_id, stream_url } = await other.createSession(ana);
+      const own = token("usr_ana", "cmp_dev", env);
+      const { session_id, stream_url } = await other.createSession(own);
       expect(stream_url.startsWith("wss://")).toBe(true);
-      const response = await other.post(`/v1/dev/sessions/${session_id}/say`, ana, "{}");
+      const response = await other.post(`/v1/dev/sessions/${session_id}/say`, own, "{}");
       expect(response.status).toBe(404);
       await other.close();
     }
@@ -131,7 +132,7 @@ describe("stream URL scheme", () => {
       const response = await fetch(`${other.base}/v1/sessions`, {
         method: "POST",
         headers: {
-          authorization: `Bearer ${ana}`,
+          authorization: `Bearer ${token("usr_ana", "cmp_dev", env)}`,
           ...(proto ? { "x-forwarded-proto": proto } : {}),
         },
       });
@@ -139,6 +140,71 @@ describe("stream URL scheme", () => {
       expect([env, proto, stream_url.split(":")[0]]).toEqual([env, proto, scheme]);
       await other.close();
     }
+  });
+});
+
+describe("another environment's token", () => {
+  it("is refused, on the API and on the stream, with the same key and region", async () => {
+    const staging = await startGateway("staging");
+    for (const env of ["dev", "prod"] as const) {
+      const other = token("usr_ana", "cmp_dev", env);
+      expect((await staging.post("/v1/sessions", other)).status).toBe(401);
+    }
+    const own = token("usr_ana", "cmp_dev", "staging");
+    const { stream_url } = await staging.createSession(own);
+    const url = stream_url.replace(/^wss:/, "ws:");
+    expect(await refused(url, ana)).toBe(401);
+    await staging.close();
+  });
+});
+
+describe("stream URL with IGNIS_API_URL", () => {
+  /** What the gateway answers to a request that names another host. */
+  async function urls(apiUrl: string | undefined, practiceUrl?: string): Promise<string[]> {
+    const other = await startGateway("dev", undefined, {
+      ...(apiUrl ? { apiUrl } : {}),
+      practice: {
+        sessions: { create: async () => {} } as never,
+        ...(practiceUrl ? { url: practiceUrl } : {}),
+      },
+    });
+    const found: string[] = [];
+    for (const path of ["/v1/sessions", "/v1/me/practice"]) {
+      const response = await fetch(`${other.base}${path}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${ana}`,
+          host: "evil.example.test",
+          "x-forwarded-proto": "http",
+        },
+      });
+      found.push(
+        ((await response.json()) as { stream_url: string }).stream_url.split("?")[0] ?? "",
+      );
+    }
+    await other.close();
+    return found;
+  }
+
+  it("is built from it, never from what the client sends", async () => {
+    expect(await urls("https://api.example.test")).toEqual([
+      "wss://api.example.test/v1/stream",
+      "wss://api.example.test/v1/practice/stream",
+    ]);
+    expect(await urls("http://127.0.0.1:9")).toEqual([
+      "ws://127.0.0.1:9/v1/stream",
+      "ws://127.0.0.1:9/v1/practice/stream",
+    ]);
+    expect((await urls("https://api.example.test", "wss://practice.example.test"))[1]).toBe(
+      "wss://practice.example.test/v1/practice/stream",
+    );
+  });
+
+  it("follows the Host header without it, as before", async () => {
+    expect(await urls(undefined)).toEqual([
+      "ws://evil.example.test/v1/stream",
+      "ws://evil.example.test/v1/practice/stream",
+    ]);
   });
 });
 

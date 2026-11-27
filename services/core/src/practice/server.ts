@@ -448,7 +448,7 @@ export function createPracticeServer(options: PracticeServerOptions) {
   ): Promise<Caller | number> {
     let caller: Caller | null;
     try {
-      caller = await authenticate(header, signingKey, options.region, options.people);
+      caller = await authenticate(header, signingKey, options.region, env, options.people);
     } catch (error) {
       if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });

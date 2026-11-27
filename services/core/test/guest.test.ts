@@ -8,8 +8,8 @@ describe("guest", () => {
   it("is refused by authenticate, whatever the token claims", async () => {
     const key = "test-key";
     const who = { company_id: newUuid(), user_id: newUuid() };
-    const header = `Bearer ${signToken({ ...who, role: "member" }, key, "sa-east-1")}`;
+    const header = `Bearer ${signToken({ ...who, role: "member" }, key, "sa-east-1", "dev")}`;
     const people = (async () => ({ status: "active", role: "guest" })) as unknown as People;
-    expect(await authenticate(header, key, "sa-east-1", people)).toBeNull();
+    expect(await authenticate(header, key, "sa-east-1", "dev", people)).toBeNull();
   });
 });

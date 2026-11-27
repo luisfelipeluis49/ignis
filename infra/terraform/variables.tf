@@ -238,8 +238,8 @@ variable "api_url" {
   default     = null
 
   validation {
-    condition     = var.api_url == null || can(regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$", var.api_url))
-    error_message = "api_url must be https://<host> with no path."
+    condition     = var.api_url == null || can(regex("^https://[A-Za-z0-9.-]+$", var.api_url))
+    error_message = "api_url must be https://<host> with no port and no path."
   }
 }
 
@@ -413,9 +413,9 @@ variable "directory_entries" {
       for e in var.directory_entries :
       can(regex("^[a-z0-9-]+([.][a-z0-9-]+)+$", e.domain)) &&
       can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", e.region)) &&
-      can(regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$", e.api_url))
+      can(regex("^https://[A-Za-z0-9.-]+$", e.api_url))
     ])
-    error_message = "Each entry needs a lower-case domain (not an email address), a region name and an https api_url with no path."
+    error_message = "Each entry needs a lower-case domain (not an email address), a region name and an https api_url with no port and no path."
   }
 
   validation {
@@ -431,9 +431,9 @@ variable "directory_allowed_origins" {
 
   validation {
     condition = alltrue([
-      for o in var.directory_allowed_origins : can(regex("^[a-z]+://[a-z0-9.-]+(:[0-9]{1,5})?$", o))
+      for o in var.directory_allowed_origins : can(regex("^https://[a-z0-9-]+([.][a-z0-9-]+)*(:[0-9]{1,5})?$", o)) && !endswith(o, ":443")
     ])
-    error_message = "Each origin is scheme://host[:port] in lower case, with no path and no \"*\"."
+    error_message = "Each origin is https://host[:port] in lower case, with no path, no \"*\" and no :443."
   }
 }
 

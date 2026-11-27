@@ -124,7 +124,7 @@ async function call<T>(method: string, path: string, token: string, body?: objec
 // The company, its admin and six members.
 const { company_id, user_id } = JSON.parse(env("IGNIS_DEMO_COMPANY"));
 const token = (id: string) =>
-  signToken({ company_id, user_id: id, role: "member" }, signingKey, "sa-east-1");
+  signToken({ company_id, user_id: id, role: "member" }, signingKey, "sa-east-1", "dev");
 const admin = token(user_id);
 
 async function member(name: string) {
@@ -355,6 +355,7 @@ const closed = signToken(
   { company_id, user_id: julia.user_id, role: "member" },
   signingKey,
   "sa-east-1",
+  "dev",
   600,
   "data",
 );

@@ -219,6 +219,7 @@ describe.skipIf(!enabled)("slow path and /me", () => {
     { company_id: devId("cmp_dev"), user_id: devId("usr_boss"), role: "admin" },
     KEY,
     "sa-east-1",
+    "dev",
   );
   const elsewhere = token("usr_ana", "cmp_other");
 

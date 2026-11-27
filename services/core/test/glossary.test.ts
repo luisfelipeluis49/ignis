@@ -231,7 +231,8 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
   ]);
   let gateway: Awaited<ReturnType<typeof startGateway>>;
 
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
+  const tokenFor = (scope: Scope) =>
+    signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev");
 
   async function call<T = unknown>(
     method: string,

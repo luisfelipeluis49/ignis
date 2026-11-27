@@ -96,7 +96,7 @@ const company = (name: string) =>
     },
   });
 
-const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
+const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev");
 const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
 
 describe("other regions' sign-in origins", () => {
@@ -489,7 +489,7 @@ describe.skipIf(!enabled)("identity and administration", () => {
   it("keeps admin routes to admins, whatever the token claims, and to their company", async () => {
     const mel = await add("mel");
     // A token that claims admin changes nothing: the role is the account's.
-    const forged = signToken({ ...mel.scope, role: "admin" }, KEY, "sa-east-1");
+    const forged = signToken({ ...mel.scope, role: "admin" }, KEY, "sa-east-1", "dev");
     const settings = (await gateway.call("GET", "/v1/company/settings", admin)).body;
     expect(validateCompanySettings(settings)).toBe(true);
     for (const [method, path, body] of [

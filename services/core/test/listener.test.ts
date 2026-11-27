@@ -349,7 +349,7 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
 
   async function join(person: Scope) {
     const { company_id, user_id } = person;
-    const auth = signToken({ company_id, user_id, role: "member" }, KEY, "sa-east-1");
+    const auth = signToken({ company_id, user_id, role: "member" }, KEY, "sa-east-1", "dev");
     const { session_id, stream_url } = await gateway.createSession(auth);
     const client = await Client.open(stream_url, auth);
     client.send(START());
