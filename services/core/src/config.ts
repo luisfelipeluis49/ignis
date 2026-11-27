@@ -93,6 +93,27 @@ function millis(env: Env, name: string, fallback: number, max: number): number {
   return value;
 }
 
+// AGENTS.md 8.2: no training on a company's data without its written opt-in. These vendors train on
+// what they are sent unless the account says otherwise (for Google: unless the key is on the paid
+// service), and none documents a way to say so in a request (docs/security/subprocessors.yaml).
+// Outside dev each needs a person's statement that training is off for the account.
+export const TRAINING_OFF_VARIABLES = {
+  elevenlabs: "IGNIS_ELEVENLABS_TRAINING_OFF",
+  gladia: "IGNIS_GLADIA_TRAINING_OFF",
+  assemblyai: "IGNIS_ASSEMBLYAI_TRAINING_OFF",
+  google: "IGNIS_GOOGLE_TRAINING_OFF",
+} as const;
+
+/** `vendor` is an engine or model vendor name; those not listed above need nothing. */
+export function requireTrainingOff(env: Env, ignisEnv: IgnisEnv, vendor: string): void {
+  if (ignisEnv === "dev" || !Object.hasOwn(TRAINING_OFF_VARIABLES, vendor)) return;
+  const variable = TRAINING_OFF_VARIABLES[vendor as keyof typeof TRAINING_OFF_VARIABLES];
+  if (env[variable] !== "confirmed")
+    throw new ConfigError(
+      `${vendor} needs ${variable}=confirmed unless IGNIS_ENV is dev: set it only once a person has confirmed that training on our data is off for the account`,
+    );
+}
+
 // The fake recogniser makes up text from real audio: it is for development only, and so is the
 // default. The other recognisers of M2 are for development and the benchmark too: no engine is
 // chosen, and not all of them can be told to retain nothing (8.2).
@@ -103,6 +124,8 @@ function recogniser(env: Env, ignisEnv: IgnisEnv): GatewayConfig["asr"] {
   const engine = ASR_ENGINES.find((entry) => entry === name);
   if (!engine) throw new ConfigError(`IGNIS_ASR_ENGINE must be one of ${ASR_ENGINES.join(", ")}`);
   if (engine === "fake") return { engine };
+  // Behind the rule above, so that lifting it for an engine does not lift this one.
+  requireTrainingOff(env, ignisEnv, engine);
   return { engine, apiKey: required(env, ASR_KEY_VARIABLES[engine]) };
 }
 
@@ -153,11 +176,12 @@ export type ModelConfig =
   | { fake: true; script: string | null }
   | { fake: false; primary: ModelChoice; fallback: ModelChoice | null };
 
-function modelChoice(env: Env, name: string, value: string): ModelChoice {
+function modelChoice(env: Env, ignisEnv: IgnisEnv, name: string, value: string): ModelChoice {
   const [, vendor, model = ""] = /^([^:]*):(.*)$/.exec(value) ?? [];
   const known = (Object.keys(MODEL_KEY_VARIABLES) as ModelVendor[]).find((v) => v === vendor);
   if (!known || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(model))
     throw new ConfigError(`${name} must be <vendor>:<model>, vendor anthropic, google or openai`);
+  requireTrainingOff(env, ignisEnv, known);
   return { vendor: known, model, apiKey: required(env, MODEL_KEY_VARIABLES[known]) };
 }
 
@@ -177,8 +201,8 @@ export function loadModelConfig(env: Env, ignisEnv: IgnisEnv): ModelConfig {
   }
   return {
     fake: false,
-    primary: modelChoice(env, "IGNIS_JUDGE_MODEL", value),
-    fallback: second ? modelChoice(env, "IGNIS_JUDGE_FALLBACK_MODEL", second) : null,
+    primary: modelChoice(env, ignisEnv, "IGNIS_JUDGE_MODEL", value),
+    fallback: second ? modelChoice(env, ignisEnv, "IGNIS_JUDGE_FALLBACK_MODEL", second) : null,
   };
 }
 
@@ -232,6 +256,7 @@ export function loadTtsConfig(env: Env, ignisEnv: IgnisEnv): TtsConfig {
     throw new ConfigError(
       "IGNIS_ELEVENLABS_ZERO_RETENTION must be true to use elevenlabs unless IGNIS_ENV is dev",
     );
+  requireTrainingOff(env, ignisEnv, engine);
   return { engine, apiKey, voices, zeroRetention };
 }
 

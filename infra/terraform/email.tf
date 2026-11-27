@@ -5,10 +5,25 @@ locals {
   email_from    = "no-reply@${var.email_domain}"
 }
 
+# By default SES sends a message unencrypted when the receiving server offers no TLS. REQUIRE drops
+# it instead; SendEmail has already succeeded by then.
+# https://docs.aws.amazon.com/ses/latest/dg/security-protocols.html (read 2026-11-27)
+resource "aws_sesv2_configuration_set" "mail" {
+  count = local.email_enabled ? 1 : 0
+
+  configuration_set_name = "${local.name}-mail"
+
+  delivery_options {
+    tls_policy = "REQUIRE"
+  }
+}
+
 resource "aws_sesv2_email_identity" "sender" {
   count = local.email_enabled ? 1 : 0
 
   email_identity = var.email_domain
+  # The default for a send that names no set; the services name it (IGNIS_EMAIL_CONFIGURATION_SET).
+  configuration_set_name = aws_sesv2_configuration_set.mail[0].configuration_set_name
 }
 
 # The gateway sends sign-in links and the workers the export notice: from this one identity and
@@ -29,7 +44,7 @@ resource "aws_iam_role_policy" "gateway_email" {
     Statement = [{
       Effect    = "Allow"
       Action    = "ses:SendEmail"
-      Resource  = aws_sesv2_email_identity.sender[0].arn
+      Resource  = [aws_sesv2_email_identity.sender[0].arn, aws_sesv2_configuration_set.mail[0].arn]
       Condition = { StringEquals = { "ses:FromAddress" = local.email_from } }
     }]
   })

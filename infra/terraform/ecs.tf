@@ -27,6 +27,13 @@ locals {
     IGNIS_TTS_VOICE_EN              = var.tts_engine == null ? null : var.tts_voice_en
     IGNIS_TTS_VOICE_PT_BR           = var.tts_engine == null ? null : var.tts_voice_pt_br
     IGNIS_ELEVENLABS_ZERO_RETENTION = var.tts_engine == "elevenlabs" ? tostring(var.elevenlabs_zero_retention) : null
+    IGNIS_ELEVENLABS_TRAINING_OFF   = var.tts_engine == "elevenlabs" && var.elevenlabs_training_off_confirmed ? "confirmed" : null
+  }
+  # The models each service loads.
+  service_models = {
+    gateway  = [var.judge_model, var.report_model]
+    workers  = [var.report_model]
+    practice = [var.practice_model]
   }
 }
 
@@ -80,6 +87,9 @@ resource "aws_ecs_task_definition" "service" {
         [for url in [var.api_url] : { name = "IGNIS_API_URL", value = url } if url != null && contains(["gateway", "workers"], each.key)],
         [for url in [var.practice_url] : { name = "IGNIS_PRACTICE_URL", value = url } if url != null && each.key == "gateway"],
         [for from in [local.email_from] : { name = "IGNIS_EMAIL_FROM", value = from } if local.email_enabled && contains(["gateway", "workers"], each.key)],
+        [for set in aws_sesv2_configuration_set.mail : { name = "IGNIS_EMAIL_CONFIGURATION_SET", value = set.configuration_set_name } if contains(["gateway", "workers"], each.key)],
+        # A person's statement that the Gemini key is on the paid service (AGENTS.md 8.2).
+        [for name in ["IGNIS_GOOGLE_TRAINING_OFF"] : { name = name, value = "confirmed" } if var.google_training_off_confirmed && anytrue([for model in local.service_models[each.key] : startswith(coalesce(model, "-"), "google:")])],
         [for model in [var.practice_model] : { name = "IGNIS_PRACTICE_MODEL", value = model } if model != null && each.key == "practice"],
         [for name, value in local.tts_environment : { name = name, value = value } if value != null && contains(local.balanced, each.key)],
       )

@@ -63,7 +63,7 @@ Candidate, not chosen. Speech to text. Receives: Audio, word lists.
 
 Candidate, not chosen. Speech to text. Receives: Audio, word lists.
 
-Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort.
+Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort. The live API reference read on 2026-11-27 lists no training or opt-out field, so the code sends none. Outside development the configuration refuses Gladia in any case, and would also need IGNIS_GLADIA_TRAINING_OFF=confirmed.
 
 **Processing location**
 
@@ -77,11 +77,14 @@ Its pricing page and security page do not agree about training. The code deletes
 
 - Its pricing page says self-serve accounts are used for training unless they opt out. ([page](https://www.gladia.io/pricing), read 2026-11-27)
 - Its security page says only free-plan data is used for training. ([page](https://www.gladia.io/security), read 2026-11-27)
+- Its pricing page says self-serve accounts can opt out from the profile. ([page](https://www.gladia.io/pricing), read 2026-11-27)
 - To be confirmed: Which of the two applies.
 
 ## AssemblyAI
 
 Candidate, not chosen. Speech to text. Receives: Audio, word lists.
+
+Outside development the configuration refuses AssemblyAI in any case, and would also need IGNIS_ASSEMBLYAI_TRAINING_OFF=confirmed.
 
 **Processing location**
 
@@ -95,12 +98,13 @@ Candidate, not chosen. Speech to text. Receives: Audio, word lists.
 **Training**
 
 - Some files are used for training as the contract permits, unless the account has opted out. ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-27)
+- Paid accounts opt out in the dashboard; it applies to later requests only. ([page](https://www.assemblyai.com/docs/faq/how-to-opt-out-of-data-sharing-for-model-training), read 2026-11-27)
 
 ## ElevenLabs
 
 Candidate, not chosen. Speech to text and speech output. Receives: Audio and word lists (speech to text), text to be spoken (speech output).
 
-Outside development the configuration refuses ElevenLabs speech output without zero retention. Nothing in the code turns off training.
+Outside development the configuration refuses ElevenLabs speech output without zero retention, and refuses ElevenLabs unless IGNIS_ELEVENLABS_TRAINING_OFF=confirmed says a person has checked that training is off for the account. It refuses ElevenLabs as a recogniser outside development in any case. No request parameter turning off training was found in the pages read, so the code sends none.
 
 **Processing location**
 
@@ -113,7 +117,8 @@ Outside development the configuration refuses ElevenLabs speech output without z
 **Training**
 
 - Its privacy policy says it uses inputs and outputs to train its models, with an opt-out in the account. ([page](https://elevenlabs.io/privacy-policy), read 2026-11-27)
-- To be confirmed: Whether a business agreement changes this.
+- Its help page says anyone can opt out in the account (Data use), after which new data is not used; Enterprise customer data is not trained on by default. ([page](https://elevenlabs.io/docs/help-center/legal/is-my-data-used-to-improve-eleven-labs-ai-models), read 2026-11-27)
+- To be confirmed: What happens to data sent before opting out, and what a business agreement changes.
 
 ## Anthropic
 
@@ -136,7 +141,7 @@ Candidate, not chosen. AI model. Receives: Text (what you said and the context a
 
 Candidate, not chosen. AI model. Receives: Text, as for the other AI models.
 
-Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one.
+Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one, so outside development it refuses a Google model unless IGNIS_GOOGLE_TRAINING_OFF=confirmed says a person has checked.
 
 **Processing location**
 
@@ -208,12 +213,13 @@ D-003, D-004. Services in the Terraform - ECS Fargate, ECR, RDS for PostgreSQL, 
 
 Decided, no agreement. Email. Receives: Your address and the message (sign-in link, export ready, sign-in notice).
 
-The Terraform does not require encryption to the receiving mail server.
+The Terraform (written, not deployed) sets a configuration set with TlsPolicy REQUIRE, as the identity's default and named by the code on every message. A message to a mail server without TLS is then not delivered, and the code is not told.
 
 **Processing location**
 
 - Offered in São Paulo and US East; the code uses the deployment's region. ([page](https://docs.aws.amazon.com/general/latest/gr/ses.html), read 2026-11-27)
 - By default a message is sent unencrypted if the receiving server does not support encryption. ([page](https://docs.aws.amazon.com/ses/latest/dg/data-protection.html), read 2026-11-27)
+- With a configuration set whose TLS policy is REQUIRE, which ours is, it sends only over a secure connection and otherwise drops the message. ([page](https://docs.aws.amazon.com/ses/latest/dg/security-protocols.html), read 2026-11-27)
 
 **Retention**
 

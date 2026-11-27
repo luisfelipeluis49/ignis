@@ -233,6 +233,9 @@ Before the first apply, a human must:
    answer 503:
    - register the domain (D-023), set `email_domain` and `sign_in_url`, and apply. Publish the
      DKIM records of the `email_dkim_tokens` output in the domain's DNS, and SPF and DMARC;
+   - mail goes through a configuration set that requires TLS (Terraform makes it and sets
+     `IGNIS_EMAIL_CONFIGURATION_SET`). SES drops a message for a mail server without TLS, the
+     services still see a successful send, and that person gets no sign-in link or notice;
    - request SES production access for the region: a new account is in the sandbox and sends only
      to verified addresses (the task policy allows the sender's identity only, so check what a
      sandbox send to a verified address needs). Confirm SES is offered in the region;
@@ -266,6 +269,10 @@ Before the first apply, a human must:
      same engine to say asked words, and runs without speech while it is unset. ElevenLabs needs
      `elevenlabs_zero_retention = true`; for Cartesia, zero retention is an account setting that a
      human must confirm;
+   - ElevenLabs trains on what it is sent unless the account opts out, and an unpaid Gemini key
+     does too. After a person has checked the account, set `elevenlabs_training_off_confirmed` or
+     `google_training_off_confirmed` (the latter for any `google:` model); without it the plan is
+     refused, and the services do not start;
    - before real data, confirm each vendor's retention terms and list it as a subprocessor.
 9. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
    run the database migration below, then set `desired_count` (and `service_commands` if needed).

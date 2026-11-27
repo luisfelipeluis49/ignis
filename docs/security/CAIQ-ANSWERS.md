@@ -104,7 +104,7 @@
 | CEK-01.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
 | CEK-02.1 | Key roles assigned? | no | CC1.3, CC6.1 | Not done. |  |
 | CEK-03.1 | Is stored and moving data encrypted by certified libraries? | partly | CC6.1, CC6.7 | Infrastructure written, not deployed. Database, cache, export bucket encrypted and TLS set. Certification of libraries not checked. | `infra/terraform/data.tf`, `infra/terraform/alb.tf` |
-| CEK-04.1 | Standard algorithms suited to the data? | partly | CC6.1, CC6.7 | Infrastructure written, not deployed. AES-256 and TLS 1.2 or later. Mail from SES may travel unencrypted to a receiving server without TLS. | `services/core/src/voice/seal.ts`, `infra/terraform/alb.tf`, `infra/terraform/data.tf` |
+| CEK-04.1 | Standard algorithms suited to the data? | partly | CC6.1, CC6.7 | Infrastructure written, not deployed. AES-256 and TLS 1.2 or later. Mail is set to require TLS; a server without it gets nothing. | `services/core/src/voice/seal.ts`, `infra/terraform/alb.tf`, `infra/terraform/data.tf`, `infra/terraform/email.tf` |
 | CEK-05.1 | Changes to cryptography go through change control? | planned | CC8.1 | A draft exists; not approved or in force. | `docs/security/policies/change-management.md` |
 | CEK-06.1 | Their wider effects assessed? | no | CC8.1, CC9.1 | Not done. |  |
 | CEK-07.1 | Cryptographic risk programme? | no | CC3.2 | Not done. |  |
