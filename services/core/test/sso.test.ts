@@ -21,7 +21,7 @@ import { memoryRateLimiter } from "../src/gateway/ratelimit.ts";
 import { webAppPath } from "../src/gateway/signin.ts";
 import { SSO_PER_IP } from "../src/gateway/sso.ts";
 import type { Email } from "../src/integrations/email.ts";
-import { FakeIdentity, signWebhook } from "../src/integrations/identity.ts";
+import { FakeIdentity, IdentityError, signWebhook } from "../src/integrations/identity.ts";
 import { MemoryPracticeSessions } from "../src/practice/registry.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
 import { migrate } from "../src/storage/migrate.ts";
@@ -92,6 +92,7 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
   const identity = new FakeIdentity(WEBHOOK_KEY);
   const practice = new MemoryPracticeSessions();
   const mail: Email[] = [];
+  let mailFails = false;
   const secrets: string[] = [];
   const queue: Publisher = {
     publish: async () => {},
@@ -106,7 +107,13 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
       identity,
       practice: { sessions: practice },
       signIn: {
-        email: { send: async (message) => void mail.push(message) },
+        email: {
+          send: async (message) => {
+            // The error quotes the address, as a real sender's might.
+            if (mailFails) throw new Error(`refused for ${message.to}`);
+            mail.push(message);
+          },
+        },
         url: URL_OF_WEB_APP,
         limiter: memoryRateLimiter(),
       },
@@ -218,7 +225,7 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
   }
 
   const ssoStart = (email: string, ip = newUuid()) =>
-    gateway.call<{ redirect_url: string }>(
+    gateway.call<{ redirect_url: string; flow_secret: string }>(
       "POST",
       "/v1/auth/sso/start",
       null,
@@ -227,8 +234,19 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
         "x-forwarded-for": ip,
       },
     );
-  const exchange = (code: string) =>
-    gateway.call<{ token: string }>("POST", "/v1/auth/sso/exchange", null, { code });
+  const redeem = (body: Record<string, unknown>) =>
+    gateway.call<{ token: string }>("POST", "/v1/auth/sso/exchange", null, body);
+  /** A sign-in started by an address of that company: what the browser then holds. */
+  async function begin(email = "anybody@acme.test") {
+    const reply = await ssoStart(email);
+    expect(reply.status).toBe(200);
+    const { redirect_url, flow_secret } = reply.body;
+    const state = new URL(redirect_url).searchParams.get("state") as string;
+    secrets.push(state, flow_secret, email);
+    return { state, flow_secret };
+  }
+  /** The exchange with a sign-in just started, of Acme unless said otherwise. */
+  const exchange = async (code: string, from?: string) => redeem({ code, ...(await begin(from)) });
   /** The code the service would redirect with. */
   function granted(scope: Scope | string, email: string) {
     const organization_id = typeof scope === "string" ? scope : orgOf(scope);
@@ -378,7 +396,136 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
       granted("org_unknown", "plain@acme.test"),
     ];
     for (const code of refused) expect((await exchange(code)).status).toBe(401);
+    // And with a sign-in of the claiming provider's own organization, so that the person is what
+    // is refused.
+    for (const email of ["plain@acme.test", "boss@acme.test"]) {
+      const code = granted(globex, email);
+      expect((await exchange(code, "any@globex.test")).status).toBe(401);
+    }
     expect(await members()).toBe(before);
+  });
+
+  it("needs the state and the flow secret of one sign-in, once", async () => {
+    const code = granted(acme, "plain@acme.test");
+    const mine = await begin();
+    const other = await begin();
+    for (const missing of [
+      { code },
+      { code, state: mine.state },
+      { code, flow_secret: mine.flow_secret },
+      { code, ...mine, flow_secret: "" },
+    ])
+      expect((await redeem(missing)).status).toBe(422);
+    for (const wrong of [
+      { ...mine, flow_secret: other.flow_secret },
+      { ...mine, state: other.state },
+      { ...mine, state: "made-up" },
+      { ...mine, flow_secret: "made-up" },
+    ])
+      expect((await redeem({ code, ...wrong })).status).toBe(401);
+    // None of those spent the sign-in or the code.
+    const signed = await redeem({ code, ...mine });
+    expect(signed.status).toBe(200);
+    secrets.push(signed.body.token);
+    const again = { code: granted(acme, "plain@acme.test"), ...mine };
+    expect((await redeem(again)).status).toBe(401);
+  });
+
+  it("keeps a sign-in ten minutes, as hashes", async () => {
+    const mine = await begin();
+    const rows = await query(
+      urlFor(database),
+      `SELECT f::text AS row, state_hash = sha256(convert_to($1, 'UTF8')) AS ours,
+              extract(epoch FROM expires_at - now())::float8 AS seconds FROM sso_flows f`,
+      [mine.state],
+    );
+    const own = rows.rows.find((row) => row.ours);
+    expect(own.seconds).toBeGreaterThan(540);
+    expect(own.seconds).toBeLessThanOrEqual(600);
+    const all = rows.rows.map((row) => row.row).join();
+    expect(all).not.toContain(mine.state);
+    expect(all).not.toContain(mine.flow_secret);
+
+    await query(urlFor(database), "UPDATE sso_flows SET expires_at = now() - interval '1 second'");
+    const code = granted(acme, "plain@acme.test");
+    expect((await redeem({ code, ...mine })).status).toBe(401);
+    await begin();
+    const left = await query(urlFor(database), "SELECT count(*)::int AS n FROM sso_flows");
+    expect(left.rows[0].n).toBe(1);
+  });
+
+  it("refuses a code of another organization than the sign-in's", async () => {
+    const mine = await begin("any@globex.test");
+    // A good code for a good person, but the sign-in was Globex's.
+    const code = granted(acme, "plain@acme.test");
+    expect((await redeem({ code, ...mine })).status).toBe(401);
+    const next = { code: granted(globex, "boss@globex.test"), ...mine };
+    expect((await redeem(next)).status).toBe(401);
+  });
+
+  it("spends the sign-in when the service refuses or cannot be asked", async () => {
+    const refused = await begin();
+    expect((await redeem({ code: "made-up", ...refused })).status).toBe(401);
+    const code = granted(acme, "plain@acme.test");
+    expect((await redeem({ code, ...refused })).status).toBe(401);
+
+    const failed = await begin();
+    const real = identity.exchange;
+    identity.exchange = async () => {
+      throw new IdentityError("unreachable");
+    };
+    try {
+      expect((await redeem({ code, ...failed })).status).toBe(503);
+    } finally {
+      identity.exchange = real;
+    }
+    expect((await redeem({ code, ...failed })).status).toBe(401);
+  });
+
+  it("emails the person after each sign-in, in their own language", async () => {
+    const english = await add(acme, "english@acme.test");
+    await query(urlFor(database), "UPDATE users SET native_language = 'en' WHERE id = $1", [
+      english.user_id,
+    ]);
+    for (const [email, subject, note] of [
+      ["english@acme.test", "New sign-in to Ignis", "contact your company's administrator"],
+      ["plain@acme.test", "Novo acesso ao Ignis", "avise o administrador"],
+    ] as const) {
+      await gateway.signInSettled();
+      const sent = mail.length;
+      // The provider's spelling of the address is not the one written to.
+      const code = granted(acme, email.toUpperCase());
+      const flow = await begin();
+      const signed = await redeem({ code, ...flow });
+      expect(signed.status).toBe(200);
+      secrets.push(signed.body.token);
+      await gateway.signInSettled();
+      expect(mail.length).toBe(sent + 1);
+      const message = mail.at(-1) as Email;
+      expect(message).toMatchObject({ to: email, subject });
+      expect(message.text).toContain(note);
+      expect(message.text).toMatch(/\d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+      for (const absent of ["http", "@", code, flow.state, flow.flow_secret, signed.body.token])
+        expect(message.text).not.toContain(absent);
+    }
+    // A refused sign-in sends nothing.
+    const sent = mail.length;
+    expect((await exchange(granted(acme, "stranger@acme.test"))).status).toBe(401);
+    await gateway.signInSettled();
+    expect(mail.length).toBe(sent);
+  });
+
+  it("signs in even when the notice cannot be sent", async () => {
+    mailFails = true;
+    try {
+      const signed = await exchange(granted(acme, "plain@acme.test"));
+      expect(signed.status).toBe(200);
+      secrets.push(signed.body.token);
+      await gateway.signInSettled();
+      expect(gateway.logs.join("")).toContain("sso_notice_failed");
+    } finally {
+      mailFails = false;
+    }
   });
 
   it("limits how often one address may start", async () => {
@@ -417,10 +564,12 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
     await eventually(() => expect(mail.length).toBe(outside + 2));
 
     // Without an active connection nobody is locked out.
+    const begun = await begin("plain@acme.test");
     await connection(acme, "deactivated");
     expect((await magicLink("plain@acme.test")).status).toBe(202);
     expect((await ssoStart("plain@acme.test")).status).toBe(404);
-    expect((await exchange(granted(acme, "plain@acme.test"))).status).toBe(401);
+    const late = { code: granted(acme, "plain@acme.test"), ...begun };
+    expect((await redeem(late)).status).toBe(401);
     await connection(acme, "activated");
     expect((await magicLink("plain@acme.test")).status).toBe(403);
     await gateway.call("PUT", "/v1/company/sso", boss, { required: false });
@@ -600,6 +749,7 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
   it("stops when the company is no longer Enterprise, but still deactivates", async () => {
     await gateway.call("PUT", "/v1/company/sso", boss, { required: true });
     await directory(acme, "created", "du_down", "down@acme.test");
+    const begun = await begin("plain@acme.test");
     const setPlan = (plan: string) =>
       query(urlFor(database), "UPDATE companies SET plan = $2 WHERE id = $1", [
         acme.company_id,
@@ -609,7 +759,8 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
     try {
       expect((await magicLink("third@acme.test")).status).toBe(202);
       expect((await ssoStart("plain@acme.test")).status).toBe(404);
-      expect((await exchange(granted(acme, "plain@acme.test"))).status).toBe(401);
+      const late = { code: granted(acme, "plain@acme.test"), ...begun };
+      expect((await redeem(late)).status).toBe(401);
       await directory(acme, "created", "du_after", "after@acme.test");
       expect(await person("after@acme.test")).toBeUndefined();
       await directory(acme, "deleted", "du_down", "down@acme.test");

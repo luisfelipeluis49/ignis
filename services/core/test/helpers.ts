@@ -97,6 +97,7 @@ export async function startGateway(
     sessions: gateway.sessions,
     recheck: gateway.recheck,
     integrationsSettled: gateway.integrationsSettled,
+    signInSettled: gateway.signInSettled,
     clock,
     logs,
     base,

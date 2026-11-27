@@ -71,6 +71,26 @@ const EXPORT_TEXTS = {
   },
 } as const;
 
+const SSO_TEXTS = {
+  en: {
+    subject: "New sign-in to Ignis",
+    happened: "Your Ignis account was signed in to with single sign-on on",
+    note: "If it was not you, contact your company's administrator or Ignis.",
+  },
+  "pt-BR": {
+    subject: "Novo acesso ao Ignis",
+    happened: "Houve um acesso à sua conta do Ignis por login único (SSO) em",
+    note: "Se não foi você, avise o administrador da sua empresa ou o Ignis.",
+  },
+} as const;
+
+/** D-082. When, and whom to tell: no link, token, address or name. */
+export function ssoSignInEmail(to: string, language: Language, at: Date): Email {
+  const text = language === "pt-BR" ? SSO_TEXTS["pt-BR"] : SSO_TEXTS.en;
+  const when = `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  return { to, subject: text.subject, text: `${text.happened} ${when}.\n\n${text.note}\n` };
+}
+
 /** A notice only: no link to the file, and no token. */
 export function dataExportEmail(to: string, language: Language, url: string): Email {
   const text = language === "pt-BR" ? EXPORT_TEXTS["pt-BR"] : EXPORT_TEXTS.en;

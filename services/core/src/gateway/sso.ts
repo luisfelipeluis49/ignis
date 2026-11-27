@@ -2,9 +2,12 @@
 // routes and the identity service's webhook. Enterprise only. Nothing here logs an address, a
 // code, a state, a link or a body.
 //
-// The state: `start` puts a new random one into redirect_url, and the service returns it with the
-// code. The approved exchange request has no field for it, so this server CANNOT check it: the
-// web app that started the sign-in must compare it and refuse a callback with another one.
+// D-081: `start` makes a state, which goes into redirect_url, and a flow secret, which only the
+// caller gets. The exchange needs both, once, within ten minutes, for the same organization: a
+// callback opened in a browser that did not start the sign-in is refused. The sign-in is spent
+// before the service is asked, so no failure after that leaves it usable.
+//
+// D-082: each sign-in is told to the person by email.
 import { randomBytes } from "node:crypto";
 import {
   type CompanySsoUpdateRequest,
@@ -15,9 +18,10 @@ import {
   validateSsoPortalLinkRequest,
   validateSsoStartRequest,
 } from "@ignis/contracts";
+import { type EmailPort, ssoSignInEmail } from "../integrations/email.ts";
 import { address, IdentityError, type IdentityPort } from "../integrations/identity.ts";
-import type { Log } from "../log.ts";
-import type { Storage } from "../storage/index.ts";
+import { errorCode, type Log } from "../log.ts";
+import type { Scope, Storage } from "../storage/index.ts";
 import { type Caller, sessionToken } from "./auth.ts";
 import { adminOnly, type Reply } from "./company.ts";
 import { type RateLimiter, rateKey } from "./ratelimit.ts";
@@ -33,6 +37,8 @@ export interface SsoOptions {
   identity: IdentityPort | null;
   /** The web app's sign-in address (IGNIS_SIGN_IN_URL), where the service sends the browser. */
   url: string;
+  /** Null: there is no sender, and the notice of a sign-in is only logged as not sent. */
+  email: EmailPort | null;
   limiter: RateLimiter;
   signingKey: string;
   /** A person may no longer act: whatever they have open ends. */
@@ -49,6 +55,27 @@ const ENTERPRISE_ONLY: Reply = {
 
 export function ssoRoutes(storage: Storage, options: SsoOptions) {
   const { identity, url, limiter, signingKey, log } = options;
+  const sending = new Set<Promise<void>>();
+  const random = () => randomBytes(32).toString("base64url");
+  const ids = ({ company_id, user_id }: Scope) => ({ company_id, user_id });
+
+  /** To the account's own address, never the one the identity provider reports. */
+  async function tell(person: Scope, at: Date): Promise<void> {
+    if (!options.email) return log("sso_notice_failed", { code: "no_sender", ...ids(person) });
+    const account = await storage.forCompany(person).account();
+    if (!account) return;
+    await options.email.send(ssoSignInEmail(account.email, account.native_language, at));
+  }
+
+  /** Not awaited: mail neither fails nor delays a sign-in. */
+  function notify(person: Scope): void {
+    const work: Promise<void> = tell(person, new Date())
+      // The code only: a message may quote the address.
+      .catch((error) => log("sso_notice_failed", { code: errorCode(error), ...ids(person) }))
+      .finally(() => sending.delete(work));
+    sending.add(work);
+  }
+
   const take = (kind: string, value: string, max: number) =>
     limiter.take(rateKey(signingKey, kind, value), max);
 
@@ -77,20 +104,27 @@ export function ssoRoutes(storage: Storage, options: SsoOptions) {
       if (!identity || !url) return 404;
       const organization_id = await storage.sso.organizationFor(email);
       if (!organization_id) return 404;
-      const state = randomBytes(32).toString("base64url");
-      return {
-        redirect_url: identity.authorizationUrl({ organization_id, redirect: url, state }),
-      };
+      const state = random();
+      const flow_secret = random();
+      await storage.sso.beginFlow(organization_id, state, flow_secret);
+      const redirect_url = identity.authorizationUrl({ organization_id, redirect: url, state });
+      return { redirect_url, flow_secret };
     },
 
     /** A session token, as the magic-link exchange gives, or the status that refuses. */
     async exchange(body: unknown, ip: string) {
       if (!validateSsoExchangeRequest(body)) return 422;
-      const code = (body as SsoExchangeRequest).code.trim();
+      const { state, flow_secret, ...sent } = body as SsoExchangeRequest;
+      const code = sent.code.trim();
       if (!code || code.length > MAX_CODE) return 401;
       if (!(await take("sso-exchange-ip", ip, SSO_PER_IP))) return 429;
       if (!(await take("sso-exchange-code", code, SSO_EXCHANGES_PER_CODE))) return 429;
       if (!identity) return 401;
+      const organization = await storage.sso.takeFlow(state, flow_secret);
+      if (!organization) {
+        log("sso_refused", { code: "no_such_flow" });
+        return 401;
+      }
       let profile: Awaited<ReturnType<IdentityPort["exchange"]>>;
       try {
         profile = await identity.exchange(code);
@@ -100,12 +134,23 @@ export function ssoRoutes(storage: Storage, options: SsoOptions) {
         return 503;
       }
       if (!profile) return 401;
+      if (profile.organization_id !== organization) {
+        log("sso_refused", { code: "other_organization" });
+        return 401;
+      }
       const person = await storage.sso.person(profile.organization_id, profile.email);
       if (!person) {
         log("sso_refused", { code: "no_such_member" });
         return 401;
       }
-      return sessionToken(person, signingKey);
+      const token = sessionToken(person, signingKey);
+      notify(person);
+      return token;
+    },
+
+    /** Resolves once the notices of sign-ins so far are sent. */
+    async settled(): Promise<void> {
+      await Promise.all(sending);
     },
 
     read: (caller: Caller) =>
