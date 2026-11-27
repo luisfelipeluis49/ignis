@@ -87,6 +87,13 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-081 | 2026-11-26 | SSO sign-in is bound to the browser that started it, enforced by the server: the start reply gains `flow_secret`, the exchange request gains `state` and `flow_secret`; single use | 13.5, D-029, D-077 |
 | D-082 | 2026-11-26 | An identity-provider admin being able to sign in as a member is documented (privacy page, security answers, contractual ban for legal review) and the person is emailed on each SSO sign-in; no second factor for pilots | 6.3 rule 3, 8, D-029 |
 | D-083 | 2026-11-27 | Shared-transcript consent can be read (`GET /me/consents/shared_transcript`) and carries the wording version; the `PUT` sends the version the person saw and a stale one is refused (409 `stale_consent_text`) | 13.5, D-016, D-069 |
+| D-084 | 2026-11-27 | A person reads a meeting's shared transcript only if they had shared-transcript consent on when the meeting ended; opting in later applies to later meetings | D-016, D-069 |
+| D-085 | 2026-11-27 | Until echo cancellation works on Windows, the server keeps no sentences from Windows clients (no stored lines, no quoted sentences in reports, no shared lines); live help still works | 8.4, 10.4 |
+| D-086 | 2026-11-27 | The team view also hides any figure that covers all, or all but one, of the people active in that period | 6.4 F14, 8.2 |
+| D-087 | 2026-11-27 | The meeting chat notice adapts: when the person shares, it says their words are shared as text with attendees who also share, and drops "private"; wording needs legal review | 6.4 F1, 8.3 |
+| D-088 | 2026-11-27 | With sentence retention 0, reports quote none of the person's sentences and word moments do not store what was heard | 8.4, 7.7 |
+| D-089 | 2026-11-27 | A deactivated member may sign in by email link only to export and delete their own data | D-080, 8.4 |
+| D-090 | 2026-11-27 | Session, meeting, attendance and listener-help records are deleted 12 months after the session ends, and unused devices after 12 months; anonymous weekly counts remain | 8.4, 11 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
