@@ -31,6 +31,8 @@ export interface SignInOptions {
    * web app's routes from a browser. Empty when not configured, which is only without a sender.
    */
   url: string;
+  /** Other regions' web app origins: they may start a sign-in here, and nothing else (D-095). */
+  otherOrigins?: ReadonlySet<string>;
   limiter: RateLimiter;
 }
 
@@ -102,6 +104,34 @@ export function signInRoutes(
 export function webAppCors(url: string, origin: string | null): Record<string, string> {
   if (!url || origin !== new URL(url).origin) return {};
   return { "access-control-allow-origin": origin, vary: "origin" };
+}
+
+// The first request of each way to sign in. The rest stays with the region's own web app.
+const SIGN_IN_START = /^\/v1\/auth\/(magic-link|sso\/start)$/;
+
+/** Their preflight allows no Authorization header. Credentials are never allowed. */
+const OTHER_REGION_PREFLIGHT = {
+  "access-control-allow-methods": "POST",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "600",
+};
+
+/**
+ * The CORS headers for another region's web app: none unless its origin is listed and the request
+ * is a sign-in start or that request's preflight. `asked` is the preflight's requested method.
+ */
+export function otherRegionCors(
+  origins: ReadonlySet<string>,
+  origin: string | null,
+  path: string,
+  method: string,
+  asked: string | null,
+): Record<string, string> {
+  if (!origin || !origins.has(origin) || !SIGN_IN_START.test(path)) return {};
+  const allowed = { "access-control-allow-origin": origin, vary: "origin" };
+  if (method === "POST") return allowed;
+  if (method !== "OPTIONS" || asked !== "POST") return {};
+  return { ...allowed, ...OTHER_REGION_PREFLIGHT };
 }
 
 // Not the integration or identity service's webhook, the stream, session creation (the web app captures no

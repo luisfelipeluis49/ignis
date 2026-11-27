@@ -121,6 +121,7 @@ Resources are named `ignis-<environment>` (IAM roles add the region, as they are
 | Other secrets | Set by hand in each stack, including `DATABASE_URL`. Prefer separate vendor API keys per region |
 | `AWS_REGION` | Terraform passes the stack's region to every service and the migration. A deployment serves only that region's companies: create them with `scripts/create-company.sh --region <region>` (its default is `sa-east-1`) |
 | Addresses | `api_url` (`IGNIS_API_URL`; the backend does not read it today), `sign_in_url` (`IGNIS_SIGN_IN_URL`) and `certificate_arn` (a certificate in that region). `practice_url` (`IGNIS_PRACTICE_URL`) only if practice does not go through the load balancer |
+| Other regions' web apps | `sign_in_other_origins` (`IGNIS_SIGN_IN_ORIGINS`): see "Clients and the directory" |
 | Web app | One build per region with `VITE_API_URL=<api_url>`, hosted with its `sign_in_url`, on its own host (see "Clients and the directory") |
 | Images | One ECR repository per stack: push the same image, with the same tag, to each (`ecr_repository_url` output), staging and production accounts included. There is no ECR replication: it is one setting for a whole registry, which two stacks would fight over |
 | Mail (SES) | `email_domain`, one per environment and region (for example a subdomain each). Terraform makes the identity; publish that stack's `email_dkim_tokens` in DNS (check the CNAME target SES shows for the region), plus SPF and DMARC. **Human step in every account and region:** ask SES for production access to leave the sandbox |
@@ -195,14 +196,17 @@ usable suffix there is no lookup; the web build fails if a directory is set with
   server address is used as it is, without a lookup. With `IGNIS_CLIENT_API_URL` the address may
   be left empty. Without it, the address must be typed, as before, and nothing is looked up.
 
-**Known limits of the web app across regions (to fix before a second region is used):**
+**Sign-in started on another region's web app.** In each stack set `sign_in_other_origins`
+(`IGNIS_SIGN_IN_ORIGINS`) to the **other** regions' web origins, `https://<host>`, with no path or
+`*`. The default is empty: the browser then blocks such a sign-in and the page shows "server
+unreachable". A listed origin may only `POST /v1/auth/magic-link` and `/v1/auth/sso/start`, with
+`content-type` alone: no token, no credentials, no other route. The usual rate limits apply (per
+caller's address, and per email address for magic links); the API's load balancer has no firewall
+rate limit.
 
-1. The API accepts browser requests from its own region's `sign_in_url` origin only
-   (`services/core`, `webAppCors`). A sign-in started on another region's web app is blocked by
-   the browser and shows "server unreachable". The API must also allow the other regions' web
-   origins on `/v1/auth/magic-link` and `/v1/auth/sso/start`.
-2. Single sign-on started on another region's web app comes back to the company's own web app,
-   which did not start it: the person is asked to start again there.
+**Known limit of the web app across regions (to fix before a second region is used):** single
+sign-on started on another region's web app comes back to the company's own web app, which did not
+start it: the person is asked to start again there.
 
 ### Before the first apply of a stack
 

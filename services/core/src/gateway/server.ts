@@ -59,7 +59,14 @@ import {
   type SessionLimits,
   Sessions,
 } from "./sessions.ts";
-import { PREFLIGHT, type SignInOptions, signInRoutes, webAppCors, webAppPath } from "./signin.ts";
+import {
+  otherRegionCors,
+  PREFLIGHT,
+  type SignInOptions,
+  signInRoutes,
+  webAppCors,
+  webAppPath,
+} from "./signin.ts";
 import { ssoRoutes } from "./sso.ts";
 import { MAX_CSV_BYTES, termRoutes } from "./terms.ts";
 import { transcriptRoutes } from "./transcript.ts";
@@ -1023,10 +1030,19 @@ export function createGateway(options: GatewayOptions) {
     });
   }
 
-  /** The web app lives on another origin: it may call its own routes (webAppPath). */
+  /**
+   * The web app lives on another origin: it may call its own routes (webAppPath). Another region's
+   * web app may only start a sign-in (D-095).
+   */
   function cors(request: Request, path: string): Record<string, string> {
-    if (!options.signIn || !webAppPath(path)) return {};
-    return webAppCors(options.signIn.url, request.headers.get("origin"));
+    if (!options.signIn) return {};
+    const { url, otherOrigins } = options.signIn;
+    const origin = request.headers.get("origin");
+    const own = webAppPath(path) ? webAppCors(url, origin) : {};
+    if (own.vary) return request.method === "OPTIONS" ? { ...own, ...PREFLIGHT } : own;
+    if (!otherOrigins) return {};
+    const asked = request.headers.get("access-control-request-method");
+    return otherRegionCors(otherOrigins, origin, path, request.method, asked);
   }
 
   async function respond(
@@ -1090,7 +1106,7 @@ export function createGateway(options: GatewayOptions) {
           const ip = forwarded || server.requestIP(request)?.address || "unknown";
           const allowed = cors(request, path);
           if (request.method === "OPTIONS" && allowed.vary)
-            return new Response(null, { status: 204, headers: { ...allowed, ...PREFLIGHT } });
+            return new Response(null, { status: 204, headers: allowed });
           const response = await respond(request, path, query, ip);
           for (const [name, value] of Object.entries(allowed)) response.headers.set(name, value);
           return response;
