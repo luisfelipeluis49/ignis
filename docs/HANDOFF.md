@@ -13,3 +13,4 @@ The build follows the user's orchestration prompt: subagents do the work (Scout 
 M9 (2026-11-27): `m8-built` tagged and pushed (ask before later pushes). M9 questions answered (D-093 to D-099); follow `docs/plans/M9.md`; T0 first, alone.
 Merged: T0, T1, T3 and the directory service. Running: T2 client lookup, T4 docs. Left: T5 demo, M9 gate, STATUS, tag `m9-built`, final report.
 M9 built and tagged `m9-built` (2026-11-27). Left: push only when the user asks; final report given.
+CI green on `e18e76b`; M9 issues closed. Actions minutes used up until 2026-12-01: do not push before then without telling the user.

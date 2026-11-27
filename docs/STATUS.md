@@ -17,7 +17,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M8 The company sees | built (not yet seen working) |
 | M9 Enterprise ready | built (not yet seen working) |
 
-**CI (2026-11-27):** notes below that say CI never ran are out of date. All seven jobs passed on commit `bdb2104`. Work merged after it has not been through CI.
+**CI (2026-11-27):** notes below that say CI never ran are out of date. All seven jobs passed on commit `e18e76b` (`m9-built`). The Actions minutes are used up until 2026-12-01.
 
 ## M0 Skeleton
 
