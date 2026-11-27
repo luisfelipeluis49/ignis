@@ -36,7 +36,7 @@ let root: Root;
 let asked: Asked[];
 let replies: Record<string, [number, unknown]>;
 const navigate = vi.fn();
-const writes: Storage[] = [];
+const writes: [Storage, string][] = [];
 
 const fakeFetch = (async (input: string, init: RequestInit) => {
   const route = `${init.method} ${input.slice(`${API}/v1`.length)}`;
@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const setItem = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    writes.push(this);
+    writes.push([this, key]);
     setItem.call(this, key, value);
   });
   asked = [];
@@ -59,6 +59,7 @@ beforeEach(() => {
   writes.length = 0;
   navigate.mockReset();
   sessionStorage.clear();
+  localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -67,8 +68,9 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  // Nothing is written anywhere that outlives the tab.
-  expect(writes.every((storage) => storage === sessionStorage)).toBe(true);
+  // Nothing outlives the tab but the emailed link's job id.
+  const kept = writes.filter(([storage]) => storage !== sessionStorage);
+  expect(kept.every(([, key]) => key === "ignis.open_job")).toBe(true);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -413,7 +415,7 @@ describe("the export notice's link", () => {
     takeJobId(at("/", `?job=${id}&x=1`), taken);
     expect(taken.replaceState).toHaveBeenCalledWith(null, "", "/?x=1");
     expect(pendingJobId()).toBe(id);
-    sessionStorage.clear();
+    localStorage.clear();
     takeJobId(at("/", "?job=../../me"), history());
     takeJobId(at("/join", `?job=${id}`), history());
     expect(pendingJobId()).toBeNull();
@@ -432,13 +434,45 @@ describe("the export notice's link", () => {
     expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe(id);
   });
 
+  it("opens the job after a magic link's new tab, and keeps only the id", async () => {
+    takeJobId(at("/", `?job=${id}`), history());
+    const held = JSON.parse(localStorage.getItem("ignis.open_job") ?? "{}");
+    expect(Object.keys(held)).toEqual(["id", "until"]);
+    // A new tab has nothing of the first one's session storage.
+    sessionStorage.clear();
+    replies["POST /auth/magic-link/exchange"] = [200, { token: "body.mac", expires_at: LATER }];
+    replies["GET /me"] = [200, MEMBER];
+    replies[`GET /me/jobs/${id}`] = [200, ready];
+    await show({ linkToken: "link-1" });
+    await click('[data-action="confirm"]');
+    await click('[data-action="continue"]');
+    expect(find('[data-action="download"]')).not.toBeNull();
+    expect(localStorage.getItem("ignis.open_job")).toBeNull();
+  });
+
+  it("forgets the id after 24 hours, and on sign-out", async () => {
+    takeJobId(at("/", `?job=${id}`), history());
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 24 * 3_600_000 + 1);
+    expect(pendingJobId()).toBeNull();
+    expect(localStorage.getItem("ignis.open_job")).toBeNull();
+    clock.mockRestore();
+    takeJobId(at("/", `?job=${id}`), history());
+    // Not opened yet: the read fails for now.
+    replies[`GET /me/jobs/${id}`] = [500, { code: "internal" }];
+    await signedIn(MEMBER);
+    expect(pendingJobId()).toBe(id);
+    await click('[data-action="sign-out"]');
+    expect(localStorage.getItem("ignis.open_job")).toBeNull();
+  });
+
   it("shows nothing of another person's job, and keeps one's own", async () => {
     takeJobId(at("/", `?job=${id}`), history());
     sessionStorage.setItem(`ignis.job.${MEMBER.user_id}.export`, "mine");
     replies[`GET /me/jobs/${id}`] = [404, { code: "job_not_found" }];
     replies["GET /me/jobs/mine"] = [200, { ...ready, job_id: "mine" }];
     await signedIn(MEMBER);
-    expect(text()).toContain("not available to this account");
+    expect(find('[role="alert"]')).toBeNull();
+    expect(host.innerHTML).not.toContain(id);
     expect(routes()).toContain("GET /me/jobs/mine");
     expect(pendingJobId()).toBeNull();
     expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe("mine");

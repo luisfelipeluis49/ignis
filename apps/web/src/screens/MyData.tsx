@@ -119,7 +119,6 @@ export function MyData(props: {
 }) {
   const { api, t, userId, onJobOpened } = props;
   const [linked] = useState(props.openJob ?? null);
-  const [linkGone, setLinkGone] = useState(false);
   const [exported, setExported] = useState(() => linked ?? recall(userId, "export"));
   const [deleted, setDeleted] = useState(() => recall(userId, "delete"));
   const [asking, setAsking] = useState(false);
@@ -151,12 +150,11 @@ export function MyData(props: {
     opened();
   };
   const forgetExport = () => {
-    // Somebody else's, or older than the server keeps: what this tab had stays.
-    if (linked && exported === linked && recall(userId, "export") !== linked) {
-      setLinkGone(true);
-      setExported(recall(userId, "export"));
+    const own = recall(userId, "export");
+    if (linked && exported === linked) {
       opened();
-      return;
+      // Somebody else's, or no longer kept: nothing is said of it, and what this tab had stays.
+      if (own !== linked) return setExported(own);
     }
     keep(userId, "export", null);
     setExported(null);
@@ -175,7 +173,6 @@ export function MyData(props: {
           {t.exportStart}
         </button>
         <Failure t={t} code={exporting.error} />
-        {linkGone && <p role="alert">{t.jobLinkGone}</p>}
         {exported && (
           <JobStatus
             key={exported}

@@ -190,7 +190,6 @@
   "jobStatus_running": "em andamento",
   "jobStatus_done": "concluída",
   "jobStatus_failed": "não foi concluída. Tente de novo.",
-  "jobLinkGone": "A exportação desse link não está disponível para esta conta. Ela pode ser de outra pessoa ou antiga demais.",
   "deleteTitle": "Excluir meus dados",
   "deleteRemoves": "Remove suas frases, linhas de transcrição compartilhada, palavras, prática, relatórios, impressão de voz e consentimentos.",
   "deleteStops": "Encerra suas reuniões em andamento e desconecta seu calendário.",

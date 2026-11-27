@@ -190,7 +190,6 @@
   "jobStatus_running": "in progress",
   "jobStatus_done": "done",
   "jobStatus_failed": "did not finish. Try again.",
-  "jobLinkGone": "The export in that link is not available to this account. It may be someone else's or too old.",
   "deleteTitle": "Delete my data",
   "deleteRemoves": "Removes your sentences, shared transcript lines, words, practice, reports, voiceprint and consents.",
   "deleteStops": "Ends your meetings in progress and disconnects your calendar.",
