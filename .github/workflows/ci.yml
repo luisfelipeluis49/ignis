@@ -75,7 +75,7 @@ jobs:
   dev-scripts:
     name: dev.sh and say.sh
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     # No service containers: dev.sh starts its own through compose, on the same ports.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,6 +107,10 @@ jobs:
       - name: Clear dev data
         if: always()
         run: scripts/reset.sh
+      # Here and not beside the other demos: it needs no desktop build, and that job is long.
+      # Its own database and ports.
+      - name: M8 demo, what the company sees
+        run: scripts/demo-m8.sh
 
   infra:
     name: Terraform and image

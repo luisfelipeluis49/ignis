@@ -91,6 +91,7 @@ resource "aws_ecs_task_definition" "service" {
         [for name, secret in aws_secretsmanager_secret.tts_api_key : { name = name, valueFrom = secret.arn } if contains(local.balanced, each.key)],
         [for name, secret in aws_secretsmanager_secret.model_api_key : { name = name, valueFrom = secret.arn } if contains(local.service_model_keys[each.key], name)],
         [for name, secret in aws_secretsmanager_secret.nango : { name = name, valueFrom = secret.arn } if var.integrations_enabled && each.key == "gateway"],
+        [for name, secret in aws_secretsmanager_secret.workos : { name = name, valueFrom = secret.arn } if var.sso_enabled && each.key == "gateway"],
       )
 
       logConfiguration = {

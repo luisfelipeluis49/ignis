@@ -127,7 +127,17 @@ Before the first apply, a human must:
    the code is in the fragment, so no server sees it) open it. For example a private S3 bucket behind
    CloudFront with 403 and 404 mapped to `/index.html` with status 200. The API then needs
    `certificate_arn`: a browser blocks plain HTTP from an HTTPS page.
-7. Practice (the `practice` service) has no tasks until `practice_model` and `tts_engine` are
+7. Single sign-on and SCIM (M8, Enterprise only, D-077). The adapter has never been called
+   live: check the points it lists as unverified (`services/core/src/integrations/workos.ts`)
+   first. Then set `ignis-staging/WORKOS_API_KEY`, `ignis-staging/WORKOS_CLIENT_ID` and
+   `ignis-staging/WORKOS_WEBHOOK_SECRET`, and apply with `sso_enabled = true`; it needs `sign_in_url` and `email_domain` (step 5).
+   In WorkOS, register `sign_in_url` as the redirect URI and point the webhook at
+   `https://<api>/v1/integrations/workos/webhook`. List WorkOS as a subprocessor.
+
+   Data exports (M8) need nothing set: Terraform makes the private bucket (encrypted, files
+   deleted after 7 days), gives the tasks their permissions and `IGNIS_EXPORTS_BUCKET`. The
+   "export ready" and sign-in notices go through SES (step 5).
+8. Practice (the `practice` service) has no tasks until `practice_model` and `tts_engine` are
    both set; neither has a default, and no vendor is chosen (D-001, M5):
    - `practice_model` as `<vendor>:<model>`; set the value of its vendor's secret;
    - `tts_engine` (`cartesia` or `elevenlabs`) with `tts_voice_en` and `tts_voice_pt_br`; set
@@ -136,7 +146,7 @@ Before the first apply, a human must:
      `elevenlabs_zero_retention = true`; for Cartesia, zero retention is an account setting that a
      human must confirm;
    - before real data, confirm each vendor's retention terms and list it as a subprocessor.
-8. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
+9. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
    run the database migration below, then set `desired_count` (and `service_commands` if needed).
    The gateway stays at one task whatever `desired_count` says (`gateway_desired_count`, 0 or 1,
    D-048): a meeting's streams are grouped inside one gateway task, so more than one needs routing
