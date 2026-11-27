@@ -105,6 +105,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-099 | 2026-11-27 | M9 formats approved (`docs/plans/M9-formats.md`): directory request, two retention settings (Enterprise only), 403 `wrong_region` | 13.5 |
 | D-100 | 2026-11-27 | IgnisTalks is the company; Ignis is the product being built. Brand guide and files in `docs/design/` apply: product text says Ignis, company identity (logo, icons) is IgnisTalks; the spoken name stays Ignis | 1, docs/design |
 | D-101 | 2026-11-27 | An Electron desktop app for Linux only is to be added to the backlog, not started now; this reopens the Electron rejection in 10.1 for Linux only | 10.1, 6.1 |
+| D-102 | 2026-11-27 | Shortening audit-log retention takes effect 30 days after the change; lengthening takes effect at once | 8.4, D-096 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
