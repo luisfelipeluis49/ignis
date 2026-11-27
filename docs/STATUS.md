@@ -15,7 +15,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 | M6 It knows the company | built (not yet seen working) |
 | M7 The room | built (not yet seen working) |
 | M8 The company sees | built (not yet seen working) |
-| M9 Enterprise ready | planned |
+| M9 Enterprise ready | building (region, retention, directory and security documents merged; demo and review left) |
 
 **CI (2026-11-27):** notes below that say CI never ran are out of date. It runs on GitHub; all seven jobs passed on commit `1edce8d`. M8 work merged after that commit has not been through CI.
 
