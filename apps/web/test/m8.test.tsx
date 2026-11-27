@@ -34,6 +34,7 @@ let root: Root;
 let asked: Asked[];
 let replies: Record<string, [number, unknown]>;
 const navigate = vi.fn();
+const writes: Storage[] = [];
 
 const fakeFetch = (async (input: string, init: RequestInit) => {
   const route = `${init.method} ${input.slice(`${API}/v1`.length)}`;
@@ -46,11 +47,16 @@ const fakeFetch = (async (input: string, init: RequestInit) => {
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    writes.push(this);
+    setItem.call(this, key, value);
+  });
   asked = [];
   replies = {};
+  writes.length = 0;
   navigate.mockReset();
   sessionStorage.clear();
-  localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -59,6 +65,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  // Nothing is written anywhere that outlives the tab.
+  expect(writes.every((storage) => storage === sessionStorage)).toBe(true);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -291,6 +299,7 @@ describe("shared transcript (D-016, D-069, D-070)", () => {
     replies[translated] = [200, transcript("Vamos retomar depois")];
     await click('[data-action="translate-more"]');
     expect(text()).toContain("Vamos retomar depois");
+    expect(get(".translation").getAttribute("lang")).toBe("pt-BR");
     expect(find('[data-action="translate-more"]')).toBeNull();
 
     // Too many translations: the lines stay.
@@ -303,7 +312,7 @@ describe("shared transcript (D-016, D-069, D-070)", () => {
     await choose('select[name="translate"]', "none");
     expect(text()).not.toContain("circle back");
     expect(text()).toContain("nothing here you can read");
-    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain("circle");
+    expect(JSON.stringify(sessionStorage)).not.toContain("circle");
   });
 
   it("leaves out a span that overlaps or does not fit", () => {
@@ -340,8 +349,8 @@ describe("export and deletion (D-073, D-080)", () => {
     ];
     await click('[data-action="download"]');
     expect(navigate).toHaveBeenCalledWith("https://files.example.test/x.zip?sig=2");
-    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain("files.example.test");
-    expect(localStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe("j1");
+    expect(JSON.stringify(sessionStorage)).not.toContain("files.example.test");
+    expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe("j1");
   });
 
   it("deletes one's data only after confirming", async () => {
@@ -361,11 +370,11 @@ describe("export and deletion (D-073, D-080)", () => {
   });
 
   it("forgets a job the server no longer keeps", async () => {
-    localStorage.setItem(`ignis.job.${MEMBER.user_id}.export`, "old");
+    sessionStorage.setItem(`ignis.job.${MEMBER.user_id}.export`, "old");
     replies["GET /me/jobs/old"] = [404, { code: "job_not_found" }];
     await signedIn(MEMBER, "data");
     expect(find('[data-testid="job"]')).toBeNull();
-    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBeNull();
   });
 
   it("lets an admin delete a member's data, asking twice", async () => {

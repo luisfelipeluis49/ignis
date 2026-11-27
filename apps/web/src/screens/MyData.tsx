@@ -10,20 +10,20 @@ import { fill, type Text } from "../text.ts";
 
 export const JOB_POLL_MS = 3000;
 
-// The ids of this person's own jobs, so that the export the email announces can still be fetched
-// after the tab was closed. An id opens nothing without that person's sign-in.
+// The ids of this person's own jobs, kept for this tab so that a reload finds them. The server has
+// no list of one's jobs, so another tab cannot.
 const key = (userId: string, kind: JobKind) => `ignis.job.${userId}.${kind}`;
 const recall = (userId: string, kind: JobKind): string | null => {
   try {
-    return localStorage.getItem(key(userId, kind));
+    return sessionStorage.getItem(key(userId, kind));
   } catch {
     return null;
   }
 };
 const keep = (userId: string, kind: JobKind, id: string | null) => {
   try {
-    if (id) localStorage.setItem(key(userId, kind), id);
-    else localStorage.removeItem(key(userId, kind));
+    if (id) sessionStorage.setItem(key(userId, kind), id);
+    else sessionStorage.removeItem(key(userId, kind));
   } catch {}
 };
 

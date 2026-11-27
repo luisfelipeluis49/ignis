@@ -157,8 +157,8 @@ export function pieces(
   return found;
 }
 
-function Line(props: { t: Text; line: SharedLine }) {
-  const { t, line } = props;
+function Line(props: { t: Text; line: SharedLine; target: Target }) {
+  const { t, line, target } = props;
   const time = new Date(line.at).toLocaleTimeString(t.dateLocale);
   // Somebody not sharing: no name and no words, in the reader's language.
   if (!line.speaker.user_id) {
@@ -180,7 +180,11 @@ function Line(props: { t: Text; line: SharedLine }) {
           ),
         )}
       </p>
-      {line.translation !== null && <p className="translation">{line.translation}</p>}
+      {line.translation !== null && target !== "none" && (
+        <p className="translation" lang={target}>
+          {line.translation}
+        </p>
+      )}
     </li>
   );
 }
@@ -261,7 +265,7 @@ function Meeting(props: { api: Api; t: Text; id: string; onBack: () => void }) {
           </p>
           <ul className="transcript">
             {data.lines.map((line) => (
-              <Line key={line.segment_id} t={t} line={line} />
+              <Line key={line.segment_id} t={t} line={line} target={target} />
             ))}
           </ul>
         </>
