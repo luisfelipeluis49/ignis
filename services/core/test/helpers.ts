@@ -49,6 +49,7 @@ export async function startGateway(
       | "practice"
       | "people"
       | "signIn"
+      | "identity"
       | "limiter"
       | "integrations"
       | "calendar"

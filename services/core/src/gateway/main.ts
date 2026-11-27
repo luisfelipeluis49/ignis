@@ -8,6 +8,7 @@ import {
   loadVoiceConfig,
 } from "../config.ts";
 import { createEmail } from "../integrations/email.ts";
+import { createIdentity } from "../integrations/identity-factory.ts";
 import { createIntegrations } from "../integrations/index.ts";
 import { createObjects } from "../integrations/objects.ts";
 import { DEFAULT_SETTINGS } from "../intelligence/index.ts";
@@ -69,6 +70,10 @@ function config() {
     if (email && loaded.env !== "dev" && !url.startsWith("https://"))
       throw new ConfigError("IGNIS_SIGN_IN_URL must be https to send sign-in links");
     const signIn = { url, email };
+    // The identity service sends the browser back to the same page, with a code (D-077).
+    const identity = createIdentity(process.env);
+    if (identity && loaded.env !== "dev" && !url.startsWith("https://"))
+      throw new ConfigError("IGNIS_SIGN_IN_URL must be https for single sign-on");
     const recognisers = { asr, systemAsr };
     // Glossary terms are extracted with the report model (10.3). Optional here: outside dev the
     // gateway runs without extraction unless IGNIS_REPORT_MODEL is set for it too.
@@ -79,7 +84,7 @@ function config() {
     const port = createIntegrations(process.env);
     const integrations = { port, ...terms };
     const exports = createObjects(process.env);
-    const web = { practiceUrl, signIn, integrations, calendar: port, exports };
+    const web = { practiceUrl, signIn, integrations, calendar: port, exports, identity };
     // Off unless IGNIS_VOICEPRINTS is true; refused outside dev (D-057).
     const voiceConfig = loadVoiceConfig(process.env, loaded.env);
     let voice: VoiceOptions | undefined;
@@ -115,6 +120,7 @@ const gateway = createGateway({
   signingKey,
   people: storagePeople(storage),
   signIn: { ...cards.signIn, limiter },
+  identity: cards.identity,
   limiter,
   integrations: cards.integrations,
   calendar: cards.calendar,

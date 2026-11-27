@@ -14,6 +14,7 @@ import {
 import type { AsrAdapter } from "../asr/types.ts";
 import type { IgnisEnv } from "../config.ts";
 import type { CalendarPort } from "../integrations/calendar.ts";
+import { IDENTITY_SIGNATURE_HEADER, type IdentityPort } from "../integrations/identity.ts";
 import type { ObjectStore } from "../integrations/objects.ts";
 import { DEFAULT_SETTINGS, DEV_USED_AS_IS, type DecisionSettings } from "../intelligence/index.ts";
 import type { PragmaticEntry } from "../intelligence/pragmatics.ts";
@@ -51,6 +52,7 @@ import {
   Sessions,
 } from "./sessions.ts";
 import { PREFLIGHT, type SignInOptions, signInRoutes, webAppCors, webAppPath } from "./signin.ts";
+import { ssoRoutes } from "./sso.ts";
 import { MAX_CSV_BYTES, termRoutes } from "./terms.ts";
 import { transcriptRoutes } from "./transcript.ts";
 
@@ -101,6 +103,8 @@ export interface GatewayOptions {
   practice?: { sessions: PracticeSessions; url?: string };
   /** Calendar and Slack connections; it needs `slow`. Without it nothing connects. */
   integrations?: IntegrationOptions;
+  /** SSO and SCIM (D-029); it needs `signIn`. Without it single sign-on is not set up. */
+  identity?: IdentityPort | null;
   /** Reads calendars for grouping (9.4); it needs `slow`. Without it nobody is grouped. */
   calendar?: CalendarPort | null;
   /** Where context packs are kept besides memory. */
@@ -215,6 +219,16 @@ const NO_ACTIVE_MEETING: ErrorBody = {
 };
 
 const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
+const SSO_REQUIRED: ErrorBody = {
+  code: "sso_required",
+  message: "sign in with your company's single sign-on",
+};
+const SSO_NOT_CONFIGURED: ErrorBody = {
+  code: "sso_not_configured",
+  message: "single sign-on is not set up",
+};
+/** A directory user's event carries every attribute its provider has. */
+const MAX_IDENTITY_WEBHOOK_BYTES = 256 * 1024;
 const OLD_CONSENT: ErrorBody = {
   code: "consent_version",
   message: "that is not the current consent text",
@@ -529,11 +543,19 @@ export function createGateway(options: GatewayOptions) {
 
   const signIn =
     slow && options.signIn
-      ? signInRoutes(slow.storage.signIn, signingKey, options.signIn, log)
+      ? signInRoutes(
+          slow.storage.signIn,
+          (email) => slow.storage.sso.required(email),
+          signingKey,
+          options.signIn,
+          log,
+        )
       : null;
   if (signIn) {
-    const refuseSignIn = (status: number) =>
-      status === 429 ? Response.json(RATE_LIMITED, { status }) : fail(status);
+    const refuseSignIn = (status: number) => {
+      if (status === 403) return Response.json(SSO_REQUIRED, { status });
+      return status === 429 ? Response.json(RATE_LIMITED, { status }) : fail(status);
+    };
     routes.push(
       {
         method: "POST",
@@ -574,6 +596,73 @@ export function createGateway(options: GatewayOptions) {
       return code && message ? Response.json({ code, message }, { status }) : fail(status);
     },
   });
+
+  if (slow && options.signIn) {
+    const sso = ssoRoutes(slow.storage, {
+      identity: options.identity ?? null,
+      url: options.signIn.url,
+      limiter: options.signIn.limiter,
+      signingKey,
+      log,
+      ended: async (company_id, user_id) => {
+        sessions.discardEnrolments(company_id, user_id);
+        sessions.revoke(company_id, user_id);
+        try {
+          await options.practice?.sessions.endFor({ company_id, user_id });
+        } catch (error) {
+          // The practice service rechecks the account by itself.
+          log("practice_not_ended", { company_id, user_id, code: errorCode(error) });
+        }
+      },
+    });
+    const refuseSso = (status: number) => {
+      if (status === 404) return Response.json(SSO_NOT_CONFIGURED, { status });
+      return status === 429 ? Response.json(RATE_LIMITED, { status }) : fail(status);
+    };
+    const signInWith = (
+      pattern: string,
+      run: (body: unknown, ip: string) => Promise<object | number>,
+    ): Route => ({
+      method: "POST",
+      pattern,
+      handle: async (_request, _id, body, _query, ip) => {
+        const result = await run(body, ip);
+        if (typeof result === "number") return refuseSso(result);
+        return Response.json(result, { headers: { "cache-control": "no-store" } });
+      },
+    });
+    routes.push(
+      signInWith("/v1/auth/sso/start", sso.start),
+      signInWith("/v1/auth/sso/exchange", sso.exchange),
+      userRoute("GET", "/v1/company/sso", (who) => sso.read(who)),
+      userRoute("PUT", "/v1/company/sso", (who, _id, body) => sso.save(who, body)),
+      {
+        // The link opens the company's set-up pages to whoever holds it: never cached.
+        method: "POST",
+        pattern: "/v1/company/sso/portal-link",
+        handle: async (request, _id, body) => {
+          const caller = await identify(request);
+          if (typeof caller === "number") return fail(caller);
+          const reply = await sso.portalLink(caller, body);
+          const headers = { "cache-control": "no-store" };
+          if ("body" in reply) return Response.json(reply.body, { headers });
+          const { status, code, message } = reply;
+          return code && message ? Response.json({ code, message }, { status }) : fail(status);
+        },
+      },
+      {
+        // No bearer token: the signature over the body is what is checked.
+        method: "POST",
+        pattern: "/v1/integrations/workos/webhook",
+        raw: { maxBytes: MAX_IDENTITY_WEBHOOK_BYTES },
+        handle: async (request, _id, body) => {
+          const signature = request.headers.get(IDENTITY_SIGNATURE_HEADER);
+          const status = await sso.webhook(body as Uint8Array, signature);
+          return status === 204 ? empty(204) : fail(status);
+        },
+      },
+    );
+  }
 
   const integrations =
     slow && integrationRoutes(slow.storage, options.integrations ?? { port: null }, log);
