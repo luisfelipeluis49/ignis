@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Format check, init, validate and mocked tests, all in the Terraform container.
+# The cross-region check, then format check, init, validate and mocked tests in the Terraform
+# container.
 # Needs Docker and network access to the Terraform registry. Needs no AWS credentials.
 # It never plans against an account and never applies.
 set -euo pipefail
@@ -18,6 +19,8 @@ tf() {
     -v "$dir":/work -w /work \
     "$image" "$@"
 }
+
+"$dir/residency-check.sh"
 
 tf none fmt -check -recursive
 tf bridge init -backend=false -input=false -lockfile=readonly

@@ -1,11 +1,37 @@
+# One stack is one environment in one region, with its own state (infra/README.md). None of the
+# three has a default: each var file names them.
 variable "region" {
-  description = "AWS region. sa-east-1 is the provisional default (AGENTS.md 20.2)."
+  description = "AWS region of this stack. Its stored data stays there (D-093). Passed to the services as AWS_REGION."
   type        = string
-  default     = "sa-east-1"
+
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", var.region))
+    error_message = "region must be an AWS region name, for example us-east-1."
+  }
+}
+
+variable "environment" {
+  description = "staging or prod (IGNIS_ENV). Each lives in its own AWS account."
+  type        = string
+
+  validation {
+    condition     = contains(["staging", "prod"], var.environment)
+    error_message = "environment must be staging or prod."
+  }
+}
+
+variable "aws_account_id" {
+  description = "The one AWS account this stack may be applied to."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.aws_account_id))
+    error_message = "aws_account_id must be 12 digits."
+  }
 }
 
 variable "vpc_cidr" {
-  description = "CIDR block of the staging VPC (a /16)."
+  description = "CIDR block of the VPC (a /16)."
   type        = string
   default     = "10.20.0.0/16"
 }
@@ -150,9 +176,37 @@ variable "task_memory" {
 }
 
 variable "certificate_arn" {
-  description = "ACM certificate for HTTPS/WSS. Empty: plain HTTP listener, reachable only from http_ingress_cidrs."
+  description = "ACM certificate for HTTPS/WSS, in this region. Empty: plain HTTP listener, reachable only from http_ingress_cidrs."
   type        = string
   default     = ""
+
+  validation {
+    condition     = var.certificate_arn == "" || try(split(":", var.certificate_arn)[3], "") == var.region
+    error_message = "certificate_arn must be a certificate of this stack's region."
+  }
+}
+
+# This region's public addresses. Each region has its own.
+variable "api_url" {
+  description = "Public address of this region's API, https://<host> (IGNIS_API_URL): web builds, webhooks and the region directory use it."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.api_url == null || can(regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$", var.api_url))
+    error_message = "api_url must be https://<host> with no path."
+  }
+}
+
+variable "practice_url" {
+  description = "IGNIS_PRACTICE_URL, wss://<host>: only if practice sockets do not go through this stack's load balancer. Null: they do."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.practice_url == null || can(regex("^wss://[A-Za-z0-9.-]+(:[0-9]{1,5})?$", var.practice_url))
+    error_message = "practice_url must be wss://host[:port] with no path."
+  }
 }
 
 variable "http_ingress_cidrs" {
@@ -260,5 +314,77 @@ variable "sso_enabled" {
   validation {
     condition     = !var.sso_enabled || var.email_domain != "ignis.example"
     error_message = "Single sign-on needs email_domain, so that each sign-in can be mailed (D-082)."
+  }
+}
+
+# The region directory (D-095): one for all regions, so enable it in one stack per environment.
+variable "directory_enabled" {
+  description = "Create the region directory in this stack."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.directory_enabled || var.directory_certificate_arn != ""
+    error_message = "The region directory is served over HTTPS only: set directory_certificate_arn."
+  }
+}
+
+variable "directory_certificate_arn" {
+  description = "ACM certificate of the directory's host name, in this region."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.directory_certificate_arn == "" || try(split(":", var.directory_certificate_arn)[3], "") == var.region
+    error_message = "directory_certificate_arn must be a certificate of this stack's region."
+  }
+}
+
+# Written by the operator. Company domains only: never an address or a person.
+variable "directory_entries" {
+  description = "The directory's entries: email domain, region and that region's API address."
+  type = list(object({
+    domain  = string
+    region  = string
+    api_url = string
+  }))
+  default = []
+
+  validation {
+    condition = alltrue([
+      for e in var.directory_entries :
+      can(regex("^[a-z0-9-]+([.][a-z0-9-]+)+$", e.domain)) &&
+      can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", e.region)) &&
+      can(regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$", e.api_url))
+    ])
+    error_message = "Each entry needs a lower-case domain (not an email address), a region name and an https api_url with no path."
+  }
+
+  validation {
+    condition     = length(distinct([for e in var.directory_entries : e.domain])) == length(var.directory_entries)
+    error_message = "A domain can be in the directory only once."
+  }
+}
+
+variable "directory_image_tag" {
+  description = "Tag of the directory's image in its ECR repository."
+  type        = string
+  default     = "unset"
+}
+
+variable "directory_desired_count" {
+  description = "Directory tasks. 0 until an image exists."
+  type        = number
+  default     = 0
+}
+
+variable "directory_rate_limit" {
+  description = "Requests one address may make to the directory in 60 seconds before it gets 429."
+  type        = number
+  default     = 100
+
+  validation {
+    condition     = var.directory_rate_limit >= 10
+    error_message = "directory_rate_limit must be at least 10 (the firewall's minimum)."
   }
 }

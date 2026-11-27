@@ -1,6 +1,8 @@
 # Public subnets hold only the load balancer and the NAT gateway. Everything else is private.
 locals {
-  name     = "ignis-staging"
+  # Short on purpose: load balancer names stop at 32 characters. IAM role names add the region,
+  # since roles are shared by all regions of an account.
+  name     = "ignis-${var.environment}"
   services = toset(["gateway", "workers", "practice"])
   azs      = slice(data.aws_availability_zones.available.names, 0, 2)
 }
@@ -41,7 +43,7 @@ resource "aws_internet_gateway" "this" {
   tags = { Name = local.name }
 }
 
-# One NAT gateway (staging): outbound calls to speech and model vendors.
+# One NAT gateway: outbound calls to speech and model vendors.
 resource "aws_eip" "nat" {
   domain = "vpc"
 

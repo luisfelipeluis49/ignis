@@ -1,0 +1,8 @@
+# State of prod in us-east-1. Copy to prod-us-east-1.s3.tfbackend (ignored by git) and fill in. A human makes
+# the bucket first: in the prod account and in us-east-1, versioned, encrypted, private.
+bucket              = "<state bucket in us-east-1>"
+key                 = "ignis/prod/us-east-1/terraform.tfstate"
+region              = "us-east-1"
+encrypt             = true
+use_lockfile        = true
+allowed_account_ids = ["000000000000"]

@@ -44,3 +44,28 @@ output "email_dkim_tokens" {
   description = "Publish each as CNAME <token>._domainkey.<domain> -> <token>.dkim.amazonses.com."
   value       = flatten([for identity in aws_sesv2_email_identity.sender : identity.dkim_signing_attributes[*].tokens])
 }
+
+output "aws_region" {
+  value = var.region
+}
+
+output "api_url" {
+  description = "Build this region's web app with VITE_API_URL set to it."
+  value       = var.api_url
+}
+
+output "webhook_urls" {
+  description = "To register with each vendor for this region (infra/README.md). Null without api_url."
+  value = var.api_url == null ? null : {
+    nango  = "${var.api_url}/v1/integrations/webhook"
+    workos = "${var.api_url}/v1/integrations/workos/webhook"
+  }
+}
+
+output "directory_alb_dns_name" {
+  value = one(module.directory[*].alb_dns_name)
+}
+
+output "directory_ecr_repository_url" {
+  value = one(module.directory[*].ecr_repository_url)
+}
