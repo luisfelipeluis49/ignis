@@ -1,4 +1,28 @@
-/* On top of the shared styles: a page rather than a small panel. */
+/* On top of the shared styles: a page rather than a small panel, with the body size of a page. */
+:root {
+  font-size: 16px;
+}
+
+.app h2 {
+  font-size: 20px;
+}
+
+.app h3 {
+  font-size: 16px;
+}
+
+/* The company's logo on the sign-in screens: above its 120 px minimum, with its clear space. */
+.logo {
+  align-self: flex-start;
+  padding: 8px;
+}
+
+.logo img {
+  display: block;
+  width: 180px;
+  height: auto;
+}
+
 .app {
   display: flex;
   flex-direction: column;
@@ -20,12 +44,11 @@
 
 textarea {
   font: inherit;
-  font-family: ui-monospace, monospace;
   color: inherit;
-  background: var(--bg);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: 8px;
+  padding: 8px 12px;
   resize: vertical;
 }
 
@@ -54,7 +77,7 @@ td {
 }
 
 .transcript p {
-  margin: 2px 0;
+  margin: 4px 0;
 }
 
 .translation {
@@ -85,10 +108,10 @@ td {
   left: 0;
   width: max-content;
   max-width: min(260px, 70vw);
-  padding: 6px 10px;
-  background: var(--bg);
+  padding: 8px 12px;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .gloss:hover > .tip,
