@@ -2,8 +2,8 @@
 
 The build follows the user's orchestration prompt: subagents do the work (Scout haiku, Builder sonnet in a worktree, Advisor opus read-only), one Builder at a time; the orchestrator merges, runs checks, keeps `STATUS.md` and `DECISIONS.md`.
 
-**State:** `m0-built` to `m7-built` tagged. M8 in progress (`docs/plans/M8.md`, `M8-formats.md`). Merged: T0 contracts, T1 audit, T2 team view, T3/T4 transcript storage, export and deletion, T5 reading + translation + D-080, T6 catalogue and alerts.
-**Left:** (T8 must stop `packages/ui/src/state.ts` dropping `misread_alert` and label `meaning_source` "catalogue" in `Cards.tsx`) T7 SSO/SCIM behind `IdentityPort` (D-029, D-077); T8 web screens, `docs/PRIVACY.md` last, `scripts/demo-m8.sh`, infra; M8 Advisor gate; tag `m8-built`; then M9; then the final report (build prompt section 7).
+**State:** `m0-built` to `m7-built` tagged. M8 in progress (`docs/plans/M8.md`, `M8-formats.md`). Merged: T0 contracts, T1 audit, T2 team view, T3/T4 transcript storage, export and deletion, T5 reading + translation + D-080, T6 catalogue and alerts, T7 SSO/SCIM.
+**Left:** (T8 must stop `packages/ui/src/state.ts` dropping `misread_alert` and label `meaning_source` "catalogue" in `Cards.tsx`) two SSO questions to the user (state/CSRF binding; identity-provider admin can sign in as members); T8 web screens, `docs/PRIVACY.md` last, `scripts/demo-m8.sh`, infra; M8 Advisor gate; tag `m8-built`; then M9; then the final report (build prompt section 7).
 
 **Rules from the user:** ask every question for a milestone before building it, one decision per message, with context and options; no push, no apply, no cloud, no sign-ups; contracts change only with approval; live spend so far US$0 of US$20.
 
