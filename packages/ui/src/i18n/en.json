@@ -110,6 +110,7 @@
   "reportMistakes": "To put right",
   "reportSentences": "Your sentences, put right",
   "reportNoMistakes": "No corrections in this report.",
+  "reportNoQuotes": "This report does not quote your sentences, because they were not to be kept.",
   "reportSaid": "You said",
   "reportBetter": "Better",
   "reportTimes": "Times: {n}",

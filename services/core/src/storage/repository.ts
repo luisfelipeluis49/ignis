@@ -16,6 +16,7 @@ import type {
 import { words } from "../intelligence/text.ts";
 import type { Intervention } from "../intelligence/types.ts";
 import { applyLearning } from "../memory/index.ts";
+import { withoutQuotes } from "../memory/quotes.ts";
 import type { LearningProposal, Utterance, WordCard } from "../memory/types.ts";
 import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
 
@@ -111,7 +112,10 @@ export interface Repository {
   cards(state?: LearningState): Promise<WordCard[]>;
   /** The user's word moments, oldest first. */
   moments(filter?: { session_id?: string; since?: Date }): Promise<WordMoment[]>;
-  /** One report per session: a second one is not written (`created` false). */
+  /**
+   * One report per session: a second one is not written (`created` false). With a sentence
+   * retention of 0 days it is kept without quotes (D-088).
+   */
   saveReport(
     session_id: string,
     body: ReportBody,
@@ -407,6 +411,8 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
         // Before any row lock: the person may have deleted this session's data (0018).
         const erased = await tx.query("SELECT ignis_erased($1) AS erased", [session]);
         if (erased.rows[0]?.erased) return changed;
+        // With no sentence retention, nothing of what was said is kept with a moment (D-088).
+        const keepsHeard = (await keptDays(tx)) > 0;
         // Locks in a fixed order, so that two writers cannot deadlock.
         for (const group of [...byCard.keys()].sort()) {
           const [language, key] = JSON.parse(group) as [Language, string];
@@ -461,7 +467,7 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
                 hint.meaning,
                 language,
                 hint.signal,
-                heard?.get(segment) ?? null,
+                (keepsHeard ? heard?.get(segment) : null) ?? null,
                 hint.at,
               ],
             );
@@ -500,11 +506,13 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
     async saveReport(session_id, body, created_at) {
       const session = uuid(session_id, "session_id");
       return run(async (tx) => {
+        // With no sentence retention a report quotes nothing the person said (D-088).
+        const kept = (await keptDays(tx)) > 0 ? body : withoutQuotes(body);
         const inserted = await tx.query<{ id: string }>(
           `INSERT INTO conversation_reports (company_id, id, user_id, session_id, body, created_at)
            VALUES ($1, $2, $3, $4, $5, coalesce($6, now()))
            ON CONFLICT (company_id, user_id, session_id) DO NOTHING RETURNING id`,
-          [company, newUuid(), user, session, JSON.stringify(body), created_at ?? null],
+          [company, newUuid(), user, session, JSON.stringify(kept), created_at ?? null],
         );
         if (inserted.rows[0]) return { report_id: inserted.rows[0].id, created: true };
         const found = await tx.query<{ id: string }>(

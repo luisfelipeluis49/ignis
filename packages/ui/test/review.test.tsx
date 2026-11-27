@@ -97,6 +97,38 @@ const choose = (state: string) =>
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
+describe("a report without quotes (D-085, D-088)", () => {
+  it("shows kinds, topics and counts, and no empty quote", async () => {
+    const report = {
+      report_id: "rep_2",
+      session_id: "ses_2",
+      created_at: "2026-11-24T17:00:00.000Z",
+      body: {
+        my_sentences: [],
+        mistakes: [
+          {
+            kind: "grammar" as const,
+            topic: "verb_tense" as const,
+            said: "",
+            better: "",
+            why: "",
+            count: 2,
+          },
+        ],
+        words_needed: [],
+        went_well: [],
+        focus_next: "",
+      },
+    };
+    await show({ data: { reports: [report] } });
+    await click('[data-view="reports"]');
+    await click('[data-report="rep_2"]');
+    expect(text()).toContain("does not quote your sentences");
+    expect(text()).not.toContain("You said");
+    expect(text()).not.toContain("Next time");
+  });
+});
+
 describe("fetching (D-019)", () => {
   it("fetches at launch and on demand, and nothing while signed out", async () => {
     const bridge = await show();

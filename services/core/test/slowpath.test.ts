@@ -376,16 +376,38 @@ describe.skipIf(!enabled)("slow path and /me", () => {
         mode: "meeting",
         learning_language: "en",
         native_language: "pt-BR",
-        proposals: [],
-        heard: [],
+        proposals: [
+          {
+            kind: "hint_shown",
+            user_id: scope.user_id,
+            segment_id: sentences[2]?.segment_id as string,
+            language: "en",
+            expression: "postpone",
+            meaning: "adiar",
+            signal: "code_switch",
+            at: new Date().toISOString(),
+          },
+        ],
+        heard: [[sentences[2]?.segment_id as string, "adiar"]],
         quotes: true,
         sentences,
         words_needed: [],
       },
       async (n) => void sent.push(n.type),
     );
-    expect(sent).toEqual(["report.ready"]);
-    expect((await none.forUser(scope).reports()).map((r) => r.session_id)).toEqual([session_id]);
+    expect(sent).toContain("report.ready");
+    const reports = await none.forUser(scope).reports();
+    expect(reports.map((r) => r.session_id)).toEqual([session_id]);
+    // D-088: no quote of anything said, and no "heard" with the word moment.
+    const kept = await none.forUser(scope).report(reports[0]?.report_id as string);
+    expect(kept?.body).toMatchObject({
+      my_sentences: [],
+      mistakes: [{ kind: "grammar", topic: "verb_tense", said: "", better: "", why: "" }],
+      went_well: [],
+      focus_next: "",
+    });
+    expect(JSON.stringify(kept?.body)).not.toMatch(/slides|Passado/);
+    expect(await none.forUser(scope).moments({ session_id })).toMatchObject([{ heard: null }]);
     expect(await none.forUser(scope).sentences(session_id)).toEqual([]);
     await none.close();
   });

@@ -110,6 +110,7 @@
   "reportMistakes": "Para acertar",
   "reportSentences": "Suas frases, corrigidas",
   "reportNoMistakes": "Nenhuma correção neste relatório.",
+  "reportNoQuotes": "Este relatório não cita as suas frases, porque elas não deviam ser guardadas.",
   "reportSaid": "Você disse",
   "reportBetter": "Melhor",
   "reportTimes": "Vezes: {n}",
