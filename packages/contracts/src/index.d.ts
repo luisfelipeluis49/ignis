@@ -23,6 +23,7 @@ import type {
   DeviceTokenRequest,
   DevSayRequest,
   Digest,
+  DirectoryEntry,
   ErrorBody,
   FeedbackVerdict,
   FrameHeader,
@@ -235,4 +236,5 @@ export declare const validateCompanySso: Validator<CompanySso>;
 export declare const validateCompanySsoUpdateRequest: Validator<CompanySsoUpdateRequest>;
 export declare const validateSsoPortalLinkRequest: Validator<SsoPortalLinkRequest>;
 export declare const validateSsoPortalLink: Validator<SsoPortalLink>;
+export declare const validateDirectoryEntry: Validator<DirectoryEntry>;
 export declare const validateFrameHeader: Validator<FrameHeader>;

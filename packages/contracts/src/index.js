@@ -196,4 +196,5 @@ export const validateCompanySso = validator("http", "CompanySso");
 export const validateCompanySsoUpdateRequest = validator("http", "CompanySsoUpdateRequest");
 export const validateSsoPortalLinkRequest = validator("http", "SsoPortalLinkRequest");
 export const validateSsoPortalLink = validator("http", "SsoPortalLink");
+export const validateDirectoryEntry = validator("http", "DirectoryEntry");
 export const validateFrameHeader = validator("frame", "FrameHeader");
