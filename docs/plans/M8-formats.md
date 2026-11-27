@@ -36,8 +36,8 @@ actions: member.added, member.updated, member.deactivated, member.data_deleted, 
          term.approved, term.rejected, term.imported, settings.updated, integration.connected,
          integration.disconnected, room.created, room.updated, device.paired, device.revoked, sso.updated
 
-POST /auth/sso/start { email }      → { redirect_url } | 404 sso_not_configured
-POST /auth/sso/exchange { code }    → as the magic-link exchange
+POST /auth/sso/start { email }      → { redirect_url, flow_secret } | 404 sso_not_configured
+POST /auth/sso/exchange { code, state, flow_secret } → as the magic-link exchange   (D-081)
 GET  /company/sso  (admin)          → { status: "none"|"pending"|"active", required, domains: [] }
 PUT  /company/sso  (admin)          { required } → as GET
 POST /company/sso/portal-link {}    (admin) → { url }
