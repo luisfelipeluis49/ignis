@@ -19,6 +19,12 @@ import {
   type RoomRepository,
   roomRepository,
 } from "./rooms.ts";
+import {
+  type SsoRepository,
+  type SsoSignInRepository,
+  ssoRepository,
+  ssoSignInRepository,
+} from "./sso.ts";
 import { type VoiceRepository, voiceRepository } from "./voice.ts";
 
 export type { AuditFilter, AuditRepository } from "./audit.ts";
@@ -55,6 +61,7 @@ export type {
   WordMoment,
 } from "./repository.ts";
 export type { DeviceIdentity, DeviceRepository, RoomRepository } from "./rooms.ts";
+export type { DirectoryOutcome, SsoRepository, SsoSignInRepository } from "./sso.ts";
 export type { SealedCandidate, VoiceRepository } from "./voice.ts";
 
 /** IGNIS_UTTERANCE_RETENTION_DAYS: 30 by default; a company may set 0 to 90 (8.4). */
@@ -94,6 +101,10 @@ export interface Storage {
   devices: DeviceRepository;
   /** Sign-in and webhooks: there is no person yet. */
   signIn: SignInRepository;
+  /** The company's SSO settings, for its admins. */
+  forSso(scope: Scope): SsoRepository;
+  /** SSO sign-in and the identity service's webhook: there is no person yet. */
+  sso: SsoSignInRepository;
   /**
    * Deletes expired sentences and interventions (the same retention), reports (12 months) and
    * practice scenes (30 days), sign-in links and audit entries (24 months), of every company. Returns counts only, none of scenes. A worker
@@ -117,6 +128,8 @@ export function openStorage(options: {
     forUser: (scope) => repository(db, scope, days),
     forCompany: (scope) => companyRepository(db, scope, days),
     signIn: signInRepository(db),
+    forSso: (scope) => ssoRepository(db, scope),
+    sso: ssoSignInRepository(db),
     forPrivacy: (scope) => privacyRepository(db, scope, days),
     forDataJobs: (scope) => dataJobRepository(db, scope),
     dataJobs: dataJobQueue(db),

@@ -55,6 +55,10 @@ const TABLES = [
   "device_tokens",
   "consents",
   "voiceprints",
+  "company_sso",
+  "sso_connections",
+  "sso_events",
+  "scim_users",
 ];
 /** What the person's own repository holds. */
 const PERSONAL = TABLES.slice(0, 7);
@@ -247,6 +251,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0019_guest_data.sql",
       "0020_transcript_reading.sql",
       "0021_orphaned_exports.sql",
+      "0022_sso.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -618,6 +623,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0019_guest_data.sql",
         "0020_transcript_reading.sql",
         "0021_orphaned_exports.sql",
+        "0022_sso.sql",
       ]);
       const rows = await query(
         urlFor(old),

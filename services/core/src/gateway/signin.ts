@@ -35,6 +35,8 @@ export interface SignInOptions {
 
 export function signInRoutes(
   signIn: SignInRepository,
+  /** Whether the address's domain may only sign in through SSO (D-077). */
+  ssoRequired: (email: string) => Promise<boolean>,
   signingKey: string,
   { email, url, limiter }: SignInOptions,
   log: Log,
@@ -49,13 +51,15 @@ export function signInRoutes(
 
   return {
     /** The status to answer with. */
-    async request(body: unknown, ip: string): Promise<202 | 422 | 429 | 503> {
+    async request(body: unknown, ip: string): Promise<202 | 403 | 422 | 429 | 503> {
       if (!validateMagicLinkRequest(body)) return 422;
       const address = (body as MagicLinkRequest).email.trim().toLowerCase();
       if (!address.includes("@") || address.length > MAX_EMAIL) return 422;
       if (!(await limiter.take(rateKey(signingKey, "link-ip", ip), LINKS_PER_IP))) return 429;
       if (!(await limiter.take(rateKey(signingKey, "link-email", address), LINKS_PER_EMAIL)))
         return 429;
+      // 403 sso_required. By the domain alone: it says nothing about the address itself.
+      if (await ssoRequired(address)) return 403;
       if (!email) return 503;
       const work: Promise<void> = send(address, email)
         // The code only: a message may quote the address.
@@ -90,10 +94,10 @@ export function webAppCors(url: string, origin: string | null): Record<string, s
   return { "access-control-allow-origin": origin, vary: "origin" };
 }
 
-// Not the integration service's webhook, the stream, session creation (the web app captures no
+// Not the integration or identity service's webhook, the stream, session creation (the web app captures no
 // audio), health or the dev routes.
 const WEB_APP_PATH =
-  /^\/v1\/(auth\/magic-link(\/exchange)?|me(\/.*)?|company\/.+|integrations(\/(?!webhook$).*)?|rooms(\/[^/]+(\/join)?)?|devices\/(room\/pair|(?!room$)[^/]+)|sessions\/[^/]+\/stop|meetings\/[^/]+\/transcript)$/;
+  /^\/v1\/(auth\/magic-link(\/exchange)?|auth\/sso\/(start|exchange)|me(\/.*)?|company\/.+|integrations(\/(?!(workos\/)?webhook$).*)?|rooms(\/[^/]+(\/join)?)?|devices\/(room\/pair|(?!room$)[^/]+)|sessions\/[^/]+\/stop|meetings\/[^/]+\/transcript)$/;
 
 /** The routes the web app calls from a browser. */
 export const webAppPath = (path: string): boolean => WEB_APP_PATH.test(path);
