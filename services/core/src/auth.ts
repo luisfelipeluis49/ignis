@@ -11,7 +11,7 @@ export interface Identity {
 
 const mac = (key: string, body: string) => createHmac("sha256", key).update(body).digest();
 
-/** A token with `only: "data"` is a deactivated person's: export and delete, nothing else (D-089). */
+/** A token with `only: "data"` is a deactivated person's: delete, nothing else (D-092). */
 export type Limit = "data";
 
 export function signToken(

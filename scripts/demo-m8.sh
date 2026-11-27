@@ -3,7 +3,8 @@
 # the team view counts written straight into the throwaway database (it only counts whole weeks
 # that have ended, D-079, and no route can backdate anything). Fails unless an admin sees this
 # month's meetings and most needed expressions with no names, an expression needed by two people (or by all but one)
-# is absent, the audit log shows the admin's actions, and export and deletion run (demo-m8.ts).
+# is absent, the audit log shows the admin's actions, export and deletion run, and a deactivated
+# member can delete but not export (demo-m8.ts).
 # Mail and the export store are local fakes.
 #
 # It starts its own Postgres and Valkey and removes them at the end. Needs Docker and Node 22.13

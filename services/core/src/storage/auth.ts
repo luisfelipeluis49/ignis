@@ -12,7 +12,7 @@ export interface SignInLink {
   user_id: string;
   display_name: string;
   native_language: Language;
-  /** A deactivated person's: it opens export and deletion of their data only (D-089). */
+  /** A deactivated person's: it opens the deletion of their data only (D-092). */
   data_only: boolean;
 }
 

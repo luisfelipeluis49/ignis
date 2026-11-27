@@ -63,7 +63,8 @@ export function dataRoutes(storage: Storage, options: DataRouteOptions) {
     async job(caller: Caller, id: string) {
       // Somebody else's job does not exist for this person.
       const found = isUuid(id) ? await storage.forDataJobs(caller.identity).job(id) : null;
-      if (!found) return NO_JOB;
+      // D-092: a deactivated person reads their deletion, never an export or its link.
+      if (!found || (caller.account.status !== "active" && found.kind !== "delete")) return NO_JOB;
       const { company_id } = caller.identity;
       const left = found.download_expires_at
         ? (Date.parse(found.download_expires_at) - Date.now()) / 1000

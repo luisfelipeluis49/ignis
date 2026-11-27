@@ -34,6 +34,9 @@ export function dataJobs({ storage, caches, objects, email, webUrl, log }: DataJ
   async function exported(scope: Scope, job_id: string): Promise<void> {
     if (!objects) throw Object.assign(new Error("no store"), { code: "no_export_store" });
     const repo = storage.forDataJobs(scope);
+    const owner = () => storage.forCompany(scope).account();
+    // D-092: nothing is made for a person since deactivated.
+    if ((await owner())?.status !== "active") return repo.finish(job_id, "failed");
     const files = await repo.exportFiles();
     const text = Object.entries(files).map(
       ([name, content]) => [name, `${JSON.stringify(content, null, 2)}\n`] as const,
@@ -42,8 +45,9 @@ export function dataJobs({ storage, caches, objects, email, webUrl, log }: DataJ
     await repo.finish(job_id, "done");
     // The notice carries no link to the file (a presigned one would be anybody's who reads it).
     try {
-      const account = await storage.forCompany(scope).account();
-      if (email && account?.email)
+      // Read again: deactivated while it ran, they get no notice (D-092).
+      const account = await owner();
+      if (email && account?.status === "active" && account.email)
         await email.send(dataExportEmail(account.email, account.native_language, webUrl, job_id));
     } catch (error) {
       log("export_notice_failed", { company_id: scope.company_id, code: errorCode(error) });

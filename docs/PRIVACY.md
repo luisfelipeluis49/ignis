@@ -13,7 +13,7 @@ This page is for people whose employer uses Ignis, and for guests who join their
 - Your hints, words, practice and reports are for you only. The exceptions are in sections 6, 13 and 14.
 - Your admin sees counts about groups, not your mistakes.
 - If you choose to share a transcript, other people from that meeting can read your words. This can include your manager.
-- You can export and delete your data. Some things stay (section 10).
+- You can export and delete your data. Some things stay (section 10). After your account is closed, you can only delete in the product; ask for copies (section 9).
 - Ignis does not guess your emotions. It gives you no score and no ranking.
 
 ## 2. When Ignis listens
@@ -156,10 +156,12 @@ Today you cannot leave your data out of these counts.
 
 ## 9. Getting a copy of your data
 
-You can ask for an export. You get a zip file with: your profile, words, the times you needed them, reports, your saved sentences, your shared lines, practice scenes, consents (and voiceprint dates), and your feedback.
+While your account is active, you can ask for an export. You get a zip file with: your profile, words, the times you needed them, reports, your saved sentences, your shared lines, practice scenes, consents (and voiceprint dates), and your feedback.
 
 - The file can be downloaded for 24 hours, then it is deleted. We try to email you when it is ready.
 - Only you can ask for your export. An admin cannot.
+- **After your account is closed there is no export in the product.** Ask Ignis or your company for a copy. Your identity is checked first. **To be confirmed:** who to contact, how identity is checked and how the copy is sent.
+- An export asked for before your account was closed can no longer be downloaded. If it was not finished, it is not made available and no "ready" email is sent. Any file is deleted shortly after. An email already sent stays in your mailbox.
 - The voiceprint itself is not included.
 - **Not included today:** cards shown to you, session records, calendar connections, device list, listening-help time, and admin log entries about you. **To be confirmed** whether the law requires them.
 
@@ -182,9 +184,9 @@ Deleting here does not delete emails already sent, or anything an outside compan
 
 **Leaving your company.** When your account is deactivated, your voiceprint, voice consent, lines recognised by voice and shared lines are removed. **Everything else stays**, including your saved words and reports.
 
-You can still get a copy of it or delete it yourself: ask for a sign-in link on the website with the same email address. The link opens a page that only exports or deletes your data; nothing else is open. This also works if your company uses single sign-on. The website then says you must use single sign-on, and the link is still emailed to you.
+You can still delete it yourself: ask for a sign-in link on the website with the same email address. The link opens a page that only deletes your data and shows whether that finished; nothing else is open. It gives no copy: for a copy, ask Ignis or your company, and your identity is checked (section 9). Ask **before** you delete. This also works if your company uses single sign-on. The website then says you must use single sign-on, and the link is still emailed to you.
 
-**Limits:** the link goes to your account's email address. If that is your work address, you may no longer receive it, and **your former employer, if it still controls that mailbox, could use it to download or delete your data.** **To be confirmed** how a person who has lost the mailbox proves who they are.
+**Limits:** the link goes to your account's email address. If that is your work address, you may no longer receive it, and **your former employer, if it still controls that mailbox, could use it to delete your data.** It cannot use it to download your data. **To be confirmed** how a person who has lost the mailbox proves who they are.
 
 ## 11. Voice recognition (switched off)
 
@@ -200,7 +202,7 @@ If it is switched on one day:
 - Deleting your voiceprint also deletes the sentences recognised as yours and what came from them, such as cards, words and reports of those sessions.
 - If the voiceprint simply expires after 3 years without use, those items are not removed early.
 
-**Guests.** Any member of a company (not a guest) can add an outside person with their name and email. This creates an account without asking first. A guest can only read their own kept sentences, manage voice recognition, and export or delete their own data. A guest's recognised sentences are kept for the company's setting, **at most 30 days**. To read them, a guest signs in on the website with a link sent to their email. The page lists their own sentences, newest first, with the date each one is deleted. It has no meanings or translations. The product shows this page to no one but the guest (see the limits in section 6). A deactivated guest cannot read it: they can only export or delete (section 10). If your own company later adds your email, the guest account and its data are deleted.
+**Guests.** Any member of a company (not a guest) can add an outside person with their name and email. This creates an account without asking first. A guest can only read their own kept sentences, manage voice recognition, and export or delete their own data. A guest's recognised sentences are kept for the company's setting, **at most 30 days**. To read them, a guest signs in on the website with a link sent to their email. The page lists their own sentences, newest first, with the date each one is deleted. It has no meanings or translations. The product shows this page to no one but the guest (see the limits in section 6). A deactivated guest cannot read it: they can only delete their data (section 10). If your own company later adds your email, the guest account and its data are deleted.
 
 ## 12. Calendar and company glossary
 
@@ -261,7 +263,8 @@ This section is for the team. Remove it only when each item is settled.
 - Legal review of the whole page, the consent texts, voice recognition, the shared transcript and the SSO clause.
 - The wording of the meeting-chat notice for someone who shares.
 - Saved words keep the word suggested and its meaning, which can be a word that was said, even with 0 days or from Windows.
-- A former employer who controls the mailbox could use a deactivated person's data link.
+- A former employer who controls the mailbox could use a deactivated person's data link to delete their data.
+- Copies for closed accounts: the process and the identity check are not written.
 - Records of which sentences were recognised by voice have no time limit.
 - Windows without headphones can still produce cards, words and mistake counts from others' words.
 - The export leaves out some data.

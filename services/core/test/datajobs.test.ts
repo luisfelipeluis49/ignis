@@ -669,14 +669,9 @@ describe.skipIf(!enabled)("export and deletion", () => {
     expect(await left(gil)).toEqual({});
   });
 
-  it("runs a deactivated person's export and deletion from their data link (D-089)", async () => {
+  it("lets a deactivated person delete from their data link, and export nothing (D-092)", async () => {
     const lia = await person("lia");
     await fill(lia, "lia", meeting_id);
-    await storage.forCompany(boss).updateMember(lia.user_id, { status: "deactivated" });
-    const link = await storage.signIn.issueSignIn("lia@acme.test");
-    expect(await storage.signIn.exchangeSignIn(link?.token as string)).toMatchObject({
-      data_only: true,
-    });
     const auth = signToken({ ...lia, role: "member" }, KEY, 600, "data");
     const as = async (method: string, path: string, body?: unknown) => {
       const response = await fetch(`${gateway.base}/v1${path}`, {
@@ -687,26 +682,84 @@ describe.skipIf(!enabled)("export and deletion", () => {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      return { status: response.status, body: (await response.json()) as DataJob };
+      const text = await response.text();
+      return { status: response.status, body: (text ? JSON.parse(text) : null) as DataJob };
     };
+    const repo = storage.forDataJobs(lia);
+    const stored = async (id: string) =>
+      (
+        await query(
+          urlFor(database),
+          "SELECT status, download_expires_at > now() AS open, swept FROM data_jobs WHERE id = $1",
+          [id],
+        )
+      ).rows[0];
 
-    const asked = await as("POST", "/me/export", {});
-    expect(asked.status).toBe(202);
+    // One finished and one still waiting when the account closes.
+    const finished = await repo.request("export");
     await drain();
-    const done = (await as("GET", `/me/jobs/${asked.body.job_id}`)).body;
-    expect(done.status).toBe("done");
-    const files = unzip(await readFile(fileURLToPath(done.download_url as string)));
-    expect(Object.keys(files).sort()).toEqual(FILES);
-    expect(files["my_lines.json"]).toContain("lia said the invoices are late.");
-    expect(files["words.json"]).toContain("liaword");
-    expect(JSON.parse(files["profile.json"] as string).status).toBe("deactivated");
-    expect(Object.values(files).join("")).not.toMatch(/anaword|benword/);
-    expect(mail.at(-1)?.to).toBe("lia@acme.test");
+    const url = (await call("GET", `/me/jobs/${finished}`, lia)).body.download_url as string;
+    const file = fileURLToPath(url);
+    expect((await readFile(file)).length).toBeGreaterThan(0);
+    const waiting = await repo.request("export");
+    const mails = mail.length;
+    await storage.forCompany(boss).updateMember(lia.user_id, { status: "deactivated" });
+
+    expect((await as("POST", "/me/export", {})).status).toBe(401);
+    await expect(repo.request("export")).rejects.toThrow();
+    for (const id of [finished, waiting]) {
+      expect((await as("GET", `/me/jobs/${id}`)).status).toBe(404);
+      expect(await repo.job(id)).toBeNull();
+    }
+    expect(await stored(waiting)).toMatchObject({ status: "failed" });
+    expect((await stored(finished)).open).toBe(false);
+    await drain();
+    await workers.sweep();
+    expect((await stored(finished)).swept).toBe(true);
+    await expect(readFile(file)).rejects.toThrow();
+    await expect(readFile(file.replace(finished, waiting))).rejects.toThrow();
+    expect(mail.length).toBe(mails);
 
     const gone = await as("DELETE", "/me/data", CONFIRM);
     expect(gone.status).toBe(202);
+    const { job_id } = gone.body;
+    expect((await as("GET", `/me/jobs/${job_id}`)).body.status).toBe("queued");
     await drain();
-    expect((await as("GET", `/me/jobs/${gone.body.job_id}`)).body.status).toBe("done");
+    const done = (await as("GET", `/me/jobs/${job_id}`)).body;
+    expect(done).toMatchObject({ kind: "delete", status: "done", download_url: null });
     expect(await left(lia)).toEqual({});
+    expect(mail.length).toBe(mails);
+  });
+
+  it("neither delivers nor announces an export running when the account closes (D-092)", async () => {
+    const rui = await person("rui");
+    const repo = storage.forDataJobs(rui);
+    const id = await repo.request("export");
+    expect(await storage.dataJobs.claim()).toMatchObject({ job_id: id });
+    await storage.forCompany(boss).updateMember(rui.user_id, { status: "deactivated" });
+    // As the worker that had already read the files would.
+    await repo.finish(id, "done");
+    const row = await query(
+      urlFor(database),
+      "SELECT status, download_expires_at FROM data_jobs WHERE id = $1",
+      [id],
+    );
+    expect(row.rows[0]).toEqual({ status: "failed", download_expires_at: null });
+    // Not revived by reactivation.
+    await storage.forCompany(boss).updateMember(rui.user_id, { status: "active" });
+    expect((await repo.job(id))?.status).toBe("failed");
+  });
+
+  it("sends nothing for a deactivated person's export, however it was queued (D-092)", async () => {
+    const eva = await person("eva");
+    const id = await storage.forDataJobs(eva).request("export");
+    await storage.forCompany(boss).updateMember(eva.user_id, { status: "deactivated" });
+    // Past the trigger: the worker itself refuses.
+    await query(urlFor(database), "UPDATE data_jobs SET status = 'queued' WHERE id = $1", [id]);
+    const mails = mail.length;
+    await drain();
+    const row = await query(urlFor(database), "SELECT status FROM data_jobs WHERE id = $1", [id]);
+    expect(row.rows[0].status).toBe("failed");
+    expect(mail.length).toBe(mails);
   });
 });

@@ -60,8 +60,8 @@ export async function authenticate(
 }
 
 /**
- * A deactivated person, with the token of a data link (D-089), for their own export and deletion
- * only. A token from before they were deactivated is not one, and neither is theirs once the
+ * A deactivated person, with the token of a data link (D-089), for the deletion of their own data
+ * only (D-092). A token from before they were deactivated is not one, and neither is theirs once the
  * account is active again.
  */
 export async function authenticateClosed(
