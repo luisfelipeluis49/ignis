@@ -506,6 +506,47 @@ describe("export and deletion (D-073, D-080)", () => {
     expect(sessionStorage.getItem(`ignis.job.${MEMBER.user_id}.export`)).toBe("j1");
   });
 
+  it("shows a guest what they said, with the day each line goes, and older ones (D-091)", async () => {
+    const line = (segment_id: string, text: string) => ({
+      segment_id,
+      session_id: "s1",
+      meeting_id: null,
+      at: AT,
+      text,
+      language: "en",
+      expires_at: "2026-12-24T16:00:00.000Z",
+    });
+    replies["GET /me/lines"] = [
+      200,
+      { items: [line("l1", "I need to adiar.")], next_cursor: "c1" },
+    ];
+    replies["GET /me/lines?cursor=c1"] = [
+      200,
+      { items: [line("l2", "See you.")], next_cursor: null },
+    ];
+    await signedIn({ ...MEMBER, role: "guest" });
+    expect(get('[data-line="l1"]').textContent).toContain("I need to adiar.");
+    const day = new Date("2026-12-24T16:00:00.000Z").toLocaleDateString("en-US");
+    expect(get('[data-line="l1"]').textContent).toContain(`Deleted on ${day}`);
+    expect(find('[data-view="data"]')).not.toBeNull();
+    await click('[data-action="more-lines"]');
+    expect(get('[data-line="l2"]').textContent).toContain("See you.");
+    expect(find('[data-action="more-lines"]')).toBeNull();
+    expect(JSON.stringify(sessionStorage)).not.toContain("adiar");
+  });
+
+  it("tells a guest when nothing is kept, and a member has no such page", async () => {
+    replies["GET /me/lines"] = [200, { items: [], next_cursor: null }];
+    await signedIn({ ...MEMBER, role: "guest" });
+    expect(get('[data-testid="no-lines"]').textContent).toContain("Nothing is kept");
+    act(() => root.unmount());
+    root = createRoot(host);
+    asked = [];
+    await signedIn(MEMBER);
+    expect(find('[data-view="lines"]')).toBeNull();
+    expect(routes()).not.toContain("GET /me/lines");
+  });
+
   it("deletes one's data only after confirming", async () => {
     replies["DELETE /me/data"] = [202, { job_id: "j2" }];
     replies["GET /me/jobs/j2"] = [

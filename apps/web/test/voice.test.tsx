@@ -134,8 +134,9 @@ describe("voice recognition", () => {
     replies["POST /me/voiceprint"] = [200, { session_id: "ses_1", stream_url: "wss://x/s" }];
     await show({ ...MEMBER, role: "guest" });
     const views = [...host.querySelectorAll("[data-view]")].map((b) => b.getAttribute("data-view"));
-    // Voice recognition, and their own data (D-080).
-    expect(views).toEqual(["voice", "data"]);
+    // Their sentences (D-091), voice recognition, and their own data (D-080).
+    expect(views).toEqual(["lines", "voice", "data"]);
+    await click('[data-view="voice"]');
     expect(find('[data-testid="draft"]')?.textContent).toContain("DRAFT");
     expect(find('[data-testid="draft"]')?.textContent).toContain(VOICE_CONSENT_VERSION);
     // The server's constant (services/core/src/voice) says the same.

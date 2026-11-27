@@ -200,7 +200,7 @@ If it is switched on one day:
 - Deleting your voiceprint also deletes the sentences recognised as yours and what came from them, such as cards, words and reports of those sessions.
 - If the voiceprint simply expires after 3 years without use, those items are not removed early.
 
-**Guests.** Any member of a company (not a guest) can add an outside person with their name and email. This creates an account without asking first. A guest can only manage voice recognition, and export or delete their own data. A guest's recognised sentences are kept for the company's setting, **at most 30 days**. There is no screen to read them yet: use an export. If your own company later adds your email, the guest account and its data are deleted.
+**Guests.** Any member of a company (not a guest) can add an outside person with their name and email. This creates an account without asking first. A guest can only read their own kept sentences, manage voice recognition, and export or delete their own data. A guest's recognised sentences are kept for the company's setting, **at most 30 days**. To read them, a guest signs in on the website with a link sent to their email. The page lists their own sentences, newest first, with the date each one is deleted. It has no meanings or translations. The product shows this page to no one but the guest (see the limits in section 6). A deactivated guest cannot read it: they can only export or delete (section 10). If your own company later adds your email, the guest account and its data are deleted.
 
 ## 12. Calendar and company glossary
 
@@ -263,7 +263,6 @@ This section is for the team. Remove it only when each item is settled.
 - Saved words keep the word suggested and its meaning, which can be a word that was said, even with 0 days or from Windows.
 - A former employer who controls the mailbox could use a deactivated person's data link.
 - Records of which sentences were recognised by voice have no time limit.
-- Guest sentences cannot be read on the website.
 - Windows without headphones can still produce cards, words and mistake counts from others' words.
 - The export leaves out some data.
 - Vendors, retention terms, region, staff access, backups, email delivery and contacts.

@@ -15,6 +15,7 @@ import { Connections } from "./Connections.tsx";
 import { Guests } from "./Guests.tsx";
 import { Insights } from "./Insights.tsx";
 import { Join } from "./Join.tsx";
+import { Lines } from "./Lines.tsx";
 import { Members } from "./Members.tsx";
 import { MyData } from "./MyData.tsx";
 import { Rooms } from "./Rooms.tsx";
@@ -24,8 +25,11 @@ import { Transcripts } from "./Transcripts.tsx";
 import { Voice } from "./Voice.tsx";
 
 const OWN = ["profile", "calendar", "join", "transcripts", "voice", "data", "guests"] as const;
-/** A guest (D-054) has their own voice recognition and their own data (D-080), nothing else. */
-const GUEST = ["voice", "data"] as const;
+/**
+ * A guest (D-054) has their own sentences (D-091), voice recognition and data (D-080), nothing
+ * else.
+ */
+const GUEST = ["lines", "voice", "data"] as const;
 const ADMIN = [
   "insights",
   "members",
@@ -36,7 +40,7 @@ const ADMIN = [
   "sso",
   "audit",
 ] as const;
-type View = (typeof OWN)[number] | (typeof ADMIN)[number];
+type View = (typeof OWN)[number] | (typeof GUEST)[number] | (typeof ADMIN)[number];
 
 function MyProfile(props: { api: Api; t: Text; me: Me; onSaved: (me: Me) => void }) {
   const { api, t, me } = props;
@@ -128,6 +132,7 @@ export function Home(props: {
         />
       )}
       {me && shown === "guests" && <Guests api={api} t={t} />}
+      {me && shown === "lines" && <Lines api={api} t={t} />}
       {me && shown === "transcripts" && (
         // The same address again: the newest page.
         <Transcripts api={api} t={t} onReload={() => props.navigate(window.location.href)} />

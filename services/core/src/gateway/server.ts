@@ -44,10 +44,10 @@ import { createFastLog, type FastLog } from "./fastlog.ts";
 import { newId } from "./ids.ts";
 import { insightRoutes } from "./insights.ts";
 import { type IntegrationOptions, integrationRoutes } from "./integrations.ts";
-import { meRoutes } from "./me.ts";
+import { LINE_READS_PER_WINDOW, meRoutes } from "./me.ts";
 import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
-import { memoryRateLimiter, type RateLimiter } from "./ratelimit.ts";
+import { memoryRateLimiter, type RateLimiter, rateKey } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
 import { RoomMeeting } from "./room.ts";
 import { roomRoutes } from "./rooms.ts";
@@ -226,6 +226,7 @@ const NO_ACTIVE_MEETING: ErrorBody = {
 };
 
 const RATE_LIMITED: ErrorBody = { code: "rate_limited", message: "too many requests: wait" };
+const GUESTS_ONLY: ErrorBody = { code: "forbidden", message: "for guests only" };
 const SSO_REQUIRED: ErrorBody = {
   code: "sso_required",
   message: "sign in with your company's single sign-on",
@@ -703,6 +704,7 @@ export function createGateway(options: GatewayOptions) {
     const auditLog = auditRoutes(slow.storage);
     const insights = insightRoutes(slow.storage);
     const me = meRoutes(slow.storage, options.pageSize);
+    const lineReads = options.limiter ?? memoryRateLimiter();
     const company = companyRoutes(slow.storage, {
       log,
       deactivated: (company_id, user_id) => sessions.revoke(company_id, user_id),
@@ -787,6 +789,22 @@ export function createGateway(options: GatewayOptions) {
           if ("body" in reply) return Response.json(reply.body, { headers });
           const { status, code, message } = reply;
           return Response.json({ code, message }, { status });
+        },
+      },
+      {
+        // D-091: what a guest said. Guests only, and never cached on the way.
+        method: "GET",
+        pattern: "/v1/me/lines",
+        handle: async (request, _id, _body, query) => {
+          const caller = await identify(request, undefined, true);
+          if (typeof caller === "number") return fail(caller);
+          if (caller.account.role !== "guest") return Response.json(GUESTS_ONLY, { status: 403 });
+          const key = rateKey(signingKey, "lines", caller.identity.user_id);
+          if (!(await lineReads.take(key, LINE_READS_PER_WINDOW)))
+            return Response.json(RATE_LIMITED, { status: 429 });
+          const found = await me.lines(caller.identity, query);
+          if (typeof found === "number") return fail(found);
+          return Response.json(found, { headers: { "cache-control": "no-store" } });
         },
       },
       reading("/v1/me/meetings", (who, _id, query) => transcripts.meetings(who, query)),
