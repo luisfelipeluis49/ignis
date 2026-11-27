@@ -16,15 +16,17 @@ const identity = {
 
 describe("tokens", () => {
   it("round-trips an identity", () => {
-    expect(verifyToken(signToken(identity, KEY), KEY)).toEqual(identity);
+    expect(verifyToken(signToken(identity, KEY, "sa-east-1"), KEY, "sa-east-1")).toEqual(identity);
   });
   it("rejects another key, a changed body, an expired token and noise", () => {
-    const good = signToken(identity, KEY);
+    const good = signToken(identity, KEY, "sa-east-1");
     const forged = Buffer.from(JSON.stringify({ ...identity, role: "admin", exp: 9e9 }));
-    expect(verifyToken(good, `${KEY}x`)).toBeNull();
-    expect(verifyToken(`${forged.toString("base64url")}.${good.split(".")[1]}`, KEY)).toBeNull();
-    expect(verifyToken(signToken(identity, KEY, -1), KEY)).toBeNull();
-    expect(verifyToken("nonsense", KEY)).toBeNull();
+    expect(verifyToken(good, `${KEY}x`, "sa-east-1")).toBeNull();
+    expect(
+      verifyToken(`${forged.toString("base64url")}.${good.split(".")[1]}`, KEY, "sa-east-1"),
+    ).toBeNull();
+    expect(verifyToken(signToken(identity, KEY, "sa-east-1", -1), KEY, "sa-east-1")).toBeNull();
+    expect(verifyToken("nonsense", KEY, "sa-east-1")).toBeNull();
   });
 });
 
@@ -34,6 +36,7 @@ describe("config", () => {
     DATABASE_URL: "postgresql://x",
     REDIS_URL: "redis://x",
     SESSION_SIGNING_KEY: KEY,
+    AWS_REGION: "sa-east-1",
   };
   it("defaults to port 8080", () => {
     expect(loadGatewayConfig(env).port).toBe(8080);
@@ -152,15 +155,15 @@ describe("readiness", () => {
 describe("token ids (D-011)", () => {
   const key = "test-only-signing-key-0123456789abcdef";
   const sign = (company_id: string, user_id: string) =>
-    signToken({ company_id, user_id, role: "member" }, key);
+    signToken({ company_id, user_id, role: "member" }, key, "sa-east-1");
 
   it("refuses ids that are not UUIDs", () => {
-    expect(verifyToken(sign("cmp_dev", identity.user_id), key)).toBeNull();
-    expect(verifyToken(sign(identity.company_id, "usr_ana"), key)).toBeNull();
+    expect(verifyToken(sign("cmp_dev", identity.user_id), key, "sa-east-1")).toBeNull();
+    expect(verifyToken(sign(identity.company_id, "usr_ana"), key, "sa-east-1")).toBeNull();
   });
 
   it("reads a UUID in any case as lower case", () => {
     const token = sign(identity.company_id.toUpperCase(), identity.user_id.toUpperCase());
-    expect(verifyToken(token, key)).toEqual(identity);
+    expect(verifyToken(token, key, "sa-east-1")).toEqual(identity);
   });
 });

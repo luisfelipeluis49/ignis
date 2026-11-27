@@ -102,7 +102,9 @@ export function slowPath(options: SlowPathOptions) {
       (r) => r.session_id === session_id,
     )?.report_id;
     if (!report_id) {
-      const { reports_enabled } = await storage.forCompany(scope).settings();
+      const settings = await storage.forCompany(scope).settings();
+      // With 0 months of report retention no report is written (D-096).
+      const enabled = settings.reports_enabled && settings.report_retention_months > 0;
       const body = await generateReport(
         {
           session_id,
@@ -111,7 +113,7 @@ export function slowPath(options: SlowPathOptions) {
           sentences: job.sentences,
           words_needed: job.words_needed,
         },
-        { model, enabled: reports_enabled, log },
+        { model, enabled, log },
       );
       // Asked again: consent may have been withdrawn while the model was writing.
       if (!body || (await takenBack())) return;

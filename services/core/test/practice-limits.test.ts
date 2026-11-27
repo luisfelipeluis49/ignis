@@ -188,6 +188,7 @@ describe("how a practice ends", () => {
     const time = fakeClock();
     const sessions = new MemoryPracticeSessions();
     const server = createPracticeServer({
+      region: "sa-east-1",
       people,
       env: "dev",
       signingKey: KEY,

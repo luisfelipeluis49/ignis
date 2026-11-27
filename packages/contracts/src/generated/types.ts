@@ -651,6 +651,8 @@ export interface CompanySettings {
   retention_days: number;
   listener_help_enabled: boolean;
   listener_help_hours_cap: number | null;
+  report_retention_months: number;
+  audit_retention_months: number;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
@@ -1071,6 +1073,14 @@ export interface SsoPortalLinkRequest {}
  */
 export interface SsoPortalLink {
   url: string;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "DirectoryEntry".
+ */
+export interface DirectoryEntry {
+  region: string;
+  api_url: string;
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema

@@ -853,10 +853,12 @@ impl<'de> ::serde::Deserialize<'de> for CompanyInsightsMinPeople {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct CompanySettings {
+    pub audit_retention_months: i64,
     pub listener_help_enabled: bool,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub listener_help_hours_cap: ::std::option::Option<f64>,
     pub notice_required: bool,
+    pub report_retention_months: i64,
     pub reports_enabled: bool,
     pub retention_days: i64,
 }
@@ -1053,6 +1055,13 @@ pub struct DigestMove {
     pub from: ::std::option::Option<LearningState>,
     pub language: Language,
     pub to: LearningState,
+}
+///`DirectoryEntry`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DirectoryEntry {
+    pub api_url: ::std::string::String,
+    pub region: ::std::string::String,
 }
 ///`DoaMessage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

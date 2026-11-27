@@ -106,9 +106,9 @@ export interface Storage {
   /** SSO sign-in and the identity service's webhook: there is no person yet. */
   sso: SsoSignInRepository;
   /**
-   * Deletes expired sentences and interventions (the same retention), reports (12 months) and
-   * practice scenes (30 days), sign-in links and audit entries (24 months), of every company. Returns counts only, none of scenes. A worker
-   * calls it on a timer.
+   * Deletes what has expired, of every company: sentences and interventions (the same
+   * retention), reports and audit entries (each company's months, D-096), practice scenes (30
+   * days) and sign-in links. Returns counts only, none of scenes. A worker calls it on a timer.
    */
   purgeExpired(): Promise<{ utterances: number; reports: number; interventions: number }>;
   close(): Promise<void>;
@@ -150,7 +150,7 @@ export function openStorage(options: {
       const row = found.rows[0];
       // Session, meeting, listener-help and unused device records go after 12 months (D-090).
       await db.unscoped((tx) => tx.query("SELECT ignis_purge_old_records()"));
-      // Audit entries go after 24 months (D-078).
+      // Audit entries go after the company's months, 24 unless it set others (D-078, D-096).
       await db.unscoped((tx) => tx.query("SELECT ignis_purge_audit()"));
       if (failed) throw failed.error;
       return {

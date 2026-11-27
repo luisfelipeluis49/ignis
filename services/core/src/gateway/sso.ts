@@ -21,6 +21,7 @@ import {
 import { type EmailPort, ssoSignInEmail } from "../integrations/email.ts";
 import { address, IdentityError, type IdentityPort } from "../integrations/identity.ts";
 import { errorCode, type Log } from "../log.ts";
+import { WrongRegion } from "../region.ts";
 import type { Scope, Storage } from "../storage/index.ts";
 import { type Caller, sessionToken } from "./auth.ts";
 import { adminOnly, type Reply } from "./company.ts";
@@ -41,6 +42,8 @@ export interface SsoOptions {
   email: EmailPort | null;
   limiter: RateLimiter;
   signingKey: string;
+  /** The deployment's region (D-099). */
+  region: string;
   /** A person may no longer act: whatever they have open ends. */
   ended(company_id: string, user_id: string): Promise<void>;
   log: Log;
@@ -54,7 +57,7 @@ const ENTERPRISE_ONLY: Reply = {
 };
 
 export function ssoRoutes(storage: Storage, options: SsoOptions) {
-  const { identity, url, limiter, signingKey, log } = options;
+  const { identity, url, limiter, signingKey, region, log } = options;
   const sending = new Set<Promise<void>>();
   const random = () => randomBytes(32).toString("base64url");
   const ids = ({ company_id, user_id }: Scope) => ({ company_id, user_id });
@@ -102,7 +105,7 @@ export function ssoRoutes(storage: Storage, options: SsoOptions) {
       if (!email) return 422;
       if (!(await take("sso-start-ip", ip, SSO_PER_IP))) return 429;
       if (!identity || !url) return 404;
-      const organization_id = await storage.sso.organizationFor(email);
+      const organization_id = await storage.sso.organizationFor(email, region);
       if (!organization_id) return 404;
       const state = random();
       const flow_secret = random();
@@ -143,7 +146,8 @@ export function ssoRoutes(storage: Storage, options: SsoOptions) {
         log("sso_refused", { code: "no_such_member" });
         return 401;
       }
-      const token = sessionToken(person, signingKey);
+      if ((await storage.forCompany(person).company()).region !== region) throw new WrongRegion();
+      const token = sessionToken(person, signingKey, region);
       notify(person);
       return token;
     },

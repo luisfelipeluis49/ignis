@@ -243,7 +243,7 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
   /** Everything that must never be logged. */
   const secrets: string[] = [];
 
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
   /** The device now on each room, by join code: its button lets phones in. */
   const doors = new Map<string, Client>();
 
@@ -358,7 +358,7 @@ describe.skipIf(!enabled)("a room meeting through the gateway", () => {
       people[name] = { company_id: admin.company_id, user_id: added.user_id };
     }
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: {
         storage,
         queue: {

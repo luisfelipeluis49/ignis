@@ -18,6 +18,8 @@
 # IGNIS_CHECK_CACHE (~/.cache/ignis-desktop-check, shared with apps/desktop/check/check.sh).
 # The first run builds the check image and needs the network.
 set -euo pipefail
+# A deployment of its own region, whatever the shell has.
+export AWS_REGION=sa-east-1
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 state="$root/scripts/.dev"

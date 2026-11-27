@@ -56,7 +56,9 @@ The speech-to-text company also gets a list of words to listen for. It can inclu
 
 ## 5. What is saved, and for how long
 
-Your company chooses how long sentences are kept: **0 to 90 days**. The usual value is 30. A shorter setting does not delete what is already saved.
+Your company chooses how long sentences are kept: **0 to 90 days**. The usual value is 30. A shorter setting for sentences does not delete what is already saved.
+
+Companies on the Enterprise plan can also choose how long private reports are kept (**0 to 12 months**, usually 12) and how long the log of admin actions is kept (**12 to 84 months**, usually 24). **A shorter choice here does apply to what is already saved:** older reports and log entries are deleted at the next hourly clean-up. With 0 months, no reports are written and the existing ones are deleted. If a company leaves the Enterprise plan, its chosen periods stay until it returns to the usual ones.
 
 | What | How long |
 |---|---|
@@ -64,7 +66,7 @@ Your company chooses how long sentences are kept: **0 to 90 days**. The usual va
 | Your own sentences, including your practice sentences | Your company's setting. With 0 days, or from Windows, they are not saved. For guests, at most 30 days |
 | Cards shown to you, and your feedback on them | Same as your sentences |
 | Your saved words, how far each one has moved, and each time you needed one, **including the words you said at that moment** | Until you delete your data. With 0 days, or from Windows, the words you said are not kept |
-| Your private reports. **They contain some of your sentences**, with corrections | 12 months. With 0 days, or from Windows, a report quotes nothing you said: only kinds of mistakes, how often, and the words you needed |
+| Your private reports. **They contain some of your sentences**, with corrections | Your company's setting, 0 to 12 months (usually 12). With 0 months none are written. With 0 days, or from Windows, a report quotes nothing you said: only kinds of mistakes, how often, and the words you needed |
 | Practice scenes (who you played with, the topic, target words) | 30 days |
 | Shared transcript lines | Your company's setting, at most 30 days. None with 0 days |
 | Your voiceprint, if you made one | Until you withdraw, leave, or do not use it for 3 years |
@@ -75,7 +77,7 @@ Your company chooses how long sentences are kept: **0 to 90 days**. The usual va
 | Which sentences were recognised by your voice (ids and times, no words), if voice recognition was used | No time limit while your account has your data. They are how withdrawing consent finds what came of them. **To be confirmed** |
 | Your account (name, email, languages, team, role) | No time limit. It stays even after you delete your data |
 | Company glossary, and a count of how often each term was said (no names) | While your company uses Ignis |
-| Log of admin actions | 24 months |
+| Log of admin actions | Your company's setting, 12 to 84 months (usually 24) |
 | Team view counts | About 6 months |
 | Items waiting to be processed (can contain text) | Removed when processed; meant to last at most 24 hours |
 | Short-lived meeting setup data (can contain your recent words) | At most 4 hours |

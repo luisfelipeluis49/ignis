@@ -93,9 +93,10 @@ const mic = new SpyAsr();
 const system = new SpyAsr();
 const mail: Email[] = [];
 const gateway = createGateway({
+  region: "sa-east-1",
   env: "dev",
   signingKey: loadSigningKey(process.env),
-  people: storagePeople(storage),
+  people: storagePeople(storage, "sa-east-1"),
   dependencies: connectDependencies(databaseUrl, redisUrl, log),
   asr: mic,
   systemAsr: system,

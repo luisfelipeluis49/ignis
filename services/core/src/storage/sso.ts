@@ -16,9 +16,12 @@ export interface DirectoryOutcome {
 
 export interface SsoSignInRepository {
   /** By the address's domain alone: says nothing about who has an account. */
-  required(email: string): Promise<boolean>;
-  /** The organization to sign in at, by the domain alone. Null when SSO is not set up. */
-  organizationFor(email: string): Promise<string | null>;
+  required(email: string, region: string): Promise<boolean>;
+  /**
+   * The organization to sign in at, by the domain alone. Null when SSO is not set up, as for
+   * another region's domain (D-099), which also requires nothing.
+   */
+  organizationFor(email: string, region: string): Promise<string | null>;
   /** Keeps the hashes of a started sign-in for ten minutes (D-081). */
   beginFlow(organization_id: string, state: string, secret: string): Promise<void>;
   /** The organization of that sign-in, once. Null: unknown, used, expired or another secret. */
@@ -37,12 +40,15 @@ export function ssoSignInRepository(db: Db): SsoSignInRepository {
   const one = async (sql: string, values: unknown[]) =>
     (await db.unscoped((tx) => tx.query(sql, values))).rows[0];
   return {
-    async required(email) {
-      const row = await one("SELECT ignis_sso_enforced($1) AS enforced", [email]);
+    async required(email, region) {
+      const sql = "SELECT ignis_sso_enforced($1) AND ignis_domain_in_region($1, $2) AS enforced";
+      const row = await one(sql, [email, region]);
       return row?.enforced === true;
     },
-    async organizationFor(email) {
-      const row = await one("SELECT ignis_sso_organization($1) AS organization", [email]);
+    async organizationFor(email, region) {
+      const sql = `SELECT CASE WHEN ignis_domain_in_region($1, $2)
+                               THEN ignis_sso_organization($1) END AS organization`;
+      const row = await one(sql, [email, region]);
       return row?.organization ?? null;
     },
     async beginFlow(organization_id, state, secret) {

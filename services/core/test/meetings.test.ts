@@ -414,7 +414,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       source: "admin",
     });
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: { storage, queue },
       asr: mic,
       systemAsr: system,
@@ -448,7 +448,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
   /** A started meeting session with its own recogniser streams. */
   async function join(person: Person, hint: string | null = null) {
     const { company_id, user_id } = person;
-    const auth = signToken({ company_id, user_id, role: "member" }, KEY);
+    const auth = signToken({ company_id, user_id, role: "member" }, KEY, "sa-east-1");
     const { session_id, stream_url } = await gateway.createSession(auth);
     const client = await Client.open(stream_url, auth);
     const start = START();
@@ -609,7 +609,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
     const meeting = a.state.meeting_id;
     a.client.socket.close();
     await a.client.closed;
-    const auth = signToken({ ...ana, role: "member" }, KEY);
+    const auth = signToken({ ...ana, role: "member" }, KEY, "sa-east-1");
     const url = `${gateway.base.replace("http", "ws")}/v1/stream?session=${a.session_id}`;
     const again = await Client.open(url, auth);
     expect((await again.start()).payload.meeting_id).toBe(meeting);
@@ -651,7 +651,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       for (const job of jobs.splice(0)) await handle()(job);
     };
     const consent = async (person: Person, granted: boolean) => {
-      const auth = signToken({ ...person, role: "member" }, KEY);
+      const auth = signToken({ ...person, role: "member" }, KEY, "sa-east-1");
       const response = await fetch(`${gateway.base}/v1/me/consents/shared_transcript`, {
         method: "PUT",
         headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
@@ -713,7 +713,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
 
     it("reads one's own consent, and agrees only to the wording in force (D-083)", async () => {
       const ask = async (person: Person, body?: object) => {
-        const auth = signToken({ ...person, role: "member" }, KEY);
+        const auth = signToken({ ...person, role: "member" }, KEY, "sa-east-1");
         const response = await fetch(`${gateway.base}/v1/me/consents/shared_transcript`, {
           method: body ? "PUT" : "GET",
           headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
@@ -848,12 +848,12 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
     it("is read only by those sharing when it ended, sitting by sitting (D-084)", async () => {
       jobs.length = 0;
       const reader = await startGateway("dev", undefined, {
-        people: storagePeople(storage),
+        people: storagePeople(storage, "sa-east-1"),
         slow: { storage, queue },
         model: { translate: async () => "x" } as Pick<ModelPort, "translate"> as ModelPort,
       });
       const status = async (who: Person, path: string) => {
-        const auth = signToken({ ...who, role: "member" }, KEY);
+        const auth = signToken({ ...who, role: "member" }, KEY, "sa-east-1");
         const response = await fetch(`${reader.base}/v1${path}`, {
           headers: { authorization: `Bearer ${auth}` },
         });
@@ -917,11 +917,11 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       catalogue = [];
       const culture = async (pragmatics: PragmaticEntry[]) => {
         const reader = await startGateway("dev", undefined, {
-          people: storagePeople(storage),
+          people: storagePeople(storage, "sa-east-1"),
           slow: { storage, queue },
           pragmatics,
         });
-        const auth = signToken({ ...ana, role: "member" }, KEY);
+        const auth = signToken({ ...ana, role: "member" }, KEY, "sa-east-1");
         const response = await fetch(`${reader.base}/v1/meetings/${meeting}/transcript`, {
           headers: { authorization: `Bearer ${auth}` },
         });
@@ -943,7 +943,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       jobs.length = 0;
       const asked: string[] = [];
       const reader = await startGateway("dev", undefined, {
-        people: storagePeople(storage),
+        people: storagePeople(storage, "sa-east-1"),
         slow: { storage, queue },
         model: {
           translate: async ({ text, languages }) => {
@@ -953,7 +953,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
         } as Pick<ModelPort, "translate"> as ModelPort,
       });
       const get = async (who: Scope, path: string) => {
-        const auth = signToken({ ...who, role: "member" }, KEY);
+        const auth = signToken({ ...who, role: "member" }, KEY, "sa-east-1");
         const response = await fetch(`${reader.base}/v1${path}`, {
           headers: { authorization: `Bearer ${auth}` },
         });
@@ -1056,7 +1056,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
 
       // Over the limit: nothing new is translated; what needs no model is still read.
       const limited = await startGateway("dev", undefined, {
-        people: storagePeople(storage),
+        people: storagePeople(storage, "sa-east-1"),
         slow: { storage, queue },
         model: { translate: async () => "x" } as Pick<ModelPort, "translate"> as ModelPort,
         limiter: { take: async () => false, close: async () => {} },
@@ -1065,7 +1065,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
         (
           await fetch(`${limited.base}/v1${path}${query}`, {
             headers: {
-              authorization: `Bearer ${signToken({ ...ana, role: "member" }, KEY)}`,
+              authorization: `Bearer ${signToken({ ...ana, role: "member" }, KEY, "sa-east-1")}`,
             },
           })
         ).status;

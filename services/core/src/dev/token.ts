@@ -3,7 +3,7 @@
 import { parseArgs } from "node:util";
 import { ROLES, type Role } from "@ignis/contracts";
 import { signToken } from "../auth.ts";
-import { loadEnv, loadSigningKey } from "../config.ts";
+import { loadEnv, loadRegion, loadSigningKey } from "../config.ts";
 import { devId } from "./ids.ts";
 
 const { values } = parseArgs({
@@ -23,5 +23,6 @@ console.log(
   signToken(
     { company_id: devId(values.company), user_id: devId(values.user), role: values.role as Role },
     loadSigningKey(process.env),
+    loadRegion(process.env, "dev"),
   ),
 );

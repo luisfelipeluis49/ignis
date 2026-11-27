@@ -32,6 +32,7 @@ import { Source } from "../gateway/source.ts";
 import { errorCode, type Log } from "../log.ts";
 import { recalledInPractice } from "../memory/index.ts";
 import type { ModelPort, PracticeRequest } from "../models/types.ts";
+import { WrongRegion } from "../region.ts";
 import type { TtsPort } from "../tts/types.ts";
 import type { Job, Notification, Publisher } from "../workers/queue.ts";
 import type { PracticeLog } from "./log.ts";
@@ -50,6 +51,8 @@ const MAX_BODY_BYTES = 16 * 1024;
 export interface PracticeServerOptions {
   env: IgnisEnv;
   signingKey: string;
+  /** The deployment's: another region's company is refused (D-099). */
+  region: string;
   /** Who may act, read on every request and socket. */
   people: People;
   sessions: PracticeSessions;
@@ -445,8 +448,9 @@ export function createPracticeServer(options: PracticeServerOptions) {
   ): Promise<Caller | number> {
     let caller: Caller | null;
     try {
-      caller = await authenticate(header, signingKey, options.people);
+      caller = await authenticate(header, signingKey, options.region, options.people);
     } catch (error) {
+      if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
       return 503;
     }
@@ -547,6 +551,14 @@ export function createPracticeServer(options: PracticeServerOptions) {
         maxRequestBodySize: 1024 * 1024,
         fetch: (request, instance) =>
           handle(request, instance).catch((error) => {
+            if (error instanceof WrongRegion) {
+              log("http_error", { status: 403, code: error.code });
+              const body = {
+                code: error.code,
+                message: "this company is served in another region",
+              };
+              return Response.json(body, { status: 403 });
+            }
             log("http_error", { status: 500, code: errorCode(error) });
             return status(500);
           }),

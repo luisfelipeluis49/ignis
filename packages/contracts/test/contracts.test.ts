@@ -102,6 +102,7 @@ const cases: Case[] = [
   ["company-sso-update-request", contracts.validateCompanySsoUpdateRequest],
   ["sso-portal-link-request", contracts.validateSsoPortalLinkRequest],
   ["sso-portal-link", contracts.validateSsoPortalLink],
+  ["directory-entry", contracts.validateDirectoryEntry],
 ];
 
 // Fields a request may leave out (docs/plans/M6-formats.md).
@@ -296,6 +297,19 @@ describe("enums", () => {
     expect(settings({ retention_days: -1 })).toBe(false);
     expect(settings({ retention_days: 1.5 })).toBe(false);
     expect(settings({ listener_help_hours_cap: -1 })).toBe(false);
+  });
+
+  it("bounds report and audit retention months", () => {
+    const settings = (change: Json) =>
+      contracts.validateCompanySettings({ ...example("company-settings"), ...change });
+    expect(settings({ report_retention_months: 0, audit_retention_months: 12 })).toBe(true);
+    expect(settings({ report_retention_months: 12, audit_retention_months: 84 })).toBe(true);
+    for (const report_retention_months of [-1, 13, 1.5]) {
+      expect(settings({ report_retention_months })).toBe(false);
+    }
+    for (const audit_retention_months of [11, 85, 24.5]) {
+      expect(settings({ audit_retention_months })).toBe(false);
+    }
   });
 
   it("takes a session.start with no sources, as a phone that only listens sends", () => {

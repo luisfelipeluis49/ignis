@@ -13,6 +13,7 @@ import {
   validateRoomUpdateRequest,
 } from "@ignis/contracts";
 import { isUuid } from "../ids.ts";
+import { WrongRegion } from "../region.ts";
 import type { Storage } from "../storage/index.ts";
 import type { Caller } from "./auth.ts";
 import { adminOnly, type Reply } from "./company.ts";
@@ -30,9 +31,19 @@ const MAX_FIELD = 128;
 const NOT_FOUND: Reply = { status: 404 };
 const validName = (name: string) => name.trim().length > 0 && name.length <= MAX_NAME;
 
+/** Throws WrongRegion when the device of this token is another region's company's (D-099). */
+export async function deviceInRegion(storage: Storage, token: string, region: string) {
+  const device = await storage.devices.identify(token);
+  if (!device) return null;
+  const scope = { company_id: device.company_id, user_id: device.device_id };
+  if ((await storage.forCompany(scope).company()).region !== region) throw new WrongRegion();
+  return device;
+}
+
 export function roomRoutes(
   storage: Storage,
   signingKey: string,
+  region: string,
   limiter: RateLimiter,
   /** A device lost its pairing: its sockets are closed. */
   revoked: (company_id: string, device_id: string) => void,
@@ -94,7 +105,9 @@ export function roomRoutes(
       if (serial.length > MAX_FIELD || secret.length > MAX_FIELD || serial.includes("\0"))
         return 404;
       const issued = await storage.devices.issueToken(serial, secret);
-      return issued ? { device_token: issued.token, room_id: issued.room_id } : 404;
+      if (!issued) return 404;
+      await deviceInRegion(storage, issued.token, region);
+      return { device_token: issued.token, room_id: issued.room_id };
     },
   };
 }

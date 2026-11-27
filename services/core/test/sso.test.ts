@@ -72,7 +72,7 @@ const company = (name: string, plan: "team" | "enterprise") =>
     },
   });
 
-const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
 const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1] ?? "";
 
 describe("the web app's SSO paths", () => {
@@ -102,7 +102,7 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
 
   const start = async () => {
     const gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: { storage, queue },
       identity,
       practice: { sessions: practice },
@@ -573,7 +573,7 @@ describe.skipIf(!enabled)("single sign-on and the directory", () => {
     // A link made before does not work either, and none is made.
     const old = await gateway.call("POST", "/v1/auth/magic-link/exchange", null, { token: issued });
     expect(old.status).toBe(401);
-    expect(await storage.signIn.issueSignIn("plain@acme.test")).toBeNull();
+    expect(await storage.signIn.issueSignIn("plain@acme.test", "sa-east-1")).toBeNull();
     // Other domains are not touched.
     const outside = mail.length;
     expect((await magicLink("contractor@agency.test")).status).toBe(202);

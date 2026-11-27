@@ -119,6 +119,7 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("company-sso-update-request", through::<CompanySsoUpdateRequest>),
         ("sso-portal-link-request", through::<SsoPortalLinkRequest>),
         ("sso-portal-link", through::<SsoPortalLink>),
+        ("directory-entry", through::<DirectoryEntry>),
     ]
 }
 

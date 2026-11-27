@@ -2,7 +2,7 @@
 // person with any address (D-047) and the development seed. Never the backend: these work as
 // ignis_owner.
 //   DATABASE_URL=<owner URL> scripts/create-company.sh --name "Acme" --plan pilot \
-//     --domain acme.example --email admin@acme.example --admin-name "Ana" [--region sa-east-1] \
+//     --domain acme.example --email admin@acme.example --admin-name "Ana" [--region R] \
 //     [--native pt-BR] [--learning en]
 //   ... scripts/add-member.sh --company <id> --email E --name N [--role member|admin] [--team T]
 //   ... scripts/register-device.sh --serial S [--new-code | --new-secret]   (a room device, D-061)
@@ -10,9 +10,11 @@ import { parseArgs } from "node:util";
 import { type AuditAction, LANGUAGES, type Language, type Role } from "@ignis/contracts";
 import pg from "pg";
 import { newCode, newSecret, sha256 } from "../codes.ts";
+import { loadRegion } from "../config.ts";
 import { devId } from "../dev/ids.ts";
 import { isUuid } from "../ids.ts";
 import { createLog, errorCode, type Log } from "../log.ts";
+import { DEV_REGION } from "../region.ts";
 import type { CompanyPlan } from "./company.ts";
 import { newUuid } from "./db.ts";
 
@@ -215,15 +217,15 @@ const DEV_PEOPLE: [name: string, display: string, role: Role][] = [
 ];
 
 /** The development company, as often as asked. Takes over the placeholders of a backfill. */
-export function seedDev(databaseUrl: string): Promise<void> {
+export function seedDev(databaseUrl: string, region = DEV_REGION): Promise<void> {
   const company = devId("cmp_dev");
   return asOwner(databaseUrl, async (client) => {
     await client.query(
       `INSERT INTO companies (id, name, plan, region, email_domains)
-       VALUES ($1, 'Development', 'enterprise', 'sa-east-1', '{dev.invalid}')
+       VALUES ($1, 'Development', 'enterprise', $2, '{dev.invalid}')
        ON CONFLICT (id) DO UPDATE SET name = excluded.name, plan = excluded.plan,
-         email_domains = excluded.email_domains`,
-      [company],
+         region = excluded.region, email_domains = excluded.email_domains`,
+      [company, region],
     );
     for (const [name, display, role] of DEV_PEOPLE)
       await client.query(
@@ -263,7 +265,7 @@ function companyCommand(url: string, args: string[]) {
           plan: { type: "string" },
           domain: { type: "string", multiple: true },
           "admin-name": { type: "string" },
-          region: { type: "string", default: "sa-east-1" },
+          region: { type: "string" },
         },
       }).values,
   );
@@ -280,7 +282,7 @@ function companyCommand(url: string, args: string[]) {
   const company: NewCompany = {
     name: values.name,
     plan: values.plan as CompanyPlan,
-    region: values.region,
+    region: values.region ?? "",
     domains: values.domain,
     admin: {
       email: values.email,
@@ -289,7 +291,12 @@ function companyCommand(url: string, args: string[]) {
       learning_language: values.learning as Language,
     },
   };
-  return () => createCompany(url, company);
+  return async () => {
+    // The deployment's region (AWS_REGION): its database holds its own region's companies only.
+    const region = loadRegion(process.env, process.env.IGNIS_ENV === "dev" ? "dev" : "prod");
+    if (company.region && company.region !== region) throw refuse("wrong_region");
+    return createCompany(url, { ...company, region });
+  };
 }
 
 /** The work of `add-member.sh <args>`, or null when the arguments are wrong. */

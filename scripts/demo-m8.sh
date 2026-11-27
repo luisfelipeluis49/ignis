@@ -10,6 +10,8 @@
 # It starts its own Postgres and Valkey and removes them at the end. Needs Docker and Node 22.13
 # or newer. Optional: IGNIS_DEMO_PG_PORT (18843), IGNIS_DEMO_VALKEY_PORT (18890).
 set -euo pipefail
+# A deployment of its own region, whatever the shell has.
+export AWS_REGION=sa-east-1
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"

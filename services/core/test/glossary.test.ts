@@ -231,7 +231,7 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
   ]);
   let gateway: Awaited<ReturnType<typeof startGateway>>;
 
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
 
   async function call<T = unknown>(
     method: string,
@@ -329,7 +329,7 @@ describe.skipIf(!enabled)("glossary and integrations", () => {
     acme = await company("acme", "enterprise");
     globex = await company("globex", "team");
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: {
         storage,
         queue: { publish: async () => {}, subscribe: async () => {}, close: async () => {} },

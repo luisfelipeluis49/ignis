@@ -54,7 +54,7 @@ describe.skipIf(!enabled)("guests", () => {
   let member: Scope;
   let guest: Scope;
   const limiter = memoryRateLimiter();
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
 
   async function call(method: string, path: string, scope: Scope, body?: unknown) {
     const response = await fetch(`${gateway.base}/v1${path}`, {
@@ -90,7 +90,7 @@ describe.skipIf(!enabled)("guests", () => {
       .addMember({ ...person("ana@acme.test"), role: "member" });
     member = { company_id: admin.company_id, user_id: added.user_id };
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: {
         storage,
         queue: { publish: async () => {}, subscribe: async () => {}, close: async () => {} },
@@ -274,7 +274,7 @@ describe.skipIf(!enabled)("guests", () => {
 
     // A data-only session opens export and deletion, not this: active or deactivated.
     const dataOnly = async () => {
-      const token = signToken({ ...reader, role: "guest" }, KEY, 600, "data");
+      const token = signToken({ ...reader, role: "guest" }, KEY, "sa-east-1", 600, "data");
       const headers = { authorization: `Bearer ${token}` };
       return (await fetch(`${gateway.base}/v1/me/lines`, { headers })).status;
     };

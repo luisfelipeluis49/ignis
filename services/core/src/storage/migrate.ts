@@ -10,6 +10,7 @@
 // A DATABASE_URL without a user and password takes them from PGUSER and PGPASSWORD.
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
+import { loadRegion } from "../config.ts";
 import { errorCode } from "../log.ts";
 import { seedDev } from "./operator.ts";
 
@@ -144,7 +145,7 @@ if (import.meta.main) {
   }
   try {
     const ran = await migrate(url, { appLogin });
-    if (devLogin) await seedDev(url);
+    if (devLogin) await seedDev(url, loadRegion(process.env, "dev"));
     console.log(`migrate: ${ran.length ? ran.join(", ") : "nothing to apply"}`);
   } catch (error) {
     // The code only: a message may echo values.

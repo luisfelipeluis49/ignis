@@ -73,7 +73,7 @@ describe.skipIf(!enabled)("rooms and room devices", () => {
   /** Everything that must never be logged. */
   const secrets: string[] = [];
 
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY);
+  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
 
   async function call<T = Record<string, string>>(
     method: string,
@@ -176,7 +176,7 @@ describe.skipIf(!enabled)("rooms and room devices", () => {
       other: tokenFor(other),
     });
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: {
         storage,
         queue: { publish: async () => {}, subscribe: async () => {}, close: async () => {} },

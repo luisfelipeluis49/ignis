@@ -495,7 +495,9 @@
         "notice_required",
         "retention_days",
         "listener_help_enabled",
-        "listener_help_hours_cap"
+        "listener_help_hours_cap",
+        "report_retention_months",
+        "audit_retention_months"
       ],
       "properties": {
         "reports_enabled": {
@@ -515,6 +517,16 @@
         "listener_help_hours_cap": {
           "type": ["number", "null"],
           "minimum": 0
+        },
+        "report_retention_months": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "audit_retention_months": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 84
         }
       }
     },
@@ -1338,6 +1350,19 @@
       "required": ["url"],
       "properties": {
         "url": {
+          "type": "string"
+        }
+      }
+    },
+    "DirectoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["region", "api_url"],
+      "properties": {
+        "region": {
+          "type": "string"
+        },
+        "api_url": {
           "type": "string"
         }
       }

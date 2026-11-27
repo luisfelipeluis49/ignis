@@ -65,7 +65,7 @@ describe.skipIf(!enabled)("the audit log", () => {
     const response = await fetch(`${gateway.base}/v1${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY)}`,
+        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1")}`,
         ...(body === undefined ? {} : { "content-type": raw ? "text/csv" : "application/json" }),
       },
       ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
@@ -124,7 +124,7 @@ describe.skipIf(!enabled)("the audit log", () => {
     acme = await company("acme", "enterprise");
     globex = await company("globex", "team");
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: {
         storage,
         queue: { publish: async () => {}, subscribe: async () => {}, close: async () => {} },

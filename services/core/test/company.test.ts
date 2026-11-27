@@ -448,6 +448,8 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
       retention_days: 30,
       listener_help_enabled: false,
       listener_help_hours_cap: null,
+      report_retention_months: 12,
+      audit_retention_months: 24,
     });
     const settings = { ...(await repo(boss).settings()), retention_days: 0 };
     await repo(boss).saveSettings(settings);
@@ -501,8 +503,8 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
   });
 
   it("signs in once with a link, by a hashed token; a deactivated one for data only", async () => {
-    expect(await storage.signIn.issueSignIn("nobody@acme.test")).toBeNull();
-    const link = await storage.signIn.issueSignIn(" BOSS@globex.test ");
+    expect(await storage.signIn.issueSignIn("nobody@acme.test", "sa-east-1")).toBeNull();
+    const link = await storage.signIn.issueSignIn(" BOSS@globex.test ", "sa-east-1");
     expect(link).toMatchObject({ user_id: other.user_id, company_id: other.company_id });
     const token = link?.token as string;
     const stored = await query(
@@ -520,7 +522,8 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     ]);
     expect(await storage.signIn.exchangeSignIn("unknown")).toBeNull();
 
-    const late = (await storage.signIn.issueSignIn("boss@globex.test"))?.token as string;
+    const late = (await storage.signIn.issueSignIn("boss@globex.test", "sa-east-1"))
+      ?.token as string;
     await query(
       urlFor(database),
       `UPDATE sign_in_tokens SET created_at = now() - interval '1 hour',
@@ -532,13 +535,15 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
 
     const gone = { ...person("gone"), email: "gone@globex.test" };
     const added = await repo(other).addMember(gone);
-    const theirs = (await storage.signIn.issueSignIn("gone@globex.test"))?.token as string;
+    const theirs = (await storage.signIn.issueSignIn("gone@globex.test", "sa-east-1"))
+      ?.token as string;
     await repo(other).updateMember(added.user_id, { status: "deactivated" });
     // The link made before stays dead; a new one is for their data only (D-089).
     expect(await storage.signIn.exchangeSignIn(theirs)).toBeNull();
-    const closed = await storage.signIn.issueSignIn("gone@globex.test");
+    const closed = await storage.signIn.issueSignIn("gone@globex.test", "sa-east-1");
     expect(closed).toMatchObject({ user_id: added.user_id, data_only: true });
-    const stale = (await storage.signIn.issueSignIn("gone@globex.test"))?.token as string;
+    const stale = (await storage.signIn.issueSignIn("gone@globex.test", "sa-east-1"))
+      ?.token as string;
     expect(await storage.signIn.exchangeSignIn(closed?.token as string)).toMatchObject({
       user_id: added.user_id,
       data_only: true,
@@ -694,6 +699,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0027_closed_account_data.sql",
         "0028_old_records.sql",
         "0029_closed_account_no_export.sql",
+        "0030_region_and_retention.sql",
       ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
@@ -754,6 +760,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0027_closed_account_data.sql",
         "0028_old_records.sql",
         "0029_closed_account_no_export.sql",
+        "0030_region_and_retention.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);

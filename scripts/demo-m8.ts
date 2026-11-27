@@ -70,9 +70,10 @@ const objects = createObjects(process.env);
 check(objects, "there is no export store");
 const packs = valkeyPackStore(redisUrl, log);
 const gateway = createGateway({
+  region: "sa-east-1",
   env: "dev",
   signingKey,
-  people: storagePeople(storage),
+  people: storagePeople(storage, "sa-east-1"),
   dependencies: connectDependencies(databaseUrl, redisUrl, log),
   asr: new FakeAsr(),
   model: new ScriptedModel([]),
@@ -122,7 +123,8 @@ async function call<T>(method: string, path: string, token: string, body?: objec
 
 // The company, its admin and six members.
 const { company_id, user_id } = JSON.parse(env("IGNIS_DEMO_COMPANY"));
-const token = (id: string) => signToken({ company_id, user_id: id, role: "member" }, signingKey);
+const token = (id: string) =>
+  signToken({ company_id, user_id: id, role: "member" }, signingKey, "sa-east-1");
 const admin = token(user_id);
 
 async function member(name: string) {
@@ -352,6 +354,7 @@ await call("PATCH", `/company/members/${julia.user_id}`, admin, { status: "deact
 const closed = signToken(
   { company_id, user_id: julia.user_id, role: "member" },
   signingKey,
+  "sa-east-1",
   600,
   "data",
 );

@@ -145,12 +145,20 @@ export interface CompanyRepository {
   listenerSeconds(at?: Date): Promise<number>;
 }
 
+/** Months. Another value is Enterprise only (D-096, D-099). */
+const RETENTION_DEFAULTS = { report_retention_months: 12, audit_retention_months: 24 };
+const RETENTION_RANGES = [
+  ["report_retention_months", 0, 12],
+  ["audit_retention_months", 12, 84],
+] as const;
+
 export const settingsDefaults = (retentionDays: number): CompanySettings => ({
   reports_enabled: true,
   notice_required: false,
   retention_days: retentionDays,
   listener_help_enabled: false,
   listener_help_hours_cap: null,
+  ...RETENTION_DEFAULTS,
 });
 
 const PAGE = 50;
@@ -290,6 +298,9 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
         const days = s.retention_days;
         if (!Number.isInteger(days) || days < 0 || days > 90)
           throw new StorageError("invalid_retention", "retention_days must be 0 to 90");
+        for (const [key, min, max] of RETENTION_RANGES)
+          if (!Number.isInteger(s[key]) || s[key] < min || s[key] > max)
+            throw new StorageError("invalid_retention", `${key} must be ${min} to ${max}`);
         // Named one by one: nothing else gets into the column.
         const settings: CompanySettings = {
           reports_enabled: s.reports_enabled,
@@ -297,8 +308,20 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
           retention_days: days,
           listener_help_enabled: s.listener_help_enabled,
           listener_help_hours_cap: s.listener_help_hours_cap,
+          report_retention_months: s.report_retention_months,
+          audit_retention_months: s.audit_retention_months,
         };
         const before = await readSettings(tx);
+        // Without Enterprise a value may stay as it is or return to the default: a company that
+        // left the plan loses nothing by that, and can still save its other settings.
+        const chosen = RETENTION_RANGES.some(
+          ([key]) => settings[key] !== before[key] && settings[key] !== RETENTION_DEFAULTS[key],
+        );
+        if (chosen) {
+          const found = await tx.query<{ plan: CompanyPlan }>("SELECT plan FROM companies");
+          if (found.rows[0]?.plan !== "enterprise")
+            throw new StorageError("enterprise_only", "retention needs the Enterprise plan");
+        }
         await tx.query("UPDATE companies SET settings = $2 WHERE id = $1", [
           company,
           JSON.stringify(settings),

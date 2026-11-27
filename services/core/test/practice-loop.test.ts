@@ -446,6 +446,7 @@ describe("practice service", () => {
     const sessions = new MemoryPracticeSessions();
     const logs: string[] = [];
     const server = createPracticeServer({
+      region: "sa-east-1",
       people,
       env: "dev",
       signingKey: KEY,

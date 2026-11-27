@@ -161,7 +161,9 @@ describe.skipIf(!enabled)("the team view", () => {
 
   async function ask(who: Scope, path = "") {
     const response = await fetch(`${gateway.base}/v1/company/insights${path}`, {
-      headers: { authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY)}` },
+      headers: {
+        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1")}`,
+      },
     });
     return { status: response.status, text: await response.text() };
   }
@@ -184,7 +186,7 @@ describe.skipIf(!enabled)("the team view", () => {
     );
     storage = openStorage({ databaseUrl: urlFor(database, login), retentionDays: 30, max: 6 });
     gateway = await startGateway("dev", undefined, {
-      people: storagePeople(storage),
+      people: storagePeople(storage, "sa-east-1"),
       slow: {
         storage,
         queue: { publish: async () => {}, subscribe: async () => {}, close: async () => {} },
