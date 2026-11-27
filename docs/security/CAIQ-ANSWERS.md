@@ -22,7 +22,7 @@
 
 | yes | partly | planned | no | all |
 |---|---|---|---|---|
-| 2 | 42 | 123 | 116 | 283 |
+| 1 | 43 | 123 | 116 | 283 |
 
 ## A&A Audit and assurance
 
@@ -248,7 +248,7 @@
 | IAM-13.1 | Strong, multi-factor authentication? | planned | CC6.1, CC6.6 | Emailed one-time links or single sign-on; Ignis adds no second factor. A customer's identity-system administrator could sign in as a member: documented, the person is emailed, a contract ban waits for legal review (D-082). | `services/core/test/sso.test.ts`, `docs/security/policies/access.md` |
 | IAM-13.2 | Certificates or equal strength for system identities? | partly | CC6.1 | Signed expiring tokens and webhook signatures; device certificates not yet. | `services/core/test/unit.test.ts`, `services/core/src/integrations/port.ts` |
 | IAM-14.1 | Credentials managed securely? | partly | CC6.1 | Sign-in links stored as hashes; secrets in a secrets store that is written, not deployed. | `services/core/src/storage/auth.ts`, `infra/terraform/iam.tf` |
-| IAM-15.1 | Access to data and functions checked for authorisation? | yes | CC6.1, CC6.3 | Checked in the backend and by database row security, tested with made-up data. Not tested by an outside party. | `services/core/test/storage.test.ts`, `services/core/test/sso.test.ts` |
+| IAM-15.1 | Access to data and functions checked for authorisation? | partly | CC6.1, CC6.3 | Checked in the backend and by database row security, tested with made-up data. No written process, no evaluation by an outside party. | `services/core/test/storage.test.ts`, `services/core/test/sso.test.ts` |
 
 ## IPY Interoperability and portability
 

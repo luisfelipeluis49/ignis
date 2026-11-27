@@ -269,7 +269,7 @@ IAM-12.1 | partly | CC6.1,CC7.2 | Actions traceable to one identity? | Admin act
 IAM-13.1 | planned | CC6.1,CC6.6 | Strong, multi-factor authentication? | Emailed one-time links or single sign-on; Ignis adds no second factor. A customer's identity-system administrator could sign in as a member: documented, the person is emailed, a contract ban waits for legal review (D-082). | $ssomail ; $accessp
 IAM-13.2 | partly | CC6.1 | Certificates or equal strength for system identities? | Signed expiring tokens and webhook signatures; device certificates not yet. | $token ; $signed
 IAM-14.1 | partly | CC6.1 | Credentials managed securely? | Sign-in links stored as hashes; secrets in a secrets store that is written, not deployed. | services/core/src/storage/auth.ts::sha256(token) ; $secrets
-IAM-15.1 | yes | CC6.1,CC6.3 | Access to data and functions checked for authorisation? | Checked in the backend and by database row security, tested with made-up data. Not tested by an outside party. | $rls ; $own ; $sso
+IAM-15.1 | partly | CC6.1,CC6.3 | Access to data and functions checked for authorisation? | Checked in the backend and by database row security, tested with made-up data. No written process, no evaluation by an outside party. | $rls ; $own ; $sso
 
 ## IPY Interoperability and portability
 IPY-01.1 | planned | CC5.3 | Policy for communication between interfaces? | @nopolicy The interfaces themselves are specified. |
