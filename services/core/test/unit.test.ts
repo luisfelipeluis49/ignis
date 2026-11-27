@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { FakeAsr } from "../src/asr/fake.ts";
 import { signToken, verifyToken } from "../src/auth.ts";
-import { loadGatewayConfig } from "../src/config.ts";
+import {
+  loadGatewayConfig,
+  requireTrainingOff,
+  TRAINING_OFF_VARIABLES,
+} from "../src/config.ts";
 import { devId } from "../src/dev/ids.ts";
 import { createLog } from "../src/log.ts";
 import { FakeModel } from "../src/models/fake.ts";
@@ -78,6 +82,24 @@ describe("config", () => {
       const chosen = { ...env, ...keys, IGNIS_ASR_ENGINE: engine };
       expect(loadGatewayConfig(chosen).asr).toEqual({ engine, apiKey: "k" });
       expect(() => loadGatewayConfig({ ...chosen, IGNIS_ENV: "prod" })).toThrow("deepgram");
+      // Saying that training is off does not choose an engine.
+      const confirmed = Object.fromEntries(
+        Object.values(TRAINING_OFF_VARIABLES).map((name) => [name, "confirmed"]),
+      );
+      expect(() => loadGatewayConfig({ ...chosen, ...confirmed, IGNIS_ENV: "prod" })).toThrow(
+        "deepgram",
+      );
+    },
+  );
+  it.each(Object.entries(TRAINING_OFF_VARIABLES))(
+    "needs a person's word that %s does not train on our data, outside dev",
+    (vendor, variable) => {
+      expect(() => requireTrainingOff({}, "dev", vendor)).not.toThrow();
+      for (const stage of ["staging", "prod"] as const) {
+        for (const value of [undefined, "", "true", "false"])
+          expect(() => requireTrainingOff({ [variable]: value }, stage, vendor)).toThrow(variable);
+        expect(() => requireTrainingOff({ [variable]: "confirmed" }, stage, vendor)).not.toThrow();
+      }
     },
   );
   it("reads the recogniser and the session limits", () => {

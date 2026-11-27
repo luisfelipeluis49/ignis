@@ -100,18 +100,24 @@ const codeIn = (email: Email) => /#token=([A-Za-z0-9_-]+)/.exec(email.text)?.[1]
 
 describe("the mail sender", () => {
   const file = { IGNIS_DEV_MAIL_FILE: "mail.jsonl" };
-  const ses = { IGNIS_EMAIL_FROM: "no-reply@ignis.invalid", AWS_REGION: "sa-east-1" };
+  const ses = {
+    IGNIS_EMAIL_FROM: "no-reply@ignis.invalid",
+    AWS_REGION: "sa-east-1",
+    IGNIS_EMAIL_CONFIGURATION_SET: "ignis-test-mail",
+  };
 
   it("only writes to a file in dev, whatever else is set", () => {
     expect(createEmail({ IGNIS_ENV: "dev", ...file, ...ses })).toBeInstanceOf(FileEmail);
     expect(createEmail({ IGNIS_ENV: "dev", ...ses })).toBeNull();
   });
 
-  it("is SES outside dev, once it has a sender and a region", () => {
+  it("is SES outside dev, once it has a sender, a region and a configuration set", () => {
     for (const IGNIS_ENV of ["staging", "prod"]) {
       expect(createEmail({ IGNIS_ENV, ...ses })).toBeInstanceOf(SesEmail);
       expect(createEmail({ IGNIS_ENV, ...file })).toBeNull();
-      expect(createEmail({ IGNIS_ENV, IGNIS_EMAIL_FROM: ses.IGNIS_EMAIL_FROM })).toBeNull();
+      // Without the set that requires TLS, as without the rest, nothing is sent.
+      for (const missing of Object.keys(ses))
+        expect(createEmail({ IGNIS_ENV, ...ses, [missing]: undefined })).toBeNull();
     }
     expect(createEmail({ ...ses })).toBeNull();
   });
@@ -137,7 +143,8 @@ describe("the mail sender", () => {
             );
       },
     });
-    const sender = new SesEmail(ses.IGNIS_EMAIL_FROM, ses.AWS_REGION, {
+    const set = ses.IGNIS_EMAIL_CONFIGURATION_SET;
+    const sender = new SesEmail(ses.IGNIS_EMAIL_FROM, ses.AWS_REGION, set, {
       endpoint: `http://127.0.0.1:${imitation.port}`,
       credentials: { accessKeyId: "test", secretAccessKey: "test" },
       maxAttempts: 1,
@@ -149,6 +156,7 @@ describe("the mail sender", () => {
       path: "/v2/email/outbound-emails",
       body: {
         FromEmailAddress: ses.IGNIS_EMAIL_FROM,
+        ConfigurationSetName: set,
         Destination: { ToAddresses: [email.to] },
         Content: {
           Simple: {

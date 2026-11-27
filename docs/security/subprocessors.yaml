@@ -79,7 +79,7 @@ vendors:
     gets: Audio, word lists
     names: [gladia]
     hosts: [api.gladia.io]
-    notes: Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort.
+    notes: Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort. The live API reference read on 2026-11-27 lists no training or opt-out field, so the code sends none. Outside development the configuration refuses Gladia in any case, and would also need IGNIS_GLADIA_TRAINING_OFF=confirmed.
     location:
       - {
           verified: true,
@@ -107,6 +107,12 @@ vendors:
           url: "https://www.gladia.io/security",
           read: 2026-11-27,
         }
+      - {
+          verified: true,
+          text: "Its pricing page says self-serve accounts can opt out from the profile",
+          url: "https://www.gladia.io/pricing",
+          read: 2026-11-27,
+        }
       - { verified: false, text: "Which of the two applies" }
 
   - id: assemblyai
@@ -116,6 +122,7 @@ vendors:
     gets: Audio, word lists
     names: [assemblyai]
     hosts: [streaming.assemblyai.com]
+    notes: Outside development the configuration refuses AssemblyAI in any case, and would also need IGNIS_ASSEMBLYAI_TRAINING_OFF=confirmed.
     location:
       - {
           verified: true,
@@ -138,6 +145,12 @@ vendors:
           url: "https://www.assemblyai.com/docs/data-retention-and-model-training",
           read: 2026-11-27,
         }
+      - {
+          verified: true,
+          text: "Paid accounts opt out in the dashboard; it applies to later requests only",
+          url: "https://www.assemblyai.com/docs/faq/how-to-opt-out-of-data-sharing-for-model-training",
+          read: 2026-11-27,
+        }
 
   - id: elevenlabs
     name: ElevenLabs
@@ -146,7 +159,7 @@ vendors:
     gets: Audio and word lists (speech to text), text to be spoken (speech output)
     names: [elevenlabs]
     hosts: [api.elevenlabs.io]
-    notes: Outside development the configuration refuses ElevenLabs speech output without zero retention. Nothing in the code turns off training.
+    notes: Outside development the configuration refuses ElevenLabs speech output without zero retention, and refuses ElevenLabs unless IGNIS_ELEVENLABS_TRAINING_OFF=confirmed says a person has checked that training is off for the account. It refuses ElevenLabs as a recogniser outside development in any case. No request parameter turning off training was found in the pages read, so the code sends none.
     location:
       - {
           verified: true,
@@ -168,7 +181,13 @@ vendors:
           url: "https://elevenlabs.io/privacy-policy",
           read: 2026-11-27,
         }
-      - { verified: false, text: "Whether a business agreement changes this" }
+      - {
+          verified: true,
+          text: "Its help page says anyone can opt out in the account (Data use), after which new data is not used; Enterprise customer data is not trained on by default",
+          url: "https://elevenlabs.io/docs/help-center/legal/is-my-data-used-to-improve-eleven-labs-ai-models",
+          read: 2026-11-27,
+        }
+      - { verified: false, text: "What happens to data sent before opting out, and what a business agreement changes" }
 
   - id: anthropic
     name: Anthropic
@@ -212,7 +231,7 @@ vendors:
     gets: Text, as for the other AI models
     names: [google]
     hosts: [generativelanguage.googleapis.com]
-    notes: Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one.
+    notes: Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one, so outside development it refuses a Google model unless IGNIS_GOOGLE_TRAINING_OFF=confirmed says a person has checked.
     location:
       - {
           verified: true,
@@ -339,7 +358,7 @@ vendors:
     names: []
     hosts: []
     sdk: ["@aws-sdk/client-sesv2"]
-    notes: The Terraform does not require encryption to the receiving mail server.
+    notes: The Terraform (written, not deployed) sets a configuration set with TlsPolicy REQUIRE, as the identity's default and named by the code on every message. A message to a mail server without TLS is then not delivered, and the code is not told.
     location:
       - {
           verified: true,
@@ -351,6 +370,12 @@ vendors:
           verified: true,
           text: "By default a message is sent unencrypted if the receiving server does not support encryption",
           url: "https://docs.aws.amazon.com/ses/latest/dg/data-protection.html",
+          read: 2026-11-27,
+        }
+      - {
+          verified: true,
+          text: "With a configuration set whose TLS policy is REQUIRE, which ours is, it sends only over a secure connection and otherwise drops the message",
+          url: "https://docs.aws.amazon.com/ses/latest/dg/security-protocols.html",
           read: 2026-11-27,
         }
     retention:

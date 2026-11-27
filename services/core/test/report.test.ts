@@ -298,8 +298,10 @@ describe("report model configuration", () => {
 
   it("reads <vendor>:<model> and its key", () => {
     const env = { IGNIS_REPORT_MODEL: "google:gemini-x" };
-    expect(() => loadReportModelConfig(env, "prod")).toThrow("GEMINI_API_KEY");
-    expect(loadReportModelConfig({ ...env, GEMINI_API_KEY: KEY }, "prod")).toEqual({
+    const confirmed = { ...env, IGNIS_GOOGLE_TRAINING_OFF: "confirmed" };
+    expect(() => loadReportModelConfig(env, "prod")).toThrow("IGNIS_GOOGLE_TRAINING_OFF");
+    expect(() => loadReportModelConfig(confirmed, "prod")).toThrow("GEMINI_API_KEY");
+    expect(loadReportModelConfig({ ...confirmed, GEMINI_API_KEY: KEY }, "prod")).toEqual({
       fake: false,
       primary: { vendor: "google", model: "gemini-x", apiKey: KEY },
       fallback: null,

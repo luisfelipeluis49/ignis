@@ -312,7 +312,10 @@ describe("configuration", () => {
     const env = { ...real, IGNIS_TTS_ENGINE: "elevenlabs", ELEVENLABS_API_KEY: "k" };
     expect(() => loadTtsConfig(env, "prod")).toThrow("ZERO_RETENTION");
     const set = { ...env, IGNIS_ELEVENLABS_ZERO_RETENTION: "true" };
-    expect(loadTtsConfig(set, "prod")).toMatchObject({ zeroRetention: true });
+    // Zero retention is not an opt-out from training.
+    expect(() => loadTtsConfig(set, "prod")).toThrow("IGNIS_ELEVENLABS_TRAINING_OFF");
+    const confirmed = { ...set, IGNIS_ELEVENLABS_TRAINING_OFF: "confirmed" };
+    expect(loadTtsConfig(confirmed, "prod")).toMatchObject({ zeroRetention: true });
   });
 });
 

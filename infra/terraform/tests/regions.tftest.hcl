@@ -52,6 +52,14 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_sesv2_configuration_set.mail
+  override_during = plan
+  values = {
+    arn = "arn:aws:ses:us-east-1:123456789012:configuration-set/ignis-prod-mail"
+  }
+}
+
+override_resource {
   target          = aws_sesv2_email_identity.sender
   override_during = plan
   values = {

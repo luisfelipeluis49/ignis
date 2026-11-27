@@ -140,7 +140,7 @@ CEK-01.1 | planned | CC5.3,CC6.1 | Encryption and key policy in use? | @nopolicy
 CEK-01.2 | no | CC5.3 | Reviewed yearly? | @review |
 CEK-02.1 | no | CC1.3,CC6.1 | Key roles assigned? | @none |
 CEK-03.1 | partly | CC6.1,CC6.7 | Is stored and moving data encrypted by certified libraries? | @infra Database, cache, export bucket encrypted and TLS set. Certification of libraries not checked. | $rds ; $cache ; $s3 ; $tls
-CEK-04.1 | partly | CC6.1,CC6.7 | Standard algorithms suited to the data? | @infra AES-256 and TLS 1.2 or later. Mail from SES may travel unencrypted to a receiving server without TLS. | $seal ; $tls ; $dbssl
+CEK-04.1 | partly | CC6.1,CC6.7 | Standard algorithms suited to the data? | @infra AES-256 and TLS 1.2 or later. Mail is set to require TLS; a server without it gets nothing. | $seal ; $tls ; $dbssl ; infra/terraform/email.tf::tls_policy = "REQUIRE"
 CEK-05.1 | planned | CC8.1 | Changes to cryptography go through change control? | @draft | $changep
 CEK-06.1 | no | CC8.1,CC9.1 | Their wider effects assessed? | @none |
 CEK-07.1 | no | CC3.2 | Cryptographic risk programme? | @none |

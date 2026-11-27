@@ -33,14 +33,16 @@ export class FileEmail implements EmailPort {
 
 /**
  * Null when there is no sender, and sign-in then answers 503: in dev without IGNIS_DEV_MAIL_FILE
- * (dev never sends mail), elsewhere without IGNIS_EMAIL_FROM and AWS_REGION.
+ * (dev never sends mail), elsewhere without IGNIS_EMAIL_FROM, AWS_REGION and
+ * IGNIS_EMAIL_CONFIGURATION_SET (the SES configuration set that requires TLS).
  */
 export function createEmail(env: Record<string, string | undefined>): EmailPort | null {
   if (env.IGNIS_ENV === "dev")
     return env.IGNIS_DEV_MAIL_FILE ? new FileEmail(env.IGNIS_DEV_MAIL_FILE) : null;
   const { IGNIS_ENV, IGNIS_EMAIL_FROM: from, AWS_REGION: region } = env;
-  if ((IGNIS_ENV !== "staging" && IGNIS_ENV !== "prod") || !from || !region) return null;
-  return new SesEmail(from, region);
+  const set = env.IGNIS_EMAIL_CONFIGURATION_SET;
+  if ((IGNIS_ENV !== "staging" && IGNIS_ENV !== "prod") || !from || !region || !set) return null;
+  return new SesEmail(from, region, set);
 }
 
 const TEXTS = {

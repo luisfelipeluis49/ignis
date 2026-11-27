@@ -558,8 +558,11 @@ describe("judge model configuration", () => {
       IGNIS_JUDGE_FALLBACK_MODEL: "google:gemini-x",
       ANTHROPIC_API_KEY: "a",
     };
-    expect(() => loadModelConfig(good, "prod")).toThrow("GEMINI_API_KEY");
-    expect(loadModelConfig({ ...good, GEMINI_API_KEY: "g" }, "prod")).toEqual({
+    // The fallback receives the same text, so it needs the same statement.
+    expect(() => loadModelConfig(good, "prod")).toThrow("IGNIS_GOOGLE_TRAINING_OFF");
+    const confirmed = { ...good, IGNIS_GOOGLE_TRAINING_OFF: "confirmed" };
+    expect(() => loadModelConfig(confirmed, "prod")).toThrow("GEMINI_API_KEY");
+    expect(loadModelConfig({ ...confirmed, GEMINI_API_KEY: "g" }, "prod")).toEqual({
       fake: false,
       primary: { vendor: "anthropic", model: "claude-x", apiKey: "a" },
       fallback: { vendor: "google", model: "gemini-x", apiKey: "g" },

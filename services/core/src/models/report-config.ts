@@ -8,6 +8,7 @@ import {
   MODEL_KEY_VARIABLES,
   type ModelConfig,
   type ModelVendor,
+  requireTrainingOff,
 } from "../config.ts";
 
 export function loadReportModelConfig(
@@ -33,6 +34,7 @@ export function loadSingleModelConfig(
   const [, vendor, model] = /^([a-z]+):([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(value) ?? [];
   if (!vendor || !model || !Object.hasOwn(MODEL_KEY_VARIABLES, vendor))
     throw new ConfigError(`${name} must be <vendor>:<model>, vendor anthropic, google or openai`);
+  requireTrainingOff(env, ignisEnv, vendor);
   const variable = MODEL_KEY_VARIABLES[vendor as ModelVendor];
   const apiKey = env[variable];
   if (!apiKey) throw new ConfigError(`${variable} is not set`);

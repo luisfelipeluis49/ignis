@@ -86,6 +86,11 @@ variable "judge_model" {
     condition     = var.judge_model == null || can(regex("^(anthropic|google|openai):[A-Za-z0-9][A-Za-z0-9._-]*$", var.judge_model))
     error_message = "judge_model must be <vendor>:<model>, vendor anthropic, google or openai."
   }
+
+  validation {
+    condition     = !startswith(coalesce(var.judge_model, "-"), "google:") || var.google_training_off_confirmed
+    error_message = "A google model needs google_training_off_confirmed = true (the paid service)."
+  }
 }
 
 variable "report_model" {
@@ -102,6 +107,11 @@ variable "report_model" {
     condition     = var.report_model == null || can(regex("^(anthropic|google|openai):[A-Za-z0-9][A-Za-z0-9._-]*$", var.report_model))
     error_message = "report_model must be <vendor>:<model>, vendor anthropic, google or openai."
   }
+
+  validation {
+    condition     = !startswith(coalesce(var.report_model, "-"), "google:") || var.google_training_off_confirmed
+    error_message = "A google model needs google_training_off_confirmed = true (the paid service)."
+  }
 }
 
 # Practice and speech (AGENTS.md 7.11, 10.3): no model and no engine is chosen, so null means unset.
@@ -114,6 +124,11 @@ variable "practice_model" {
   validation {
     condition     = var.practice_model == null || can(regex("^(anthropic|google|openai):[A-Za-z0-9][A-Za-z0-9._-]*$", var.practice_model))
     error_message = "practice_model must be <vendor>:<model>, vendor anthropic, google or openai."
+  }
+
+  validation {
+    condition     = !startswith(coalesce(var.practice_model, "-"), "google:") || var.google_training_off_confirmed
+    error_message = "A google model needs google_training_off_confirmed = true (the paid service)."
   }
 }
 
@@ -137,6 +152,12 @@ variable "tts_engine" {
     condition     = var.tts_engine != "elevenlabs" || var.elevenlabs_zero_retention
     error_message = "elevenlabs needs elevenlabs_zero_retention = true (an Enterprise setting)."
   }
+
+  # It trains on what it is sent unless the account says otherwise (AGENTS.md 8.2).
+  validation {
+    condition     = var.tts_engine != "elevenlabs" || var.elevenlabs_training_off_confirmed
+    error_message = "elevenlabs needs elevenlabs_training_off_confirmed = true."
+  }
 }
 
 variable "tts_voice_en" {
@@ -153,6 +174,18 @@ variable "tts_voice_pt_br" {
 
 variable "elevenlabs_zero_retention" {
   description = "Confirms that the ElevenLabs account may use zero retention (IGNIS_ELEVENLABS_ZERO_RETENTION)."
+  type        = bool
+  default     = false
+}
+
+variable "elevenlabs_training_off_confirmed" {
+  description = "A person has confirmed that training is off for the ElevenLabs account (IGNIS_ELEVENLABS_TRAINING_OFF)."
+  type        = bool
+  default     = false
+}
+
+variable "google_training_off_confirmed" {
+  description = "A person has confirmed that the Gemini key is on the paid service, which is not used for training (IGNIS_GOOGLE_TRAINING_OFF)."
   type        = bool
   default     = false
 }

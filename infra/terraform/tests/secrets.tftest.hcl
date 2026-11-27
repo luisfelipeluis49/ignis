@@ -60,6 +60,14 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_sesv2_configuration_set.mail
+  override_during = plan
+  values = {
+    arn = "arn:aws:ses:sa-east-1:123456789012:configuration-set/ignis-staging-mail"
+  }
+}
+
+override_resource {
   target          = aws_sesv2_email_identity.sender
   override_during = plan
   values = {
@@ -175,6 +183,7 @@ run "judge_anthropic" {
   command = plan
 
   variables {
+    google_training_off_confirmed = true
     desired_count = 1
     judge_model   = "anthropic:some-model"
     report_model  = "google:report-model"
@@ -246,6 +255,7 @@ run "judge_google" {
   command = plan
 
   variables {
+    google_training_off_confirmed = true
     desired_count = 1
     judge_model   = "google:some-model"
     report_model  = "openai:report-model"
@@ -530,6 +540,7 @@ run "practice_with_choices" {
   command = plan
 
   variables {
+    google_training_off_confirmed = true
     desired_count   = 1
     judge_model     = "openai:some-model"
     report_model    = "openai:report-model"
@@ -595,7 +606,7 @@ run "m6_defaults" {
   command = plan
 
   assert {
-    condition     = length(aws_sesv2_email_identity.sender) == 0 && length(aws_iam_role_policy.gateway_email) == 0
+    condition     = length(aws_sesv2_email_identity.sender) == 0 && length(aws_iam_role_policy.gateway_email) == 0 && length(aws_sesv2_configuration_set.mail) == 0
     error_message = "No mail identity or permission while the domain is the placeholder."
   }
 
@@ -606,7 +617,7 @@ run "m6_defaults" {
           [for x in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].secrets : x.name],
           [for e in jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment : e.name],
         ),
-        ["IGNIS_EMAIL_FROM", "IGNIS_SIGN_IN_URL", "NANGO_SECRET_KEY", "NANGO_WEBHOOK_SIGNING_KEY"],
+        ["IGNIS_EMAIL_FROM", "IGNIS_EMAIL_CONFIGURATION_SET", "IGNIS_SIGN_IN_URL", "NANGO_SECRET_KEY", "NANGO_WEBHOOK_SIGNING_KEY"],
       )) == 0
     ])
     error_message = "Sign-in mail and integrations are off by default."
@@ -668,6 +679,106 @@ run "m6_sign_in_and_integrations" {
       )
     ])
     error_message = "Only the gateway calls the integration service."
+  }
+}
+
+run "mail_only_over_tls" {
+  command = plan
+
+  variables {
+    email_domain = "mail.test"
+    sign_in_url  = "https://app.test/sign-in"
+  }
+
+  assert {
+    condition     = one(aws_sesv2_configuration_set.mail[0].delivery_options).tls_policy == "REQUIRE"
+    error_message = "SES must drop a message rather than send it unencrypted."
+  }
+
+  assert {
+    condition     = aws_sesv2_email_identity.sender[0].configuration_set_name == "ignis-staging-mail" && aws_sesv2_configuration_set.mail[0].configuration_set_name == "ignis-staging-mail"
+    error_message = "A send that names no set must still require TLS."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers"] : contains(
+        jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment,
+        { name = "IGNIS_EMAIL_CONFIGURATION_SET", value = "ignis-staging-mail" },
+      )
+    ])
+    error_message = "Whoever sends mail must name the set."
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in [aws_iam_role_policy.gateway_email[0].policy, aws_iam_role_policy.workers_email[0].policy] :
+      toset(jsondecode(policy).Statement[0].Resource) == toset([
+        "arn:aws:ses:sa-east-1:123456789012:identity/mail.test",
+        "arn:aws:ses:sa-east-1:123456789012:configuration-set/ignis-staging-mail",
+      ])
+    ])
+    error_message = "Sending is allowed with this identity and this set, and no other."
+  }
+}
+
+run "refuses_elevenlabs_without_training_off" {
+  command = plan
+
+  variables {
+    tts_engine                = "elevenlabs"
+    tts_voice_en              = "voice-en"
+    tts_voice_pt_br           = "voice-pt"
+    elevenlabs_zero_retention = true
+  }
+
+  expect_failures = [var.tts_engine]
+}
+
+run "refuses_google_models_without_the_paid_service" {
+  command = plan
+
+  variables {
+    judge_model    = "google:some-model"
+    report_model   = "google:report-model"
+    practice_model = "google:practice-model"
+  }
+
+  expect_failures = [var.judge_model, var.report_model, var.practice_model]
+}
+
+run "training_off_statements_reach_the_services" {
+  command = plan
+
+  variables {
+    judge_model                       = "openai:some-model"
+    practice_model                    = "google:practice-model"
+    tts_engine                        = "elevenlabs"
+    tts_voice_en                      = "voice-en"
+    tts_voice_pt_br                   = "voice-pt"
+    elevenlabs_zero_retention         = true
+    elevenlabs_training_off_confirmed = true
+    google_training_off_confirmed     = true
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "practice"] : contains(
+        jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment,
+        { name = "IGNIS_ELEVENLABS_TRAINING_OFF", value = "confirmed" },
+      )
+    ])
+    error_message = "Whoever speaks through ElevenLabs must receive the statement."
+  }
+
+  assert {
+    condition = [
+      for service in ["gateway", "practice", "workers"] : contains(
+        jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment,
+        { name = "IGNIS_GOOGLE_TRAINING_OFF", value = "confirmed" },
+      )
+    ] == [false, true, false]
+    error_message = "Only the service with a google model receives the statement."
   }
 }
 
