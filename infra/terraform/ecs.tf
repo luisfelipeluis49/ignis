@@ -75,6 +75,7 @@ resource "aws_ecs_task_definition" "service" {
         # The gateway links to export files, the workers write and delete them and send the notice.
         [for bucket in [aws_s3_bucket.exports.bucket] : { name = "IGNIS_EXPORTS_BUCKET", value = bucket } if contains(["gateway", "workers"], each.key)],
         [for url in [var.sign_in_url] : { name = "IGNIS_SIGN_IN_URL", value = url } if url != null && contains(["gateway", "workers"], each.key)],
+        [for origins in [join(",", var.sign_in_other_origins)] : { name = "IGNIS_SIGN_IN_ORIGINS", value = origins } if origins != "" && each.key == "gateway"],
         # This region's own addresses.
         [for url in [var.api_url] : { name = "IGNIS_API_URL", value = url } if url != null && contains(["gateway", "workers"], each.key)],
         [for url in [var.practice_url] : { name = "IGNIS_PRACTICE_URL", value = url } if url != null && each.key == "gateway"],

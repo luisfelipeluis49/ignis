@@ -176,6 +176,48 @@ run "prod_us_east_1" {
     condition     = length(module.directory) == 0
     error_message = "The region directory is off unless asked for."
   }
+
+  assert {
+    condition     = alltrue([for d in aws_ecs_task_definition.service : !strcontains(d.container_definitions, "IGNIS_SIGN_IN_ORIGINS")])
+    error_message = "No other origin may start a sign-in unless listed."
+  }
+}
+
+run "other_region_sign_in_origins" {
+  command = plan
+
+  variables {
+    sign_in_other_origins = ["https://app.br.example.test", "https://app.eu.example.test:8443"]
+  }
+
+  assert {
+    condition = alltrue([
+      contains(jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment, { name = "IGNIS_SIGN_IN_ORIGINS", value = "https://app.br.example.test,https://app.eu.example.test:8443" }),
+      !strcontains(aws_ecs_task_definition.service["workers"].container_definitions, "IGNIS_SIGN_IN_ORIGINS"),
+      !strcontains(aws_ecs_task_definition.service["practice"].container_definitions, "IGNIS_SIGN_IN_ORIGINS"),
+    ])
+    error_message = "Only the gateway is given the other origins."
+  }
+}
+
+run "refuses_a_wildcard_sign_in_origin" {
+  command = plan
+
+  variables {
+    sign_in_other_origins = ["https://*.example.test"]
+  }
+
+  expect_failures = [var.sign_in_other_origins]
+}
+
+run "refuses_a_plain_http_sign_in_origin" {
+  command = plan
+
+  variables {
+    sign_in_other_origins = ["http://app.br.example.test"]
+  }
+
+  expect_failures = [var.sign_in_other_origins]
 }
 
 run "separate_practice_address" {
