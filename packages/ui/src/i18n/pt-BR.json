@@ -136,6 +136,8 @@
   "topic_false_friend": "Falso cognato",
   "topic_other": "Outro",
   "tokenHint": "Cole o código do e-mail de acesso ou da página na web depois de entrar.",
+  "serverOptional": "Você pode deixar o endereço do servidor vazio. Só a parte do seu e-mail depois do @ é usada para encontrá-lo.",
+  "error_server_needed": "Digite seu e-mail ou o endereço do servidor.",
   "email": "E-mail",
   "sendLink": "Enviar um link de acesso por e-mail",
   "linkSent": "Se esse endereço tiver uma conta, um e-mail de acesso está a caminho.",

@@ -10,8 +10,8 @@ use std::thread;
 
 use ignis_capture::platform::{output_choice, CallApp, CallEvent, CaptureError, SourceKind};
 use ignis_capture::{
-    check_server_url, ConnectionState, Event, FetchError, SessionConfig, StartError, StopCause,
-    StopReason, Token, Verb, Warning,
+    check_server_url, domain_of, ConnectionState, Directory, Event, FetchError, Lookup,
+    SessionConfig, StartError, StopCause, StopReason, Token, Verb, Warning,
 };
 use ignis_contracts::{
     AudioSource, AuthToken, Digest, ErrorBody, MagicLinkExchangeRequest, MagicLinkRequest, Me,
@@ -47,6 +47,37 @@ struct Session {
     output_device: Option<String>,
 }
 
+/// The addresses fixed when the app was built.
+#[derive(Default)]
+pub struct Servers {
+    /// Where a person who types no address signs in.
+    pub builtin: Option<String>,
+    /// Names another region's server for an email domain (D-095). Used only beside `builtin`.
+    pub directory: Option<Directory>,
+}
+
+impl Servers {
+    /// From the build's `IGNIS_CLIENT_*` variables; a value that cannot be used is none.
+    pub fn new(
+        builtin: Option<&str>,
+        directory: Option<&str>,
+        host_suffixes: Option<&str>,
+    ) -> Self {
+        Self {
+            builtin: builtin.and_then(|url| check_server_url(url).ok()),
+            directory: directory
+                .zip(host_suffixes)
+                .and_then(|(url, suffixes)| Directory::new(url, suffixes)),
+        }
+    }
+}
+
+/// A sign-in link this run asked for: its server is the one that makes the code to paste.
+struct Linked {
+    email: String,
+    server_url: String,
+}
+
 #[derive(Default)]
 struct State {
     /// `None` until the keychain has been read.
@@ -55,6 +86,7 @@ struct State {
     capture: CaptureState,
     session: Option<Session>,
     sessions_begun: u64,
+    linked: Option<Linked>,
 }
 
 impl State {
@@ -72,6 +104,7 @@ pub struct Controller {
     sink: Box<dyn Sink>,
     version: String,
     settings: Box<dyn Settings>,
+    servers: Servers,
     /// "Say asked words in my ear", shared with the running session.
     ear: Arc<AtomicBool>,
 }
@@ -135,9 +168,11 @@ impl Controller {
         sink: Box<dyn Sink>,
         version: impl Into<String>,
         settings: Box<dyn Settings>,
+        servers: Servers,
     ) -> Arc<Self> {
         let ear = Arc::new(AtomicBool::new(settings.say_asked_words()));
         Arc::new(Self {
+            servers,
             settings,
             ear,
             state: Mutex::new(State::default()),
@@ -178,6 +213,7 @@ impl Controller {
             capture: state.capture.clone(),
             call: state.call.as_ref().map(detected),
             say_asked_words: self.ear.load(Ordering::SeqCst),
+            finds_server: self.servers.builtin.is_some(),
         }
     }
 
@@ -200,8 +236,14 @@ impl Controller {
     }
 
     pub fn sign_in(&self, request: SignInRequest) -> Result<(), ErrorBody> {
+        let typed = request.server_url.trim();
+        let server_url = if typed.is_empty() {
+            self.server_for_code(request.email.as_deref().unwrap_or_default().trim())?
+        } else {
+            typed.to_owned()
+        };
         let mut credentials = Credentials {
-            server_url: request.server_url.trim().to_owned(),
+            server_url,
             token: request.token.trim().to_owned(),
         };
         // The capture library's rule, so that a bad address is refused before the token is kept.
@@ -234,23 +276,72 @@ impl Controller {
         self.vault
             .save(&credentials)
             .map_err(|_| error("internal"))?;
-        self.lock().credentials = Some(Some(credentials));
+        let mut state = self.lock();
+        state.credentials = Some(Some(credentials));
+        state.linked = None;
         Ok(())
     }
 
     /// Asks for a sign-in email (D-036). The reply says nothing about the address.
     pub fn request_sign_in_link(&self, request: SignInLinkRequest) -> Result<(), ErrorBody> {
-        let server_url = request.server_url.trim();
-        if check_server_url(server_url).is_err() {
+        let email = request.email.trim().to_owned();
+        let typed = request.server_url.trim();
+        let server_url = if typed.is_empty() {
+            self.server_for_link(&email)?
+        } else {
+            typed.to_owned()
+        };
+        if check_server_url(&server_url).is_err() {
             return Err(error("server_unreachable"));
         }
         let body = json(&MagicLinkRequest {
-            email: request.email.trim().to_owned(),
+            email: email.clone(),
         })?;
+        let path = ["auth", "magic-link"];
         self.engine
-            .send(server_url, None, Verb::Post, &["auth", "magic-link"], body)
+            .send(&server_url, None, Verb::Post, &path, body)
             .map_err(fetch_error)?;
+        self.lock().linked = Some(Linked { email, server_url });
         Ok(())
+    }
+
+    fn builtin(&self) -> Result<String, ErrorBody> {
+        let builtin = self.servers.builtin.clone();
+        builtin.ok_or_else(|| error("server_needed"))
+    }
+
+    fn look_up(&self, email: &str) -> Option<Lookup> {
+        let directory = self.servers.directory.as_ref()?;
+        Some(self.engine.look_up(directory, domain_of(email)?))
+    }
+
+    /// Where to ask for a sign-in email: the directory's answer, else the built-in server.
+    fn server_for_link(&self, email: &str) -> Result<String, ErrorBody> {
+        let builtin = self.builtin()?;
+        Ok(match self.look_up(email) {
+            Some(Lookup::Found(url)) => url,
+            _ => builtin,
+        })
+    }
+
+    /// Where a pasted code goes when no address is typed. A code must not reach a server other
+    /// than the one that made it, so nothing is guessed when the directory cannot be asked.
+    fn server_for_code(&self, email: &str) -> Result<String, ErrorBody> {
+        if let Some(linked) = &self.lock().linked {
+            if email.is_empty() || email.eq_ignore_ascii_case(&linked.email) {
+                return Ok(linked.server_url.clone());
+            }
+        }
+        let builtin = self.builtin()?;
+        if self.servers.directory.is_none() {
+            return Ok(builtin);
+        }
+        match self.look_up(email) {
+            Some(Lookup::Found(url)) => Ok(url),
+            Some(Lookup::Unlisted) => Ok(builtin),
+            Some(Lookup::Unavailable) => Err(error("server_unreachable")),
+            None => Err(error("server_needed")),
+        }
     }
 
     /// The person's own profile (D-036). Held nowhere here.
@@ -282,6 +373,7 @@ impl Controller {
     pub fn sign_out(&self) -> Result<(), ErrorBody> {
         // Out of reach first, so that no start can slip in while the session stops.
         let before = self.lock().credentials.replace(None);
+        self.lock().linked = None;
         self.stop(StopReason::User);
         if self.vault.delete().is_err() {
             self.lock().credentials = before;

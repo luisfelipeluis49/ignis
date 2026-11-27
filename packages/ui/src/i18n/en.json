@@ -136,6 +136,8 @@
   "topic_false_friend": "False friend",
   "topic_other": "Other",
   "tokenHint": "Paste the code from the sign-in email or from the web page after you sign in.",
+  "serverOptional": "You can leave the server address empty. Only the part of your email address after the @ is used to find it.",
+  "error_server_needed": "Enter your email address or the server address.",
   "email": "Email",
   "sendLink": "Email me a sign-in link",
   "linkSent": "If that address has an account, a sign-in email is on its way.",

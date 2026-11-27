@@ -140,7 +140,9 @@ export function usePanel(bridge: IgnisBridge) {
     signIn: (request: SignInRequest) =>
       run("signIn", async () => {
         await bridge.signIn(request);
-        dispatch({ type: "signed_in", serverUrl: request.server_url });
+        // Where the shell found the server, it says which one.
+        const serverUrl = request.server_url || ((await bridge.status()).server_url ?? "");
+        dispatch({ type: "signed_in", serverUrl });
       }),
     requestSignInLink: (request: SignInLinkRequest) =>
       run("link", async () => {

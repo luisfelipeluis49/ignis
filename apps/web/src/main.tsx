@@ -3,6 +3,7 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { directoryConfig } from "./directory.ts";
 import { takeJobId } from "./job.ts";
 import { pendingJoinCode, takeJoinCode } from "./join.ts";
 import { createSessionStore, isDataLink, takeLinkToken } from "./session.ts";
@@ -15,7 +16,12 @@ if (!root) throw new Error("index.html has no #root");
 const apiUrl: string =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://127.0.0.1:8080" : window.location.origin);
-const session = createSessionStore();
+const session = createSessionStore(apiUrl);
+// VITE_DIRECTORY_URL and VITE_API_HOST_SUFFIXES: the region directory and the hosts it may name.
+const directory = directoryConfig(
+  import.meta.env.VITE_DIRECTORY_URL,
+  import.meta.env.VITE_API_HOST_SUFFIXES,
+);
 const react = createRoot(root);
 
 // Before the first render, so that the token leaves the address at once.
@@ -24,6 +30,7 @@ const render = (linkToken: string | null) =>
     <StrictMode>
       <App
         apiUrl={apiUrl}
+        directory={directory}
         session={session}
         linkToken={linkToken}
         linkForData={linkForData}

@@ -157,7 +157,7 @@ pub fn send(
 }
 
 /// The body of a 2xx reply, of bounded size.
-async fn reply(request: reqwest::RequestBuilder) -> Result<Vec<u8>, FetchError> {
+pub(crate) async fn reply(request: reqwest::RequestBuilder) -> Result<Vec<u8>, FetchError> {
     let mut response = request.send().await.map_err(|_| FetchError::Unreachable)?;
     if !response.status().is_success() {
         return Err(FetchError::status(response.status().as_u16()));

@@ -1,4 +1,7 @@
 fn main() {
+    for name in ["API_URL", "DIRECTORY_URL", "API_HOST_SUFFIXES"] {
+        println!("cargo:rerun-if-env-changed=IGNIS_CLIENT_{name}");
+    }
     // The app's own commands are denied unless a capability lists them (capabilities/main.json).
     let manifest = tauri_build::AppManifest::new().commands(&[
         "sign_in",
