@@ -4,7 +4,8 @@
 #
 # The list reaches the container as IGNIS_DIRECTORY_ENTRIES (a JSON array of
 # {domain, region, api_url}) and is written to a file at start. The server reads the file named by
-# IGNIS_DIRECTORY_FILE and listens on PORT.
+# IGNIS_DIRECTORY_FILE and listens on PORT. It limits each client address itself too, taking the
+# address the load balancer appended to X-Forwarded-For (one hop).
 
 terraform {
   required_providers {
@@ -217,6 +218,10 @@ resource "aws_ecs_task_definition" "this" {
       { name = "PORT", value = tostring(var.container_port) },
       { name = "IGNIS_DIRECTORY_FILE", value = local.entries_file },
       { name = "IGNIS_DIRECTORY_ENTRIES", value = jsonencode(var.entries) },
+      { name = "IGNIS_DIRECTORY_ORIGINS", value = join(",", var.allowed_origins) },
+      # The load balancer, which appends the client's address (its default, "append").
+      { name = "IGNIS_DIRECTORY_PROXY_HOPS", value = "1" },
+      { name = "IGNIS_DIRECTORY_RATE_LIMIT", value = tostring(var.rate_limit_per_minute) },
     ]
 
     logConfiguration = {

@@ -1,4 +1,4 @@
-# Allowlist: only what infra/docker/Dockerfile copies reaches the build context, so
+# Allowlist: only what the Dockerfiles in infra/docker copy reaches the build context, so
 # .env files, scripts/.dev (the dev signing key) and local state cannot enter the image.
 *
 
@@ -10,6 +10,8 @@
 !packages/contracts/schema
 !services/core/package.json
 !services/core/src
+!services/directory/package.json
+!services/directory/src
 
 **/node_modules
 **/.env

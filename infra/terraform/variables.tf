@@ -366,6 +366,19 @@ variable "directory_entries" {
   }
 }
 
+variable "directory_allowed_origins" {
+  description = "Browser origins that may read the directory's replies (CORS), https://<host>: each region's web app."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for o in var.directory_allowed_origins : can(regex("^[a-z]+://[a-z0-9.-]+(:[0-9]{1,5})?$", o))
+    ])
+    error_message = "Each origin is scheme://host[:port] in lower case, with no path and no \"*\"."
+  }
+}
+
 variable "directory_image_tag" {
   description = "Tag of the directory's image in its ECR repository."
   type        = string

@@ -39,6 +39,10 @@ variable "entries" {
   }))
 }
 
+variable "allowed_origins" {
+  type = list(string)
+}
+
 variable "image_tag" {
   type = string
 }
