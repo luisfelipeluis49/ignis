@@ -1,3 +1,5 @@
 {
-  "code": "code_example"
+  "code": "code_example",
+  "state": "state_example",
+  "flow_secret": "flow_secret_example"
 }

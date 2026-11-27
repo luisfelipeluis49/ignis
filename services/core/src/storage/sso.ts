@@ -2,6 +2,7 @@
 // through narrow SECURITY DEFINER functions; admins read and change their own company's under
 // row-level security. Never log an address.
 import type { CompanySso, Role, SsoStatus } from "@ignis/contracts";
+import { sha256 } from "../codes.ts";
 import type { ConnectionChange, DirectoryUserChange } from "../integrations/identity.ts";
 import { audit } from "./audit.ts";
 import { type Db, newUuid, type Scope, StorageError, type Tx, uuid } from "./db.ts";
@@ -18,6 +19,10 @@ export interface SsoSignInRepository {
   required(email: string): Promise<boolean>;
   /** The organization to sign in at, by the domain alone. Null when SSO is not set up. */
   organizationFor(email: string): Promise<string | null>;
+  /** Keeps the hashes of a started sign-in for ten minutes (D-081). */
+  beginFlow(organization_id: string, state: string, secret: string): Promise<void>;
+  /** The organization of that sign-in, once. Null: unknown, used, expired or another secret. */
+  takeFlow(state: string, secret: string): Promise<string | null>;
   /** The active member or admin of that organization's own company and domains, or null. */
   person(
     organization_id: string,
@@ -38,6 +43,15 @@ export function ssoSignInRepository(db: Db): SsoSignInRepository {
     },
     async organizationFor(email) {
       const row = await one("SELECT ignis_sso_organization($1) AS organization", [email]);
+      return row?.organization ?? null;
+    },
+    async beginFlow(organization_id, state, secret) {
+      const values = [organization_id, sha256(state), sha256(secret)];
+      await one("SELECT ignis_sso_flow_begin($1, $2, $3)", values);
+    },
+    async takeFlow(state, secret) {
+      const values = [sha256(state), sha256(secret)];
+      const row = await one("SELECT ignis_sso_flow_take($1, $2) AS organization", values);
       return row?.organization ?? null;
     },
     async person(organization_id, email) {

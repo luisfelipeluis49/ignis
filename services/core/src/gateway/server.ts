@@ -597,24 +597,28 @@ export function createGateway(options: GatewayOptions) {
     },
   });
 
-  if (slow && options.signIn) {
-    const sso = ssoRoutes(slow.storage, {
-      identity: options.identity ?? null,
-      url: options.signIn.url,
-      limiter: options.signIn.limiter,
-      signingKey,
-      log,
-      ended: async (company_id, user_id) => {
-        sessions.discardEnrolments(company_id, user_id);
-        sessions.revoke(company_id, user_id);
-        try {
-          await options.practice?.sessions.endFor({ company_id, user_id });
-        } catch (error) {
-          // The practice service rechecks the account by itself.
-          log("practice_not_ended", { company_id, user_id, code: errorCode(error) });
-        }
-      },
-    });
+  const sso =
+    slow && options.signIn
+      ? ssoRoutes(slow.storage, {
+          identity: options.identity ?? null,
+          url: options.signIn.url,
+          email: options.signIn.email,
+          limiter: options.signIn.limiter,
+          signingKey,
+          log,
+          ended: async (company_id, user_id) => {
+            sessions.discardEnrolments(company_id, user_id);
+            sessions.revoke(company_id, user_id);
+            try {
+              await options.practice?.sessions.endFor({ company_id, user_id });
+            } catch (error) {
+              // The practice service rechecks the account by itself.
+              log("practice_not_ended", { company_id, user_id, code: errorCode(error) });
+            }
+          },
+        })
+      : null;
+  if (sso) {
     const refuseSso = (status: number) => {
       if (status === 404) return Response.json(SSO_NOT_CONFIGURED, { status });
       return status === 429 ? Response.json(RATE_LIMITED, { status }) : fail(status);
@@ -1058,7 +1062,9 @@ export function createGateway(options: GatewayOptions) {
     subscribed,
     recheck,
     /** Resolves once the sign-in links asked for so far are sent. */
-    signInSettled: () => signIn?.settled() ?? Promise.resolve(),
+    signInSettled: async () => {
+      await Promise.all([signIn?.settled(), sso?.settled()]);
+    },
     /** Resolves once the glossary extractions started so far are done. */
     integrationsSettled: () => integrations?.settled() ?? Promise.resolve(),
     /** Returns the port, which differs from the one asked for when that was 0. */
