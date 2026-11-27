@@ -14,7 +14,7 @@ resource "aws_sesv2_email_identity" "sender" {
 # The gateway sends sign-in links and the workers the export notice: from this one identity and
 # address.
 resource "aws_iam_role" "gateway_task" {
-  name               = "${local.name}-gateway-task"
+  name               = "${local.name}-${var.region}-gateway-task"
   assume_role_policy = local.ecs_assume_role
 }
 

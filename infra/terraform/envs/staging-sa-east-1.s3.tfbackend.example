@@ -1,0 +1,8 @@
+# State of staging in sa-east-1. Copy to staging-sa-east-1.s3.tfbackend (ignored by git) and fill in. A human makes
+# the bucket first: in the staging account and in sa-east-1, versioned, encrypted, private.
+bucket              = "<state bucket in sa-east-1>"
+key                 = "ignis/staging/sa-east-1/terraform.tfstate"
+region              = "sa-east-1"
+encrypt             = true
+use_lockfile        = true
+allowed_account_ids = ["000000000000"]

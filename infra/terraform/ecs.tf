@@ -61,7 +61,7 @@ resource "aws_ecs_task_definition" "service" {
       # Names from AGENTS.md 14.
       environment = concat(
         [
-          { name = "IGNIS_ENV", value = "staging" },
+          { name = "IGNIS_ENV", value = var.environment },
           { name = "AWS_REGION", value = var.region },
           { name = "REDIS_URL", value = "rediss://${aws_elasticache_replication_group.this.primary_endpoint_address}:6379" },
           { name = "IGNIS_ASR_ENGINE", value = "deepgram" },
@@ -75,6 +75,9 @@ resource "aws_ecs_task_definition" "service" {
         # The gateway links to export files, the workers write and delete them and send the notice.
         [for bucket in [aws_s3_bucket.exports.bucket] : { name = "IGNIS_EXPORTS_BUCKET", value = bucket } if contains(["gateway", "workers"], each.key)],
         [for url in [var.sign_in_url] : { name = "IGNIS_SIGN_IN_URL", value = url } if url != null && contains(["gateway", "workers"], each.key)],
+        # This region's own addresses.
+        [for url in [var.api_url] : { name = "IGNIS_API_URL", value = url } if url != null && contains(["gateway", "workers"], each.key)],
+        [for url in [var.practice_url] : { name = "IGNIS_PRACTICE_URL", value = url } if url != null && each.key == "gateway"],
         [for from in [local.email_from] : { name = "IGNIS_EMAIL_FROM", value = from } if local.email_enabled && contains(["gateway", "workers"], each.key)],
         [for model in [var.practice_model] : { name = "IGNIS_PRACTICE_MODEL", value = model } if model != null && each.key == "practice"],
         [for name, value in local.tts_environment : { name = name, value = value } if value != null && contains(local.balanced, each.key)],

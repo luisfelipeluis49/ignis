@@ -7,12 +7,18 @@ mock_provider "aws" {
   }
 }
 
+variables {
+  environment    = "staging"
+  region         = "sa-east-1"
+  aws_account_id = "123456789012"
+}
+
 run "staging_defaults" {
   command = plan
 
   assert {
-    condition     = var.region == "sa-east-1"
-    error_message = "Default region must be sa-east-1."
+    condition     = local.name == "ignis-staging" && length(module.directory) == 0
+    error_message = "Staging names, and no region directory unless asked for."
   }
 
   assert {
