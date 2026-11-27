@@ -98,6 +98,7 @@ docker build -q -t ignis-desktop-check apps/desktop/check >/dev/null
 docker run --rm --name "$container" --network host --user "$(id -u):$(id -g)" \
   -v "$root:/repo:ro" -v "$cache:/cache" \
   -e CARGO_HOME=/cache/cargo -e HOME=/cache/home -e CARGO_TARGET_DIR=/cache/target \
+  -e CARGO_PROFILE_DEV_DEBUG -e CARGO_INCREMENTAL \
   -e IGNIS_TOKEN -e API="$api" \
   -w /repo/crates/ignis-capture ignis-desktop-check bash -euo pipefail -c '
     # The F1 tests of the capture library, by exact name; each must have run.
