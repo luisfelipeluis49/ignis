@@ -88,7 +88,7 @@ const enterprise = made("IGNIS_DEMO_ENTERPRISE");
 const team = made("IGNIS_DEMO_TEAM");
 const far = made("IGNIS_DEMO_FAR");
 const token = (scope: Scope, region: string) =>
-  signToken({ ...scope, role: "member" }, signingKey, region);
+  signToken({ ...scope, role: "member" }, signingKey, region, "dev");
 
 const here = deployment("sa-east-1");
 const there = deployment("us-east-1");
@@ -221,6 +221,15 @@ console.log("ok: a Team company is refused (403 enterprise_only)");
 check((await save(enterprise, chosen)).status === 200, "an Enterprise company could not set it");
 await storage.purgeExpired();
 check((await kept("conversation_reports", reports)) === "true,false", "the report purge is wrong");
+// D-102: a shorter audit period waits 30 days.
+check((await kept("audit_events", entries)) === "true,true", "a shorter audit period took at once");
+console.log("ok: shortening audit retention removes nothing for 30 days");
+// As if the change had been made 31 days ago.
+await db.query(
+  "UPDATE audit_retention_changes SET replaced_at = now() - interval '31 days' WHERE company_id = $1",
+  [enterprise.company_id],
+);
+await storage.purgeExpired();
 check((await kept("audit_events", entries)) === "true,false", "the audit purge is wrong");
 check((await kept("conversation_reports", [teamReport])) === "true", "another's report went");
 check((await kept("audit_events", [teamEntry])) === "true", "another's audit row went");
@@ -231,7 +240,7 @@ check(
   "the change is not in the audit log",
 );
 console.log(
-  "ok: Enterprise keeps reports 3 and audit 12 months; the purge removes only older ones",
+  "ok: Enterprise keeps reports 3 and, after 30 days, audit 12 months; only older ones go",
 );
 
 // The refusals above are logged as http_error too: only a server's own fault counts.

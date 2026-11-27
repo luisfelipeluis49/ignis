@@ -85,6 +85,11 @@ export interface GatewayOptions {
   signingKey: string;
   /** The deployment's: another region's company is refused (D-099). */
   region: string;
+  /**
+   * This region's public API (IGNIS_API_URL). With it stream_url is built from it and never from
+   * the request's headers; without it, from the Host header.
+   */
+  apiUrl?: string;
   /** Who may act, read on every request and socket. */
   people: People;
   /** Magic-link sign-in; it needs `slow`. Without it there is none. */
@@ -339,7 +344,7 @@ export function createGateway(options: GatewayOptions) {
     guests = false,
   ): Promise<Caller | 401 | 503> {
     try {
-      return (await authenticate(header, signingKey, region, people, guests)) ?? 401;
+      return (await authenticate(header, signingKey, region, env, people, guests)) ?? 401;
     } catch (error) {
       if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
@@ -356,7 +361,7 @@ export function createGateway(options: GatewayOptions) {
     if (found !== 401) return found;
     try {
       const authorization = request.headers.get("authorization");
-      return (await authenticateClosed(authorization, signingKey, region, people)) ?? 401;
+      return (await authenticateClosed(authorization, signingKey, region, env, people)) ?? 401;
     } catch (error) {
       if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
@@ -409,13 +414,22 @@ export function createGateway(options: GatewayOptions) {
     return { session, identity: device.identity, account: null };
   }
 
-  /** Where the socket of a session is; null for a bad Host header. */
-  function streamUrl(request: Request, session_id: string): string | null {
+  const apiSockets = options.apiUrl?.replace(/^http/, "ws");
+
+  /** The ws(s) address of this API; null for a bad Host header when it is taken from that. */
+  function streamBase(request: Request): string | null {
+    if (apiSockets) return apiSockets;
     const host = request.headers.get("host") ?? "";
     if (!HOST_HEADER.test(host)) return null;
     // TLS, where there is any, ends at the load balancer.
     const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
-    return `${scheme}://${host}/v1/stream?session=${session_id}`;
+    return `${scheme}://${host}`;
+  }
+
+  /** Where the socket of a session is; null as streamBase. */
+  function streamUrl(request: Request, session_id: string): string | null {
+    const base = streamBase(request);
+    return base ? `${base}/v1/stream?session=${session_id}` : null;
   }
 
   /** The device's button: a meeting under its room's profile (D-061). */
@@ -539,8 +553,8 @@ export function createGateway(options: GatewayOptions) {
         if (typeof caller === "number") return fail(caller);
         const { identity } = caller;
         if (body !== undefined && !validatePracticeStartRequest(body)) return fail(422);
-        const host = request.headers.get("host") ?? "";
-        if (!HOST_HEADER.test(host)) return fail(400);
+        const own = streamBase(request);
+        if (!own) return fail(400);
         const session_id = newId("ses");
         try {
           await practice.sessions.create(session_id, identity);
@@ -550,8 +564,7 @@ export function createGateway(options: GatewayOptions) {
         }
         const { user_id, company_id } = identity;
         log("session_created", { session_id, user_id, company_id });
-        const scheme = streamScheme(request.headers.get("x-forwarded-proto"), env);
-        const base = practice.url ?? `${scheme}://${host}`;
+        const base = practice.url ?? own;
         const stream_url = `${base}${PRACTICE_STREAM_PATH}?session=${session_id}`;
         return Response.json({ session_id, stream_url });
       },
@@ -589,6 +602,7 @@ export function createGateway(options: GatewayOptions) {
           (email) => slow.storage.sso.required(email, region),
           signingKey,
           region,
+          env,
           async (person) => (await slow.storage.forCompany(person).company()).region,
           options.signIn,
           log,
@@ -653,6 +667,7 @@ export function createGateway(options: GatewayOptions) {
           limiter: options.signIn.limiter,
           signingKey,
           region,
+          env,
           log,
           ended: async (company_id, user_id) => {
             sessions.discardEnrolments(company_id, user_id);

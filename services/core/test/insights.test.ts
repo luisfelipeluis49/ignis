@@ -162,7 +162,7 @@ describe.skipIf(!enabled)("the team view", () => {
   async function ask(who: Scope, path = "") {
     const response = await fetch(`${gateway.base}/v1/company/insights${path}`, {
       headers: {
-        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1")}`,
+        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1", "dev")}`,
       },
     });
     return { status: response.status, text: await response.text() };

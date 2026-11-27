@@ -2,6 +2,7 @@
 import { createAsrAdapter } from "../asr/index.ts";
 import {
   ConfigError,
+  loadApiUrl,
   loadGatewayConfig,
   loadModelConfig,
   loadSignInOrigins,
@@ -85,7 +86,8 @@ function config() {
     const port = createIntegrations(process.env);
     const integrations = { port, ...terms };
     const exports = createObjects(process.env);
-    const web = { practiceUrl, signIn, integrations, calendar: port, exports, identity };
+    const apiUrl = loadApiUrl(process.env, loaded.env);
+    const web = { apiUrl, practiceUrl, signIn, integrations, calendar: port, exports, identity };
     // Off unless IGNIS_VOICEPRINTS is true; refused outside dev (D-057).
     const voiceConfig = loadVoiceConfig(process.env, loaded.env);
     let voice: VoiceOptions | undefined;
@@ -126,6 +128,7 @@ const gateway = createGateway({
   limiter,
   integrations: cards.integrations,
   calendar: cards.calendar,
+  ...(cards.apiUrl ? { apiUrl: cards.apiUrl } : {}),
   exports: cards.exports,
   packs,
   dependencies,

@@ -33,6 +33,7 @@ $purge = services/core/test/storage.test.ts::deletes expired sentences and repor
 $retain = services/core/test/retention.test.ts::is applied by the purge to what exists
 $audit = services/core/test/audit.test.ts::records one entry for each admin action
 $auditro = services/core/test/audit.test.ts::append-only for the application
+$auditkeep = services/core/test/retention.test.ts::keeps the longest audit period of the last 30 days
 $export = services/core/test/datajobs.test.ts::exports the person's own data and nobody else's
 $delete = services/core/test/datajobs.test.ts::deletes everything of one person
 $expire = services/core/test/datajobs.test.ts::drops an export's link and file after 24 hours
@@ -301,7 +302,7 @@ I&S-09.1 | partly | CC6.6,CC7.2 | Protection, detection and response against net
 ## LOG Logging and monitoring
 LOG-01.1 | planned | CC5.3,CC7.2 | Logging policy in use? | @nopolicy |
 LOG-01.2 | no | CC5.3 | Reviewed yearly? | @review |
-LOG-02.1 | partly | CC7.2 | Audit logs secured and retained? | Product audit log is append-only and retention is set per company. Infrastructure log retention is written, not deployed. | $auditro ; $logs
+LOG-02.1 | partly | CC7.2 | Audit logs secured and retained? | The application only adds to the product audit log; an hourly purge deletes entries older than the company's retention (12 to 84 months, set by its admin; shorter starts after 30 days). Infrastructure log retention is written, not deployed. | $auditro ; $auditkeep ; $logs
 LOG-03.1 | planned | CC7.2 | Security events identified and watched? | Applications log fixed codes; nobody watches them. | $gaps
 LOG-03.2 | no | CC7.2,CC7.3 | Alerts to responsible people? | No alarms are defined. |
 LOG-04.1 | partly | CC6.1,CC7.2 | Audit log access restricted and recorded? | Company admins only; reads of the log are not recorded. | services/core/test/audit.test.ts::for admins only
@@ -312,7 +313,7 @@ LOG-07.1 | partly | CC7.2 | Is it defined what gets logged? | Only listed fields
 LOG-07.2 | no | CC7.2 | Scope reviewed yearly? | @review |
 LOG-08.1 | no | C1.1 | Can customers find and remove sensitive data in logs? | Not offered. Logs are built to hold no user text. |
 LOG-09.1 | partly | CC7.2 | Audit records with security detail produced? | Admin, operator and directory-sync actions only; no cloud account activity log. | $audit
-LOG-10.1 | partly | CC6.1,CC7.2 | Audit records protected from change? | The application cannot change or delete them; a database owner could. | $auditro
+LOG-10.1 | partly | CC6.1,CC7.2 | Audit records protected from change? | The application cannot change or delete any single entry. An hourly purge deletes those older than the company's retention (12 to 84 months, set by its admin). A shorter retention takes effect 30 days after the change: until then the longest value of the last 30 days is used, and leaving the Enterprise plan does not shorten it. A database owner could change or delete any. | $auditro ; $auditkeep
 LOG-11.1 | no | CC7.2 | Cryptographic operations monitored and reported? | @none |
 LOG-12.1 | no | CC7.2 | Key lifecycle events logged? | @none |
 LOG-13.1 | planned | CC6.4,CC7.2 | Physical access logged? | @aws |

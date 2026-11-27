@@ -2,6 +2,7 @@
 // and their languages come from their row in `users`, read on every request and socket.
 import type { AuthToken } from "@ignis/contracts";
 import { bearer, type Identity, signToken } from "../auth.ts";
+import type { IgnisEnv } from "../config.ts";
 import { WrongRegion } from "../region.ts";
 import type { Account, DeviceIdentity, Storage } from "../storage/index.ts";
 
@@ -55,10 +56,11 @@ export async function authenticate(
   authorization: string | null,
   signingKey: string,
   region: string,
+  env: IgnisEnv,
   people: People,
   guests = false,
 ): Promise<Caller | null> {
-  const claimed = bearer(authorization ?? undefined, signingKey, region);
+  const claimed = bearer(authorization ?? undefined, signingKey, region, env);
   if (!claimed) return null;
   const account = await people(claimed);
   if (account?.status !== "active" || (account.role === "guest" && !guests)) return null;
@@ -75,9 +77,10 @@ export async function authenticateClosed(
   authorization: string | null,
   signingKey: string,
   region: string,
+  env: IgnisEnv,
   people: People,
 ): Promise<Caller | null> {
-  const claimed = bearer(authorization ?? undefined, signingKey, region, "data");
+  const claimed = bearer(authorization ?? undefined, signingKey, region, env, "data");
   if (!claimed) return null;
   const account = await people(claimed);
   if (account?.status !== "deactivated") return null;
@@ -89,6 +92,7 @@ export function sessionToken(
   identity: Identity,
   signingKey: string,
   region: string,
+  env: IgnisEnv,
   dataOnly = false,
 ): AuthToken {
   // signToken floors to whole seconds: the same here, never later than the token's own end.
@@ -98,6 +102,7 @@ export function sessionToken(
       identity,
       signingKey,
       region,
+      env,
       SESSION_TOKEN_SECONDS,
       dataOnly ? "data" : undefined,
     ),

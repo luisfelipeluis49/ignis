@@ -105,6 +105,8 @@ describe("parseEntries", () => {
       "https://user@api.example.test",
       "https://api.example.test?x=1",
       "https://api.example.test:99999",
+      "https://api.example.test:8443",
+      "https://api.example.test:443",
     ])
       expect(refusal([{ ...entry, api_url }]).code).toBe("bad_api_url");
   });

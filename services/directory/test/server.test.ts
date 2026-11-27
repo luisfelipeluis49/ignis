@@ -163,6 +163,9 @@ describe("configuration", () => {
       { PORT: "x" },
       { IGNIS_DIRECTORY_ORIGINS: "*" },
       { IGNIS_DIRECTORY_ORIGINS: "https://app.example.test/" },
+      { IGNIS_DIRECTORY_ORIGINS: "http://app.example.test" },
+      { IGNIS_DIRECTORY_ORIGINS: "http://localhost:5173" },
+      { IGNIS_DIRECTORY_ORIGINS: "https://app.example.test:443" },
       { IGNIS_DIRECTORY_PROXY_HOPS: "-1" },
       { IGNIS_DIRECTORY_RATE_LIMIT: "0" },
     ])

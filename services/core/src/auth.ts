@@ -1,6 +1,7 @@
 // HMAC-signed session tokens (13.5: the bearer token scopes the company). No sign-in flow in M0.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { ROLES, type Role } from "@ignis/contracts";
+import type { IgnisEnv } from "./config.ts";
 import { isUuid } from "./ids.ts";
 
 export interface Identity {
@@ -14,16 +15,17 @@ const mac = (key: string, body: string) => createHmac("sha256", key).update(body
 /** A token with `only: "data"` is a deactivated person's: delete, nothing else (D-092). */
 export type Limit = "data";
 
-/** The token names the deployment's region, and counts in that region only (D-099). */
+/** The token names the deployment's region and environment, and counts in those only (D-099). */
 export function signToken(
   identity: Identity,
   key: string,
   region: string,
+  env: IgnisEnv,
   ttlSeconds = 12 * 3600,
   only?: Limit,
 ): string {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const claims = { ...identity, region, exp, ...(only ? { only } : {}) };
+  const claims = { ...identity, region, env, exp, ...(only ? { only } : {}) };
   const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
   return `${body}.${mac(key, body).toString("base64url")}`;
 }
@@ -33,6 +35,7 @@ export function verifyToken(
   token: string,
   key: string,
   region: string,
+  env: IgnisEnv,
   only?: Limit,
 ): Identity | null {
   const [body, signature, extra] = token.split(".");
@@ -43,7 +46,7 @@ export function verifyToken(
   try {
     const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     const { company_id, user_id, role, exp } = claims;
-    if (claims.only !== only || claims.region !== region) return null;
+    if (claims.only !== only || claims.region !== region || claims.env !== env) return null;
     // Ids are UUIDs (D-011).
     if (!isUuid(company_id) || !isUuid(user_id)) return null;
     if (!ROLES.includes(role)) return null;
@@ -58,8 +61,9 @@ export function bearer(
   header: string | undefined,
   key: string,
   region: string,
+  env: IgnisEnv,
   only?: Limit,
 ): Identity | null {
   const match = /^Bearer ([A-Za-z0-9_\-.]+)$/.exec(header ?? "");
-  return match?.[1] ? verifyToken(match[1], key, region, only) : null;
+  return match?.[1] ? verifyToken(match[1], key, region, env, only) : null;
 }

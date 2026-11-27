@@ -30,8 +30,9 @@ export class EntriesError extends Error {
 
 const KEYS = "api_url,domain,region";
 const REGION = /^[a-z]{2}(-[a-z]+)+-[0-9]$/;
-// A bare https origin: no user, path, query or fragment (as infra/terraform/variables.tf).
-const API_URL = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?$/;
+// A bare https host: no user, port (clients refuse one), path, query or fragment (as
+// infra/terraform/variables.tf).
+const API_URL = /^https:\/\/[A-Za-z0-9.-]+$/;
 
 export function parseEntries(text: string): Directory {
   let list: unknown;

@@ -167,7 +167,7 @@ describe.skipIf(!enabled)("export and deletion", () => {
     const response = await fetch(`${gateway.base}/v1${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1")}`,
+        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1", "dev")}`,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -672,7 +672,7 @@ describe.skipIf(!enabled)("export and deletion", () => {
   it("lets a deactivated person delete from their data link, and export nothing (D-092)", async () => {
     const lia = await person("lia");
     await fill(lia, "lia", meeting_id);
-    const auth = signToken({ ...lia, role: "member" }, KEY, "sa-east-1", 600, "data");
+    const auth = signToken({ ...lia, role: "member" }, KEY, "sa-east-1", "dev", 600, "data");
     const as = async (method: string, path: string, body?: unknown) => {
       const response = await fetch(`${gateway.base}/v1${path}`, {
         method,

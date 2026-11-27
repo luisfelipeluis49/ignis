@@ -81,7 +81,8 @@ describe.skipIf(!enabled)("voice consent and enrolment", () => {
   const jobs: Job[] = [];
   const calendar = new FakeIntegrations();
   const options = { embedder, key: Buffer.alloc(32, 7), threshold: 0.75 };
-  const tokenFor = (scope: Scope) => signToken({ ...scope, role: "member" }, KEY, "sa-east-1");
+  const tokenFor = (scope: Scope) =>
+    signToken({ ...scope, role: "member" }, KEY, "sa-east-1", "dev");
   const rows = async (table: string, user: Scope) =>
     (
       await query(

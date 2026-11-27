@@ -32,6 +32,7 @@ const TABLES = [
   "practice_scenes",
   "recognised_lines",
   "audit_events",
+  "audit_retention_changes",
   "insight_weeks",
   "shared_lines",
   "transcript_consents",
@@ -262,6 +263,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0028_old_records.sql",
       "0029_closed_account_no_export.sql",
       "0030_region_and_retention.sql",
+      "0031_audit_retention_delay.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -642,6 +644,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0028_old_records.sql",
         "0029_closed_account_no_export.sql",
         "0030_region_and_retention.sql",
+        "0031_audit_retention_delay.sql",
       ]);
       const rows = await query(
         urlFor(old),

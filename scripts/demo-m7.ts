@@ -139,7 +139,7 @@ const start = (kind: "room" | "desktop", sources: "room"[]): ClientMessage => ({
 // The admin and four people.
 const { company_id, user_id } = JSON.parse(env("IGNIS_DEMO_COMPANY"));
 const token = (id: string) =>
-  signToken({ company_id, user_id: id, role: "member" }, signingKey, "sa-east-1");
+  signToken({ company_id, user_id: id, role: "member" }, signingKey, "sa-east-1", "dev");
 const admin = token(user_id);
 
 async function member(name: string) {

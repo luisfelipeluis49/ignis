@@ -278,6 +278,27 @@ run "refuses_an_address_in_the_directory" {
   expect_failures = [var.directory_entries]
 }
 
+run "refuses_a_port_in_the_api_address" {
+  command = plan
+
+  variables {
+    api_url           = "https://api.us.example.test:8443"
+    directory_entries = [{ domain = "company.example", region = "us-east-1", api_url = "https://api.us.example.test:443" }]
+  }
+
+  expect_failures = [var.api_url, var.directory_entries]
+}
+
+run "refuses_a_plain_http_directory_origin" {
+  command = plan
+
+  variables {
+    directory_allowed_origins = ["http://app.us.example.test"]
+  }
+
+  expect_failures = [var.directory_allowed_origins]
+}
+
 run "refuses_a_domain_twice" {
   command = plan
 

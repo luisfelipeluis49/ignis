@@ -138,10 +138,10 @@ Resources are named `ignis-<environment>` (IAM roles add the region, as they are
 
 | What | How |
 |---|---|
-| Session signing key | A new random `ignis-<env>/SESSION_SIGNING_KEY` in every stack, never copied: a token must not work in another region. Terraform cannot check that the values differ |
+| Session signing key | A new random `ignis-<env>/SESSION_SIGNING_KEY` in every stack, never copied. Tokens also name their region and environment, and another's are refused. Terraform cannot check that the values differ |
 | Other secrets | Set by hand in each stack, including `DATABASE_URL`. Prefer separate vendor API keys per region |
 | `AWS_REGION` | Terraform passes the stack's region to every service and the migration. A deployment serves only that region's companies: create them with `scripts/create-company.sh --region <region>` (its default is `sa-east-1`) |
-| Addresses | `api_url` (`IGNIS_API_URL`; the backend does not read it today), `sign_in_url` (`IGNIS_SIGN_IN_URL`) and `certificate_arn` (a certificate in that region). `practice_url` (`IGNIS_PRACTICE_URL`) only if practice does not go through the load balancer |
+| Addresses | `api_url` (`IGNIS_API_URL`, `https://<host>` with no port; the gateway builds `stream_url` from it, and from the request's `Host` when unset), `sign_in_url` (`IGNIS_SIGN_IN_URL`) and `certificate_arn` (a certificate in that region). `practice_url` (`IGNIS_PRACTICE_URL`) only if practice does not go through the load balancer |
 | Other regions' web apps | `sign_in_other_origins` (`IGNIS_SIGN_IN_ORIGINS`): see "Clients and the directory" |
 | Web app | One build per region with `VITE_API_URL=<api_url>`, hosted with its `sign_in_url`, on its own host (see "Clients and the directory") |
 | Images | One ECR repository per stack: push the same image, with the same tag, to each (`ecr_repository_url` output), staging and production accounts included. There is no ECR replication: it is one setting for a whole registry, which two stacks would fight over |
@@ -188,7 +188,7 @@ domains (Terraform does not check this). Give its host name a DNS record to
 The server is `services/directory`; its image is `infra/docker/directory.Dockerfile`, built from
 the repository root. Terraform writes the list to the file named by `IGNIS_DIRECTORY_FILE` at
 start (the image needs `/bin/sh`) and the server reads it once. `GET /v1/health` is its health
-check. `directory_allowed_origins` becomes `IGNIS_DIRECTORY_ORIGINS`: list **each region's web
+check. `directory_allowed_origins` becomes `IGNIS_DIRECTORY_ORIGINS` (https only): list **each region's web
 app origin**, or browsers cannot read its answers. Start with `directory_desired_count = 0` until
 the image is pushed.
 

@@ -65,7 +65,7 @@ describe.skipIf(!enabled)("the audit log", () => {
     const response = await fetch(`${gateway.base}/v1${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1")}`,
+        authorization: `Bearer ${signToken({ ...who, role: "member" }, KEY, "sa-east-1", "dev")}`,
         ...(body === undefined ? {} : { "content-type": raw ? "text/csv" : "application/json" }),
       },
       ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),

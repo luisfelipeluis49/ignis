@@ -8,6 +8,7 @@
 // before the service is asked, so no failure after that leaves it usable.
 //
 // D-082: each sign-in is told to the person by email.
+
 import { randomBytes } from "node:crypto";
 import {
   type CompanySsoUpdateRequest,
@@ -18,6 +19,7 @@ import {
   validateSsoPortalLinkRequest,
   validateSsoStartRequest,
 } from "@ignis/contracts";
+import type { IgnisEnv } from "../config.ts";
 import { type EmailPort, ssoSignInEmail } from "../integrations/email.ts";
 import { address, IdentityError, type IdentityPort } from "../integrations/identity.ts";
 import { errorCode, type Log } from "../log.ts";
@@ -44,6 +46,7 @@ export interface SsoOptions {
   signingKey: string;
   /** The deployment's region (D-099). */
   region: string;
+  env: IgnisEnv;
   /** A person may no longer act: whatever they have open ends. */
   ended(company_id: string, user_id: string): Promise<void>;
   log: Log;
@@ -57,7 +60,7 @@ const ENTERPRISE_ONLY: Reply = {
 };
 
 export function ssoRoutes(storage: Storage, options: SsoOptions) {
-  const { identity, url, limiter, signingKey, region, log } = options;
+  const { identity, url, limiter, signingKey, region, env, log } = options;
   const sending = new Set<Promise<void>>();
   const random = () => randomBytes(32).toString("base64url");
   const ids = ({ company_id, user_id }: Scope) => ({ company_id, user_id });
@@ -147,7 +150,7 @@ export function ssoRoutes(storage: Storage, options: SsoOptions) {
         return 401;
       }
       if ((await storage.forCompany(person).company()).region !== region) throw new WrongRegion();
-      const token = sessionToken(person, signingKey, region);
+      const token = sessionToken(person, signingKey, region, env);
       notify(person);
       return token;
     },

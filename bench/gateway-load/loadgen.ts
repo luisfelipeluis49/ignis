@@ -15,11 +15,14 @@ import { validateServerEvent, validateSessionCreated } from "../../packages/cont
 import OpusScript from "../../services/core/node_modules/opusscript/index.js";
 import { FakeAsrStream } from "../../services/core/src/asr/fake.ts";
 import { signToken } from "../../services/core/src/auth.ts";
+import { devId } from "../../services/core/src/dev/ids.ts";
 import { SourceDecoder } from "../../services/core/src/gateway/audio.ts";
 
 const env = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
 const API = process.env.API ?? "http://127.0.0.1:8080";
 const KEY = process.env.SESSION_SIGNING_KEY ?? "";
+// The gateway under test: a token counts in its region and in dev only.
+const REGION = process.env.AWS_REGION || "sa-east-1";
 const SESSIONS = env("SESSIONS", 200);
 const PER_USER = 5;
 const WARMUP_S = env("WARMUP", 30);
@@ -111,7 +114,8 @@ interface Stream {
 async function open(index: number): Promise<Stream> {
   // The same company, one user per PER_USER sessions (the gateway's limit of live sessions).
   const user_id = `usr_load_${Math.floor(index / PER_USER)}`;
-  const authorization = `Bearer ${signToken({ company_id: "cmp_dev", user_id, role: "member" }, KEY)}`;
+  const who = { company_id: devId("cmp_dev"), user_id: devId(user_id), role: "member" as const };
+  const authorization = `Bearer ${signToken(who, KEY, REGION, "dev")}`;
   const response = await fetch(`${API}/v1/sessions`, {
     method: "POST",
     headers: { authorization },

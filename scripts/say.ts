@@ -20,7 +20,7 @@ import {
   validateSessionCreated,
 } from "../packages/contracts/src/index.js";
 import { signToken } from "../services/core/src/auth.ts";
-import { loadRegion, loadSigningKey } from "../services/core/src/config.ts";
+import { loadEnv, loadRegion, loadSigningKey } from "../services/core/src/config.ts";
 import { devId } from "../services/core/src/dev/ids.ts";
 
 const USAGE =
@@ -80,6 +80,7 @@ const token = signToken(
   { company_id: devId("cmp_dev"), user_id: user, role: "member" },
   loadSigningKey(process.env),
   loadRegion(process.env, "dev"),
+  loadEnv({ IGNIS_ENV: process.env.IGNIS_ENV || "dev" }),
 );
 const authorization = `Bearer ${token}`;
 
