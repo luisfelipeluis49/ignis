@@ -140,7 +140,19 @@ jobs:
     runs-on: ubuntu-24.04
     # The first builds in the container are cold: WebRTC, the capture library and the shell.
     timeout-minutes: 60
+    env:
+      # The builds in the containers filled the runner's disk. Without debug info they are much
+      # smaller and test the same; check.sh and e2e.sh pass this in (the test profile inherits it).
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     steps:
+      # Toolchains of the runner image that this job never uses, for the same reason.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -164,6 +176,9 @@ jobs:
         run: scripts/demo-m6.sh
       - name: M7 demo, a room with four phones
         run: scripts/demo-m7.sh
+      - name: Disk space left
+        if: always()
+        run: df -h /
 
   # Build and test only: nothing is bundled, signed or published. These runners have no
   # microphone or system audio to speak of, so a green job is not "seen working".

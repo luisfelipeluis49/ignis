@@ -4,6 +4,7 @@
 #   apps/desktop/check/check.sh
 # The repository is mounted read-only; cargo, the ONNX Runtime download and the builds go to
 # IGNIS_CHECK_CACHE (default ~/.cache/ignis-desktop-check). The first run needs the network.
+# CARGO_PROFILE_DEV_DEBUG and CARGO_INCREMENTAL are passed in when set (CI sets both to 0).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,6 +22,7 @@ run() {
     -v "$cache:/cache" \
     -e CARGO_HOME=/cache/cargo \
     -e HOME=/cache/home \
+    -e CARGO_PROFILE_DEV_DEBUG -e CARGO_INCREMENTAL \
     "$@"
 }
 
