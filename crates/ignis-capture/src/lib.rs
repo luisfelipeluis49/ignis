@@ -8,6 +8,7 @@
 //! written to disk and nothing is logged.
 
 mod config;
+mod directory;
 mod driver;
 mod echo;
 mod net;
@@ -18,6 +19,7 @@ mod vad;
 mod voice;
 
 pub use config::*;
+pub use directory::{domain_of, Directory, Lookup};
 pub use echo::*;
 pub use net::{check_server_url, fetch, send, FetchError, Verb};
 pub use pipeline::{Output, Pipeline, OPUS_FRAME};

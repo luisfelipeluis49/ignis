@@ -103,6 +103,7 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
       {state.signedIn === false && (
         <SignIn
           messages={t}
+          findsServer={state.findsServer}
           busy={pending.has("signIn") || pending.has("link")}
           onSignIn={panel.signIn}
           linkSent={panel.linkSent}

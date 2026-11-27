@@ -47,6 +47,8 @@ pub struct ShellStatus {
     pub capture: CaptureState,
     pub call: Option<DetectedCall>,
     pub say_asked_words: bool,
+    /// The server address may be left empty at sign-in.
+    pub finds_server: bool,
 }
 
 #[derive(Deserialize)]
@@ -57,8 +59,12 @@ pub struct EarRequest {
 /// No `Debug`: it holds the token.
 #[derive(Deserialize)]
 pub struct SignInRequest {
+    /// Empty: the shell finds the server (D-095).
     pub server_url: String,
     pub token: String,
+    /// Sent with an empty `server_url`, to find it.
+    #[serde(default)]
+    pub email: Option<String>,
 }
 
 /// No `Debug`: it holds an address.

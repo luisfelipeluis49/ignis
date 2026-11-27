@@ -69,6 +69,8 @@ interface Sent {
   csv?: Blob;
   /** A sign-in request: no token, and a 401 says nothing about the session. */
   anonymous?: boolean;
+  /** Another region's server, for a sign-in request only (D-095). */
+  at?: string;
   /** Gives up on the request. */
   signal?: AbortSignal;
   /** The reply is a file, not JSON. */
@@ -81,11 +83,15 @@ export interface ApiOptions {
   /** The session is no longer accepted. */
   onSignedOut: () => void;
   fetch?: typeof fetch;
+  /** Where a sign-in for this address starts (directory.ts); `base` unless given. */
+  serverFor?: (email: string) => Promise<string>;
 }
 
 export function createApi(options: ApiOptions) {
   const { session, onSignedOut } = options;
-  const base = `${options.base.replace(/\/+$/, "")}/v1`;
+  const v1 = (server: string) => `${server.replace(/\/+$/, "")}/v1`;
+  const base = v1(options.base);
+  const serverFor = options.serverFor ?? (async () => options.base);
   const send = options.fetch ?? ((input, init) => fetch(input, init));
 
   async function call<T>(method: string, path: string, sent: Sent = {}): Promise<T> {
@@ -98,7 +104,9 @@ export function createApi(options: ApiOptions) {
     const body = sent.csv ?? (sent.json === undefined ? undefined : JSON.stringify(sent.json));
     let response: Response;
     try {
-      response = await send(`${base}${path}`, {
+      // The token goes to this build's server only: another one never gets it.
+      const to = sent.anonymous && sent.at ? v1(sent.at) : base;
+      response = await send(`${to}${path}`, {
         method,
         headers,
         ...(body === undefined ? {} : { body }),
@@ -133,13 +141,29 @@ export function createApi(options: ApiOptions) {
     >;
   const integrations = (owner: Owner) => (owner === "me" ? "/me/integrations" : "/integrations");
 
+  /** A sign-in's first request, at the server of the address's company. */
+  const begin = async <T>(path: string, email: string) =>
+    call<T>("POST", path, { json: { email }, anonymous: true, at: await serverFor(email) });
+
+  /** The stream socket gets the token: only this server's address is accepted. */
+  const ownStream = <T extends { stream_url: string }>(created: T): T => {
+    const server = new URL(options.base);
+    const scheme = server.protocol === "http:" ? ["ws:", "wss:"] : ["wss:"];
+    let stream: URL | null = null;
+    try {
+      stream = new URL(created.stream_url);
+    } catch {}
+    if (!stream || stream.host !== server.host || !scheme.includes(stream.protocol)) {
+      throw new ApiError("internal");
+    }
+    return created;
+  };
+
   return {
-    requestLink: (email: string) =>
-      call<unknown>("POST", "/auth/magic-link", { json: { email }, anonymous: true }),
+    requestLink: (email: string) => begin<unknown>("/auth/magic-link", email),
     exchange: (token: string) =>
       call<AuthToken>("POST", "/auth/magic-link/exchange", { json: { token }, anonymous: true }),
-    ssoStart: (email: string) =>
-      call<SsoStarted>("POST", "/auth/sso/start", { json: { email }, anonymous: true }),
+    ssoStart: (email: string) => begin<SsoStarted>("/auth/sso/start", email),
     ssoExchange: (code: string, state: string, flow_secret: string) =>
       call<AuthToken>("POST", "/auth/sso/exchange", {
         json: { code, state, flow_secret },
@@ -167,7 +191,9 @@ export function createApi(options: ApiOptions) {
       call<void>("DELETE", `${integrations(owner)}/${provider}`),
     /** Held until the room's button lets this phone in, or 30 s (D-067). */
     joinRoom: (code: string, signal: AbortSignal) =>
-      call<MeetingSessionCreated>("POST", `/rooms/${one(code)}/join`, { json: {}, signal }),
+      call<MeetingSessionCreated>("POST", `/rooms/${one(code)}/join`, { json: {}, signal }).then(
+        ownStream,
+      ),
     rooms: () => call<RoomsList>("GET", "/rooms"),
     addRoom: (room: RoomCreateRequest) => call<Room>("POST", "/rooms", { json: room }),
     updateRoom: (id: string, change: RoomUpdateRequest) =>
@@ -179,7 +205,9 @@ export function createApi(options: ApiOptions) {
       call<GuestCreated>("POST", "/company/guests", { json: guest }),
     voiceprint: () => call<Voiceprint>("GET", "/me/voiceprint"),
     enrolVoice: (consent_text_version: string) =>
-      call<SessionCreated>("POST", "/me/voiceprint", { json: { consent_text_version } }),
+      call<SessionCreated>("POST", "/me/voiceprint", { json: { consent_text_version } }).then(
+        ownStream,
+      ),
     deleteVoiceprint: () => call<void>("DELETE", "/me/voiceprint"),
     transcriptConsent: () => call<SharedTranscriptConsent>("GET", "/me/consents/shared_transcript"),
     /** `text_version`: the wording the person was shown (D-083). */

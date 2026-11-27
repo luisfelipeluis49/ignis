@@ -17,7 +17,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
 
-use crate::controller::{Controller, Sink};
+use crate::controller::{Controller, Servers, Sink};
 use crate::engine::Desktop;
 use crate::settings::Marker;
 use crate::ui::{
@@ -310,6 +310,12 @@ pub fn run() {
                 Box::new(Queue(queue)),
                 app.package_info().version.to_string(),
                 Box::new(Marker(app.path().app_config_dir().ok())),
+                // Fixed at build time (infra/README.md): nothing at run time can change them.
+                Servers::new(
+                    option_env!("IGNIS_CLIENT_API_URL"),
+                    option_env!("IGNIS_CLIENT_DIRECTORY_URL"),
+                    option_env!("IGNIS_CLIENT_API_HOST_SUFFIXES"),
+                ),
             );
             app.manage(controller.clone());
             // On Linux the tray library panics when libayatana-appindicator is missing.

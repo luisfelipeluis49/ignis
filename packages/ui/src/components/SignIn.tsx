@@ -12,6 +12,8 @@ function isHttpUrl(text: string): boolean {
 
 export function SignIn(props: {
   messages: Messages;
+  /** The server address may be left empty. */
+  findsServer: boolean;
   busy: boolean;
   onSignIn: (request: SignInRequest) => void;
   /** The server took the request: it says nothing about the address. */
@@ -24,9 +26,11 @@ export function SignIn(props: {
   const [email, setEmail] = useState("");
   const [problem, setProblem] = useState<"badURL" | "missingToken" | "missingEmail" | null>(null);
 
+  const badServer = (url: string) => !(props.findsServer && !url) && !isHttpUrl(url);
+
   const link = () => {
     const request = { server_url: server.trim(), email: email.trim() };
-    if (!isHttpUrl(request.server_url)) return setProblem("badURL");
+    if (badServer(request.server_url)) return setProblem("badURL");
     if (!request.email) return setProblem("missingEmail");
     setProblem(null);
     props.onLink(request);
@@ -34,8 +38,9 @@ export function SignIn(props: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const request = { server_url: server.trim(), token: token.trim() };
-    if (!isHttpUrl(request.server_url)) return setProblem("badURL");
+    const request: SignInRequest = { server_url: server.trim(), token: token.trim() };
+    if (badServer(request.server_url)) return setProblem("badURL");
+    if (!request.server_url && email.trim()) request.email = email.trim();
     if (!request.token) return setProblem("missingToken");
     setProblem(null);
     props.onSignIn(request);
@@ -55,6 +60,7 @@ export function SignIn(props: {
           onChange={(event) => setServer(event.target.value)}
         />
       </label>
+      {props.findsServer && <p className="hint">{t.serverOptional}</p>}
       <label>
         {t.email}
         <input

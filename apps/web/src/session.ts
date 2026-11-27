@@ -7,20 +7,28 @@ const live = (session: AuthToken | null): AuthToken | null =>
   session && Date.parse(session.expires_at) > Date.now() ? session : null;
 
 /** `data_only`: signed in by a deactivated person's data link (D-089). */
-type Held = AuthToken & { data_only?: boolean };
+type Held = AuthToken & { data_only?: boolean; server?: string };
 
-export function createSessionStore() {
+/** `server`: where this build signs in. A token kept from another one is dropped, never sent. */
+export function createSessionStore(server?: string) {
   let held: Held | null = null;
   try {
     const stored = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
-    if (typeof stored?.token === "string" && typeof stored.expires_at === "string") held = stored;
+    if (typeof stored?.token === "string" && typeof stored.expires_at === "string") {
+      if (stored.server === server) held = stored;
+      else sessionStorage.removeItem(KEY);
+    }
   } catch {}
 
   return {
     token: (): string | null => live(held)?.token ?? null,
     dataOnly: (): boolean => held?.data_only === true,
     save(session: AuthToken, dataOnly = false): void {
-      held = dataOnly ? { ...session, data_only: true } : session;
+      held = {
+        ...session,
+        ...(dataOnly ? { data_only: true } : {}),
+        ...(server ? { server } : {}),
+      };
       try {
         sessionStorage.setItem(KEY, JSON.stringify(held));
       } catch {}
