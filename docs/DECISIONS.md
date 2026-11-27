@@ -259,3 +259,5 @@ D-081 and D-082 as built (provisional): migration 0023 `sso_flows` (hashes only,
 M8 demo and infra (provisional): `scripts/demo-m8.sh` backdates rows as superuser of its own throwaway local database (refuses unless dev and 127.0.0.1); Terraform `sso_enabled` is off by default and requires `sign_in_url` and `email_domain`; `export_expiry_days` limited to 1-7; the demo runs in the CI `dev-scripts` job. Nothing applied.
 
 D-083 as built (provisional): a withdrawal (`granted: false`) is accepted with any `text_version`; the export email links to the web data page with the job id (no token), readable only by its owner.
+
+M8 gate fixes (provisional): the D-069 marker reads "Someone who isn't sharing spoke", also true of Ignis users who do not share; migration 0024 caps guest sentences and cards at min(company retention, 30 days).
