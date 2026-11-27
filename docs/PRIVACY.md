@@ -59,7 +59,7 @@ Your company chooses how long sentences are kept: **0 to 90 days**. The usual va
 | What | How long |
 |---|---|
 | Audio | Not saved |
-| Your own sentences, including your practice sentences | Your company's setting. With 0 days, they are not saved here (but see reports and words below) |
+| Your own sentences, including your practice sentences | Your company's setting. With 0 days, they are not saved here (but see reports and words below). For guests, at most 30 days |
 | Cards shown to you, and your feedback on them | Same as your sentences |
 | Your saved words, and each time you needed one, **including the words you said at that moment** | Until you delete your data. No time limit, even with 0 days |
 | Your private reports. **They contain some of your sentences**, with corrections | 12 months, even with 0 days |
@@ -106,7 +106,7 @@ This is off for you until you agree. Agreeing once covers **all later meetings**
 
 **What goes in.** The text of what you say into your own microphone, in meetings with Ignis on. Practice, rooms and sentences recognised by voice do not go in. Hints, words and practice are never part of it.
 
-**People who do not share.** Their words are not saved there. A mark shows that someone spoke, with the time and the language, and no name. The screen calls this "Someone not on Ignis spoke", **even if that person does use Ignis**. In a small meeting, it is easy to guess who it was. These marks are kept as long as the lines.
+**People who do not share.** Their words are not saved there. A mark shows that someone spoke, with the time and the language, and no name. The screen calls this "Someone who isn't sharing spoke". It can be someone who uses Ignis and does not share, or someone who does not use Ignis. In a small meeting, it is easy to guess who it was. These marks are kept as long as the lines.
 
 **Who can read it.** A person can read a meeting's transcript on the website, after the meeting, if:
 
@@ -190,7 +190,7 @@ If it is switched on one day:
 - Deleting your voiceprint also deletes the sentences recognised as yours and what came from them, such as cards, words and reports of those sessions.
 - If the voiceprint simply expires after 3 years without use, those items are not removed early.
 
-**Guests.** Any member of a company (not a guest) can add an outside person with their name and email. This creates an account without asking first. A guest can only manage voice recognition, and export or delete their own data. A guest's recognised sentences are kept for the company's setting, **which can be up to 90 days**. There is no screen to read them yet: use an export. If your own company later adds your email, the guest account and its data are deleted.
+**Guests.** Any member of a company (not a guest) can add an outside person with their name and email. This creates an account without asking first. A guest can only manage voice recognition, and export or delete their own data. A guest's recognised sentences are kept for the company's setting, **at most 30 days**. There is no screen to read them yet: use an export. If your own company later adds your email, the guest account and its data are deleted.
 
 ## 12. Calendar and company glossary
 
@@ -253,8 +253,7 @@ This section is for the team. Remove it only when each item is settled.
 - Reports (12 months) and saved words contain things you said, even when a company keeps sentences for 0 days.
 - A deactivated person cannot export or delete their own data.
 - Session and meeting records have no time limit.
-- The transcript mark says "not on Ignis" for people who use Ignis but do not share.
-- Guest sentences follow the company's setting, not 30 days, and cannot be read on the website.
+- Guest sentences cannot be read on the website.
 - Windows without headphones can save others' words as yours.
 - The export leaves out some data.
 - Vendors, retention terms, region, staff access, backups, email delivery and contacts.

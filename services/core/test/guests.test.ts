@@ -183,6 +183,127 @@ describe.skipIf(!enabled)("guests", () => {
     expect(await storage.forCompany(member).colleagues([guest.user_id])).toEqual([]);
   });
 
+  it("have sentences and cards kept at most 30 days (D-015)", async () => {
+    const retention = (days: number) =>
+      query(
+        urlFor(database),
+        `UPDATE companies SET settings = settings || '{"retention_days": ${days}}'`,
+      );
+    await storage.forVoice(guest).consent("v1");
+    await storage.forVoice(member).consent("v1");
+    /** The days a recognised sentence and a card of this person are kept; null when not stored. */
+    const kept = async (who: Scope) => {
+      const repo = storage.forUser(who);
+      const [segment_id, session_id, intervention_id] = [newUuid(), newUuid(), newUuid()];
+      const now = Date.now();
+      const sentence = await repo.saveSentence(session_id, {
+        segment_id,
+        source: "system",
+        recognised: true,
+        user_id: who.user_id,
+        text: "I need to adiar.",
+        language: "en",
+        started_at: now - 1000,
+        ended_at: now,
+        asr_confidence: 0.9,
+      });
+      const card = await repo.saveIntervention({
+        intervention_id,
+        session_id,
+        segment_id,
+        kind: "word_hint",
+        signal: "code_switch",
+        target_user_id: who.user_id,
+        expression: "postpone",
+        meaning: "adiar",
+        plain: null,
+        card: null,
+        tier: 1,
+        latency_ms: 5,
+        shown: true,
+        dropped_reason: null,
+        created_at: new Date(now).toISOString(),
+      });
+      if (sentence === "not_stored" && card === "not_stored") return null;
+      const found = await query(
+        urlFor(database),
+        `SELECT round(extract(epoch FROM u.expires_at - u.ended_at) / 86400)::int AS sentence,
+                round(extract(epoch FROM i.expires_at - i.created_at) / 86400)::int AS card
+           FROM utterances u JOIN interventions i ON i.segment_id = u.id
+          WHERE u.id = '${segment_id}'`,
+      );
+      return found.rows[0];
+    };
+    await retention(90);
+    expect(await kept(guest)).toEqual({ sentence: 30, card: 30 });
+    expect(await kept(member)).toEqual({ sentence: 90, card: 90 });
+    // A shorter company setting still wins.
+    await retention(10);
+    expect(await kept(guest)).toEqual({ sentence: 10, card: 10 });
+    await retention(0);
+    expect(await kept(guest)).toBeNull();
+    await retention(30);
+  });
+
+  it("have older rows cut to 30 days by the upgrade", async () => {
+    const old = `${database}_up`;
+    await query(adminUrl as string, `CREATE DATABASE ${old}`);
+    try {
+      await migrate(urlFor(old), { until: "0023_sso_flows.sql" });
+      const company = newUuid();
+      await query(
+        urlFor(old),
+        `INSERT INTO companies (id, name, plan, region) VALUES ('${company}', 'c', 'pilot', 'r')`,
+      );
+      for (const role of ["guest", "member"]) {
+        const id = newUuid();
+        await query(
+          urlFor(old),
+          `INSERT INTO users (company_id, id, email, display_name, native_language,
+             learning_language, role)
+           VALUES ('${company}', '${id}', '${role}@test.invalid', 'p', 'pt-BR', 'en', '${role}')`,
+        );
+        // Unexpired, as the rows in question are: one over the cap and one under it.
+        for (const days of [60, 10]) {
+          await query(
+            urlFor(old),
+            `INSERT INTO utterances (company_id, id, session_id, user_id, text, language,
+               started_at, ended_at, expires_at, mode)
+             VALUES ('${company}', '${newUuid()}', '${newUuid()}', '${id}', '${role}', 'en',
+               now(), now(), now() + interval '${days} days', 'meeting')`,
+          );
+          await query(
+            urlFor(old),
+            `INSERT INTO interventions (company_id, id, session_id, segment_id, kind,
+               target_user_id, expression, tier, latency_ms, shown, created_at, expires_at)
+             VALUES ('${company}', '${newUuid()}', '${newUuid()}', '${newUuid()}', 'word_hint',
+               '${id}', '${role}', 1, 1, false, now(), now() + interval '${days} days')`,
+          );
+        }
+      }
+      expect(await migrate(urlFor(old))).toContain("0024_guest_retention.sql");
+      for (const [table, from, who] of [
+        ["utterances", "ended_at", "text"],
+        ["interventions", "created_at", "expression"],
+      ]) {
+        const found = await query(
+          urlFor(old),
+          `SELECT ${who} AS role,
+                  round(extract(epoch FROM expires_at - ${from}) / 86400)::int AS days
+             FROM ${table} ORDER BY 1, 2`,
+        );
+        expect(found.rows).toEqual([
+          { role: "guest", days: 10 },
+          { role: "guest", days: 30 },
+          { role: "member", days: 10 },
+          { role: "member", days: 60 },
+        ]);
+      }
+    } finally {
+      await query(adminUrl as string, `DROP DATABASE IF EXISTS ${old} WITH (FORCE)`);
+    }
+  }, 30_000);
+
   it("do not become members on an outside address", async () => {
     const changed = await call("PATCH", `/company/members/${guest.user_id}`, admin, {
       role: "member",

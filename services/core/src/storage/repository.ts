@@ -133,6 +133,8 @@ export interface Repository {
 const iso = (at: Date): string => at.toISOString();
 const DAY_MS = 86_400_000;
 const SCENE_DAYS = 30;
+/** A guest's sentences, and any card for them, are kept no longer than this (D-015). */
+const MAX_GUEST_DAYS = 30;
 
 interface CardRow {
   id: string;
@@ -232,12 +234,13 @@ export function repository(db: Db, scope: Scope, retentionDays: number): Reposit
       throw new StorageError("not_own", `${what} belongs to someone else`);
   };
 
-  /** The company's setting, else the service's (8.4: a company may set 0 to 90). */
+  /** The company's setting, else the service's (8.4: 0 to 90), and for a guest at most 30. */
   async function keptDays(tx: Tx): Promise<number> {
-    const found = await tx.query<{ days: number | null }>(
-      "SELECT (settings->>'retention_days')::int AS days FROM companies",
+    const found = await tx.query<{ days: number | null; guest: boolean }>(
+      "SELECT (settings->>'retention_days')::int AS days, ignis_is_guest() AS guest FROM companies",
     );
-    return found.rows[0]?.days ?? retentionDays;
+    const days = found.rows[0]?.days ?? retentionDays;
+    return found.rows[0]?.guest ? Math.min(days, MAX_GUEST_DAYS) : days;
   }
 
   async function loadCard(tx: Tx, language: Language, key: string): Promise<WordCard | null> {
