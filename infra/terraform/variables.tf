@@ -197,9 +197,14 @@ variable "log_retention_days" {
 }
 
 variable "export_expiry_days" {
-  description = "Days after which objects in the exports bucket are deleted."
+  description = "Days after which objects in the exports bucket are deleted. At most the 7 days export jobs are kept (D-078)."
   type        = number
   default     = 7
+
+  validation {
+    condition     = var.export_expiry_days >= 1 && var.export_expiry_days <= 7
+    error_message = "export_expiry_days must be 1 to 7: no export outlives its job (D-078)."
+  }
 }
 
 # Sign-in mail (D-023): the domain is not registered yet, so the default is a placeholder, and
@@ -237,4 +242,23 @@ variable "integrations_enabled" {
   description = "Give the gateway the Nango secrets, once both have values. Off: the integration routes answer 503."
   type        = bool
   default     = false
+}
+
+# A task cannot start with a secret that has no value: set the values first.
+variable "sso_enabled" {
+  description = "Give the gateway the WorkOS secrets, once all three have values. Off: there is no single sign-on or SCIM."
+  type        = bool
+  default     = false
+
+  # The identity service sends the browser back to the sign-in page, over https (D-077).
+  validation {
+    condition     = !var.sso_enabled || var.sign_in_url != null
+    error_message = "Single sign-on needs sign_in_url."
+  }
+
+  # Each sign-in is told to the person by email (D-082): without a sender nobody would know.
+  validation {
+    condition     = !var.sso_enabled || var.email_domain != "ignis.example"
+    error_message = "Single sign-on needs email_domain, so that each sign-in can be mailed (D-082)."
+  }
 }

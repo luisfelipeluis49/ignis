@@ -76,6 +76,14 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_secretsmanager_secret.workos
+  override_during = plan
+  values = {
+    arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:workos-test"
+  }
+}
+
+override_resource {
   target          = aws_ecr_repository.core
   override_during = plan
   values = {
@@ -695,4 +703,111 @@ run "refuses_two_gateways" {
   }
 
   expect_failures = [var.gateway_desired_count]
+}
+
+run "m8_exports" {
+  command = plan
+
+  assert {
+    condition     = one(aws_s3_bucket_lifecycle_configuration.exports.rule).status == "Enabled" && one(one(aws_s3_bucket_lifecycle_configuration.exports.rule).expiration).days == 7
+    error_message = "Export files must expire after the 7 days their jobs are kept."
+  }
+
+  assert {
+    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.exports.rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256"
+    error_message = "The exports bucket must be encrypted."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.gateway_exports.policy).Statement[0].Action == "s3:GetObject" && jsondecode(aws_iam_role_policy.gateway_exports.policy).Statement[0].Resource == "arn:aws:s3:::exports-test/exports/*"
+    error_message = "The gateway may only read exports."
+  }
+
+  assert {
+    condition     = toset(jsondecode(aws_iam_role_policy.workers_exports.policy).Statement[0].Action) == toset(["s3:PutObject", "s3:DeleteObject"]) && jsondecode(aws_iam_role_policy.workers_exports.policy).Statement[0].Resource == "arn:aws:s3:::exports-test/exports/*"
+    error_message = "The workers may only write and delete exports."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers"] : contains(
+        jsondecode(aws_ecs_task_definition.service[service].container_definitions)[0].environment,
+        { name = "IGNIS_EXPORTS_BUCKET", value = "exports-test" },
+      )
+    ])
+    error_message = "The gateway and the workers must be told the exports bucket."
+  }
+
+  assert {
+    condition     = toset([for s in aws_secretsmanager_secret.workos : s.name]) == toset(["ignis-staging/WORKOS_API_KEY", "ignis-staging/WORKOS_CLIENT_ID", "ignis-staging/WORKOS_WEBHOOK_SECRET"])
+    error_message = "The WorkOS secrets are made, empty."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["gateway", "workers", "practice"] : !strcontains(aws_ecs_task_definition.service[service].container_definitions, "WORKOS")
+    ])
+    error_message = "Single sign-on is off by default."
+  }
+}
+
+run "m8_sso" {
+  command = plan
+
+  variables {
+    sso_enabled  = true
+    sign_in_url  = "https://app.test/sign-in"
+    email_domain = "mail.test"
+  }
+
+  assert {
+    condition = length(setintersection(
+      [for x in jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].secrets : x.name],
+      ["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_WEBHOOK_SECRET"],
+    )) == 3
+    error_message = "The gateway receives the WorkOS secrets."
+  }
+
+  assert {
+    condition = alltrue([
+      for service in ["workers", "practice"] : !strcontains(aws_ecs_task_definition.service[service].container_definitions, "WORKOS")
+    ])
+    error_message = "Only the gateway calls the identity service."
+  }
+
+  assert {
+    condition     = contains(jsondecode(aws_iam_role_policy.execution_secrets.policy).Statement[0].Resource, "arn:aws:secretsmanager:sa-east-1:123456789012:secret:workos-test")
+    error_message = "The execution role must be able to read the WorkOS secrets."
+  }
+}
+
+run "refuses_sso_without_a_sign_in_page" {
+  command = plan
+
+  variables {
+    sso_enabled = true
+  }
+
+  expect_failures = [var.sso_enabled]
+}
+
+run "refuses_exports_kept_longer_than_their_jobs" {
+  command = plan
+
+  variables {
+    export_expiry_days = 8
+  }
+
+  expect_failures = [var.export_expiry_days]
+}
+
+run "refuses_sso_without_a_mail_sender" {
+  command = plan
+
+  variables {
+    sso_enabled = true
+    sign_in_url = "https://app.test/sign-in"
+  }
+
+  expect_failures = [var.sso_enabled]
 }

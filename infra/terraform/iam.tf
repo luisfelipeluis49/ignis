@@ -71,6 +71,15 @@ resource "aws_secretsmanager_secret" "nango" {
   description = "Key of the integration service (Nango)"
 }
 
+# SSO and SCIM (D-029, D-077): WorkOS. Made empty and given to the gateway only when sso_enabled:
+# a human sets the values first.
+resource "aws_secretsmanager_secret" "workos" {
+  for_each = toset(["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_WEBHOOK_SECRET"])
+
+  name        = "${local.name}/${each.key}"
+  description = "Setting of the identity service (WorkOS)"
+}
+
 # Used by ECS to pull the image, write logs and inject secrets.
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-execution"
@@ -100,6 +109,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
         [for secret in aws_secretsmanager_secret.model_api_key : secret.arn],
         [for secret in aws_secretsmanager_secret.tts_api_key : secret.arn],
         [for secret in aws_secretsmanager_secret.nango : secret.arn],
+        [for secret in aws_secretsmanager_secret.workos : secret.arn],
       )
     }]
   })
