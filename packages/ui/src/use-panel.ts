@@ -117,7 +117,14 @@ export function usePanel(bridge: IgnisBridge) {
     requestSignInLink: (request: SignInLinkRequest) =>
       run("link", async () => {
         setLinkSent(false);
-        await bridge.requestSignInLink(request);
+        try {
+          await bridge.requestSignInLink(request);
+        } catch (error) {
+          // The only refusal of this request is a company that signs in with SSO (D-077); the
+          // desktop shell reports it by its status alone.
+          if (toErrorBody(error).code === "forbidden") throw { code: "sso_required" };
+          throw error;
+        }
         setLinkSent(true);
       }),
     signOut: () =>

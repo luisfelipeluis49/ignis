@@ -522,8 +522,30 @@ describe("cards (F3, F6, F7)", () => {
     expect(cards()[0]?.textContent).toContain("From your company glossary");
     await showCard(bridge, "int_2", { kind: "listener_explain", meaning_source: "model" });
     expect(cards()[0]?.textContent).toContain("AI explanation");
-    await showCard(bridge, "int_3", { kind: "misread_alert" });
+  });
+
+  it("shows a misreading alert as a possibility from the catalogue, below a word hint", async () => {
+    const bridge = await listening();
+    await showCard(bridge, "int_1", {
+      kind: "misread_alert",
+      signal: "misread_risk",
+      expression: "we'll look into it",
+      meaning: "Often means no action is promised yet.",
+      meaning_source: "catalogue",
+      example: null,
+      said: null,
+    });
+    await showCard(bridge, "int_2");
     expect(cards()).toHaveLength(2);
+    expect(cards()[0]?.textContent).toContain("Word hint");
+    expect(cards()[1]?.textContent).toContain("Might be understood differently");
+    expect(cards()[1]?.textContent).toContain("Often means no action is promised yet.");
+    expect(cards()[1]?.textContent).toContain("reviewed list of expressions");
+    expect(cards()[1]?.textContent).not.toContain("AI explanation");
+    // It makes room first, as other listener cards do.
+    await showCard(bridge, "int_3");
+    await showCard(bridge, "int_4");
+    expect(cards().some((c) => c.textContent?.includes("Might be understood"))).toBe(false);
   });
 
   it("never puts a listener card above a word hint, and drops it first", async () => {
@@ -534,6 +556,17 @@ describe("cards (F3, F6, F7)", () => {
     }
     expect(cards()).toHaveLength(3);
     expect(cards()[0]?.textContent).toContain("Word hint");
+  });
+});
+
+describe("a company that signs in with SSO (D-077)", () => {
+  it("says so when the shell reports the refusal of a sign-in link", async () => {
+    const bridge = await show({ status: { signed_in: false, server_url: null } });
+    bridge.requestSignInLink = () => Promise.reject({ code: "forbidden" });
+    await type('input[name="server"]', "https://api.example.test");
+    await type('input[name="email"]', "ana@example.test");
+    await click('[data-action="send-link"]');
+    expect(get('[role="alert"]').textContent).toContain("single sign-on");
   });
 });
 

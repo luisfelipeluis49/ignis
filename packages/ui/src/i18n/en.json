@@ -59,8 +59,10 @@
   "cardsLabel": "Hints",
   "cardWordHint": "Word hint",
   "cardListener": "Said in this meeting",
+  "cardMisread": "Might be understood differently",
   "cardFromGlossary": "From your company glossary",
   "cardFromModel": "AI explanation",
+  "cardFromCatalogue": "From Ignis's reviewed list of expressions",
   "cardAnswer": "Answer",
   "cardCandidates": "You may be looking for",
   "cardExample": "Example",
@@ -146,5 +148,6 @@
   "lang_es-419": "Spanish (Latin America)",
   "save": "Save",
   "saved": "Saved",
-  "error_rate_limited": "Too many tries. Wait a few minutes."
+  "error_rate_limited": "Too many tries. Wait a few minutes.",
+  "error_sso_required": "Your company signs in with single sign-on. Sign in on the web app, then paste the code here."
 }
