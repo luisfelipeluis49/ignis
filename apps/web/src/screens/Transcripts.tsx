@@ -1,0 +1,331 @@
+// The shared transcript on the web (D-016, D-069 to D-072): one's consent, one's meetings and a
+// meeting's lines with meanings on hover, focus or touch. It shows no hint, word card or practice.
+// What it holds is what people said: kept on screen only, never stored or logged.
+import type {
+  Language,
+  MeetingSummary,
+  SharedLine,
+  SharedSpan,
+  SharedTranscript,
+  SharedTranscriptConsent,
+} from "@ignis/contracts";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type Api, ApiError } from "../api.ts";
+import { useAction, useLoad } from "../hooks.ts";
+import { Failure, Select } from "../parts.tsx";
+import { fill, type Text } from "../text.ts";
+
+/** The consent text this app shows (share_* in i18n). A DRAFT until legal review. */
+export const TRANSCRIPT_CONSENT_VERSION = "2026-11-26-draft";
+
+const CONSENT = [
+  "share_what",
+  "share_who",
+  "share_others",
+  "share_kept",
+  "share_withdraw",
+  "share_choice",
+] as const;
+
+/**
+ * The server does not say what the person chose before, so both choices are offered and only the
+ * reply of this visit is shown.
+ */
+function Consent(props: { api: Api; t: Text; onChanged: () => void }) {
+  const { api, t } = props;
+  const [agreed, setAgreed] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [now, setNow] = useState<SharedTranscriptConsent | null>(null);
+  const { busy, error, run } = useAction();
+
+  const set = (granted: boolean) =>
+    run(async () => {
+      setNow(await api.shareTranscript(granted));
+      setAgreed(false);
+      setAsking(false);
+      props.onChanged();
+    });
+
+  return (
+    <section className="card">
+      <h2>{t.shareTitle}</h2>
+      <p role="note" data-testid="draft">
+        <strong>{fill(t.consentDraft, "version", TRANSCRIPT_CONSENT_VERSION)}</strong>
+      </p>
+      {CONSENT.map((line) => (
+        <p key={line}>{t[line]}</p>
+      ))}
+      <p className="hint">{t.shareUnknown}</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          name="share_agree"
+          checked={agreed}
+          onChange={(event) => setAgreed(event.target.checked)}
+        />
+        {t.shareAgree}
+      </label>
+      <button
+        type="button"
+        className="primary"
+        data-action="share"
+        disabled={!agreed || busy}
+        onClick={() => set(true)}
+      >
+        {t.shareStart}
+      </button>
+      {asking ? (
+        <div className="row">
+          <span>{t.shareStopConfirm}</span>
+          <button
+            type="button"
+            data-action="unshare-yes"
+            disabled={busy}
+            onClick={() => set(false)}
+          >
+            {t.shareStopYes}
+          </button>
+          <button type="button" onClick={() => setAsking(false)}>
+            {t.cancel}
+          </button>
+        </div>
+      ) : (
+        <button type="button" data-action="unshare" onClick={() => setAsking(true)}>
+          {t.shareStop}
+        </button>
+      )}
+      <Failure t={t} code={error} />
+      {now && (
+        <output>
+          {fill(
+            now.granted ? t.shareOn : t.shareOff,
+            "date",
+            new Date(now.at).toLocaleString(t.dateLocale),
+          )}
+        </output>
+      )}
+      {now?.granted && now.text_version !== TRANSCRIPT_CONSENT_VERSION && (
+        <p role="alert">{t.shareOtherText}</p>
+      )}
+    </section>
+  );
+}
+
+/** A word or expression with its meaning: on hover and focus by style, on touch by a click. */
+function Gloss(props: { t: Text; span: SharedSpan; word: string }) {
+  const { t, span, word } = props;
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <span className={open ? "gloss open" : "gloss"}>
+      <button
+        type="button"
+        data-span={span.kind}
+        aria-describedby={id}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          setOpen(false);
+          event.currentTarget.blur();
+        }}
+      >
+        {word}
+      </button>
+      <span role="tooltip" id={id} className="tip">
+        <span className="hint">{t[`span_${span.kind}`]}</span>{" "}
+        <span lang={span.meaning_language}>{span.meaning}</span>
+      </span>
+    </span>
+  );
+}
+
+/** `start` and `end` index the text as a JavaScript string; a span that does not fit is left out. */
+export function pieces(
+  text: string,
+  spans: readonly SharedSpan[],
+): { from: number; text: string; span: SharedSpan | null }[] {
+  const found: { from: number; text: string; span: SharedSpan | null }[] = [];
+  let at = 0;
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    if (span.start < at || span.end <= span.start || span.end > text.length) continue;
+    if (span.start > at) found.push({ from: at, text: text.slice(at, span.start), span: null });
+    found.push({ from: span.start, text: text.slice(span.start, span.end), span });
+    at = span.end;
+  }
+  if (at < text.length) found.push({ from: at, text: text.slice(at), span: null });
+  return found;
+}
+
+function Line(props: { t: Text; line: SharedLine }) {
+  const { t, line } = props;
+  const time = new Date(line.at).toLocaleTimeString(t.dateLocale);
+  // Somebody not sharing: no name and no words, in the reader's language.
+  if (!line.speaker.user_id) {
+    return (
+      <li className="line hint" data-testid="shared-line">
+        {time} · {t.notSharing}
+      </li>
+    );
+  }
+  return (
+    <li className="line" data-testid="shared-line">
+      <span className="hint">{time}</span> <span className="speaker">{line.speaker.label}</span>
+      <p lang={line.language}>
+        {pieces(line.text, line.spans).map((piece) =>
+          piece.span ? (
+            <Gloss key={piece.from} t={t} span={piece.span} word={piece.text} />
+          ) : (
+            <span key={piece.from}>{piece.text}</span>
+          ),
+        )}
+      </p>
+      {line.translation !== null && <p className="translation">{line.translation}</p>}
+    </li>
+  );
+}
+
+type Target = "none" | "en" | "pt-BR";
+
+function Meeting(props: { api: Api; t: Text; id: string; onBack: () => void }) {
+  const { api, t, id } = props;
+  const [target, setTarget] = useState<Target>("none");
+  const [data, setData] = useState<SharedTranscript | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+
+  const read = useCallback(
+    async (into: Target) => {
+      latest.current += 1;
+      const mine = latest.current;
+      setError(null);
+      setBusy(true);
+      try {
+        const next = await api.transcript(id, into === "none" ? null : (into as Language));
+        if (mine === latest.current) setData(next);
+      } catch (failure) {
+        if (mine !== latest.current) return;
+        const code = failure instanceof ApiError ? failure.code : "internal";
+        // Taken back or expired: what was on screen goes too.
+        if (code === "not_found") setData(null);
+        // The lines stay; another language's translations do not.
+        else {
+          setData(
+            (old) => old && { ...old, lines: old.lines.map((l) => ({ ...l, translation: null })) },
+          );
+        }
+        setError(code);
+      }
+      if (mine === latest.current) setBusy(false);
+    },
+    [api, id],
+  );
+
+  useEffect(() => {
+    read(target);
+  }, [read, target]);
+
+  // The server translates a limited number of lines at a time.
+  const untranslated =
+    target !== "none" &&
+    data?.lines.some((l) => l.speaker.user_id && l.language !== target && l.translation === null);
+
+  return (
+    <section className="card">
+      <button type="button" data-action="back" onClick={props.onBack}>
+        {t.backToMeetings}
+      </button>
+      <Select
+        label={t.translation}
+        name="translate"
+        value={target}
+        options={[
+          ["none", t.translationNone],
+          ["en", t.lang_en],
+          ["pt-BR", t["lang_pt-BR"]],
+        ]}
+        onChange={setTarget}
+      />
+      <p className="hint">{t.spansAbout}</p>
+      <Failure
+        t={t}
+        code={error === "not_found" ? "transcript_gone" : error}
+        onRetry={() => read(target)}
+      />
+      {busy && <p className="hint">{t.loading}</p>}
+      {data && (
+        <>
+          <p className="hint">
+            {fill(t.keptUntil, "date", new Date(data.expires_at).toLocaleDateString(t.dateLocale))}
+          </p>
+          <ul className="transcript">
+            {data.lines.map((line) => (
+              <Line key={line.segment_id} t={t} line={line} />
+            ))}
+          </ul>
+        </>
+      )}
+      {untranslated && !busy && !error && (
+        <button type="button" data-action="translate-more" onClick={() => read(target)}>
+          {t.translateMore}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Transcripts(props: { api: Api; t: Text }) {
+  const { api, t } = props;
+  const { data, setData, error, reload } = useLoad(useCallback(() => api.meetings(null), [api]));
+  const action = useAction();
+  const [open, setOpen] = useState<string | null>(null);
+
+  if (open) return <Meeting api={api} t={t} id={open} onBack={() => setOpen(null)} />;
+
+  const more = (cursor: string) =>
+    action.run(async () => {
+      const next = await api.meetings(cursor);
+      setData((page) => page && { ...next, items: [...page.items, ...next.items] });
+    });
+
+  const label = (meeting: MeetingSummary) =>
+    meeting.title ??
+    `${new Date(meeting.started_at).toLocaleString(t.dateLocale)} – ${new Date(
+      meeting.ended_at,
+    ).toLocaleTimeString(t.dateLocale)}`;
+
+  return (
+    <>
+      <Consent api={api} t={t} onChanged={reload} />
+      <h2>{t.meetingsTitle}</h2>
+      <Failure t={t} code={error} onRetry={reload} />
+      <Failure t={t} code={action.error} />
+      {!data && !error && <p className="hint">{t.loading}</p>}
+      {data?.items.length === 0 && <p className="hint">{t.noMeetings}</p>}
+      <ul className="rows">
+        {data?.items.map((meeting) => (
+          <li key={meeting.meeting_id} className="card" data-testid="meeting">
+            <strong>{label(meeting)}</strong>
+            <span className="hint">
+              {meeting.participants.map((person) => person.display_name).join(", ")}
+            </span>
+            <button type="button" data-action="open" onClick={() => setOpen(meeting.meeting_id)}>
+              {t.openTranscript}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {data?.next_cursor && (
+        <button
+          type="button"
+          data-action="more"
+          disabled={action.busy}
+          onClick={() => more(data.next_cursor as string)}
+        >
+          {t.loadMore}
+        </button>
+      )}
+    </>
+  );
+}

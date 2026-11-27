@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { pendingJoinCode, takeJoinCode } from "./join.ts";
 import { createSessionStore, takeLinkToken } from "./session.ts";
+import { takeSsoReturn } from "./sso.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");
@@ -24,12 +25,16 @@ const render = (linkToken: string | null) =>
         apiUrl={apiUrl}
         session={session}
         linkToken={linkToken}
+        ssoReturned={ssoReturned}
+        // VITE_PRIVACY_URL: where the privacy page is published.
+        privacyUrl={import.meta.env.VITE_PRIVACY_URL ?? ""}
         joinCode={pendingJoinCode()}
         navigate={(url) => window.location.assign(url)}
       />
     </StrictMode>,
   );
 let linkToken = takeLinkToken(window.location, window.history);
+const ssoReturned = takeSsoReturn(window.location, window.history);
 takeJoinCode(window.location, window.history);
 render(linkToken);
 

@@ -8,19 +8,33 @@ import { Failure } from "../parts.tsx";
 import type { OpenRoomSocket } from "../room.ts";
 import type { Text } from "../text.ts";
 import { browserVoiceDevices, type VoiceDevices } from "../voice.ts";
+import { Audit } from "./Audit.tsx";
 import { Settings } from "./CompanySettings.tsx";
 import { Connections } from "./Connections.tsx";
 import { Guests } from "./Guests.tsx";
+import { Insights } from "./Insights.tsx";
 import { Join } from "./Join.tsx";
 import { Members } from "./Members.tsx";
+import { MyData } from "./MyData.tsx";
 import { Rooms } from "./Rooms.tsx";
+import { Sso } from "./Sso.tsx";
 import { Terms } from "./Terms.tsx";
+import { Transcripts } from "./Transcripts.tsx";
 import { Voice } from "./Voice.tsx";
 
-const OWN = ["profile", "calendar", "join", "voice", "guests"] as const;
-/** A guest (D-054) has their own voice recognition and nothing else. */
-const GUEST = ["voice"] as const;
-const ADMIN = ["members", "terms", "integrations", "rooms", "settings"] as const;
+const OWN = ["profile", "calendar", "join", "transcripts", "voice", "data", "guests"] as const;
+/** A guest (D-054) has their own voice recognition and their own data (D-080), nothing else. */
+const GUEST = ["voice", "data"] as const;
+const ADMIN = [
+  "insights",
+  "members",
+  "terms",
+  "integrations",
+  "rooms",
+  "settings",
+  "sso",
+  "audit",
+] as const;
 type View = (typeof OWN)[number] | (typeof ADMIN)[number];
 
 function MyProfile(props: { api: Api; t: Text; me: Me; onSaved: (me: Me) => void }) {
@@ -111,6 +125,13 @@ export function Home(props: {
         />
       )}
       {me && shown === "guests" && <Guests api={api} t={t} />}
+      {me && shown === "transcripts" && <Transcripts api={api} t={t} />}
+      {me && shown === "data" && (
+        <MyData api={api} t={t} userId={me.user_id} navigate={props.navigate} />
+      )}
+      {me && shown === "insights" && <Insights api={api} t={t} />}
+      {me && shown === "audit" && <Audit api={api} t={t} />}
+      {me && shown === "sso" && <Sso api={api} t={t} navigate={props.navigate} />}
       {me && shown === "rooms" && <Rooms api={api} t={t} />}
       {me && shown === "terms" && <Terms api={api} t={t} />}
       {me && shown === "integrations" && (

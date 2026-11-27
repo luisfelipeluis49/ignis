@@ -1,17 +1,20 @@
 // Magic-link sign-in (D-036, D-044): ask for a link; the link opens here and needs a click.
+// Single sign-on (D-077, D-081): started here, finished when the provider sends the browser back.
 import type { AuthToken } from "@ignis/contracts";
-import { type FormEvent, useState } from "react";
-import type { Api } from "../api.ts";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type Api, ApiError, safeRedirect } from "../api.ts";
 import { useAction } from "../hooks.ts";
 import { Failure, Field } from "../parts.tsx";
+import { forgetFlow, readFlow, type SsoReturned, saveFlow } from "../sso.ts";
 import type { Text } from "../text.ts";
 
-export function RequestLink(props: { api: Api; t: Text }) {
+export function RequestLink(props: { api: Api; t: Text; navigate: (url: string) => void }) {
   const { api, t } = props;
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [missing, setMissing] = useState(false);
   const { busy, error, run } = useAction();
+  const required = error === "sso_required";
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -24,6 +27,19 @@ export function RequestLink(props: { api: Api; t: Text }) {
     });
   };
 
+  const sso = () => {
+    setMissing(!email.trim());
+    if (!email.trim()) return;
+    setSent(false);
+    run(async () => {
+      const { redirect_url, flow_secret } = await api.ssoStart(email.trim());
+      const url = safeRedirect(redirect_url);
+      if (!url) throw new ApiError("bad_redirect");
+      if (!saveFlow(flow_secret)) throw new ApiError("storage_unavailable");
+      props.navigate(url);
+    });
+  };
+
   return (
     <form className="card" data-form="link" onSubmit={submit} noValidate>
       <h2>{t.signInTitle}</h2>
@@ -31,8 +47,18 @@ export function RequestLink(props: { api: Api; t: Text }) {
       <Field label={t.email} name="email" type="email" value={email} onChange={setEmail} />
       {missing && <p role="alert">{t.missingEmail}</p>}
       <Failure t={t} code={error} />
-      <button type="submit" className="primary" disabled={busy}>
+      <button type="submit" className={required ? undefined : "primary"} disabled={busy}>
         {t.sendLink}
+      </button>
+      {/* Offered always: a company may have SSO without requiring it. */}
+      <button
+        type="button"
+        className={required ? "primary" : undefined}
+        data-action="sso"
+        disabled={busy}
+        onClick={sso}
+      >
+        {t.ssoSignIn}
       </button>
       {/* The same whether or not the address has an account. */}
       <output className="hint">{sent ? t.linkSent : ""}</output>
@@ -105,6 +131,65 @@ export function SessionCode(props: { t: Text; code: string; onContinue: () => vo
       <button type="button" className="primary" data-action="continue" onClick={props.onContinue}>
         {t.continue}
       </button>
+    </section>
+  );
+}
+
+/**
+ * Back from the identity provider: the code is exchanged once, and only by the browser that holds
+ * the flow secret of the start (D-081). Anything else means starting again.
+ */
+export function SsoReturn(props: {
+  api: Api;
+  t: Text;
+  returned: SsoReturned;
+  onSignedIn: (session: AuthToken) => void;
+  onStartAgain: () => void;
+}) {
+  const { api, t, returned, onSignedIn } = props;
+  const [problem, setProblem] = useState<"ssoMissing" | "ssoRefused" | null>(null);
+  // The server spends the flow at the first request: a second one would only be refused.
+  const sent = useRef(false);
+
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    const { code, state } = returned;
+    const flow = readFlow();
+    if (!code || !state) {
+      forgetFlow();
+      return setProblem("ssoRefused");
+    }
+    if (!flow) return setProblem("ssoMissing");
+    api.ssoExchange(code, state, flow).then(
+      (session) => {
+        forgetFlow();
+        onSignedIn(session);
+      },
+      () => {
+        forgetFlow();
+        setProblem("ssoRefused");
+      },
+    );
+  }, [api, returned, onSignedIn]);
+
+  return (
+    <section className="card">
+      <h2>{t.ssoTitle}</h2>
+      {!problem && <p className="hint">{t.ssoFinishing}</p>}
+      {problem && (
+        <>
+          <p role="alert">{t[problem]}</p>
+          <button
+            type="button"
+            className="primary"
+            data-action="sso-again"
+            onClick={props.onStartAgain}
+          >
+            {t.ssoAgain}
+          </button>
+        </>
+      )}
     </section>
   );
 }

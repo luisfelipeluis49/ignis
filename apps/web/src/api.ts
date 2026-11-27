@@ -1,7 +1,11 @@
 // The routes of 13.5 that the web app calls. Nothing here logs an address, a token or a body.
 import type {
+  AuditAction,
+  AuditPage,
   AuthToken,
+  CompanyInsights,
   CompanySettings,
+  CompanySso,
   DevicePaired,
   DevicePairRequest,
   GuestCreated,
@@ -9,8 +13,12 @@ import type {
   IntegrationProvider,
   IntegrationRedirect,
   IntegrationsList,
+  Job,
+  JobAccepted,
+  Language,
   Me,
   MeetingSessionCreated,
+  MeetingsPage,
   Member,
   MemberCreateRequest,
   MembersPage,
@@ -21,6 +29,10 @@ import type {
   RoomsList,
   RoomUpdateRequest,
   SessionCreated,
+  SharedTranscript,
+  SharedTranscriptConsent,
+  SsoPortalLink,
+  SsoStarted,
   Term,
   TermCreateRequest,
   TermStatus,
@@ -44,6 +56,13 @@ export type Owner = "company" | "me";
 
 export const MAX_CSV_BYTES = 256 * 1024;
 
+/** The audit log's filters; times are RFC 3339. */
+export interface AuditFilter {
+  action?: AuditAction;
+  from?: string;
+  to?: string;
+}
+
 interface Sent {
   json?: unknown;
   csv?: Blob;
@@ -51,6 +70,8 @@ interface Sent {
   anonymous?: boolean;
   /** Gives up on the request. */
   signal?: AbortSignal;
+  /** The reply is a file, not JSON. */
+  file?: boolean;
 }
 
 export interface ApiOptions {
@@ -88,6 +109,7 @@ export function createApi(options: ApiOptions) {
       throw new ApiError("server_unreachable");
     }
     if (response.ok) {
+      if (sent.file) return (await response.blob()) as T;
       return (response.status === 204 ? undefined : await response.json()) as T;
     }
     // A reply of a request made with an earlier token says nothing about the present one.
@@ -102,6 +124,12 @@ export function createApi(options: ApiOptions) {
     return query ? `?${query}` : "";
   };
   const one = (id: string) => encodeURIComponent(id);
+  /** Only what was chosen. */
+  const asked = (filter: AuditFilter) =>
+    Object.fromEntries(Object.entries(filter).filter(([, value]) => value)) as Record<
+      string,
+      string
+    >;
   const integrations = (owner: Owner) => (owner === "me" ? "/me/integrations" : "/integrations");
 
   return {
@@ -109,6 +137,13 @@ export function createApi(options: ApiOptions) {
       call<unknown>("POST", "/auth/magic-link", { json: { email }, anonymous: true }),
     exchange: (token: string) =>
       call<AuthToken>("POST", "/auth/magic-link/exchange", { json: { token }, anonymous: true }),
+    ssoStart: (email: string) =>
+      call<SsoStarted>("POST", "/auth/sso/start", { json: { email }, anonymous: true }),
+    ssoExchange: (code: string, state: string, flow_secret: string) =>
+      call<AuthToken>("POST", "/auth/sso/exchange", {
+        json: { code, state, flow_secret },
+        anonymous: true,
+      }),
     me: () => call<Me>("GET", "/me"),
     updateMe: (change: MeUpdateRequest) => call<Me>("PATCH", "/me", { json: change }),
     members: (cursor: string | null) => call<MembersPage>("GET", `/company/members${page(cursor)}`),
@@ -143,6 +178,30 @@ export function createApi(options: ApiOptions) {
     enrolVoice: (consent_text_version: string) =>
       call<SessionCreated>("POST", "/me/voiceprint", { json: { consent_text_version } }),
     deleteVoiceprint: () => call<void>("DELETE", "/me/voiceprint"),
+    shareTranscript: (granted: boolean) =>
+      call<SharedTranscriptConsent>("PUT", "/me/consents/shared_transcript", { json: { granted } }),
+    meetings: (cursor: string | null) => call<MeetingsPage>("GET", `/me/meetings${page(cursor)}`),
+    transcript: (id: string, translate: Language | null) =>
+      call<SharedTranscript>(
+        "GET",
+        `/meetings/${one(id)}/transcript${page(null, translate ? { translate } : {})}`,
+      ),
+    exportData: () => call<JobAccepted>("POST", "/me/export", { json: {} }),
+    deleteData: () => call<JobAccepted>("DELETE", "/me/data", { json: { confirm: "delete" } }),
+    deleteMemberData: (id: string) =>
+      call<JobAccepted>("POST", `/company/members/${one(id)}/delete-data`, {
+        json: { confirm: "delete" },
+      }),
+    job: (id: string) => call<Job>("GET", `/me/jobs/${one(id)}`),
+    insights: (days: number) => call<CompanyInsights>("GET", `/company/insights?days=${days}`),
+    audit: (filter: AuditFilter, cursor: string | null) =>
+      call<AuditPage>("GET", `/company/audit${page(cursor, asked(filter))}`),
+    /** The server's export takes the period only. */
+    auditCsv: ({ action: _, ...period }: AuditFilter) =>
+      call<Blob>("GET", `/company/audit/export${page(null, asked(period))}`, { file: true }),
+    sso: () => call<CompanySso>("GET", "/company/sso"),
+    saveSso: (required: boolean) => call<CompanySso>("PUT", "/company/sso", { json: { required } }),
+    ssoPortalLink: () => call<SsoPortalLink>("POST", "/company/sso/portal-link", { json: {} }),
     settings: () => call<CompanySettings>("GET", "/company/settings"),
     saveSettings: (settings: CompanySettings) =>
       call<CompanySettings>("PUT", "/company/settings", { json: settings }),
