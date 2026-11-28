@@ -1,0 +1,14 @@
+{
+  "name": "@ignis/bench-practice-cpu",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
