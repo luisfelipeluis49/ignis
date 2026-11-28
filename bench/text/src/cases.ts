@@ -20,6 +20,7 @@ export interface ExpectedCard {
   targets: string[];
   language: string;
   expression_any: string[];
+  candidates?: { expression: string; meaning: string }[] | null;
   said?: string;
 }
 

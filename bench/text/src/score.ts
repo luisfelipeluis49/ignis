@@ -12,6 +12,7 @@ export interface Shown {
   targets: string[];
   language: string | null;
   expression: string | null;
+  candidates?: { expression: string }[] | null;
 }
 
 export interface Pair {
@@ -26,8 +27,11 @@ export interface Tally {
   fn: number;
 }
 
-const word = (expected: ExpectedCard, shown: Shown): boolean =>
-  expected.expression_any.some((e) => e.toLowerCase() === (shown.expression ?? "").toLowerCase());
+const word = (expected: ExpectedCard, shown: Shown): boolean => {
+  const any = new Set(expected.expression_any.map((e) => e.toLowerCase()));
+  if (shown.expression !== null) return any.has(shown.expression.toLowerCase());
+  return shown.candidates?.some((c) => any.has(c.expression.toLowerCase())) ?? false;
+};
 
 const person = (expected: ExpectedCard, shown: Shown): boolean =>
   expected.targets.join() === shown.targets.join();

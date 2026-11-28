@@ -2,6 +2,7 @@
 // ../intelligence/prompts/. An answer is checked here even when a vendor promised the schema.
 import { readFileSync } from "node:fs";
 import type {
+  CardCandidate,
   Language,
   MistakeKind,
   MistakeTopic,
@@ -10,6 +11,7 @@ import type {
   ReportSentence,
   TermKind,
 } from "@ignis/contracts";
+import { CANDIDATE_SIGNALS } from "../intelligence/decide.ts";
 import type { JudgeSignal } from "../intelligence/types.ts";
 import type { Completion, JsonSchema, Message, StreamRequest, Task } from "./provider.ts";
 import type {
@@ -27,7 +29,7 @@ import type {
 } from "./types.ts";
 
 export const PROMPT_VERSIONS: Record<Task, number> = {
-  judge: 1,
+  judge: 2,
   explain: 2,
   suggest: 1,
   translate: 1,
@@ -129,6 +131,7 @@ export const SCHEMAS: Record<Task, JsonSchema> = {
     meaning: nullable(text),
     language: nullable(oneOf(LANGUAGES)),
     plain: nullable(text),
+    candidates: nullable(arrayOf(object({ expression: text, meaning: text }))),
     confidence: { type: "number" },
   }),
   explain: object({
@@ -345,6 +348,29 @@ const filled = (value: unknown): string | null =>
 const member = <T extends string>(allowed: readonly T[], value: unknown): T | null =>
   allowed.find((entry) => entry === value) ?? null;
 
+const entry = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+
+const MAX_JUDGE_CANDIDATES = 3;
+
+function parseCandidates(raw: unknown): CardCandidate[] | null {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<string>();
+  const result: CardCandidate[] = [];
+  for (const item of raw) {
+    const fields = entry(item);
+    const expression = filled(fields.expression);
+    const meaning = filled(fields.meaning);
+    if (!expression || !meaning) continue;
+    const key = expression.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ expression, meaning });
+    if (result.length === MAX_JUDGE_CANDIDATES) break;
+  }
+  return result.length ? result : null;
+}
+
 export const NO_INTERVENTION: Readonly<JudgeResult> = {
   intervene: false,
   signal: null,
@@ -353,6 +379,7 @@ export const NO_INTERVENTION: Readonly<JudgeResult> = {
   meaning: null,
   language: null,
   plain: null,
+  candidates: null,
   confidence: 0,
 };
 
@@ -364,18 +391,61 @@ export function parseJudge(raw: string): Parsed<JudgeResult> {
   if (!answer.intervene) return { value: { ...NO_INTERVENTION, confidence } };
   const signal = member(SIGNALS, answer.signal);
   const owner = member(OWNERS, answer.owner);
-  const expression = filled(answer.expression);
   const language = member(LANGUAGES, answer.language);
-  if (!signal || !owner || !expression || !language) return null;
+  if (!signal || !owner || !language) return null;
+  if (
+    answer.candidates !== undefined &&
+    answer.candidates !== null &&
+    !Array.isArray(answer.candidates)
+  )
+    return null;
+  const expression = filled(answer.expression);
+  const meaning = filled(answer.meaning);
+  const plain = filled(answer.plain);
+  if (expression) {
+    return {
+      value: {
+        intervene: true,
+        signal,
+        owner,
+        expression,
+        meaning,
+        language,
+        plain,
+        candidates: null,
+        confidence,
+      },
+    };
+  }
+  if (!CANDIDATE_SIGNALS.has(signal)) return null;
+  const candidates = parseCandidates(answer.candidates);
+  if (!candidates) return null;
+  if (candidates.length === 1) {
+    const [only] = candidates as [CardCandidate];
+    return {
+      value: {
+        intervene: true,
+        signal,
+        owner,
+        expression: only.expression,
+        meaning: only.meaning,
+        language,
+        plain,
+        candidates: null,
+        confidence,
+      },
+    };
+  }
   return {
     value: {
       intervene: true,
       signal,
       owner,
-      expression,
-      meaning: filled(answer.meaning),
+      expression: null,
+      meaning: null,
       language,
-      plain: filled(answer.plain),
+      plain,
+      candidates,
       confidence,
     },
   };
@@ -429,9 +499,6 @@ export function parseTranslate(raw: string): Parsed<string | null> {
   const translation = filled(answer.translation);
   return translation ? { value: translation } : null;
 }
-
-const entry = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 
 /**
  * The model's answer as a ReportBody: one mistake per sentence and mistake, not yet grouped. A

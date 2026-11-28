@@ -1,7 +1,7 @@
 // The behaviour rules (AGENTS.md 7). Pure: nothing here does I/O.
 export { DEV_USED_AS_IS } from "./data/dev_glossary.ts";
 export { INTERPRETER_DATA } from "./data/interpreter.ts";
-export { decide } from "./decide.ts";
+export { CANDIDATE_SIGNALS, decide } from "./decide.ts";
 export { gate, SETTLED_MS, spokenLanguage } from "./gate.ts";
 export {
   asksForAWord,

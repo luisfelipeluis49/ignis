@@ -58,6 +58,7 @@ interface Fixture {
       targets: string[];
       language: string;
       expression_any: string[];
+      candidates?: { expression: string; meaning: string }[] | null;
       said?: string;
     } | null;
     suggestion: string | null;
@@ -171,8 +172,15 @@ function problems(row: Fixture): string[] {
     if (card.targets.join() !== want.targets.join()) bad.push(`targets ${card.targets}`);
     if (card.language !== want.language) bad.push(`language ${card.language}`);
     const any = want.expression_any.map((e) => e.toLowerCase());
-    if (!any.includes((card.expression ?? "").toLowerCase()))
-      bad.push(`expression ${card.expression}`);
+    const got = card.expression
+      ? [card.expression.toLowerCase()]
+      : (card.candidates?.map((c) => c.expression.toLowerCase()) ?? []);
+    if (!got.some((e) => any.includes(e))) bad.push(`expression ${card.expression}`);
+    if (
+      want.candidates !== undefined &&
+      JSON.stringify(card.candidates) !== JSON.stringify(want.candidates)
+    )
+      bad.push(`candidates ${JSON.stringify(card.candidates)}`);
     if (want.said && card.said !== want.said) bad.push(`said ${card.said}`);
   }
   // A gate that DROPs proposes nothing, so there is no reason to record.

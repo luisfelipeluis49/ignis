@@ -23,6 +23,7 @@ export class FakeModel implements ModelPort {
       meaning: null,
       language: null,
       plain: null,
+      candidates: null,
       confidence: 0,
     };
   }

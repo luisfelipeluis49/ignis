@@ -26,7 +26,7 @@ One scenario per line (JSONL), one file per category. `heldout/` holds about a t
 | `judge_latency_ms` | optional: when the judge answers, from the trigger. Default: well within the deadline |
 | `scripted_suggestion` | optional: what the fake model returns for F7 |
 | `expect.gate` | allowed gate actions (`DROP`, `FIRE`, `ESCALATE`) on the final |
-| `expect.card` | null (nothing shown), or: `kind`, `signal`, `tier` (allowed values), `targets` (exact), `language` (of the expression), `expression_any` (accepted answers, compared without case), `said` (optional) |
+| `expect.card` | null (nothing shown), or: `kind`, `signal`, `tier` (allowed values), `targets` (exact), `language` (of the expression), `expression_any` (accepted answers, compared without case), `candidates` (optional), `said` (optional) |
 | `expect.suggestion` | the suggestion shown, or null. Only `suggestion` cases assert it |
 | `expect.dropped_reason` | optional: when the judge or gate proposed a card, why `decide()` held it |
 
@@ -65,7 +65,7 @@ For the nine signals, `positive` must show the card and `near_miss` must show no
 8. `not_understood`: the card goes to the earlier speaker, and the judge answers `owner: "speaker"`.
 9. 7.3 rule 3 is applied to system audio on the desktop (one learner: the word is theirs).
 10. Cooldown: a card on either of the person's two previous sentences suppresses; one three back does not.
-11. The `trails_off`, `restarts` and `talks_around` cases expect one word. `candidates` has no field in the judge's schema (7.2), so no case covers it.
+11. The `trails_off`, `restarts` and `talks_around` cases currently expect one word. `candidates` is supported in the judge schema (D-111, for `trails_off`, `talks_around`, `restarts`, and `says_unknown`), though the existing synthetic cases still test single-word answers.
 
 Not covered, because they are outside M3: `idiom`, `term`, `misread_risk`, listener help, interpreter mode, learning states (7.4).
 

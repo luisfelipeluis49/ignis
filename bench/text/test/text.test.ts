@@ -10,7 +10,16 @@ import { bench } from "../src/bench.ts";
 import { forModels, loadCases, loadTalk } from "../src/cases.ts";
 import { estimateUsd, modelItems, plannedCalls, runLive } from "../src/live.ts";
 import { priceOf } from "../src/pricing.ts";
-import { bySignal, lenient, type Pair, perMeetingHour, total } from "../src/score.ts";
+import { replayCase, suggestionFor } from "../src/replay.ts";
+import {
+  bySignal,
+  lenient,
+  mismatches,
+  type Pair,
+  perMeetingHour,
+  right,
+  total,
+} from "../src/score.ts";
 
 // Several tests replay every case more than once (each case compiles its own context pack), which
 // takes seconds on a CI runner: more than the 5 s default.
@@ -66,6 +75,96 @@ describe("scoring", () => {
   it("gives false interventions per meeting-hour", () => {
     expect(perMeetingHour(1, [0, 300_000, 600_000])).toBe(6);
     expect(() => perMeetingHour(0, [5])).toThrow();
+  });
+
+  it("scores matching and non-matching candidates cards across right, bySignal, lenient, and mismatches", () => {
+    const want = {
+      kind: ["word_hint"],
+      signal: ["trails_off"],
+      tier: [2],
+      targets: ["ana"],
+      language: "en",
+      expression_any: ["postpone"],
+    };
+    const matching = {
+      signal: "trails_off",
+      targets: ["ana"],
+      language: "en",
+      expression: null,
+      candidates: [{ expression: "delay" }, { expression: "Postpone" }],
+    };
+    const nonMatching = {
+      ...matching,
+      candidates: [{ expression: "delay" }, { expression: "cancel" }],
+    };
+    expect(right(want, matching)).toBe(true);
+    expect(right(want, nonMatching)).toBe(false);
+
+    const hitPairs: Pair[] = [{ category: "trails_off", expected: want, shown: matching }];
+    expect(bySignal(hitPairs).get("trails_off")).toEqual({ tp: 1, fp: 0, fn: 0 });
+    expect(lenient(hitPairs, false)).toEqual({ tp: 1, fp: 0, fn: 0 });
+
+    const missPairs: Pair[] = [{ category: "trails_off", expected: want, shown: nonMatching }];
+    expect(bySignal(missPairs).get("trails_off")).toEqual({ tp: 0, fp: 1, fn: 1 });
+    expect(lenient(missPairs, false)).toEqual({ tp: 0, fp: 1, fn: 1 });
+
+    const sampleRow = cases.visible.find(
+      (row) => row.category === "trails_off" && row.expect.card !== null,
+    );
+    expect(sampleRow).toBeDefined();
+    if (!sampleRow?.expect.card) return;
+    const expectedWord = sampleRow.expect.card.expression_any[0] ?? "postpone";
+    const baseCard = {
+      intervention_id: "int_1",
+      kind: (sampleRow.expect.card.kind[0] ?? "word_hint") as "word_hint",
+      signal: (sampleRow.expect.card.signal[0] ?? "trails_off") as "trails_off",
+      targets: sampleRow.expect.card.targets,
+      expression: null,
+      meaning: null,
+      language: sampleRow.expect.card.language as "en",
+      plain: null,
+      meaning_source: null,
+      example: null,
+      said: null,
+      tier: (sampleRow.expect.card.tier[0] ?? 2) as 2,
+      expires_at: "2026-11-28T00:00:00.000Z",
+    };
+    expect(
+      mismatches(
+        sampleRow,
+        {
+          id: sampleRow.id,
+          gate: sampleRow.expect.gate[0] as "ESCALATE",
+          dropped: null,
+          card: {
+            ...baseCard,
+            candidates: [
+              { expression: "other", meaning: "outro" },
+              { expression: expectedWord, meaning: "alvo" },
+            ],
+          },
+        },
+        null,
+      ),
+    ).toEqual([]);
+    expect(
+      mismatches(
+        sampleRow,
+        {
+          id: sampleRow.id,
+          gate: sampleRow.expect.gate[0] as "ESCALATE",
+          dropped: null,
+          card: {
+            ...baseCard,
+            candidates: [
+              { expression: "unrelated-a", meaning: "a" },
+              { expression: "unrelated-b", meaning: "b" },
+            ],
+          },
+        },
+        null,
+      ),
+    ).toContain("wrong expression");
   });
 });
 
@@ -142,6 +241,38 @@ describe("model runs", () => {
     expect(priceOf("openai", "some-model")).toBeNull();
     expect(priceOf("google", "gemini-3.5-flash-lite")).toBeNull();
     expect(priceOf("anthropic", "claude-haiku-5-5")?.input).toBe(0.1);
+  });
+
+  it("passes candidates cards through replayCase without suggestions", async () => {
+    const sample = cases.visible.find(
+      (row) => row.category === "trails_off" && row.judge?.intervene,
+    );
+    expect(sample).toBeDefined();
+    if (!sample) return;
+    const candidates = [
+      { expression: "postpone", meaning: "adiar" },
+      { expression: "reschedule", meaning: "reagendar" },
+    ];
+    const replayed = await replayCase(
+      { ...sample, scripted_suggestion: "Let's postpone it." },
+      async () => ({
+        result: {
+          intervene: true,
+          signal: "trails_off",
+          owner: "speaker",
+          expression: null,
+          meaning: null,
+          language: "en",
+          plain: null,
+          candidates,
+          confidence: 0.9,
+        },
+        ms: 200,
+      }),
+    );
+    expect(replayed.card?.expression).toBeNull();
+    expect(replayed.card?.candidates).toEqual(candidates);
+    expect(suggestionFor(sample, replayed)).toBeNull();
   });
 });
 
