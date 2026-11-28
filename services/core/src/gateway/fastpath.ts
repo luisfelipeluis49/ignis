@@ -43,6 +43,7 @@ import {
   type PragmaticEntry,
   type Sentence,
   type SessionContext,
+  spokenLanguage,
   type TranscriptUpdate,
   wantsSuggestion,
 } from "../intelligence/index.ts";
@@ -495,12 +496,13 @@ export class FastPath {
     reason: EscalationReason,
     earlier: readonly HistorySentence[],
   ): boolean {
+    const spoken = spokenLanguage(update.text, update.language, this.pack);
     const learner = (user_id: string | null, language: string) =>
       this.pack.participants.some(
         (p) => p.user_id === user_id && p.on_ignis && p.learning_language === language,
       );
     if (update.user_id !== null)
-      return reason === "asking_phrase" || learner(update.user_id, update.language);
+      return reason === "asking_phrase" || learner(update.user_id, spoken);
     // The learner must have spoken within the judge's window, not long before.
     const recent = earlier.slice(-PREVIOUS);
     return reason === "context" && recent.some((s) => learner(s.user_id, s.language));
@@ -521,11 +523,23 @@ export class FastPath {
       return;
     }
     const text = call.parts.map((part) => part.text).join(" ");
+    const spoken = spokenLanguage(text, update.language, pack);
     const folded = new Set(call.parts.map((part) => part.segment_id));
     const speaker = pack.participants.find((p) => p.user_id === update.user_id);
+    const suspect_words = update.words
+      .filter(
+        (w) =>
+          bare(w.text).length >= 4 &&
+          (w.confidence < 0.78 || (w.language !== undefined && w.language !== spoken)),
+      )
+      .map((w) => ({
+        text: w.text,
+        ...(w.language ? { language: w.language } : {}),
+        confidence: Number(w.confidence.toFixed(3)),
+      }));
     const request: JudgeRequest = {
       segment_id,
-      sentence: { speaker_label: update.speaker_label, text, language: update.language },
+      sentence: { speaker_label: update.speaker_label, text, language: spoken },
       previous: earlier
         .filter((s) => !folded.has(s.segment_id))
         .slice(-PREVIOUS)
@@ -537,6 +551,7 @@ export class FastPath {
           }
         : null,
       reason: call.reason,
+      ...(suspect_words.length ? { suspect_words } : {}),
       context: {
         languages: pack.languages,
         terms: pack.terms.slice(0, MAX_JUDGE_TERMS).map(({ surface, language, kind, meaning }) => ({

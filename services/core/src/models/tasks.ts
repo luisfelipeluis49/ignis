@@ -56,6 +56,7 @@ const PRACTICE_PROMPT = prompt("practice", PRACTICE_PROMPT_VERSION);
 
 // Records, so that a value added to one of these types is a type error here.
 const SIGNALS = Object.keys({
+  code_switch: 0,
   says_unknown: 0,
   trails_off: 0,
   talks_around: 0,
@@ -202,7 +203,17 @@ export function judgeCompletion(req: JudgeRequest): Completion {
     native_language: req.speaker.native_language,
     learning_language: req.speaker.learning_language,
   };
-  return completion("judge", { reason: req.reason, speaker, previous, sentence }, context);
+  return completion(
+    "judge",
+    {
+      reason: req.reason,
+      speaker,
+      previous,
+      sentence,
+      ...(req.suspect_words?.length ? { suspect_words: req.suspect_words } : {}),
+    },
+    context,
+  );
 }
 
 export function explainCompletion(req: ExplainRequest): Completion {

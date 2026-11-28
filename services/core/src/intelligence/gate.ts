@@ -18,9 +18,11 @@ import type {
 const LONG_PAUSE_MS = 1200;
 /** On a partial, silence after the last word long enough to call it finished. */
 const SETTLED_MS = 500;
+const LOW_CONFIDENCE = 0.75;
 
 interface Analysis {
   update: TranscriptUpdate;
+  language: Language;
   pack: ContextPack;
   compiled: Compiled;
   tokens: Token[];
@@ -28,15 +30,67 @@ interface Analysis {
   matches: Match<Phrase>[];
   /** The recogniser's language tag per token, where it gave one. */
   tags: (Language | undefined)[];
+  /** Word-level confidence per token, where the recogniser gave one. */
+  confidences: (number | undefined)[];
   /** The longest silence before each token. */
   gaps: number[];
 }
 
+/**
+ * Verifies the sentence's spoken language using unambiguous function words, overriding an ASR
+ * sentence tag flipped by a code-switched word (e.g. "Can you send me the planilha?" tagged pt).
+ */
+export function spokenLanguage(text: string, reported: Language, pack: ContextPack): Language {
+  const { function_words } = compile(pack);
+  const counts = new Map<Language, number>();
+  for (const word of words(text)) {
+    for (const [language, set] of function_words) {
+      if (set.has(word)) counts.set(language, (counts.get(language) ?? 0) + 1);
+    }
+  }
+  const reportedCount = counts.get(reported) ?? 0;
+  let best = reported;
+  let bestCount = reportedCount;
+  for (const [language, count] of counts) {
+    if (count > bestCount) {
+      best = language;
+      bestCount = count;
+    }
+  }
+  if (best !== reported && bestCount >= 2 && bestCount > reportedCount * 2) return best;
+  return reported;
+}
+
+function editDistance1(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else {
+      i++;
+      j++;
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
 function analyse(update: TranscriptUpdate, pack: ContextPack): Analysis {
   const compiled = compile(pack);
+  const language = spokenLanguage(update.text, update.language, pack);
   const tokens = tokenise(update.text);
   const norms = tokens.map((token) => token.norm);
   const tags: (Language | undefined)[] = [];
+  const confidences: (number | undefined)[] = [];
   const gaps: number[] = [];
   let at = 0;
   let previousEnd: number | null = null;
@@ -46,21 +100,21 @@ function analyse(update: TranscriptUpdate, pack: ContextPack): Analysis {
     // The recogniser may split words differently from the text: look only nearby.
     if (found >= 0 && found - at <= 3) {
       tags[found] = word.language;
+      confidences[found] = word.confidence;
       if (previousEnd !== null) gaps[found] = word.startMs - previousEnd;
       at = found + 1;
     }
     previousEnd = word.endMs;
   }
   const matches = compiled.automaton.search(norms);
-  return { update, pack, compiled, tokens, norms, matches, tags, gaps };
+  return { update, language, pack, compiled, tokens, norms, matches, tags, confidences, gaps };
 }
 
 const participant = (pack: ContextPack, user_id: string | null): Participant | undefined =>
   pack.participants.find((p) => p.user_id === user_id);
 
 /** The native languages of the people whose stumble this sentence could be (7.3). */
-function ownLanguages({ update, pack }: Analysis): Language[] {
-  const spoken = update.language;
+function ownLanguages({ language: spoken, update, pack }: Analysis): Language[] {
   const speaker = participant(pack, update.user_id);
   if (speaker?.learning_language === spoken) return [speaker.native_language];
   if (update.source === "mic" && update.user_id !== null) return [];
@@ -74,12 +128,11 @@ function ownLanguages({ update, pack }: Analysis): Language[] {
 
 /** Whether a word is plainly in a language other than the one being spoken. */
 function isForeign(analysis: Analysis, i: number): boolean {
-  const { compiled, norms, update, tags } = analysis;
+  const { compiled, norms, language: spoken, tags } = analysis;
   const norm = norms[i];
   if (norm === undefined) return false;
   const tag = tags[i];
-  if (tag && tag !== update.language) return true;
-  const spoken = update.language;
+  if (tag && tag !== spoken) return true;
   if (compiled.vocabulary.get(spoken)?.has(norm) || compiled.homographs.get(spoken)?.has(norm))
     return false;
   return [...compiled.vocabulary].some(
@@ -192,10 +245,39 @@ function answer(analysis: Analysis, asked: Asking): GateResult {
   return escalate("asking_phrase");
 }
 
+function switchDraft(
+  analysis: Analysis,
+  span: readonly [number, number],
+  translations: readonly string[] | undefined,
+  skip: readonly [number, number][],
+): GateResult | null {
+  const { compiled, language: spoken, norms, tokens, update } = analysis;
+  const [start, end] = span;
+  const key = norms.slice(start, end).join(" ");
+  if (
+    !translations?.[0] ||
+    compiled.vocabulary.get(spoken)?.has(key) ||
+    compiled.homographs.get(spoken)?.has(key) ||
+    skip.some((other) => overlaps(span, other)) ||
+    isProperNoun(analysis, start) ||
+    inForeignRun(analysis, start, end) ||
+    compiled.quote_markers.get(spoken)?.has(norms[start - 1] ?? "") ||
+    // The speaker found the word themselves in the same sentence (7.2).
+    translations.some((form) => ` ${norms.join(" ")} `.includes(` ${words(form).join(" ")} `)) ||
+    // A partial's last word may still grow ("guarda" before "-chuva").
+    !(update.final || end < tokens.length || update.silence_ms >= SETTLED_MS)
+  )
+    return null;
+  const said = tokens
+    .slice(start, end)
+    .map((token) => token.surface)
+    .join(" ");
+  return draft("code_switch", spoken, translations[0], said, said);
+}
+
 /** 7.1 case 1: one word or expression of the speaker's own language inside the other. */
 function codeSwitch(analysis: Analysis, masked: [number, number][]): GateResult | null {
-  const { compiled, matches, norms, tokens, update } = analysis;
-  const spoken = update.language;
+  const { compiled, language: spoken, matches, norms } = analysis;
   const own = ownLanguages(analysis);
   const skip = [...masked, ...namedSpans(analysis)];
   const found = matches
@@ -203,39 +285,50 @@ function codeSwitch(analysis: Analysis, masked: [number, number][]): GateResult 
     .sort((a, b) => a.start - b.start || b.end - a.end);
   for (const { start, end, value } of found) {
     if (value.type !== "word") continue;
-    const span: [number, number] = [start, end];
-    const key = norms.slice(start, end).join(" ");
-    const translations = value.entry.translations[spoken];
-    if (
-      !translations?.[0] ||
-      compiled.vocabulary.get(spoken)?.has(key) ||
-      compiled.homographs.get(spoken)?.has(key) ||
-      skip.some((other) => overlaps(span, other)) ||
-      isProperNoun(analysis, start) ||
-      inForeignRun(analysis, start, end) ||
-      compiled.quote_markers.get(spoken)?.has(norms[start - 1] ?? "") ||
-      // The speaker found the word themselves in the same sentence (7.2).
-      translations.some((form) => ` ${norms.join(" ")} `.includes(` ${words(form).join(" ")} `)) ||
-      // A partial's last word may still grow ("guarda" before "-chuva").
-      !(update.final || end < tokens.length || update.silence_ms >= SETTLED_MS)
-    )
-      continue;
-    const said = tokens
-      .slice(start, end)
-      .map((token) => token.surface)
-      .join(" ");
-    return draft("code_switch", spoken, translations[0], said, said);
+    if (end - start === 1 && start > 0) {
+      const prev = norms[start - 1] ?? "";
+      const candidates = compiled.compounds.get(value.language)?.get(norms[start] ?? "");
+      if (
+        candidates &&
+        prev.length >= 4 &&
+        !compiled.vocabulary.get(spoken)?.has(prev) &&
+        !compiled.homographs.get(spoken)?.has(prev) &&
+        !isProperNoun(analysis, start - 1)
+      ) {
+        const compound = candidates.find(({ prefix }) => editDistance1(prev, prefix));
+        if (compound) {
+          const hit = switchDraft(
+            analysis,
+            [start - 1, end],
+            compound.entry.translations[spoken],
+            skip,
+          );
+          if (hit) return hit;
+          continue;
+        }
+      }
+    }
+    const hit = switchDraft(analysis, [start, end], value.entry.translations[spoken], skip);
+    if (hit) return hit;
+  }
+  for (let i = 0; i < norms.length; i++) {
+    for (const language of own) {
+      const entry = compiled.cognates.get(language)?.get(norms[i] ?? "");
+      if (!entry) continue;
+      const hit = switchDraft(analysis, [i, i + 1], entry.translations[spoken], skip);
+      if (hit) return hit;
+    }
   }
   return null;
 }
 
 /** 7.1 case 8: FIRE only when the words around show the misuse. */
 function falseFriend(analysis: Analysis, masked: [number, number][]): GateResult | null {
-  const { compiled, norms, tokens, update } = analysis;
+  const { compiled, language: spoken, norms, tokens } = analysis;
   const skip = [...masked, ...namedSpans(analysis)];
   let suspect = false;
   for (const own of ownLanguages(analysis)) {
-    const key: LanguagePairKey = `${update.language}__${own}`;
+    const key: LanguagePairKey = `${spoken}__${own}`;
     for (const { friend, surface, patterns } of compiled.false_friends.get(key) ?? []) {
       const at = norms.indexOf(surface);
       if (at < 0 || skip.some((span) => overlaps([at, at + 1], span))) continue;
@@ -247,7 +340,7 @@ function falseFriend(analysis: Analysis, masked: [number, number][]): GateResult
       else
         return draft(
           "false_friend",
-          update.language,
+          spoken,
           friend.expression,
           friend.meaning,
           tokens[at]?.surface ?? friend.surface,
@@ -264,9 +357,9 @@ function isFilledPause(analysis: Analysis, start: number, end: number): boolean 
 }
 
 function filledPauses(analysis: Analysis): [number, number][] {
-  const { compiled, norms, update } = analysis;
+  const { compiled, language, norms } = analysis;
   const found: [number, number][] = [];
-  for (const pause of compiled.filled_pauses.get(update.language) ?? []) {
+  for (const pause of compiled.filled_pauses.get(language) ?? []) {
     for (let i = 0; i + pause.length <= norms.length; i++) {
       const end = i + pause.length;
       if (pause.every((word, k) => norms[i + k] === word) && isFilledPause(analysis, i, end))
@@ -295,8 +388,7 @@ function restarted({ tokens, norms }: Analysis): boolean {
 }
 
 function cue(analysis: Analysis, masked: [number, number][]): EscalationReason | null {
-  const { compiled, matches, norms, tokens, update } = analysis;
-  const language = update.language;
+  const { compiled, confidences, language, matches, norms, tokens, update } = analysis;
   const pauses = filledPauses(analysis);
   const last = tokens.at(-1);
   if (matches.some(({ value }) => value.type === "unknown_word")) return "asking_phrase";
@@ -322,7 +414,22 @@ function cue(analysis: Analysis, masked: [number, number][]): EscalationReason |
       !isProperNoun(analysis, i) &&
       !skip.some((span) => overlaps([i, i + 1], span)),
   );
-  return other ? "other_language" : null;
+  if (other) return "other_language";
+  const suspect =
+    ownLanguages(analysis).length > 0 &&
+    update.words.length > 0 &&
+    norms.some(
+      (norm, i) =>
+        norm.length >= 4 &&
+        confidences[i] !== undefined &&
+        (confidences[i] as number) < LOW_CONFIDENCE &&
+        !compiled.vocabulary.get(language)?.has(norm) &&
+        !compiled.homographs.get(language)?.has(norm) &&
+        !isProperNoun(analysis, i) &&
+        !skip.some((span) => overlaps([i, i + 1], span)) &&
+        !compiled.quote_markers.get(language)?.has(norms[i - 1] ?? ""),
+    );
+  return suspect ? "other_language" : null;
 }
 
 export function gate(update: TranscriptUpdate, pack: ContextPack): GateResult {

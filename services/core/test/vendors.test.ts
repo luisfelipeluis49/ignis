@@ -525,8 +525,12 @@ describe("elevenlabs adapter", () => {
     expect(query.has("vad_silence_threshold_secs")).toBe(false);
     expect(query.get("multilang_mode")).toBe("true");
     expect(query.get("enable_logging")).toBe("false");
+    expect(query.get("commit_strategy")).toBe("manual");
     expect(query.getAll("keyterms")).toHaveLength(50);
     expect(query.has("language_code")).toBe(false);
+
+    await open(new ElevenLabsAsr({ ...live, commitStrategy: "turn_prediction" }), ["Ignis"]);
+    expect((await server.nth(2)).url.searchParams.get("commit_strategy")).toBe("turn_prediction");
   });
 
   it("sends audio as JSON and takes the final from the timestamped message only", async () => {

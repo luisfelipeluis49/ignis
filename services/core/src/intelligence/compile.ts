@@ -23,11 +23,22 @@ export interface CompiledFalseFriend {
   patterns: Pattern[];
 }
 
+export interface CompoundEntry {
+  prefix: string;
+  entry: LexiconEntry;
+}
+
 export interface Compiled {
   automaton: AhoCorasick<Phrase>;
   /** Single words known to belong to a language, including the ones it shares. */
   vocabulary: Map<Language, Set<string>>;
   homographs: Map<Language, Set<string>>;
+  /** Function words unique to one pack language (excludes shared/homograph words). */
+  function_words: Map<Language, Set<string>>;
+  /** Cross-lingual orthographic drift (e.g. Spanish "planilla" for PT "planilha"). */
+  cognates: Map<Language, Map<string, LexiconEntry>>;
+  /** Two-word spaced/hyphenated entries keyed by second token when both parts have length >= 4. */
+  compounds: Map<Language, Map<string, CompoundEntry[]>>;
   /** Lexicon and glossary entries by their words joined with a space. */
   entries: Map<string, { language: Language; entry: LexiconEntry }[]>;
   terms: Map<string, GlossaryTerm[]>;
@@ -52,6 +63,9 @@ export function compile(pack: ContextPack): Compiled {
     automaton: new AhoCorasick<Phrase>(),
     vocabulary: new Map(),
     homographs: new Map(),
+    function_words: new Map(),
+    cognates: new Map(),
+    compounds: new Map(),
     entries: new Map(),
     terms: new Map(),
     false_friends: new Map(),
@@ -64,12 +78,16 @@ export function compile(pack: ContextPack): Compiled {
     circumlocutions: new Map(),
     serious: [],
   };
+  const rawFunctionWords = new Map<Language, Set<string>>();
   const add = (phrase: string, value: Phrase) => compiled.automaton.add(words(phrase), value);
 
   for (const language of pack.languages) {
     const data = LANGUAGE_DATA[language];
     const vocabulary = new Set<string>();
-    for (const word of words(data?.function_words ?? "")) vocabulary.add(word);
+    const fnWords = new Set(words(data?.function_words ?? ""));
+    rawFunctionWords.set(language, fnWords);
+    for (const word of fnWords) vocabulary.add(word);
+    const compounds = new Map<string, CompoundEntry[]>();
     for (const entry of pack.lexicons[language] ?? []) {
       const spoken = words(entry.surface);
       // A recogniser may write a hyphenated word as two.
@@ -81,8 +99,15 @@ export function compile(pack: ContextPack): Compiled {
         compiled.entries.set(key, list);
         compiled.automaton.add(form, { type: "word", language, entry });
       }
+      const [prefix, tail] = spaced;
+      if (spaced.length === 2 && prefix && tail && prefix.length >= 4 && tail.length >= 4) {
+        const list = compounds.get(tail) ?? [];
+        list.push({ prefix, entry });
+        compounds.set(tail, list);
+      }
       if (spoken.length === 1) vocabulary.add(spoken[0] as string);
     }
+    compiled.compounds.set(language, compounds);
     compiled.vocabulary.set(language, vocabulary);
     compiled.homographs.set(language, new Set(words(data?.homographs ?? "")));
     compiled.filled_pauses.set(language, (pack.filled_pauses[language] ?? []).map(words));
@@ -105,6 +130,42 @@ export function compile(pack: ContextPack): Compiled {
     compiled.circumlocutions.set(language, data.circumlocutions.map(compilePattern));
     compiled.serious.push(...data.serious.map(compilePattern));
   }
+
+  for (const language of pack.languages) {
+    const unique = new Set<string>();
+    const raw = rawFunctionWords.get(language);
+    if (raw) {
+      for (const word of raw) {
+        if (compiled.homographs.get(language)?.has(word)) continue;
+        const shared = pack.languages.some(
+          (other) =>
+            other !== language &&
+            (rawFunctionWords.get(other)?.has(word) || compiled.homographs.get(other)?.has(word)),
+        );
+        if (!shared) unique.add(word);
+      }
+    }
+    compiled.function_words.set(language, unique);
+  }
+
+  const ptCognates = new Map<string, LexiconEntry>();
+  if (pack.languages.includes("pt-BR")) {
+    for (const entry of pack.lexicons["pt-BR"] ?? []) {
+      const form = words(entry.surface);
+      if (form.length !== 1) continue;
+      const word = form[0] as string;
+      if (word.length < 5 || (!word.includes("lh") && !word.includes("nh"))) continue;
+      const twin = word.replaceAll("lh", "ll").replaceAll("nh", "ñ");
+      if (twin === word) continue;
+      const collides = pack.languages.some(
+        (other) =>
+          other !== "pt-BR" &&
+          (compiled.vocabulary.get(other)?.has(twin) || compiled.homographs.get(other)?.has(twin)),
+      );
+      if (!collides) ptCognates.set(twin, entry);
+    }
+  }
+  compiled.cognates.set("pt-BR", ptCognates);
 
   for (const term of pack.terms) {
     const key = words(term.surface).join(" ");

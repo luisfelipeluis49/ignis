@@ -2,7 +2,7 @@
 // context, changes nothing, and returns the record of the card whether it is shown or dropped.
 import type { Card, Language, Signal } from "@ignis/contracts";
 import { compile } from "./compile.ts";
-import { askingIn } from "./gate.ts";
+import { askingIn, spokenLanguage } from "./gate.ts";
 import { findPattern } from "./matcher.ts";
 import { words } from "./text.ts";
 import type {
@@ -89,7 +89,8 @@ function ownerOf(sentence: Sentence, card: CardDraft, ctx: SessionContext): Owne
   if (card.signal === "not_understood") return notUnderstood(sentence, ctx);
   const asked = ASKED.has(card.signal);
   const speaker = find(ctx, sentence.user_id);
-  const learns = (p: Participant) => p.learning_language === sentence.language;
+  const spoken = spokenLanguage(sentence.text, sentence.language, ctx.pack);
+  const learns = (p: Participant) => p.learning_language === spoken;
   // 1. A person's own microphone is theirs, for certain. A hint is for a learner of the language.
   if (sentence.source === "mic" && sentence.user_id !== null)
     return speaker && (asked || learns(speaker)) ? { participant: speaker, about: null } : null;
