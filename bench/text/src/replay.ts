@@ -229,7 +229,7 @@ export async function replayCase(row: Case, judge: Judge): Promise<Replayed> {
 
 /** The F7 suggestion that would follow the card, given the case's scripted model text. */
 export function suggestionFor(row: Case, { card }: Replayed): string | null {
-  if (!card || !row.scripted_suggestion) return null;
+  if (!card?.expression || !row.scripted_suggestion) return null;
   const hint = { shown: true, kind: card.kind } as Intervention;
   return wantsSuggestion(hint, row.text)
     ? keepSuggestion(row.scripted_suggestion, row.text, row.language, caseInput(row).pack)

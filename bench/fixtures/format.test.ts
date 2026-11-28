@@ -94,6 +94,10 @@ const history = shaped({
   language,
   card_shown: isBoolean,
 });
+const candidate = shaped({
+  expression: isString,
+  meaning: isString,
+});
 const judge = shaped({
   intervene: isBoolean,
   signal: orNull(
@@ -104,6 +108,7 @@ const judge = shaped({
   meaning: orNull(isString),
   language: orNull(language),
   plain: orNull(isString),
+  "candidates?": orNull(listOf(candidate)),
   confidence: (v) => typeof v === "number" && v >= 0 && v <= 1,
 });
 const card = shaped({
@@ -113,6 +118,7 @@ const card = shaped({
   targets: someOf(isString),
   language,
   expression_any: someOf(isString),
+  "candidates?": orNull(listOf(candidate)),
   "said?": isString,
 });
 const expectation = shaped({
@@ -201,7 +207,11 @@ describe("fixtures", () => {
   it("have labels that agree with their category and scripted judge", () => {
     const bad = rows.flatMap(({ row }) => {
       const { id, category, polarity, judge } = row as Record<string, string> & {
-        judge: { intervene: boolean; expression: string | null } | null;
+        judge: {
+          intervene: boolean;
+          expression: string | null;
+          candidates?: { expression: string; meaning: string }[] | null;
+        } | null;
       };
       const { gate, card } = row.expect as {
         gate: string[];
@@ -214,9 +224,13 @@ describe("fixtures", () => {
       }
       if (category?.startsWith("quiet_") && (polarity === "positive") !== (card === null))
         wrong.push("polarity");
-      if (card && gate.join() === "ESCALATE")
-        if (!judge?.intervene || !card.expression_any.includes(judge.expression ?? ""))
+      if (card && gate.join() === "ESCALATE") {
+        const answers = judge?.expression
+          ? [judge.expression]
+          : (judge?.candidates?.map((c) => c.expression) ?? []);
+        if (!judge?.intervene || !answers.some((e) => card.expression_any.includes(e)))
           wrong.push("scripted judge does not give the card");
+      }
       return wrong.map((reason) => `${id}: ${reason}`);
     });
     expect(bad).toEqual([]);

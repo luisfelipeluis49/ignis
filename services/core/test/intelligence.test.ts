@@ -2,6 +2,7 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
+import { validateCard } from "@ignis/contracts";
 import {
   buildPack,
   DEFAULT_SETTINGS,
@@ -15,6 +16,7 @@ import {
   spokenLanguage,
   type TranscriptUpdate,
 } from "../src/intelligence/index.ts";
+import { parseJudge } from "../src/models/tasks.ts";
 
 const ana: Participant = {
   user_id: "usr_ana",
@@ -205,6 +207,130 @@ describe("decide", () => {
       kind: "word_hint",
       signal: "asks_partner",
     });
+  });
+
+  it("emits contract-valid candidates cards and checks self-recovery and used_as_is", () => {
+    const parsed = parseJudge(
+      JSON.stringify({
+        intervene: true,
+        signal: "trails_off",
+        owner: "speaker",
+        expression: null,
+        meaning: null,
+        language: "en",
+        plain: null,
+        candidates: [
+          { expression: "postpone", meaning: "adiar" },
+          { expression: "reschedule", meaning: "reagendar" },
+        ],
+        confidence: 0.85,
+      }),
+    );
+    expect(parsed).not.toBeNull();
+    const hesitant = sentence("We should, um, maybe move it to Friday?");
+    const [shown] = decide(hesitant, parsed?.value ?? null, context());
+    expect(shown?.shown).toBe(true);
+    expect(shown?.card).toEqual({
+      intervention_id: "int_1",
+      kind: "word_hint",
+      signal: "trails_off",
+      targets: ["usr_ana"],
+      expression: null,
+      meaning: null,
+      language: "en",
+      plain: null,
+      meaning_source: null,
+      example: null,
+      said: null,
+      candidates: [
+        { expression: "postpone", meaning: "adiar" },
+        { expression: "reschedule", meaning: "reagendar" },
+      ],
+      tier: 2,
+      expires_at: new Date(1100 + 8000).toISOString(),
+    });
+    expect(validateCard(shown?.card)).toBe(true);
+
+    // Self-recovery suppresses when any candidate appears in the sentence.
+    const selfRecovered = sentence("We should, um, maybe reschedule it to Friday?");
+    expect(decide(selfRecovered, parsed?.value ?? null, context())).toEqual([]);
+
+    // `used_as_is` drops when 0 candidates remain, promotes when 1 remains, and filters when 2+ remain.
+    const allAsIs = {
+      ...judged,
+      signal: "trails_off" as const,
+      expression: null,
+      meaning: null,
+      candidates: [
+        { expression: "deploy", meaning: "implantar" },
+        { expression: "sprint", meaning: "sprint" },
+      ],
+    };
+    expect(decide(hesitant, allAsIs, context())[0]?.dropped_reason).toBe("used_as_is");
+
+    const mixedLeavingOne = {
+      ...allAsIs,
+      candidates: [
+        { expression: "deploy", meaning: "implantar" },
+        { expression: "postpone", meaning: "adiar" },
+      ],
+    };
+    const [mixedOneShown] = decide(hesitant, mixedLeavingOne, context());
+    expect(mixedOneShown?.shown).toBe(true);
+    expect(mixedOneShown?.expression).toBe("postpone");
+    expect(mixedOneShown?.meaning).toBe("adiar");
+    expect(mixedOneShown?.card?.expression).toBe("postpone");
+    expect(mixedOneShown?.card?.meaning).toBe("adiar");
+    expect(mixedOneShown?.card?.candidates).toBeNull();
+    expect(validateCard(mixedOneShown?.card)).toBe(true);
+
+    const mixedLeavingTwo = {
+      ...allAsIs,
+      candidates: [
+        { expression: "deploy", meaning: "implantar" },
+        { expression: "postpone", meaning: "adiar" },
+        { expression: "reschedule", meaning: "reagendar" },
+      ],
+    };
+    const [mixedTwoShown] = decide(hesitant, mixedLeavingTwo, context());
+    expect(mixedTwoShown?.shown).toBe(true);
+    expect(mixedTwoShown?.expression).toBeNull();
+    expect(mixedTwoShown?.meaning).toBeNull();
+    expect(mixedTwoShown?.card?.expression).toBeNull();
+    expect(mixedTwoShown?.card?.meaning).toBeNull();
+    expect(mixedTwoShown?.card?.candidates).toEqual([
+      { expression: "postpone", meaning: "adiar" },
+      { expression: "reschedule", meaning: "reagendar" },
+    ]);
+    expect(validateCard(mixedTwoShown?.card)).toBe(true);
+
+    // Disallowed signals cannot emit candidates cards even if passed directly to decide().
+    for (const signal of ["code_switch", "false_friend", "not_understood"] as const) {
+      expect(
+        decide(
+          hesitant,
+          {
+            ...allAsIs,
+            signal,
+            candidates: [
+              { expression: "postpone", meaning: "adiar" },
+              { expression: "reschedule", meaning: "reagendar" },
+            ],
+          },
+          context(),
+        ),
+      ).toEqual([]);
+    }
+
+    // If `expression` is set alongside `candidates`, `candidates` on the card stays null.
+    const [singleShown] = decide(
+      hesitant,
+      { ...judged, candidates: [{ expression: "parasol", meaning: "sombrinha" }] },
+      context(),
+    );
+    expect(singleShown?.card?.expression).toBe("umbrella");
+    expect(singleShown?.card?.candidates).toBeNull();
+    expect(validateCard(singleShown?.card)).toBe(true);
   });
 
   it("recovers mis-tagged English sentences, adia, planilla, and guada chuva", () => {

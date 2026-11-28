@@ -1,6 +1,6 @@
 // What is shown, to whom, and what is held back (AGENTS.md 7.2, 7.3, 7.8). Pure: reads the
 // context, changes nothing, and returns the record of the card whether it is shown or dropped.
-import type { Card, Language, Signal } from "@ignis/contracts";
+import type { Card, CardCandidate, Language, Signal } from "@ignis/contracts";
 import { compile } from "./compile.ts";
 import { askingIn, spokenLanguage } from "./gate.ts";
 import { findPattern } from "./matcher.ts";
@@ -11,6 +11,7 @@ import type {
   HistorySentence,
   Intervention,
   JudgeResult,
+  JudgeSignal,
   Participant,
   Sentence,
   SessionContext,
@@ -20,6 +21,13 @@ import type {
 const ASKED: ReadonlySet<Signal> = new Set(["says_unknown", "asks_partner", "asks_ignis"]);
 /** Listener help and misreading alerts are decided in listener.ts. */
 const LISTENER_SIGNALS: ReadonlySet<Signal> = new Set(["idiom", "term", "misread_risk"]);
+/** Judge signals allowed to emit a `candidates` list when no single word is known (#21). */
+export const CANDIDATE_SIGNALS: ReadonlySet<JudgeSignal> = new Set([
+  "trails_off",
+  "talks_around",
+  "restarts",
+  "says_unknown",
+]);
 const COOLDOWN_SENTENCES = 2;
 const SERIOUS_LOOKBACK = 3;
 
@@ -39,7 +47,11 @@ const find = (ctx: SessionContext, user_id: string | null): Participant | undefi
 
 function fromJudge(sentence: Sentence, judged: JudgeResult, ctx: SessionContext): Proposal | null {
   const { signal, expression } = judged;
-  if (!judged.intervene || !signal || !expression) return null;
+  const candidates =
+    !expression && signal && CANDIDATE_SIGNALS.has(signal) && judged.candidates?.length
+      ? judged.candidates
+      : null;
+  if (!judged.intervene || !signal || (!expression && !candidates)) return null;
   if (judged.owner === "listeners" || LISTENER_SIGNALS.has(signal)) return null;
   const question =
     signal === "not_understood" ? null : askingIn(sentence.text, ctx.pack, sentence.user_id);
@@ -56,13 +68,13 @@ function fromJudge(sentence: Sentence, judged: JudgeResult, ctx: SessionContext)
       kind: question && !question.partner ? "asked_answer" : "word_hint",
       signal: named,
       expression,
-      meaning: judged.meaning,
+      meaning: expression ? judged.meaning : null,
       language: judged.language ?? question?.wanted ?? learning ?? sentence.language,
       plain: judged.plain,
       meaning_source: null,
       example: null,
       said: null,
-      candidates: null,
+      candidates,
       tier: 2,
     },
   };
@@ -103,15 +115,35 @@ function ownerOf(sentence: Sentence, card: CardDraft, ctx: SessionContext): Owne
   return only ? { participant: only, about: null } : null;
 }
 
-function usedAsIs(card: CardDraft, ctx: SessionContext): boolean {
+/**
+ * Suppresses `used_as_is` terms; for `candidates`-only cards, filters out any `used_as_is`
+ * candidate individually (0 remaining -> drop; 1 remaining -> promote to `expression`).
+ */
+function applyUsedAsIs(
+  card: CardDraft,
+  ctx: SessionContext,
+): { card: CardDraft; dropped: boolean } {
   const asIs = new Set(
     ctx.pack.terms
       .filter((term) => term.kind === "used_as_is")
       .map((term) => words(term.surface).join(" ")),
   );
-  return [card.expression, card.said].some(
-    (text) => text !== null && asIs.has(words(text).join(" ")),
-  );
+  if ([card.expression, card.said].some((text) => text !== null && asIs.has(words(text).join(" "))))
+    return { card, dropped: true };
+  if (!card.expression && card.candidates?.length) {
+    const remaining = card.candidates.filter((c) => !asIs.has(words(c.expression).join(" ")));
+    if (remaining.length === 0) return { card, dropped: true };
+    if (remaining.length === 1) {
+      const [only] = remaining as [CardCandidate];
+      return {
+        card: { ...card, expression: only.expression, meaning: only.meaning, candidates: null },
+        dropped: false,
+      };
+    }
+    if (remaining.length < card.candidates.length)
+      return { card: { ...card, candidates: remaining }, dropped: false };
+  }
+  return { card, dropped: false };
 }
 
 function onCooldown(owner: string, sentence: Sentence, ctx: SessionContext): boolean {
@@ -163,12 +195,16 @@ export function decide(
       : judged
         ? fromJudge(sentence, judged, ctx)
         : null;
-  if (!proposal?.card.expression) return [];
+  if (!proposal || (!proposal.card.expression && !proposal.card.candidates?.length)) return [];
   const { card, confidence } = proposal;
   const asked = ASKED.has(card.signal);
   // The speaker was thinking and found the word within the sentence (7.2).
-  if (card.tier === 2 && !asked && card.signal !== "not_understood")
-    if (contains(sentence.text, card.expression as string)) return [];
+  if (card.tier === 2 && !asked && card.signal !== "not_understood") {
+    const selfRecovered = card.expression
+      ? contains(sentence.text, card.expression)
+      : (card.candidates?.some((c) => contains(sentence.text, c.expression)) ?? false);
+    if (selfRecovered) return [];
+  }
   if (!asked && serious(sentence, ctx)) return [];
 
   const owner = ownerOf(sentence, card, ctx);
@@ -178,11 +214,13 @@ export function decide(
   const latency = Math.max(0, now - sentence.trigger_at);
   const { settings } = ctx;
 
+  const { card: resolved, dropped: asIsDropped } = applyUsedAsIs(card, ctx);
+
   const dropped = ((): DroppedReason | null => {
     if (!target) return "no_owner";
     if (ctx.interpreter_on) return "interpreter";
-    if (usedAsIs(card, ctx)) return "used_as_is";
-    const threshold = settings.thresholds[card.signal] ?? settings.default_threshold;
+    if (asIsDropped) return "used_as_is";
+    const threshold = settings.thresholds[resolved.signal] ?? settings.default_threshold;
     if (confidence !== null && confidence < threshold) return "below_threshold";
     if (!asked && onCooldown(target.user_id, sentence, ctx)) return "cooldown";
     if (latency > settings.hint_deadline_ms) return "late_drop";
@@ -194,7 +232,7 @@ export function decide(
   const wire: Card | null =
     shown && target
       ? {
-          ...card,
+          ...resolved,
           language,
           intervention_id,
           targets: [target.user_id],
@@ -206,13 +244,13 @@ export function decide(
       intervention_id,
       session_id: sentence.session_id,
       segment_id: sentence.segment_id,
-      kind: card.kind,
-      signal: card.signal,
+      kind: resolved.kind,
+      signal: resolved.signal,
       target_user_id: target?.user_id ?? null,
-      expression: card.expression,
-      meaning: card.meaning,
-      plain: card.plain,
-      tier: card.tier,
+      expression: resolved.expression,
+      meaning: resolved.meaning,
+      plain: resolved.plain,
+      tier: resolved.tier,
       latency_ms: latency,
       shown,
       dropped_reason: dropped,

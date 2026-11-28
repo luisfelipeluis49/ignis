@@ -10,6 +10,7 @@
 import type {
   AudioSource,
   Card,
+  CardCandidate,
   CardKind,
   Language,
   Profile,
@@ -262,6 +263,7 @@ export interface JudgeResult {
   meaning: string | null;
   language: Language | null;
   plain: string | null;
+  candidates?: CardCandidate[] | null;
   confidence: number;
 }
 
