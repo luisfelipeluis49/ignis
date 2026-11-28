@@ -169,7 +169,7 @@ describe("elevenlabs", () => {
       },
     );
     const report = readFileSync(path as string, "utf8");
-    expect(report).toContain("| elevenlabs:scribe_v2_realtime |");
+    expect(report).not.toContain("| elevenlabs:scribe_v2_realtime |");
     expect(report).toContain("| elevenlabs:scribe_v3_live |");
     expect(report).toContain("recall lenient");
     expect(existsSync(join(out, "spend.json"))).toBe(true);
