@@ -8,7 +8,7 @@ import { BenchError } from "./errors.ts";
 // The same for every engine, so that none is measured with a more patient timeout than another.
 export const TIMEOUTS = { finalizeIdleMs: 500, abandonMs: 2000 };
 
-/** ElevenLabs benchmarks Scribe v3 Live (the model that documents mid-sentence code-switching, D-105). */
+/** ElevenLabs benchmarks Scribe v3 Live (the model that documents mid-sentence code-switching, D-106). */
 export const ELEVENLABS_ENTRIES = ["elevenlabs:scribe_v3_live"];
 
 /** What a live run can compare. */

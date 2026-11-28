@@ -9,7 +9,7 @@
 // Server memory and CPU are read from the host's /proc and cgroup, so sampling costs the server
 // nothing. Only containers, networks and images named t6load-* are created or removed.
 import { execFileSync, spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -21,26 +21,22 @@ const results = new URL("./results/", import.meta.url);
 const THREADS = cpus().length;
 const SERVER_CPUS = process.env.SERVER_CPUS ?? (THREADS >= 16 ? "2,10" : "0");
 const LOADGEN_CPUS =
-  process.env.LOADGEN_CPUS ?? (THREADS >= 16 ? "4-7,12-15" : `1-${Math.max(1, THREADS - 1)}`);
+  process.env.LOADGEN_CPUS ??
+  (THREADS >= 16 ? "4-7,12-15" : THREADS >= 2 ? `1-${THREADS - 1}` : "0");
+if (THREADS < 2 && !process.env.LOADGEN_CPUS) {
+  console.warn("gateway-load: single-CPU host; server and loadgen share CPU 0");
+}
 const REGION = process.env.AWS_REGION || "sa-east-1";
 // The owner login migrates and seeds; the gateway uses the non-owner login that `--dev-login`
 // creates, so row-level security applies to it as in production (D-102, M6).
 const OWNER_URL = "postgresql://ignis:ignis_dev_only@t6load-pg:5432/ignis";
 const APP_URL = "postgresql://ignis_app_dev:ignis_app_dev_only@t6load-pg:5432/ignis";
-// Same as services/core/src/dev/ids.ts and bench/gateway-load/loadgen.ts (5 sessions per user).
 const PER_USER = 5;
-const DEV_COMPANY = "00000000-0000-7000-8000-00000000c001";
-const devId = (name) => {
-  const hex = createHash("sha256").update(name).digest("hex");
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `8${hex.slice(13, 16)}`,
-    `8${hex.slice(17, 20)}`,
-    hex.slice(20, 32),
-  ].join("-");
-};
+const UID_GID = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
 const SESSIONS = Number(process.env.SESSIONS ?? 200);
+if (!Number.isInteger(SESSIONS) || SESSIONS < 1) {
+  throw new Error("SESSIONS must be a positive integer");
+}
 const WARMUP = Number(process.env.WARMUP ?? 30);
 const DURATION = Number(process.env.DURATION ?? 300);
 const LABEL = process.env.LABEL ?? `load-bun-${SESSIONS}`;
@@ -106,23 +102,47 @@ try {
   });
   // Migrations, the backend's login and the development company (scripts/dev.sh does the same).
   docker(
-    ...["run", "--rm", "--network", NET, "--user", "1000:1000"],
+    ...["run", "--rm", "--network", NET, "--user", UID_GID],
     ...["-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
     ...["-e", `DATABASE_URL=${OWNER_URL}`, "-e", "IGNIS_ENV=dev", "-e", `AWS_REGION=${REGION}`],
     ...["-e", "DO_NOT_TRACK=1"],
     ...[BUN_IMAGE, "bun", "--no-env-file", "--no-install", "src/storage/migrate.ts", "--dev-login"],
   );
-  // The load generator's users, active members of the development company.
-  const users = Array.from({ length: Math.ceil(SESSIONS / PER_USER) }, (_, i) => {
-    const name = `usr_load_${i}`;
-    return `('${DEV_COMPANY}', '${devId(name)}', '${name}@dev.invalid', 'Load ${i}', 'pt-BR', 'en', 'member')`;
-  });
+  // Seed the load generator's users using `devId` from the core package with parameterized SQL.
+  const seedScript = `
+    import { Client } from "pg";
+    import { devId } from "./src/dev/ids.ts";
+    const count = Math.ceil(Number(process.env.SESSIONS) / Number(process.env.PER_USER));
+    const company = devId("cmp_dev");
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    try {
+      for (let i = 0; i < count; i++) {
+        const name = \`usr_load_\${i}\`;
+        await client.query(
+          \`INSERT INTO users (company_id, id, email, display_name, native_language, learning_language, role)
+           VALUES ($1, $2, $3, $4, 'pt-BR', 'en', 'member')
+           ON CONFLICT (id) DO UPDATE SET status = 'active'\`,
+          [company, devId(name), \`\${name}@dev.invalid\`, \`Load \${i}\`],
+        );
+      }
+    } finally {
+      await client.end();
+    }
+  `;
   docker(
-    ...["exec", "t6load-pg", "psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "ignis", "-d", "ignis"],
-    "-c",
-    `INSERT INTO users (company_id, id, email, display_name, native_language, learning_language, role)
-     VALUES ${users.join(",\n")}
-     ON CONFLICT (id) DO UPDATE SET status = 'active'`,
+    ...["run", "--rm", "--network", NET, "--user", UID_GID],
+    ...["-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
+    ...[
+      "-e",
+      `DATABASE_URL=${OWNER_URL}`,
+      "-e",
+      `SESSIONS=${SESSIONS}`,
+      "-e",
+      `PER_USER=${PER_USER}`,
+    ],
+    ...["-e", "DO_NOT_TRACK=1"],
+    ...[BUN_IMAGE, "bun", "--no-env-file", "--no-install", "-e", seedScript],
   );
   run(
     "t6load-gateway",
@@ -170,7 +190,7 @@ try {
   const child = spawn("docker", [
     ...["run", "--rm", "--name", "t6load-loadgen", "--network", NET],
     `--cpuset-cpus=${LOADGEN_CPUS}`,
-    ...["--user", "1000:1000", "-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
+    ...["--user", UID_GID, "-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
     ...["-e", "API=http://t6load-gateway:8080", "-e", `SESSION_SIGNING_KEY=${key}`],
     ...["-e", `SESSIONS=${SESSIONS}`, "-e", `WARMUP=${WARMUP}`, "-e", `DURATION=${DURATION}`],
     ...["-e", "DO_NOT_TRACK=1", "-e", `AWS_REGION=${REGION}`],

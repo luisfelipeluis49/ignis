@@ -64,7 +64,7 @@ IGNIS_ASR_ENGINE=deepgram DEEPGRAM_API_KEY=<your key> scripts/dev.sh
 
 ### Use a real judge model (Gemini)
 
-For fast local development (`#16` provisional recommendation, `D-107`), use a **paid** Google Gemini API key (unpaid keys allow training and human review and are forbidden by `D-106`):
+For fast local development (`#16` provisional recommendation, `D-108`), use a **paid** Google Gemini API key (unpaid keys allow training and human review and are forbidden by `D-107`):
 
 - `IGNIS_JUDGE_MODEL=google:gemini-3.5-flash-lite` (~`0.7–1.1s` typical latency vs ~`6.6s` on `gemini-3.6-flash`)
 - `GEMINI_API_KEY=<your paid key>`

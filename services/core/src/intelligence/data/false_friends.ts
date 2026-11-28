@@ -94,12 +94,6 @@ export const FALSE_FRIENDS: Partial<Record<LanguagePairKey, FalseFriendData[]>> 
       patterns: ["~ (the|a) (phone|door)"],
     },
     {
-      forms: ["attend"],
-      expression: "serve",
-      meaning: "atender",
-      patterns: ["~ (the|a|our) (customer|client|customers|clients)"],
-    },
-    {
       forms: ["apply"],
       expression: "invest",
       meaning: "aplicar",
@@ -109,15 +103,17 @@ export const FALSE_FRIENDS: Partial<Record<LanguagePairKey, FalseFriendData[]>> 
       forms: ["resume", "resumed", "resuming"],
       expression: "summarize",
       meaning: "resumir",
-      patterns: [
-        "~ (the|this|that|our) (meeting|document|report|presentation|discussion|points|email|proposal)",
-      ],
+      patterns: ["~ (the|this|that|our) (document|report|points|email|proposal|article)"],
     },
     {
       forms: ["compromise", "compromises"],
       expression: "appointment",
       meaning: "compromisso",
-      patterns: ["(have|had|got) (a|another|some) ~ (at|on|today|tomorrow|this|next)"],
+      patterns: [
+        "(have|had|got) (a|another|some) ~ (at|today|tomorrow)",
+        "(have|had|got) (a|another|some) ~ on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)",
+        "(have|had|got) (a|another|some) ~ (this|next) (week|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday)",
+      ],
     },
     {
       forms: ["sensible"],

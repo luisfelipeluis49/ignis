@@ -31,7 +31,7 @@ export function priceOf(
   return null;
 }
 
-// Vendor retention policies (official docs checked 2026-11-28, D-106). None gives
+// Vendor retention policies (official docs checked 2026-11-28, D-107). None gives
 // out-of-the-box zero retention on standard API keys, so --accept-retention must name each
 // vendor explicitly even when running synthetic benchmark inputs.
 export const RETENTION: Record<string, string> = {

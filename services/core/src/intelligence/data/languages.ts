@@ -51,7 +51,7 @@ const EN: LanguageData = {
     "normal natural legal local social digital global manual material formal central principal " +
     "especial hospital banner design layout site link chat email show shopping marketing online " +
     "software hardware mouse feedback status report slide slides call ticket test job deal fee " +
-    "taxi bus bar club lunch coffee sale dia ideal original radio video virus bonus campus meta pronto",
+    "taxi bus bar club lunch coffee café sale dia ideal original radio video virus bonus campus meta pronto",
   asking_phrases: [
     "how do you say",
     "how do i say",
@@ -272,7 +272,7 @@ const PT_BR: LanguageData = {
     "(no|ao|para o) hospital",
     "(fui|foi|fomos) (demitido|demitida|demitidos|demitidas)",
     "divórcio",
-    "(diagnosticado|diagnosticada)",
+    "(diagnosticado|diagnosticada|diagnosticados|diagnosticadas)",
   ],
 };
 

@@ -56,7 +56,7 @@ export const PRICES: Record<string, Price> = {
 };
 
 // What the adapters in services/core/src/asr state about retention (vendor docs verified
-// 2026-11-28, D-108). `optOut` is true only where the adapter, as the benchmark creates it, sends
+// 2026-11-28, D-109). `optOut` is true only where the adapter, as the benchmark creates it, sends
 // a flag that stops the vendor keeping the audio: none does (Deepgram sends mip_opt_out=true, but
 // self-serve ToS does not contractually bind ZDR), so every live engine must be accepted.
 export const RETENTION: Record<string, { optOut: boolean; note: string }> = {

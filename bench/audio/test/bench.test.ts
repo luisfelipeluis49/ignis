@@ -146,7 +146,7 @@ describe("a run", () => {
 });
 
 describe("elevenlabs", () => {
-  it("runs both models as separate entries, named in the report", async () => {
+  it("runs scribe_v3_live as a named entry in the report", async () => {
     const out = temporary();
     const printed: string[] = [];
     const path = await bench(

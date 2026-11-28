@@ -68,7 +68,7 @@ Live engines read their key from the environment (no `.env` file is read). A liv
 time: for each engine, twice the length of the corpus (without and with keyterms).
 
 ElevenLabs benchmarks `elevenlabs:scribe_v3_live` (`elevenlabs` and `all` run it;
-`IGNIS_ELEVENLABS_MODEL` is ignored here; D-105). Every live engine
+`IGNIS_ELEVENLABS_MODEL` is ignored here; D-106). Every live engine
 gets the same timings: asked to finish after 500 ms without audio, abandoned 2000 ms later.
 
 Spend: the estimate is added to `~/.ignis/bench-audio-spend.json` (or the file named by

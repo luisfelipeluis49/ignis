@@ -372,6 +372,15 @@ describe("decide", () => {
       action: "FIRE",
       card: { signal: "false_friend", expression: "summarize", meaning: "resumir", said: "resume" },
     });
+    expect(gate(update("I have a compromise tomorrow."), shared)).toMatchObject({
+      action: "FIRE",
+      card: {
+        signal: "false_friend",
+        expression: "appointment",
+        meaning: "compromisso",
+        said: "compromise",
+      },
+    });
 
     expect(gate(update("How do you call this in English?"), shared)).toEqual({
       action: "ESCALATE",
@@ -389,9 +398,14 @@ describe("decide", () => {
       },
     });
 
+    expect(gate(update("Let's meet at the café downstairs."), shared).action).not.toBe("FIRE");
     expect(gate(update("I will attend their call on Monday."), shared).action).not.toBe("FIRE");
+    expect(gate(update("I will attend the customer meeting."), shared).action).not.toBe("FIRE");
     expect(gate(update("Can you assist me with this ticket?"), shared).action).not.toBe("FIRE");
     expect(gate(update("Let's resume after lunch."), shared).action).not.toBe("FIRE");
+    expect(gate(update("Let's resume the meeting after lunch."), shared).action).not.toBe("FIRE");
+    expect(gate(update("Can we resume this discussion tomorrow?"), shared).action).not.toBe("FIRE");
+    expect(gate(update("We have a compromise on the price."), shared).action).not.toBe("FIRE");
   });
 });
 
