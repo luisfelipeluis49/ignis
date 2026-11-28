@@ -3,7 +3,7 @@
 
 > **DRAFT. Not reviewed by a lawyer.** No agreement is signed with any company here, nothing is deployed, and no company has received real data from Ignis.
 
-A line with a page and a date says what that page said when it was read (latest: 2026-11-27). It is not a contract, an agreement or a test, and zero data retention is confirmed for nobody. Everything else is **to be confirmed**.
+A line with a page and a date says what that page said when it was read (latest: 2026-11-28). It is not a contract, an agreement or a test, and zero data retention is confirmed for nobody. Everything else is **to be confirmed**.
 
 | Company | Status | Purpose |
 |---|---|---|
@@ -28,19 +28,25 @@ A line with a page and a date says what that page said when it was read (latest:
 
 Candidate, not chosen. Speech to text. Receives: Audio, word lists (company terms, colleagues' names).
 
-The only recogniser the configuration accepts outside development. That is not a choice (M2). The code calls the global endpoint and sends mip_opt_out=true.
+The only recogniser the configuration accepts outside development. That is not a choice (M2); used for the MVP (D-104) with consenting team voices only. The code calls the global endpoint and sends mip_opt_out=true and redact_usage=true. Contractual actions (DPA, contractual zero retention and confidentiality, regional endpoint, legal review) are deferred until real investors or customers.
 
 **Processing location**
 
-- Its global endpoint, which the code uses, carries no data residency guarantee. Regional endpoints exist, including one in the EU. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-27)
+- Its global endpoint, which the code uses, processes in the United States today, carries no data residency guarantee, and may serve traffic outside the United States after 2027-01-31. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-28)
+- Regional endpoints exist for the US, EU, Australia and India (none in Brazil). Full in-region processing requires both a regional endpoint and mip_opt_out=true; account and billing metadata are always processed in the United States. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-28)
 
 **Retention**
 
-- By default requests join its model improvement programme and are retained. With the opt-out the code sends, audio and text are not stored after the response. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-27)
+- By default requests join its model improvement programme and are retained. With mip_opt_out=true, which the code sends, its documentation says audio and transcripts are retained only for the duration needed to process the request and not stored after the response. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-28)
+- Request metadata and usage logs are retrievable for 90 days (summarised usage longer). Keyterms (company terms and colleagues' names) appear in usage records unless redact_usage=true is also set; the code sends both. ([page](https://developers.deepgram.com/docs/redact-usage), read 2026-11-28)
+- Its self-serve Terms of Service (updated 2026-08-06) do not contractually state zero retention, exclude Your Content from Confidential Information, and exclude support statements from the agreement; no public DPA is posted (must be requested). ([page](https://deepgram.com/terms), read 2026-11-28)
+- To be confirmed: Signed DPA and contractual zero-retention and confidentiality terms (deferred until real investors or customers; needs a lawyer), and whether error or troubleshooting logs exclude opted-out Customer Data.
 
 **Training**
 
-- Only data in the model improvement programme is used for training; the code opts out. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-27)
+- Only data in the model improvement programme is used for training; the code sends mip_opt_out=true per request. ([page](https://developers.deepgram.com/trust-security/your-data), read 2026-11-28)
+- Without MIP opt-out or a DPA, Deepgram may also share data with third-party speech providers for comparative benchmarking. ([page](https://deepgram.com/privacy/subprocessors), read 2026-11-28)
+- To be confirmed: Account-wide opt-out enforcement, and whether mip_opt_out=true applies on free credits or affects pricing or discounts.
 
 ## Soniox
 

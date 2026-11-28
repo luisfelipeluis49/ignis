@@ -6,7 +6,11 @@
 // Deepgram says about an error, never text or audio. Audio waiting for a connection is held in
 // memory only, bounded, and cleared on close.
 //
-// mip_opt_out keeps audio out of model training. It is not zero retention (8.4).
+// mip_opt_out=true opts out of model training and gives zero retention for audio and
+// transcripts per Deepgram's docs (2026-11-28); redact_usage=true replaces keyterms (company
+// terms and colleagues' names) with [REDACTED] in 90-day usage records. Self-serve Terms of
+// Service do not contractually bind zero retention and include no DPA (8.4; contractual
+// actions and legal review deferred until real investors or customers).
 import type { Language } from "@ignis/contracts";
 import type { Log } from "../log.ts";
 import { ResultQueue } from "./queue.ts";
@@ -66,6 +70,7 @@ function listenUrl(settings: Settings, keyterms: string[]): string {
   query.set("endpointing", "100");
   query.set("utterance_end_ms", "1000");
   query.set("mip_opt_out", "true");
+  query.set("redact_usage", "true");
   for (const term of keyterms) query.append("keyterm", term);
   // Not diarize_model: streaming refuses it (changelog of 2026-05-13), whatever other pages say.
   if (settings.diarize) query.set("diarize", "true");
