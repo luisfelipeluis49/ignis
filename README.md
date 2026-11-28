@@ -171,6 +171,7 @@ of any model or recogniser.
   human and a recorded decision.
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisions; they win over `AGENTS.md` where they say so.
 - [docs/STATUS.md](docs/STATUS.md): build status.
+- [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md): live demo script, token checklist, and backup video runbook.
 - [docs/PRIVACY.md](docs/PRIVACY.md): **draft, not reviewed by a lawyer, not for publication.**
 - [docs/SUBPROCESSORS.md](docs/SUBPROCESSORS.md): draft vendor list (generated).
 - [docs/security/](docs/security/): draft answer sheet, policies and open items.
