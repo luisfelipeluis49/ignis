@@ -6,7 +6,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 
 | Milestone | State |
 |---|---|
-| M0 Skeleton | built (not yet seen working) |
+| M0 Skeleton | seen working (2026-11-27) |
 | M1 It hears | built (not yet seen working) |
 | M2 It keeps the switch | built (no engine chosen) |
 | M3 It helps | built (not yet seen working) |
@@ -24,7 +24,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 - **Built:** pnpm workspace and `packages/contracts` (13.1–13.5); backend skeleton on Bun in `services/core` (health, ready, sessions, stream socket, dev `say`, fake recogniser and model); `infra/compose.yaml`, `infra/docker/`, `infra/terraform/` (staging, validated and mock-tested only); `scripts/{dev,say,reset}.sh`; `.github/workflows/ci.yml`; runtime spike in `bench/runtime-spike/`.
 - **Demo:** `scripts/dev.sh` in one terminal, then `scripts/say.sh "hello"` in another; `scripts/reset.sh` afterwards. Needs Docker and Node 22.13 or newer. Other ports: `PORT`, `IGNIS_PG_PORT`, `IGNIS_VALKEY_PORT`.
 - **Tests (2026-11-25):** 120 contract tests; 34 backend tests with live Postgres and Valkey; 3 mocked Terraform tests; lint has warnings only (from the spike code).
-- **A human must:** (1) run the demo and watch the `transcript.line` ("Seen working"); (2) push a branch and get a green CI run: **CI has only been linted, never run**, because nothing is pushed.
+- **Seen working (2026-11-27, Pop!_OS 24.04 LTS x86_64):** `scripts/dev.sh` started Postgres, Valkey, migrations and the backend with fakes, and `scripts/say.sh "hello"` printed a `transcript.line` event for `"hello"`.
+- **A human must:** (1) run the demo and watch the `transcript.line` ("Seen working") — done 2026-11-27; (2) push a branch and get a green CI run: **CI has only been linted, never run**, because nothing is pushed.
 - **Not proven:** Bun under load, Opus decode and `onnxruntime` on Bun.
 - **Debt for M1, before staging takes traffic:** sessions are held in gateway memory while ECS plans two or more tasks (needs stickiness or Valkey-backed sessions); dev tokens last 12 hours and cannot be revoked; no device token yet; Bun's idle WebSocket behaviour during long silences is unmeasured.
 - **Provisional defaults and behaviour:** see `docs/DECISIONS.md`.
