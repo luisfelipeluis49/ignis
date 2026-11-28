@@ -80,7 +80,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Built:** speech output (Cartesia, ElevenLabs, fake, asked-word cache), practice scenes and model adapters, the voice loop (Silero VAD and Smart Turn on Bun), time limits, "Recalled in practice", the desktop practice screen and "say asked words in my ear", Terraform and image for the practice service.
 - **Demo:** `scripts/demo-m5.sh` (scripted: a target word said moves its card to "Recalled in practice"). App: `scripts/dev.sh`, then the desktop app.
 - **Never run:** any live speech or model vendor; real audio playback; macOS or Windows.
-- **A human must:** fetch the voice models (`corepack pnpm --filter @ignis/core models`); choose the speech engine by listening test (`bench/tts/`) and the practice model by blind test with learners; then do a five-minute practice by voice; test talking over Ignis (about 200 ms) and echo on real speakers and headphones.
+- **A human must:** choose the speech engine by listening test (`bench/tts/`) and the practice model by blind test with learners; then do a five-minute practice by voice; test talking over Ignis (about 200 ms) and echo on real speakers and headphones. (Voice models pinned in `services/core/src/practice/models.json` — `silero_vad.onnx`, 2,327,524 bytes, and `smart-turn-v3.2-cpu.onnx`, 8,679,182 bytes — were fetched locally and SHA-256 verified on 2026-11-28, and real ONNX worker loading on Bun succeeded.)
 - **Known:** Windows has no echo cancellation, so practise with headphones there; macOS tap exclusion and Windows muting of asked words never run (Windows meetings mute the other side during an asked word plus 400 ms); speech-end features not compared with the reference implementation; practice CPU sizing unverified under load.
 
 ## M6 It knows the company
@@ -144,7 +144,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 
 ## Open questions
 
-1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. Its stated reason (faster and more reliable, especially with WebSockets) is marked [A]: not measured here; the M1 load test should check it. Bun was not measured: Opus decode (M1), `onnxruntime-node` and Smart Turn (M5) are unproven on it. Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
+1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. Its stated reason (faster and more reliable, especially with WebSockets) is marked [A]: not measured here; the M1 load test should check it. Bun was not measured: Opus decode (M1) is unproven on it; local verification on 2026-11-28 loaded both `onnxruntime-node` models (`silero_vad.onnx` and `smart-turn-v3.2-cpu.onnx`) on Bun cleanly (load-sizing tested separately in `#30`). Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
 2. *(Closed by D-009.)*
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
 4. **Unspecified bodies:** `/me`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field. (`/me/words`, `/me/reports`, `/me/digest`: closed by D-012.)
