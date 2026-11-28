@@ -27,6 +27,7 @@ import { devLanguage } from "../gateway/devlanguage.ts";
 import { endedAt, type Heard } from "../gateway/fastpath.ts";
 import { newId } from "../gateway/ids.ts";
 import type { Person } from "../gateway/participants.ts";
+import type { TokenRevocation } from "../gateway/revocation.ts";
 import { notServedYet, SESSION_SWEEP_MS } from "../gateway/sessions.ts";
 import { Source } from "../gateway/source.ts";
 import { errorCode, type Log } from "../log.ts";
@@ -73,6 +74,8 @@ export interface PracticeServerOptions {
   frameMs?: number;
   /** Live sessions this task takes; one more is refused with 503. */
   maxSessions?: number;
+  /** Revoked bearer token store (`POST /v1/auth/sign-out`, D-110). */
+  revocation?: TokenRevocation;
 }
 
 interface Socket {
@@ -418,7 +421,7 @@ interface SocketData {
 const status = (code: number) => new Response(null, { status: code });
 
 export function createPracticeServer(options: PracticeServerOptions) {
-  const { env, signingKey, sessions, log } = options;
+  const { env, signingKey, sessions, log, revocation } = options;
   const live = new Map<string, Connection>();
   const { maxSessions = MAX_SESSIONS } = options;
   /** Admitted, and their socket not open yet. */
@@ -448,7 +451,15 @@ export function createPracticeServer(options: PracticeServerOptions) {
   ): Promise<Caller | number> {
     let caller: Caller | null;
     try {
-      caller = await authenticate(header, signingKey, options.region, env, options.people);
+      caller = await authenticate(
+        header,
+        signingKey,
+        options.region,
+        env,
+        options.people,
+        false,
+        revocation,
+      );
     } catch (error) {
       if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });

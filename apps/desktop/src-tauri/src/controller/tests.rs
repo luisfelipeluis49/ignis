@@ -150,6 +150,8 @@ struct Script {
     replies: Mutex<Vec<Result<Vec<u8>, FetchError>>>,
     /// Signs out while a read is in flight.
     sign_out_during_read: Mutex<Option<Arc<Controller>>>,
+    /// Optional scripted reply for POST /auth/sign-out.
+    sign_out_reply: Mutex<Option<Result<Vec<u8>, FetchError>>>,
     /// What the directory answers next.
     lookups: Mutex<Vec<Lookup>>,
     plan: Mutex<Option<Plan>>,
@@ -233,6 +235,15 @@ impl Engine for FakeEngine {
             token.unwrap_or("none"),
             String::from_utf8(json).unwrap()
         ));
+        if segments == ["auth", "sign-out"] {
+            return self
+                .script
+                .sign_out_reply
+                .lock()
+                .unwrap()
+                .take()
+                .unwrap_or_else(|| Ok(Vec::new()));
+        }
         self.script.replies.lock().unwrap().remove(0)
     }
 }
@@ -895,9 +906,20 @@ fn sign_out_stops_and_then_forgets_the_token() {
     rig.start_both();
     rig.controller.sign_out().unwrap();
     assert!(rig.log.position(IDLE) < rig.log.position("token deleted"));
+    assert!(
+        rig.log.position("token deleted")
+            < rig
+                .log
+                .position(&format!("Post https://api.example.test auth/sign-out token={TOKEN} "))
+    );
     assert!(rig.vault.stored.lock().unwrap().is_none());
     assert!(!rig.controller.status().signed_in);
     assert_eq!(rig.start(&[AudioSource::Mic]), Err("unauthorized".into()));
+
+    let offline = Rig::new();
+    *offline.script.sign_out_reply.lock().unwrap() = Some(Err(FetchError::Unreachable));
+    offline.controller.sign_out().unwrap();
+    assert!(!offline.controller.status().signed_in);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { FakeAsr } from "../src/asr/fake.ts";
-import { signToken, verifyToken } from "../src/auth.ts";
+import { bearerDetails, signToken, verifyToken, verifyTokenDetails } from "../src/auth.ts";
 import {
   loadApiUrl,
   loadGatewayConfig,
@@ -20,12 +20,18 @@ const identity = {
 } as const;
 
 describe("tokens", () => {
-  it("round-trips an identity", () => {
-    expect(
-      verifyToken(signToken(identity, KEY, "sa-east-1", "dev"), KEY, "sa-east-1", "dev"),
-    ).toEqual(identity);
+  it("round-trips an identity with unique UUID jti claims", () => {
+    const first = signToken(identity, KEY, "sa-east-1", "dev");
+    const second = signToken(identity, KEY, "sa-east-1", "dev");
+    expect(verifyToken(first, KEY, "sa-east-1", "dev")).toEqual(identity);
+    const detailsA = verifyTokenDetails(first, KEY, "sa-east-1", "dev");
+    const detailsB = verifyTokenDetails(second, KEY, "sa-east-1", "dev");
+    expect(detailsA?.identity).toEqual(identity);
+    expect(detailsA?.jti).toMatch(/^[0-9a-f-]{36}$/);
+    expect(detailsB?.jti).not.toBe(detailsA?.jti);
+    expect(bearerDetails(`Bearer ${first}`, KEY, "sa-east-1", "dev")).toEqual(detailsA);
   });
-  it("rejects another key, a changed body, an expired token and noise", () => {
+  it("rejects another key, a changed body, an expired token, invalid jti and noise", () => {
     const good = signToken(identity, KEY, "sa-east-1", "dev");
     const forged = Buffer.from(JSON.stringify({ ...identity, role: "admin", exp: 9e9 }));
     expect(verifyToken(good, `${KEY}x`, "sa-east-1", "dev")).toBeNull();

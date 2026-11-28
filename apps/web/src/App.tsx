@@ -107,6 +107,7 @@ export function App(props: AppProps) {
   // Before there is a session: the company's logo, above the product's name.
   const signingIn = screen.name === "request" || screen.name === "confirm" || screen.name === "sso";
   const signOut = () => {
+    if (session.token()) void api.signOut().catch(() => {});
     forgetJobId();
     session.clear();
     setScreen({ name: "request" });

@@ -65,6 +65,7 @@ export async function startGateway(
       | "region"
       | "apiUrl"
       | "pragmatics"
+      | "revocation"
     >
   > = {},
 ) {
@@ -78,6 +79,7 @@ export async function startGateway(
     people,
     dependencies: { check },
     asr: new FakeAsr(),
+    ...(options.revocation ? { revocation: options.revocation } : {}),
     ...options,
     log: createLog((line) => logs.push(line)),
     fastLog: createFastLog((line) => logs.push(line)),
