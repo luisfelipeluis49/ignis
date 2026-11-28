@@ -29,6 +29,7 @@ import type { VoiceOptions } from "../voice/index.ts";
 import { createPublisher } from "../workers/queue.ts";
 import { storagePeople } from "./auth.ts";
 import { valkeyRateLimiter } from "./ratelimit.ts";
+import { valkeyTokenRevocation } from "./revocation.ts";
 import { createGateway } from "./server.ts";
 
 const log = createLog();
@@ -117,6 +118,7 @@ const practiceSessions = valkeyPracticeSessions(redisUrl, log);
 
 const limiter = valkeyRateLimiter(redisUrl, log);
 const packs = valkeyPackStore(redisUrl, log);
+const revocation = valkeyTokenRevocation(redisUrl, log);
 
 const gateway = createGateway({
   env,
@@ -126,6 +128,7 @@ const gateway = createGateway({
   signIn: { ...cards.signIn, limiter },
   identity: cards.identity,
   limiter,
+  revocation,
   integrations: cards.integrations,
   calendar: cards.calendar,
   ...(cards.apiUrl ? { apiUrl: cards.apiUrl } : {}),
@@ -154,6 +157,7 @@ onShutdown(async () => {
   await practiceSessions.close();
   await limiter.close();
   await packs.close();
+  await revocation.close();
   await storage.close();
   await dependencies.close();
   log("stopped", { service: "gateway" });

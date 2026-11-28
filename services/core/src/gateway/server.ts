@@ -50,6 +50,7 @@ import { Meetings } from "./meetings.ts";
 import { createPlanner } from "./planner.ts";
 import { memoryRateLimiter, type RateLimiter, rateKey } from "./ratelimit.ts";
 import type { SlowPathDeps } from "./record.ts";
+import { memoryTokenRevocation, type TokenRevocation } from "./revocation.ts";
 import { RoomMeeting } from "./room.ts";
 import { deviceInRegion, roomRoutes } from "./rooms.ts";
 import {
@@ -98,6 +99,8 @@ export interface GatewayOptions {
   joinWaitMs?: number;
   /** Limits the room and device routes; with it and `slow` they exist. */
   limiter?: RateLimiter;
+  /** Revoked bearer token store (`POST /v1/auth/sign-out`, D-110); memory by default. */
+  revocation?: TokenRevocation;
   dependencies: Pick<Dependencies, "check">;
   asr: AsrAdapter;
   /** The recogniser of system audio, when it differs (speakers told apart). */
@@ -337,6 +340,7 @@ export function createGateway(options: GatewayOptions) {
     .catch((error) => log("notify_failed", { code: errorCode(error) }));
 
   const { people } = options;
+  const revocation = options.revocation ?? memoryTokenRevocation();
   /** The caller, or the status that refuses them. */
   async function identify(
     request: Request,
@@ -344,7 +348,9 @@ export function createGateway(options: GatewayOptions) {
     guests = false,
   ): Promise<Caller | 401 | 503> {
     try {
-      return (await authenticate(header, signingKey, region, env, people, guests)) ?? 401;
+      return (
+        (await authenticate(header, signingKey, region, env, people, guests, revocation)) ?? 401
+      );
     } catch (error) {
       if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
@@ -361,7 +367,10 @@ export function createGateway(options: GatewayOptions) {
     if (found !== 401) return found;
     try {
       const authorization = request.headers.get("authorization");
-      return (await authenticateClosed(authorization, signingKey, region, env, people)) ?? 401;
+      return (
+        (await authenticateClosed(authorization, signingKey, region, env, people, revocation)) ??
+        401
+      );
     } catch (error) {
       if (error instanceof WrongRegion) throw error;
       log("auth_unavailable", { code: errorCode(error) });
@@ -657,6 +666,26 @@ export function createGateway(options: GatewayOptions) {
       return code && message ? Response.json({ code, message }, { status }) : fail(status);
     },
   });
+
+  routes.push(
+    userRoute(
+      "POST",
+      "/v1/auth/sign-out",
+      async (caller) => {
+        const ttl = caller.token ? caller.token.exp - Math.floor(Date.now() / 1000) : 0;
+        if (caller.token?.jti && ttl > 0) {
+          try {
+            await revocation.revoke(caller.token.jti, ttl);
+          } catch (error) {
+            log("auth_unavailable", { code: errorCode(error) });
+            return { status: 503 };
+          }
+        }
+        return { status: 204 };
+      },
+      "own_data",
+    ),
+  );
 
   const sso =
     slow && options.signIn

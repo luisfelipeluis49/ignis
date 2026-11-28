@@ -429,6 +429,17 @@ describe("administration", () => {
     await click('[data-provider="google"] [data-action="connect"]');
     expect(navigate).toHaveBeenCalledWith("https://connect.example.test/x");
   });
+
+  it("calls POST /auth/sign-out and clears local session even if revocation fails", async () => {
+    await signedIn(MEMBER);
+    replies["POST /auth/sign-out"] = [503, { code: "not_ready" }];
+    await click('[data-action="sign-out"]');
+    const calls = asked.filter((entry) => entry.route === "POST /auth/sign-out");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.authorization).toBe("Bearer body.mac");
+    expect(find('input[name="email"]')).not.toBeNull();
+    expect(createSessionStore().token()).toBeNull();
+  });
 });
 
 describe("text and addresses", () => {

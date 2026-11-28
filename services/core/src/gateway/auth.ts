@@ -1,10 +1,11 @@
 // Who is asking (D-036). A session token says which person; whether they may still act, their role
 // and their languages come from their row in `users`, read on every request and socket.
 import type { AuthToken } from "@ignis/contracts";
-import { bearer, type Identity, signToken } from "../auth.ts";
+import { bearerDetails, type Identity, signToken } from "../auth.ts";
 import type { IgnisEnv } from "../config.ts";
 import { WrongRegion } from "../region.ts";
 import type { Account, DeviceIdentity, Storage } from "../storage/index.ts";
+import type { TokenRevocation } from "./revocation.ts";
 
 /** The life of a session token. */
 export const SESSION_TOKEN_SECONDS = 12 * 3600;
@@ -26,6 +27,7 @@ export interface Caller {
   /** The role is the account's, not the token's. */
   identity: Identity;
   account: Account;
+  token?: { jti: string | null; exp: number };
 }
 
 const PROTOCOL = "ignis.v1";
@@ -59,13 +61,19 @@ export async function authenticate(
   env: IgnisEnv,
   people: People,
   guests = false,
+  revocation?: TokenRevocation,
 ): Promise<Caller | null> {
-  const claimed = bearer(authorization ?? undefined, signingKey, region, env);
+  const claimed = bearerDetails(authorization ?? undefined, signingKey, region, env);
   if (!claimed) return null;
-  const account = await people(claimed);
+  if (revocation && claimed.jti && (await revocation.isRevoked(claimed.jti))) return null;
+  const account = await people(claimed.identity);
   if (account?.status !== "active" || (account.role === "guest" && !guests)) return null;
-  const { company_id, user_id } = claimed;
-  return { identity: { company_id, user_id, role: account.role }, account };
+  const { company_id, user_id } = claimed.identity;
+  return {
+    identity: { company_id, user_id, role: account.role },
+    account,
+    token: { jti: claimed.jti, exp: claimed.exp },
+  };
 }
 
 /**
@@ -79,13 +87,19 @@ export async function authenticateClosed(
   region: string,
   env: IgnisEnv,
   people: People,
+  revocation?: TokenRevocation,
 ): Promise<Caller | null> {
-  const claimed = bearer(authorization ?? undefined, signingKey, region, env, "data");
+  const claimed = bearerDetails(authorization ?? undefined, signingKey, region, env, "data");
   if (!claimed) return null;
-  const account = await people(claimed);
+  if (revocation && claimed.jti && (await revocation.isRevoked(claimed.jti))) return null;
+  const account = await people(claimed.identity);
   if (account?.status !== "deactivated") return null;
-  const { company_id, user_id } = claimed;
-  return { identity: { company_id, user_id, role: account.role }, account };
+  const { company_id, user_id } = claimed.identity;
+  return {
+    identity: { company_id, user_id, role: account.role },
+    account,
+    token: { jti: claimed.jti, exp: claimed.exp },
+  };
 }
 
 export function sessionToken(

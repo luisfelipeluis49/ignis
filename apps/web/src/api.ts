@@ -169,6 +169,7 @@ export function createApi(options: ApiOptions) {
         json: { code, state, flow_secret },
         anonymous: true,
       }),
+    signOut: () => call<void>("POST", "/auth/sign-out"),
     me: () => call<Me>("GET", "/me"),
     /** A guest's own kept sentences (D-091). */
     lines: (cursor: string | null) => call<LinesPage>("GET", `/me/lines${page(cursor)}`),

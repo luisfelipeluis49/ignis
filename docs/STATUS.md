@@ -89,7 +89,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Demo:** `scripts/demo-m6.sh` (fakes: two members of one calendar meeting; a CSV glossary term passed as a keyterm and explained to the listener; each voice transcribed once).
 - **Never run:** Nango, calendars, Slack, SES, any live vendor; the web or desktop screens in a real browser or window.
 - **A human must:** register the domain and DNS, get SES production access, create the Nango account and integrations (with provider app reviews), list subprocessors, choose recogniser and model; then see a glossary term recognised and explained in a real meeting, and two members in one call each transcribed once.
-- **Known:** grouping needs both users on the one gateway instance (D-048) and does not join a Google and a Microsoft calendar; own-calendar grouping stops if the Microsoft owner address differs from the Ignis email; tokens last 12 hours with no sign-out (deactivation is the only revocation); web hosting for `/sign-in` is a note only.
+- **Known:** grouping needs both users on the one gateway instance (D-048) and does not join a Google and a Microsoft calendar; own-calendar grouping stops if the Microsoft owner address differs from the Ignis email; tokens last 12 hours and can be revoked individually via `POST /v1/auth/sign-out` (D-110); deactivation revokes all of a person's sessions; web hosting for `/sign-in` is a note only.
 
 ## M7 The room
 

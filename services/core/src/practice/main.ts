@@ -5,6 +5,7 @@
 import { createAsrAdapter } from "../asr/index.ts";
 import { ConfigError, loadGatewayConfig, loadTtsConfig } from "../config.ts";
 import { storagePeople } from "../gateway/auth.ts";
+import { valkeyTokenRevocation } from "../gateway/revocation.ts";
 import { createLog, errorCode } from "../log.ts";
 import { createModel } from "../models/index.ts";
 import { loadPracticeModelConfig } from "../models/practice-config.ts";
@@ -70,9 +71,11 @@ const storage = openStorage({
 const sessions = valkeyPracticeSessions(redisUrl, log);
 
 const queue = createPublisher(redisUrl, log);
+const revocation = valkeyTokenRevocation(redisUrl, log);
 
 const server = createPracticeServer({
   queue,
+  revocation,
   env,
   signingKey,
   region,
@@ -105,6 +108,7 @@ onShutdown(async () => {
   await server.close();
   await voiceModels?.close();
   await sessions.close();
+  await revocation.close();
   await queue.close();
   await storage.close();
   log("stopped", { service: "practice" });

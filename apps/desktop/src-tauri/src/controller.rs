@@ -369,7 +369,7 @@ impl Controller {
         self.answered(&asked, reply)
     }
 
-    /// Stops capture, then forgets the token.
+    /// Stops capture, forgets the local token, then revokes it on the server best-effort.
     pub fn sign_out(&self) -> Result<(), ErrorBody> {
         // Out of reach first, so that no start can slip in while the session stops.
         let before = self.lock().credentials.replace(None);
@@ -378,6 +378,15 @@ impl Controller {
         if self.vault.delete().is_err() {
             self.lock().credentials = before;
             return Err(error("internal"));
+        }
+        if let Some(Some(creds)) = before {
+            let _ = self.engine.send(
+                &creds.server_url,
+                Some(&creds.token),
+                Verb::Post,
+                &["auth", "sign-out"],
+                Vec::new(),
+            );
         }
         Ok(())
     }

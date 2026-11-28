@@ -85,6 +85,8 @@ listens sends `session.start` with `sources: []`. Role `guest` has no member or 
 ## Company and personal data (M8, `docs/plans/M8-formats.md`)
 
 The bodies are in `schema/http.schema.json`. `POST /v1/auth/sso/exchange` replies `AuthToken`.
+`POST /v1/auth/sign-out` (D-110) takes an authenticated bearer token with an empty body, replies
+`204 No Content`, and revokes that token's `jti` until it expires.
 A shared transcript line's speaker is the `Speaker` of `transcript.line`. `AuditEvent.details` maps
 names to strings. There is no schema for the audit CSV, the files in the export zip or the WorkOS
 webhook.
