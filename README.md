@@ -62,6 +62,15 @@ Either copy `.env.example` to `.env`, lock permissions (`chmod 600 .env`), and f
 IGNIS_ASR_ENGINE=deepgram DEEPGRAM_API_KEY=<your key> scripts/dev.sh
 ```
 
+### Use a real judge model (Gemini)
+
+For fast local development (`#16` provisional recommendation, `D-107`), use a **paid** Google Gemini API key (unpaid keys allow training and human review and are forbidden by `D-106`):
+
+- `IGNIS_JUDGE_MODEL=google:gemini-3.5-flash-lite` (~`0.7–1.1s` typical latency vs ~`6.6s` on `gemini-3.6-flash`)
+- `GEMINI_API_KEY=<your paid key>`
+
+Keep keys in `.env` (gitignored, `chmod 600 .env`) or your shell environment — never commit them. Note: **Gemini 4 Helium** is launching soon and is expected to be faster and cheaper than current candidates; it will be included in `#16` once available.
+
 ## Build and run by device
 
 Only Linux (`Pop!_OS 24.04 LTS`) has been built and run locally so far. macOS and Windows desktop builds have only compiled on GitHub Actions CI (`macos-15`, `windows-2025`), and none of the clients has been seen working in a real call.
