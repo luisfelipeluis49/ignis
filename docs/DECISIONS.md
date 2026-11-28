@@ -107,6 +107,8 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-101 | 2026-11-27 | An Electron desktop app for Linux only is to be added to the backlog, not started now; this reopens the Electron rejection in 10.1 for Linux only | 10.1, 6.1 |
 | D-102 | 2026-11-27 | Shortening audit-log retention takes effect 30 days after the change; lengthening takes effect at once | 8.4, D-096 |
 | D-103 | 2026-11-28 | ElevenLabs (Starter plan, bought by Luís) will be used for the MVP, in development mode only. This does not choose the speech engine of M2: that stays with the benchmark | 10.2, 7.11 |
+| D-104 | 2026-11-28 | The MVP uses Deepgram for speech recognition; ElevenLabs (D-103) is a fallback only. The M2 engine choice still waits for the benchmark | 10.2 |
+| D-105 | 2026-11-28 | The MVP demo (2026-12-02) runs locally until everything works; cloud hosting only if time remains. A move from AWS to GCP is a backlog item to assess, and D-003 stands until a new decision | 10.10, 20.1 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
