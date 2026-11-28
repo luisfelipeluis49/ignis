@@ -1,6 +1,6 @@
 // Development glossary until companies have their own (M6): words many Brazilian teams and their
 // colleagues say as they are, so they are never hinted (AGENTS.md 7.2).
-// NEEDS HUMAN REVIEW: written by a coding agent.
+// Reviewed 2026-11-28 (#19); originally written by a coding agent.
 import type { Language } from "@ignis/contracts";
 import type { GlossaryTerm } from "../types.ts";
 

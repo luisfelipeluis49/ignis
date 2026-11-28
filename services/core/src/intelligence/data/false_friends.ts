@@ -1,6 +1,6 @@
 // Known false friends per `<spoken language>__<speaker's own language>` (AGENTS.md 7.1 case 8).
-// NEEDS HUMAN REVIEW: written by a coding agent from its own knowledge, not copied from any
-// source. The patterns are collocations that show the misuse; without one the judge decides.
+// Reviewed 2026-11-28 (#19); originally written by a coding agent.
+// The patterns are collocations that show the misuse; without one the judge decides.
 //
 // In a pattern "~" stands for the form being matched, "(a|b)" for alternatives and "..." for up
 // to six words.
@@ -80,16 +80,50 @@ export const FALSE_FRIENDS: Partial<Record<LanguagePairKey, FalseFriendData[]>> 
       patterns: ["~ (the|a) (movie|film|game|video|recording|series|match)"],
     },
     {
+      forms: ["assist"],
+      expression: "attend",
+      meaning: "assistir",
+      patterns: [
+        "~ (the|a|this|that|our) (meeting|call|class|lecture|presentation|session|workshop|conference|webinar)",
+      ],
+    },
+    {
+      forms: ["attend"],
+      expression: "answer",
+      meaning: "atender",
+      patterns: ["~ (the|a) (phone|door)"],
+    },
+    {
       forms: ["attend"],
       expression: "serve",
       meaning: "atender",
-      patterns: ["~ (the|a) (phone|door)"],
+      patterns: ["~ (the|a|our) (customer|client|customers|clients)"],
     },
     {
       forms: ["apply"],
       expression: "invest",
       meaning: "aplicar",
       patterns: ["~ (my|our|the) money"],
+    },
+    {
+      forms: ["resume", "resumed", "resuming"],
+      expression: "summarize",
+      meaning: "resumir",
+      patterns: [
+        "~ (the|this|that|our) (meeting|document|report|presentation|discussion|points|email|proposal)",
+      ],
+    },
+    {
+      forms: ["compromise", "compromises"],
+      expression: "appointment",
+      meaning: "compromisso",
+      patterns: ["(have|had|got) (a|another|some) ~ (at|on|today|tomorrow|this|next)"],
+    },
+    {
+      forms: ["sensible"],
+      expression: "sensitive",
+      meaning: "sensível",
+      patterns: ["~ (data|information|topic|subject|issue|matter|details|info)"],
     },
   ],
   "pt-BR__en": [
@@ -108,7 +142,7 @@ export const FALSE_FRIENDS: Partial<Record<LanguagePairKey, FalseFriendData[]>> 
       ],
     },
     {
-      forms: ["excitado", "excitada"],
+      forms: ["excitado", "excitada", "excitados", "excitadas"],
       expression: "animado",
       meaning: "excited",
       patterns: [
@@ -128,7 +162,7 @@ export const FALSE_FRIENDS: Partial<Record<LanguagePairKey, FalseFriendData[]>> 
       patterns: ["(posso|vou|pode) (te|lhe) ~", "(posso|vou|pode) ~ (você|o cliente)"],
     },
     {
-      forms: ["pretendi", "pretender"],
+      forms: ["pretendi", "pretender", "pretende", "pretendendo"],
       expression: "fingir",
       meaning: "pretend",
       patterns: ["~ que (não|estava|era)"],

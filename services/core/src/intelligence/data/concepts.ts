@@ -1,6 +1,5 @@
 // Common work words, one concept per line, keyed by language code (AGENTS.md 7.10).
-// NEEDS HUMAN REVIEW: written by a coding agent from its own knowledge, not copied from any
-// dictionary or word list, and not yet checked by a speaker.
+// Reviewed 2026-11-28 (#19); originally written by a coding agent.
 //
 // "|" separates forms: all of them are recognised, and the first is the one hinted.
 // A form that is also an ordinary word of another language here (see homographs in
@@ -15,7 +14,7 @@ const row = (en: string, pt: string): Concept => ({ en, "pt-BR": pt });
 export const CONCEPTS: readonly Concept[] = [
   // Time and planning
   row("postpone", "adiar|adia|adiou|adiei|adiamos"),
-  row("reschedule", "remarcar|reagendar"),
+  row("reschedule", "remarcar|reagendar|remarquei|remarcou|reagendei|reagendou"),
   row("schedule", "agendar|cronograma"),
   row("deadline", "prazo|prazos"),
   row("timeline", "linha do tempo"),
@@ -97,12 +96,12 @@ export const CONCEPTS: readonly Concept[] = [
   row("team", "equipe"),
   row("manager", "gerente|gestor"),
   row("boss", "chefe"),
-  row("employee", "funcionário|funcionários"),
+  row("employee", "funcionário|funcionária|funcionários|funcionárias|colaborador|colaboradora"),
   row("coworker|colleague", "colega|colegas"),
-  row("developer", "desenvolvedor|desenvolvedores"),
+  row("developer", "desenvolvedor|desenvolvedora|desenvolvedores"),
   row("engineer", "engenheiro|engenheira"),
   row("owner", "dono|responsável"),
-  row("user", "usuário|usuários"),
+  row("user", "usuário|usuária|usuários"),
   row("job", "emprego|trabalho"),
   row("position|opening", "vaga|vagas"),
   row("interview", "entrevista"),
@@ -132,7 +131,7 @@ export const CONCEPTS: readonly Concept[] = [
   row("backpack", "mochila"),
   row("wallet", "carteira"),
   row("badge", "crachá"),
-  row("headset", "fone de ouvido"),
+  row("headset", "fone de ouvido|fone"),
   row("screen", "tela|telas"),
   row("keyboard", "teclado"),
   row("printer", "impressora"),
@@ -142,7 +141,7 @@ export const CONCEPTS: readonly Concept[] = [
   row("book", "livro|livros"),
   row("paper", "papel"),
   row("pen", "caneta"),
-  row("coffee", "cafezinho"),
+  row("coffee", "café|cafezinho"),
   row("lunch", "almoço"),
   row("dinner", "jantar"),
   row("breakfast", "café da manhã"),
@@ -304,7 +303,7 @@ export const CONCEPTS: readonly Concept[] = [
   row("urgent", "urgente"),
   row("ready", "pronto|pronta"),
   row("busy", "ocupado|ocupada"),
-  row("free", "livre|de graça"),
+  row("free", "livre|de graça|gratuito|gratuita"),
   row("available", "disponível"),
   row("cheap", "barato|barata"),
   row("expensive", "caro|cara"),
@@ -332,8 +331,8 @@ export const CONCEPTS: readonly Concept[] = [
   row("instead", "em vez disso"),
   row("anyway", "de qualquer forma"),
   row("currently", "atualmente"),
-  row("excited", "animado|empolgado"),
-  row("embarrassed", "envergonhado"),
+  row("excited", "animado|animada|empolgado|empolgada"),
+  row("embarrassed", "envergonhado|envergonhada"),
   row("worried", "preocupado|preocupada"),
   row("relatives", "parentes"),
   row("parents", "pais"),

@@ -358,6 +358,41 @@ describe("decide", () => {
       targets: ["usr_ana"],
     });
   });
+
+  it("catches false friends and asking patterns without false-firing on ordinary uses", () => {
+    expect(gate(update("I will attend the phone."), shared)).toMatchObject({
+      action: "FIRE",
+      card: { signal: "false_friend", expression: "answer", meaning: "atender", said: "attend" },
+    });
+    expect(gate(update("I will assist the meeting tomorrow."), shared)).toMatchObject({
+      action: "FIRE",
+      card: { signal: "false_friend", expression: "attend", meaning: "assistir", said: "assist" },
+    });
+    expect(gate(update("Let me resume the report."), shared)).toMatchObject({
+      action: "FIRE",
+      card: { signal: "false_friend", expression: "summarize", meaning: "resumir", said: "resume" },
+    });
+
+    expect(gate(update("How do you call this in English?"), shared)).toEqual({
+      action: "ESCALATE",
+      reason: "asking_phrase",
+    });
+    expect(
+      gate(update("Qual a palavra pra planilha?", { language: "pt-BR" }), shared),
+    ).toMatchObject({
+      action: "FIRE",
+      card: {
+        kind: "asked_answer",
+        signal: "says_unknown",
+        expression: "spreadsheet",
+        said: "planilha",
+      },
+    });
+
+    expect(gate(update("I will attend their call on Monday."), shared).action).not.toBe("FIRE");
+    expect(gate(update("Can you assist me with this ticket?"), shared).action).not.toBe("FIRE");
+    expect(gate(update("Let's resume after lunch."), shared).action).not.toBe("FIRE");
+  });
 });
 
 describe("suggestion", () => {
