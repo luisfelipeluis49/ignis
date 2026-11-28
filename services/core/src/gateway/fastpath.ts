@@ -41,6 +41,7 @@ import {
   misreadExplanation,
   type Participant,
   type PragmaticEntry,
+  SETTLED_MS,
   type Sentence,
   type SessionContext,
   spokenLanguage,
@@ -89,6 +90,8 @@ export interface FastPathContext {
   listened?: Listened;
   /** Whether the room is interpreting: no hints then (7.9). */
   interpreting?(): boolean;
+  /** Quiet time after a partial before re-checking end-of-sentence switches (defaults to SETTLED_MS). */
+  settleMs?: number;
 }
 
 /** One transcript of one source, as the recogniser gave it. */
@@ -150,6 +153,8 @@ export class FastPath {
   private interventions: Intervention[] = [];
   /** A gate card found on a partial, kept until the segment's final. */
   private readonly fired = new Map<string, { gate: GateResult; at: number }>();
+  /** Per-segment timers that re-check an unsettled partial once speech pauses (issue #22). */
+  private readonly settling = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly finished = new Set<string>();
   private readonly pending = new Map<AudioSource, Pending>();
   /** Cards on screen, with the timer that clears each and when it will. */
@@ -199,6 +204,7 @@ export class FastPath {
       if (final) this.hearSystem(heard, update);
       return false;
     }
+    this.clearSettle(segment_id);
     const started = performance.now();
     const result = gate(update, this.pack);
     if (final || result.action === "FIRE")
@@ -219,9 +225,48 @@ export class FastPath {
         null,
         this.history,
       );
-    if (!final) return false;
+    if (!final) {
+      if (!fired) this.scheduleSettle(heard, update);
+      return false;
+    }
     const judged = this.finish(heard, update, result, fired !== undefined);
     return judged || this.interventions.some((i) => i.segment_id === segment_id);
+  }
+
+  private clearSettle(segment_id: string): void {
+    const timer = this.settling.get(segment_id);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.settling.delete(segment_id);
+  }
+
+  /** Re-runs the gate after a quiet pause so a switched word at the end of a partial fires sooner. */
+  private scheduleSettle(heard: Heard, update: TranscriptUpdate): void {
+    const { segment_id, source } = update;
+    const wait = this.context.settleMs ?? SETTLED_MS;
+    const timer = setTimeout(() => {
+      this.settling.delete(segment_id);
+      if (this.closed || this.finished.has(segment_id) || this.fired.has(segment_id)) return;
+      const settledUpdate: TranscriptUpdate = { ...update, silence_ms: SETTLED_MS };
+      const started = performance.now();
+      const result = gate(settledUpdate, this.pack);
+      if (result.action !== "FIRE") return;
+      this.log("stage", {
+        stage: "gate",
+        segment_id,
+        source,
+        outcome: result.action,
+        ms: Math.round(performance.now() - started),
+      });
+      const at = endedAt(heard, result.card.said);
+      this.fired.set(segment_id, { gate: result, at });
+      this.decide(
+        { ...settledUpdate, meeting_id: null, gate: result, trigger_at: at },
+        null,
+        this.history,
+      );
+    }, wait);
+    this.settling.set(segment_id, timer);
   }
 
   /** Ends the path: cards are cleared and everything said is forgotten. */
@@ -230,6 +275,8 @@ export class FastPath {
     for (const id of [...this.live.keys()]) this.clear(id);
     for (const timer of this.waiting) clearTimeout(timer);
     this.waiting.clear();
+    for (const timer of this.settling.values()) clearTimeout(timer);
+    this.settling.clear();
     this.closed = true;
     this.history = [];
     this.interventions = [];

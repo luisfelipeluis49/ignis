@@ -18,7 +18,7 @@ import type {
 
 const LONG_PAUSE_MS = 1200;
 /** On a partial, silence after the last word long enough to call it finished. */
-const SETTLED_MS = 500;
+export const SETTLED_MS = 500;
 const LOW_CONFIDENCE = 0.75;
 /** Common English words need lower confidence to escalate, preventing noisy-mic spam. */
 const KNOWN_EN_LOW_CONFIDENCE = 0.6;
@@ -267,7 +267,7 @@ function switchDraft(
   translations: readonly string[] | undefined,
   skip: readonly [number, number][],
 ): GateResult | null {
-  const { compiled, language: spoken, norms, tokens, update } = analysis;
+  const { compiled, language: spoken, norms, tokens } = analysis;
   const [start, end] = span;
   const key = norms.slice(start, end).join(" ");
   if (
@@ -281,7 +281,7 @@ function switchDraft(
     // The speaker found the word themselves in the same sentence (7.2).
     translations.some((form) => ` ${norms.join(" ")} `.includes(` ${words(form).join(" ")} `)) ||
     // A partial's last word may still grow ("guarda" before "-chuva").
-    !(update.final || end < tokens.length || update.silence_ms >= SETTLED_MS)
+    !settled(analysis, end)
   )
     return null;
   const said = tokens

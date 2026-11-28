@@ -374,6 +374,54 @@ describe("partials", () => {
     path.close();
     expect(events.at(-1)).toBe("card.cleared");
   });
+
+  it("fires a switched word at the end of a partial once speech pauses, without duplicating on final", async () => {
+    gateway = await startGateway();
+    const model = new ScriptedModel([]);
+    const shown: unknown[] = [];
+    const path = new FastPath({
+      sessionId: "ses_1",
+      userId: ANA,
+      profile: "team",
+      pack: sessionPack("cmp_dev", "ses_1", PERSON),
+      model,
+      settings: { ...DEFAULT_SETTINGS, card_ttl_ms: 500 },
+      log: () => {},
+      emit: (event) => {
+        if (event.type === "card.shown") shown.push(event.payload);
+      },
+      shown: new Set(),
+      settleMs: 30,
+    });
+    const send = (text: string, final: boolean) =>
+      path.hear({
+        line: {
+          segment_id: "seg_end",
+          speaker: { user_id: ANA, label: ANA },
+          text,
+          language: "en",
+          at: new Date().toISOString(),
+          final,
+        },
+        source: "mic",
+        words: [],
+        ago: () => 0,
+      });
+    send("Can you send me the planilha", false);
+    expect(shown).toHaveLength(0);
+    await eventually(() => expect(shown).toHaveLength(1));
+    expect(shown[0]).toMatchObject({
+      signal: "code_switch",
+      expression: "spreadsheet",
+      said: "planilha",
+      tier: 1,
+    });
+    // Final arrives later: must not show a second card.
+    send("Can you send me the planilha?", true);
+    await Bun.sleep(40);
+    expect(shown).toHaveLength(1);
+    path.close();
+  });
 });
 
 describe("system audio partials", () => {

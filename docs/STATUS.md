@@ -59,7 +59,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No AWS credentials are present. Liv
 - **Demo:** `scripts/demo-m3.sh` (scripted judge; both demo sentences, the other six cases, 10 minutes of ordinary talk). `scripts/bench.sh text`.
 - **Measured with a scripted judge only:** visible cases 209/209 (the rules were written seeing these); held-out 83/91, precision 93%, recall 85%, 1 card on 44 silent cases. The judge answers are scripted, so these measure the gate and rules, not product accuracy. **No live model has run**: judge quality, latency and the real card rate are unknown.
 - **A human must:** choose the judge by bake-off (keys, zero-retention or paid terms confirmed, subprocessors listed); write the 200 real moments for the benchmark (16.2); review the word lists, false friends and asking patterns; then try the two demo sentences and 10 minutes of ordinary talk in a real call (this also needs the M2 recogniser choice, since an engine that translates "adiar" away makes the hint impossible).
-- **Open:** a switched word at the very end of a sentence waits for the final (no pause data from the client reaches the gate), slower than 16.3's target; stale judge calls are discarded but not aborted; no `candidates` cards; held-out failures listed in the benchmark report.
+- **Open:** stale judge calls are discarded but not aborted; no `candidates` cards; held-out failures listed in the benchmark report. (Issue `#22` fixed: end-of-sentence switched words now fire on punctuated partials immediately and on unpunctuated partials after `SETTLED_MS` quiet.)
 
 ## Decided on 2026-11-25 before further building
 

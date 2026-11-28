@@ -81,6 +81,7 @@ describe("gate on partials", () => {
     expect(partial("I need to adiar")).not.toBe("FIRE");
     expect(partial("I need to adiar my")).toBe("FIRE");
     expect(partial("I need to adiar", 700)).toBe("FIRE");
+    expect(partial("They asked me for a desconto.")).toBe("FIRE");
     expect(partial("I forgot my guarda")).not.toBe("FIRE");
   });
 
