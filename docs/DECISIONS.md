@@ -106,6 +106,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-100 | 2026-11-27 | IgnisTalks is the company; Ignis is the product being built. Brand guide and files in `docs/design/` apply: product text says Ignis, company identity (logo, icons) is IgnisTalks; the spoken name stays Ignis | 1, docs/design |
 | D-101 | 2026-11-27 | An Electron desktop app for Linux only is to be added to the backlog, not started now; this reopens the Electron rejection in 10.1 for Linux only | 10.1, 6.1 |
 | D-102 | 2026-11-27 | Shortening audit-log retention takes effect 30 days after the change; lengthening takes effect at once | 8.4, D-096 |
+| D-103 | 2026-11-28 | ElevenLabs (Starter plan, bought by Luís) will be used for the MVP, in development mode only. This does not choose the speech engine of M2: that stays with the benchmark | 10.2, 7.11 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2, 3 and 5 stand. Condition 4 (Opus decoder) is to be rechecked on Bun in M1, as is `onnxruntime-node` in M5.
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
@@ -295,3 +296,5 @@ Brand applied (D-100, provisional): new dependency `@fontsource/space-grotesk` 5
 M9 demo (provisional): `scripts/demo-m9.sh` runs in CI; `IGNIS_DEMO_TERRAFORM=skip` skips its Terraform step; Cartesia needs `IGNIS_CARTESIA_TRAINING_OFF=confirmed` outside dev.
 
 M9 gate fixes as built (provisional): migration 0031 (D-102); `IGNIS_API_URL` builds `stream_url` when set (http or a port only in dev); the directory refuses ports and non-https origins; session tokens carry environment and region, so earlier tokens are refused. The Docker load test (`bench/gateway-load/run.mjs`) was not rerun and likely needs migrations and users now.
+
+D-103 constraints (provisional): Starter has no zero retention (Enterprise only), so ElevenLabs keeps audio and text, which `AGENTS.md` 8.2 does not allow for real use: only consenting team voices until this is decided; the account's "Improve the models for everyone" toggle must be off before any audio is sent (nothing in the code checks this in dev). Outside dev the configuration refuses ElevenLabs as recogniser, and refuses its speech output without zero retention. `scripts/dev.sh` forces fake speech output.
