@@ -2,7 +2,7 @@
 
 States: **planned**, **building**, **built**. "Built" means everything that can be tested on the build machine passes. It does not mean "seen working" (`AGENTS.md` 15): that needs real people, machines, calls or hardware.
 
-Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS credentials are present, so live tests are skipped. **Live spend: US$0 of US$20.** Luís bought an ElevenLabs Starter plan (2026-11-28), his own subscription; no call from this build has used it.
+Build machine: Pop!_OS 24.04 (Linux x86_64). No AWS credentials are present. One short live Deepgram streaming check ran on 2026-11-28 (no other vendor keys run). **Live spend: US$0.00191 of US$20.** Luís bought an ElevenLabs Starter plan (2026-11-28), his own subscription; no call from this build has used it.
 
 | Milestone | State |
 |---|---|
@@ -35,7 +35,8 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No vendor API keys and no AWS crede
 - **Built:** Rust contract types and frame codec; gateway audio path with Opus decode and a Deepgram adapter; capture library (mic, system audio, echo cancellation except on Windows, Silero VAD, Opus, socket); desktop UI (`packages/ui`, `apps/desktop/src`); Tauri shell; `scripts/e2e.sh`.
 - **Demo:** `scripts/e2e.sh` (fake recogniser, generated audio). App: `scripts/dev.sh`, then `corepack pnpm --filter @ignis/desktop tauri dev` and paste a development token (`corepack pnpm --filter core run dev-token --user usr_ana`).
 - **Compiled and tested:** Linux only. macOS: platform crate type-checked, nothing linked or run. Windows: platform crate type-checked, capture and shell never compiled.
-- **Never run:** Deepgram (no key; live spend US$0), any CI job, any real audio device, the keychain on macOS/Windows, call detection, the 1.5 s F2 latency target.
+- **Never run:** any real call on macOS or Windows, real microphone capture on this Linux host (blocked on local headphone mic hardware), the keychain on macOS/Windows, call detection, the 1.5 s F2 latency target in a real call.
+- **Live Deepgram check (2026-11-28, Pop!_OS 24.04 LTS x86_64, issue #106 — open):** Tauri desktop app built and launched locally. Streamed a 15.90 s real-voice Ogg/Opus clip (133 packets, Luís's voice only) in real time through local `scripts/dev.sh` to live Deepgram (`nova-3`, `language=multi`, `mip_opt_out=true`, `redact_usage=true`). Billed **US$0.00191**; Deepgram Console confirmed `mip_opt_out: true` and `keyterm=%5BREDACTED%5D`. **Observed results (1/4 Portuguese words survived verbatim):** `"They asked me for a desconto."` kept `desconto` and fired the `discount` card 6 ms after the final (~0.3–0.5 s after speech end); `adiar` → `"ajar"`, `guarda-chuva` → `"guadashuva"`, `planilha` → `"planilla"` (no `postpone`, `umbrella`, or `spreadsheet` cards). Kept open to investigate improving code-switch survival.
 - **A human must:**
   1. Push, and get `desktop-macos` and `desktop-windows` CI jobs green (first real compile).
   2. Set `DEEPGRAM_API_KEY` and `IGNIS_ASR_ENGINE=deepgram`; Deepgram terms checked 2026-11-28 (docs say `mip_opt_out=true` gives zero retention for audio and transcripts and `redact_usage=true` redacts keyterms from 90-day usage records, both sent by code; self-serve ToS does not contractually bind zero retention and no DPA is signed — acceptable for consented internal MVP testing only; DPA, regional endpoint and legal review deferred until real investors or customers).
