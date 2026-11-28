@@ -1,0 +1,9 @@
+# Default code owner for all paths in the repository.
+* @luisfelipeluis49
+
+# Critical paths requiring explicit code-owner review once GitHub branch protection is active.
+/.github/ @luisfelipeluis49
+/packages/contracts/ @luisfelipeluis49
+/docs/security/ @luisfelipeluis49
+/docs/DECISIONS.md @luisfelipeluis49
+/infra/ @luisfelipeluis49

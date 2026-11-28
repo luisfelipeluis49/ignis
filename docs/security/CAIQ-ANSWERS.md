@@ -85,7 +85,7 @@
 |---|---|---|---|---|---|
 | CCC-01.1 | Change management policy in use? | planned | CC8.1 | A draft exists; not approved or in force. | `docs/security/policies/change-management.md` |
 | CCC-01.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
-| CCC-02.1 | Change testing and release standard? | partly | CC8.1 | CI checks exist; no approval gate confirmed and no release made. | `.github/workflows/ci.yml`, `docs/security/policies/change-management.md` |
+| CCC-02.1 | Change testing and release standard? | partly | CC8.1 | CI checks, .github/CODEOWNERS, .github/pull_request_template.md, and target main branch protection rules are committed, but automated GitHub enforcement on main is blocked by GitHub Free on a private repo (HTTP 403; #73 and Gap 12 stay partial/planned) and no release has been made. | `.github/workflows/ci.yml`, `docs/security/policies/change-management.md`, `.github/CODEOWNERS`, `.github/pull_request_template.md` |
 | CCC-03.1 | Change procedure that manages risk in operation? | planned | CC8.1, CC9.1 | A draft exists; not approved or in force. | `docs/security/policies/change-management.md` |
 | CCC-04.1 | Adding and removing assets authorised? | planned | CC6.1, CC8.1 | Not done. |  |
 | CCC-05.1 | Limits on changes to a customer's environment, by agreement? | planned | CC2.3, CC8.1 | Waits for legal review. No customer contract. |  |

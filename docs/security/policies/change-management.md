@@ -14,11 +14,28 @@
 
 ## Practice today
 
-- CI runs on pushes to the main branch and on pull requests.
+- CI runs on pushes to the main branch and on pull requests (`.github/workflows/ci.yml`, `.github/workflows/security.yml`).
+- `.github/CODEOWNERS` (default owner `* @luisfelipeluis49`, with explicit entries for `/.github/`, `/packages/contracts/`, `/docs/security/`, `/docs/DECISIONS.md`, and `/infra/`) and `.github/pull_request_template.md` are committed in the repository.
 - Decisions and dependencies are recorded in `docs/DECISIONS.md`.
 - Deployment is manual and described in `infra/README.md`.
 
+## Target `main` branch protection / ruleset specification
+
+When GitHub branch protection or repository rulesets are available on `main`, enforce:
+
+- Pull requests required before merging to `main`, with at least 1 approving review and code owner review (`CODEOWNERS`).
+- Dismiss stale pull request approvals when new commits are pushed.
+- Require status checks from `.github/workflows/ci.yml` to pass before merging:
+  - `Lint, types, tests, contracts` (`check`)
+  - `dev.sh and say.sh` (`dev-scripts`)
+  - `Terraform and image` (`infra`)
+  - `Room device service` (`room-device`)
+  - `Desktop check (Linux) and end to end` (`desktop-linux`)
+  - `Capture library and shell (macOS)` (`desktop-macos`)
+  - `Capture library and shell (Windows)` (`desktop-windows`)
+- Block force-pushes to `main` and block deletion of `main`.
+
 ## Open
 
-- Branch protection and required review are not confirmed as set.
+- Automated GitHub enforcement on `main` is blocked by GitHub Free on a private repository (GitHub API returns HTTP `403`: `"Upgrade to GitHub Pro or make this repository public to enable this feature"`). Issue `#73` and Gap 12 remain **partial / planned** (and `#73` remains open) until the GitHub plan is upgraded or repository visibility changes.
 - No release or rollback procedure has been run.

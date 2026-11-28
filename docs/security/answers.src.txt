@@ -78,6 +78,8 @@ $pentest = docs/security/PENTEST-SCOPE.md::DRAFT
 $secscan = .github/workflows/security.yml::aquasecurity/trivy-action
 $codeql = .github/workflows/security.yml::github/codeql-action/analyze
 $dependabot = .github/dependabot.yml::package-ecosystem
+$codeowners = .github/CODEOWNERS::@luisfelipeluis49
+$prtemplate = .github/pull_request_template.md::Closes #
 
 ## A&A Audit and assurance
 A&A-01.1 | planned | CC1.1,CC5.3 | Written audit and assurance policy in use? | @nopolicy | $gaps
@@ -128,7 +130,7 @@ BCR-11.1 | partly | A1.2 | Redundant equipment in separate places? | @infra Stan
 ## CCC Change control and configuration
 CCC-01.1 | planned | CC8.1 | Change management policy in use? | @draft | $changep
 CCC-01.2 | no | CC5.3 | Reviewed yearly? | @review |
-CCC-02.1 | partly | CC8.1 | Change testing and release standard? | CI checks exist; no approval gate confirmed and no release made. | $ci ; $lint ; $changep
+CCC-02.1 | partly | CC8.1 | Change testing and release standard? | CI checks, .github/CODEOWNERS, .github/pull_request_template.md, and target main branch protection rules are committed, but automated GitHub enforcement on main is blocked by GitHub Free on a private repo (HTTP 403; #73 and Gap 12 stay partial/planned) and no release has been made. | $ci ; $lint ; $changep ; $codeowners ; $prtemplate
 CCC-03.1 | planned | CC8.1,CC9.1 | Change procedure that manages risk in operation? | @draft | $changep
 CCC-04.1 | planned | CC6.1,CC8.1 | Adding and removing assets authorised? | @none |
 CCC-05.1 | planned!legal | CC2.3,CC8.1 | Limits on changes to a customer's environment, by agreement? | @legal No customer contract. |
