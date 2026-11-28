@@ -2,7 +2,7 @@
 export { DEV_USED_AS_IS } from "./data/dev_glossary.ts";
 export { INTERPRETER_DATA } from "./data/interpreter.ts";
 export { decide } from "./decide.ts";
-export { gate } from "./gate.ts";
+export { gate, spokenLanguage } from "./gate.ts";
 export {
   asksForAWord,
   guessLanguage,

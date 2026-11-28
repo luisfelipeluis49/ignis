@@ -14,7 +14,7 @@ const row = (en: string, pt: string): Concept => ({ en, "pt-BR": pt });
 
 export const CONCEPTS: readonly Concept[] = [
   // Time and planning
-  row("postpone", "adiar|adiou|adiei|adiamos"),
+  row("postpone", "adiar|adia|adiou|adiei|adiamos"),
   row("reschedule", "remarcar|reagendar"),
   row("schedule", "agendar|cronograma"),
   row("deadline", "prazo|prazos"),

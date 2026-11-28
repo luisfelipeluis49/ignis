@@ -220,8 +220,14 @@ export interface Intervention {
 // ---------------------------------------------------------------------------------------------
 // Model requests (7.2, 6.4 F7, F4). They carry what people said: never log them.
 
-/** The signals the judge may name (7.2); the other three are the gate's alone. */
-export type JudgeSignal = Exclude<Signal, "code_switch" | "asks_partner" | "asks_ignis">;
+/** The signals the judge may name (7.2); asking remains the gate's alone. */
+export type JudgeSignal = Exclude<Signal, "asks_partner" | "asks_ignis">;
+
+export interface SuspectWord {
+  text: string;
+  language?: Language;
+  confidence: number;
+}
 
 export interface JudgeSentence {
   /** A label such as the user id or "Other speaker 1". */
@@ -238,6 +244,8 @@ export interface JudgeRequest {
   /** Who the card would be for; null when the speaker is unknown. */
   speaker: { native_language: Language; learning_language: Language | null } | null;
   reason: EscalationReason;
+  /** Words flagged as low-confidence or foreign for optional Tier-2 switch recovery. */
+  suspect_words?: SuspectWord[];
   /** The part of the context pack the judge needs; stable within a session (prompt caching). */
   context: {
     languages: Language[];

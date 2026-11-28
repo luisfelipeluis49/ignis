@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Starts Postgres and Valkey (infra/compose.yaml) and the backend with fakes. No keys needed.
+# Loads .env at the repository root when present (caller env vars take precedence; empty values ignored).
 # Runs in the foreground; Ctrl-C stops the backend (the containers stay up: see reset.sh).
 # PORT is a dev-only proxy (dev-proxy.mjs) in front of the gateway and the practice service.
 # Optional: PORT (8080), IGNIS_PRACTICE_PORT (PORT+1), IGNIS_GATEWAY_PORT (PORT+3), IGNIS_PG_PORT (5432), IGNIS_VALKEY_PORT (6379),
@@ -10,6 +11,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 state="$root/scripts/.dev"
 cd "$root"
+
+# Load local .env if present (never overwriting shell variables or exporting empty values).
+# shellcheck disable=SC1091
+. "$root/scripts/load-dotenv.sh"
+load_dotenv "$root/.env"
 
 for tool in node corepack docker; do
   command -v "$tool" >/dev/null || { echo "dev: $tool is required" >&2; exit 1; }

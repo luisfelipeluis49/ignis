@@ -179,6 +179,22 @@ describe("deepgram adapter", () => {
       ["partial", "so", "es-419"],
       ["final", "so", "es-419"],
     ]);
+
+    // A final chunk with sentence-ending punctuation splits cleanly even when speech_final is false,
+    // while abbreviations and mid-sentence chunks wait for speech_final.
+    connection.send(
+      results([word("At", 3), word("the", 3.2), word("office.", 3.5)], { is_final: true }),
+    );
+    connection.send(results([word("Dr.", 4)], { is_final: true }));
+    connection.send(
+      results([word("Smith", 4.3), word("called.", 4.6)], { is_final: true, speech_final: true }),
+    );
+    await eventually(() => expect(seen.results).toHaveLength(9));
+    expect(seen.results.slice(6).map((r) => [r.kind, r.text])).toEqual([
+      ["final", "At the office."],
+      ["partial", "Dr."],
+      ["final", "Dr. Smith called."],
+    ]);
   });
 
   it("sends KeepAlive while no audio goes, and CloseStream on close", async () => {

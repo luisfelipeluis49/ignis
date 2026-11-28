@@ -1,11 +1,30 @@
 // What is built once from a context pack and cached by the pack object (9.1).
 
 import type { Language } from "@ignis/contracts";
+import { EN_COMMON } from "./data/en_common.ts";
 import { INTERPRETER_DATA } from "./data/interpreter.ts";
 import { LANGUAGE_DATA } from "./data/languages.ts";
 import { AhoCorasick, compilePattern, type Pattern } from "./matcher.ts";
 import { words } from "./text.ts";
 import type { ContextPack, FalseFriend, GlossaryTerm, LexiconEntry } from "./types.ts";
+
+/**
+ * Normalizes predictable Portuguese->English ASR phonetic corruptions (e.g. "guarda-chuva" ->
+ * "guadashuva" or "guardachuva") for guarded OOV matching.
+ */
+export function ptEnSkeleton(surface: string): string {
+  return surface
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[-\s]+/g, "")
+    .replaceAll("ch", "sh")
+    .replaceAll("lh", "l")
+    .replaceAll("ll", "l")
+    .replaceAll("nh", "n")
+    .replace(/([aeo])r([bcdfghjklmnpqstvwxyz])/g, "$1$2")
+    .replace(/(.)\1+/g, "$1");
+}
 
 export type Phrase =
   | { type: "word"; language: Language; entry: LexiconEntry }
@@ -23,11 +42,24 @@ export interface CompiledFalseFriend {
   patterns: Pattern[];
 }
 
+export interface CompoundEntry {
+  prefix: string;
+  entry: LexiconEntry;
+}
+
 export interface Compiled {
   automaton: AhoCorasick<Phrase>;
   /** Single words known to belong to a language, including the ones it shares. */
   vocabulary: Map<Language, Set<string>>;
   homographs: Map<Language, Set<string>>;
+  /** Function words unique to one pack language (excludes shared/homograph words). */
+  function_words: Map<Language, Set<string>>;
+  /** Cross-lingual orthographic drift (e.g. Spanish "planilla" for PT "planilha"). */
+  cognates: Map<Language, Map<string, LexiconEntry>>;
+  /** Unique PT->EN ASR phonetic skeletons for long (len >= 7) PT lexicon entries. */
+  skeletons: Map<string, LexiconEntry>;
+  /** Two-word spaced/hyphenated entries keyed by second token when both parts have length >= 4. */
+  compounds: Map<Language, Map<string, CompoundEntry[]>>;
   /** Lexicon and glossary entries by their words joined with a space. */
   entries: Map<string, { language: Language; entry: LexiconEntry }[]>;
   terms: Map<string, GlossaryTerm[]>;
@@ -52,6 +84,10 @@ export function compile(pack: ContextPack): Compiled {
     automaton: new AhoCorasick<Phrase>(),
     vocabulary: new Map(),
     homographs: new Map(),
+    function_words: new Map(),
+    cognates: new Map(),
+    skeletons: new Map(),
+    compounds: new Map(),
     entries: new Map(),
     terms: new Map(),
     false_friends: new Map(),
@@ -64,12 +100,16 @@ export function compile(pack: ContextPack): Compiled {
     circumlocutions: new Map(),
     serious: [],
   };
+  const rawFunctionWords = new Map<Language, Set<string>>();
   const add = (phrase: string, value: Phrase) => compiled.automaton.add(words(phrase), value);
 
   for (const language of pack.languages) {
     const data = LANGUAGE_DATA[language];
     const vocabulary = new Set<string>();
-    for (const word of words(data?.function_words ?? "")) vocabulary.add(word);
+    const fnWords = new Set(words(data?.function_words ?? ""));
+    rawFunctionWords.set(language, fnWords);
+    for (const word of fnWords) vocabulary.add(word);
+    const compounds = new Map<string, CompoundEntry[]>();
     for (const entry of pack.lexicons[language] ?? []) {
       const spoken = words(entry.surface);
       // A recogniser may write a hyphenated word as two.
@@ -81,8 +121,15 @@ export function compile(pack: ContextPack): Compiled {
         compiled.entries.set(key, list);
         compiled.automaton.add(form, { type: "word", language, entry });
       }
+      const [prefix, tail] = spaced;
+      if (spaced.length === 2 && prefix && tail && prefix.length >= 4 && tail.length >= 4) {
+        const list = compounds.get(tail) ?? [];
+        list.push({ prefix, entry });
+        compounds.set(tail, list);
+      }
       if (spoken.length === 1) vocabulary.add(spoken[0] as string);
     }
+    compiled.compounds.set(language, compounds);
     compiled.vocabulary.set(language, vocabulary);
     compiled.homographs.set(language, new Set(words(data?.homographs ?? "")));
     compiled.filled_pauses.set(language, (pack.filled_pauses[language] ?? []).map(words));
@@ -104,6 +151,60 @@ export function compile(pack: ContextPack): Compiled {
     compiled.not_understood.set(language, data.not_understood.map(compilePattern));
     compiled.circumlocutions.set(language, data.circumlocutions.map(compilePattern));
     compiled.serious.push(...data.serious.map(compilePattern));
+  }
+
+  for (const language of pack.languages) {
+    const unique = new Set<string>();
+    const raw = rawFunctionWords.get(language);
+    if (raw) {
+      for (const word of raw) {
+        if (compiled.homographs.get(language)?.has(word)) continue;
+        const shared = pack.languages.some(
+          (other) =>
+            other !== language &&
+            (rawFunctionWords.get(other)?.has(word) || compiled.homographs.get(other)?.has(word)),
+        );
+        if (!shared) unique.add(word);
+      }
+    }
+    compiled.function_words.set(language, unique);
+  }
+
+  const ptCognates = new Map<string, LexiconEntry>();
+  if (pack.languages.includes("pt-BR")) {
+    for (const entry of pack.lexicons["pt-BR"] ?? []) {
+      const form = words(entry.surface);
+      if (form.length !== 1) continue;
+      const word = form[0] as string;
+      if (word.length < 5 || (!word.includes("lh") && !word.includes("nh"))) continue;
+      const twin = word.replaceAll("lh", "ll").replaceAll("nh", "ñ");
+      if (twin === word) continue;
+      const collides = pack.languages.some(
+        (other) =>
+          other !== "pt-BR" &&
+          (compiled.vocabulary.get(other)?.has(twin) || compiled.homographs.get(other)?.has(twin)),
+      );
+      if (!collides) ptCognates.set(twin, entry);
+    }
+  }
+  compiled.cognates.set("pt-BR", ptCognates);
+
+  if (pack.languages.includes("pt-BR") && pack.languages.includes("en")) {
+    const ambiguous = new Set<string>();
+    for (const entry of pack.lexicons["pt-BR"] ?? []) {
+      const fused = entry.surface.replace(/[-\s]+/g, "");
+      if (fused.length < 7) continue;
+      const key = ptEnSkeleton(entry.surface);
+      if (key.length < 6 || EN_COMMON.has(key)) continue;
+      if (ambiguous.has(key)) continue;
+      const existing = compiled.skeletons.get(key);
+      if (existing && existing.translations.en?.[0] !== entry.translations.en?.[0]) {
+        compiled.skeletons.delete(key);
+        ambiguous.add(key);
+      } else {
+        compiled.skeletons.set(key, entry);
+      }
+    }
   }
 
   for (const term of pack.terms) {

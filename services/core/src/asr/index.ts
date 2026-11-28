@@ -4,7 +4,7 @@ import { ConfigError } from "../config.ts";
 import { createLog, type Log } from "../log.ts";
 import { ASSEMBLYAI_MODELS, AssemblyAiAsr } from "./assemblyai.ts";
 import { DeepgramAsr } from "./deepgram.ts";
-import { ELEVENLABS_MODELS, ElevenLabsAsr } from "./elevenlabs.ts";
+import { ELEVENLABS_COMMIT_STRATEGIES, ELEVENLABS_MODELS, ElevenLabsAsr } from "./elevenlabs.ts";
 import { ASR_ENGINES, ASR_KEY_VARIABLES, type AsrEngine } from "./engines.ts";
 import { FakeAsr } from "./fake.ts";
 import { GladiaAsr } from "./gladia.ts";
@@ -61,9 +61,19 @@ export function createAsrAdapter(
       return new GladiaAsr(options);
     case "elevenlabs": {
       const model = oneOf(env, "IGNIS_ELEVENLABS_MODEL", ELEVENLABS_MODELS);
+      const commitStrategy = oneOf(
+        env,
+        "IGNIS_ELEVENLABS_COMMIT_STRATEGY",
+        ELEVENLABS_COMMIT_STRATEGIES,
+      );
       const retention = oneOf(env, "IGNIS_ELEVENLABS_ZERO_RETENTION", ["true", "false"]);
       const zeroRetention = retention === "true";
-      return new ElevenLabsAsr({ ...options, zeroRetention, ...(model ? { model } : {}) });
+      return new ElevenLabsAsr({
+        ...options,
+        zeroRetention,
+        ...(model ? { model } : {}),
+        ...(commitStrategy ? { commitStrategy } : {}),
+      });
     }
     case "assemblyai": {
       const model = oneOf(env, "IGNIS_ASSEMBLYAI_MODEL", ASSEMBLYAI_MODELS);

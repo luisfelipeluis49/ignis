@@ -46,6 +46,12 @@ type Settings = Required<DeepgramOptions>;
 const BYTES_PER_MS = 32;
 /** A connection that lived this long was a good one, even without results. */
 const STABLE_MS = 10_000;
+const ABBREVIATIONS = new Set(["mr.", "mrs.", "ms.", "dr.", "st.", "vs.", "etc.", "e.g.", "i.e."]);
+
+function endsSentence(word: string | undefined): boolean {
+  if (!word || !/[.?!]$/.test(word)) return false;
+  return !ABBREVIATIONS.has(word.toLowerCase());
+}
 
 export class AsrError extends Error {
   override name = "AsrError";
@@ -299,7 +305,12 @@ class DeepgramStream implements AsrStream {
     }
     this.interim = [];
     this.sentence.push(...heard);
-    if (message.speech_final === true || message.from_finalize === true) this.finish();
+    if (
+      message.speech_final === true ||
+      message.from_finalize === true ||
+      endsSentence(heard.at(-1)?.text)
+    )
+      this.finish();
     else if (heard.length) this.emit("partial", this.sentence);
   }
 

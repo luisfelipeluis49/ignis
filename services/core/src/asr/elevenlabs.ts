@@ -25,6 +25,8 @@ import {
 export const ELEVENLABS_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 export const ELEVENLABS_MODELS = ["scribe_v2_realtime", "scribe_v3_live"] as const;
 export type ElevenLabsModel = (typeof ELEVENLABS_MODELS)[number];
+export const ELEVENLABS_COMMIT_STRATEGIES = ["manual", "vad", "turn_prediction"] as const;
+export type ElevenLabsCommitStrategy = (typeof ELEVENLABS_COMMIT_STRATEGIES)[number];
 
 // The docs disagree on the real-time limit (50 or 100 terms): the smaller one. 1000 characters.
 const MAX_TERMS = 50;
@@ -32,6 +34,7 @@ const MAX_CHARS = 1000;
 
 export interface ElevenLabsOptions extends SocketOptions {
   model?: ElevenLabsModel;
+  commitStrategy?: ElevenLabsCommitStrategy;
   /** Enterprise accounts only. */
   zeroRetention?: boolean;
 }
@@ -112,15 +115,18 @@ function session(link: Link): Session {
 
 export class ElevenLabsAsr extends SocketAsr {
   private readonly model: ElevenLabsModel;
+  private readonly commitStrategy: ElevenLabsCommitStrategy;
   private readonly zeroRetention: boolean;
 
   constructor({
     model = "scribe_v2_realtime",
+    commitStrategy = "manual",
     zeroRetention = false,
     ...options
   }: ElevenLabsOptions) {
     super(settings(options, ELEVENLABS_URL));
     this.model = model;
+    this.commitStrategy = commitStrategy;
     this.zeroRetention = zeroRetention;
   }
 
@@ -131,9 +137,8 @@ export class ElevenLabsAsr extends SocketAsr {
     query.set("audio_format", "pcm_16000");
     query.set("include_timestamps", "true");
     query.set("include_language_detection", "true");
-    // The default, said here: a sentence ends when `flush` commits it. A client sends only
-    // speech, so the server's own silence detection would rarely hear a sentence end.
-    query.set("commit_strategy", "manual");
+    // Defaults to "manual" (flush commits); env can opt into "vad" or "turn_prediction".
+    query.set("commit_strategy", this.commitStrategy);
     if (this.model === "scribe_v3_live") query.set("multilang_mode", "true");
     if (this.zeroRetention) query.set("enable_logging", "false");
     let chars = 0;

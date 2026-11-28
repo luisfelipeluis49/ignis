@@ -45,15 +45,68 @@ scripts/say.sh "hello"      # in a second terminal: prints a transcript.line eve
 scripts/reset.sh            # after stopping dev.sh: removes dev containers, data and secrets
 ```
 
-`dev.sh` uses ports 8080, 8081, 8083, 5432 and 6379 (see its header to change them). It does not
-start the web or desktop app. With it running (the desktop app also needs Tauri's system libraries):
+`dev.sh` loads `.env` at the repository root when present (caller environment variables take precedence, and blank lines are ignored). It uses ports 8080, 8081, 8083, 5432 and 6379 (see its header to change them). It does not start the web or desktop app.
+
+### Use a real speech recogniser (Deepgram)
+
+Live requests spend money (see [Deepgram pricing](https://deepgram.com/pricing); `services/core/src/asr/deepgram.ts` sends `mip_opt_out=true` and `redact_usage=true`). Put credentials only in `.env` (gitignored) or your shell environment — **never** commit `.env`, paste keys or tokens into chat, issues or logs, and share keys privately (e.g. a password manager). If a key ever appears anywhere, revoke it immediately in the Deepgram Console.
+
+Set these two variables (never commit their values):
+
+- `IGNIS_ASR_ENGINE=deepgram`
+- `DEEPGRAM_API_KEY=<your key>`
+
+Either copy `.env.example` to `.env`, lock permissions (`chmod 600 .env`), and fill in those two lines before running `scripts/dev.sh`, or export them in the shell that runs `scripts/dev.sh`:
 
 ```sh
-corepack pnpm --filter @ignis/web dev               # web app on http://localhost:5173
-corepack pnpm --filter @ignis/desktop tauri dev     # desktop app
-# a development token to paste into the desktop app:
+IGNIS_ASR_ENGINE=deepgram DEEPGRAM_API_KEY=<your key> scripts/dev.sh
+```
+
+## Build and run by device
+
+Only Linux (`Pop!_OS 24.04 LTS`) has been built and run locally so far. macOS and Windows desktop builds have only compiled on GitHub Actions CI (`macos-15`, `windows-2025`), and none of the clients has been seen working in a real call.
+
+### Backend (`services/core`)
+- **Linux / macOS:** Needs Docker with Compose and Node.js 22.13+ with Corepack. Run `corepack pnpm install`, `scripts/dev.sh` (foreground), and `scripts/reset.sh` after stopping.
+- **Windows:** Run the backend inside WSL2 (Bash + Docker) or on another host.
+
+### Web app (`apps/web`)
+- **Any OS / browser:** Runs against a running backend (`http://127.0.0.1:8080` in dev):
+  ```sh
+  corepack pnpm --filter @ignis/web dev               # http://localhost:5173
+  VITE_API_URL=https://<api> corepack pnpm --filter @ignis/web build
+  ```
+
+### Desktop app (`apps/desktop`, Tauri 2 + `crates/ignis-capture`)
+Common setup on all desktop platforms: install **Rust 1.92+** and `rustup component add llvm-tools`, start the backend (`scripts/dev.sh`), mint a 12-hour development token privately (never paste it into chat or files), and paste it into the app's sign-in code field with server `http://127.0.0.1:8080`:
+
+```sh
+corepack pnpm --filter @ignis/desktop tauri dev
+# mint a dev token for usr_ana:
 (set -a; . scripts/.dev/env; corepack pnpm --filter core run dev-token --user usr_ana)
 ```
+
+- **Linux (Ubuntu / Pop!_OS 24.04 — microphone only, no system/call audio capture):**
+  Install the Tauri and capture system packages (`apps/desktop/check/Dockerfile`):
+  ```sh
+  sudo apt-get update && sudo apt-get install -y \
+    build-essential clang cmake meson ninja-build pkg-config \
+    libasound2-dev libclang-dev libayatana-appindicator3-dev \
+    librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev
+  ```
+  On Ubuntu / Pop!_OS 24.04, if `webrtc-audio-processing-sys` fails with `'optional' file not found` (GCC 14 lib dir present without its C++ headers), either install `libstdc++-14-dev` or point `bindgen` at GCC 13 headers:
+  ```sh
+  BINDGEN_EXTRA_CLANG_ARGS="-isystem /usr/include/c++/13 -isystem /usr/include/x86_64-linux-gnu/c++/13" \
+    corepack pnpm --filter @ignis/desktop tauri dev
+  ```
+- **macOS (14.2+ — compiled in CI only, not yet run on a real Mac):**
+  Install Xcode Command Line Tools (`xcode-select --install`) and `brew install meson ninja`, then run `tauri dev` / `tauri build`. Grant Microphone and System Audio Recording permissions on first run.
+- **Windows (10/11 — compiled in CI only, not yet run on a real Windows machine):**
+  Install Visual Studio C++ Build Tools and the Microsoft Edge WebView2 Runtime, then run `tauri dev` / `tauri build`. Windows has no echo cancellation yet, so use headphones.
+
+### Room device (`device/roomd`) and phones
+- **Room device (Linux / Raspberry Pi `aarch64`, simulated hardware only):** Run `device/roomd/check/check.sh`, `device/roomd/check/cross.sh` (`aarch64`), or `scripts/demo-m7.sh`. Real USB array / ring / mute adapters are not written yet.
+- **Phones (iOS / Android):** Native apps do not exist yet; phones join rooms through `apps/web` (`/join`).
 
 ### Tests and checks
 
