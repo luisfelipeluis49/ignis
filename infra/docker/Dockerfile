@@ -9,7 +9,7 @@
 #   bun --no-env-file --no-install src/practice/main.ts
 
 # The pnpm workspace is installed with real Node and pnpm (version from packageManager).
-FROM node:22.23.5-slim AS install
+FROM node:26.13.1-slim AS install
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
