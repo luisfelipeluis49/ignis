@@ -31,10 +31,14 @@ export function priceOf(
   return null;
 }
 
-// What the adapters in services/core/src/models ask for. None of it was verified live, and no
-// vendor is known to retain nothing, so each must be accepted before anything is sent.
+// Vendor retention policies (official docs checked 2026-11-28, D-106). None gives
+// out-of-the-box zero retention on standard API keys, so --accept-retention must name each
+// vendor explicitly even when running synthetic benchmark inputs.
 export const RETENTION: Record<string, string> = {
-  anthropic: "no request flag; retention is set by the account's terms (not verified)",
-  google: "store=false turns off request logging, not abuse monitoring (not verified)",
-  openai: "store=false is sent; abuse-monitoring retention may still apply (not verified)",
+  anthropic:
+    "no training by default; commercial API retains inputs/outputs up to 30 days unless ZDR is arranged with sales",
+  google:
+    "Paid Services only (unpaid keys allow training/review and are forbidden); 55-day abuse-monitoring logs unless Vertex AI ZDR is used",
+  openai:
+    "store=false sent, no training by default; up to 30-day abuse-monitoring logs unless ZDR is approved",
 };

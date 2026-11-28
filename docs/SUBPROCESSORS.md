@@ -132,34 +132,34 @@ Candidate, not chosen. AI model. Receives: Text (what you said and the context a
 
 **Processing location**
 
-- Models may run in any geography by default (the code does not restrict it); stored data is in the US. ([page](https://platform.claude.com/docs/en/manage-claude/data-residency), read 2026-11-27)
+- Models may run in any geography by default (the code does not restrict it); stored data is in the US. ([page](https://platform.claude.com/docs/en/manage-claude/data-residency), read 2026-11-28)
 
 **Retention**
 
-- Inputs and outputs are deleted within 30 days, with exceptions such as usage policy enforcement and law. ([page](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), read 2026-11-27)
-- Zero retention needs an arrangement with its sales team; flagged content may be kept up to 2 years even then. ([page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), read 2026-11-27)
+- Commercial API inputs and outputs are retained up to 30 days by default (with exceptions such as usage policy enforcement and law). ([page](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), read 2026-11-28)
+- Zero data retention requires an arrangement with Anthropic sales; flagged safety/policy content may still be kept even then. ([page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), read 2026-11-28)
 
 **Training**
 
-- Commercial inputs and outputs are not used for training by default. ([page](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), read 2026-11-27)
+- Commercial API inputs and outputs are not used for model training by default. ([page](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), read 2026-11-28)
 
 ## Google (Gemini API)
 
 Candidate, not chosen. AI model. Receives: Text, as for the other AI models.
 
-Only the paid service is acceptable (AGENTS.md 8.2). The code cannot tell a paid key from an unpaid one, so outside development it refuses a Google model unless IGNIS_GOOGLE_TRAINING_OFF=confirmed says a person has checked.
+Only the paid service is acceptable (AGENTS.md 8.2); unpaid Gemini keys allow training and human review and are forbidden. The code cannot tell a paid key from an unpaid one, so outside development it refuses a Google model unless IGNIS_GOOGLE_TRAINING_OFF=confirmed says a person has checked. Upcoming Gemini 4 Helium will launch soon and is expected to be faster and cheaper than current candidates, so it should be evaluated once available.
 
 **Processing location**
 
-- Data may be stored transiently or cached in any country where Google or its agents have facilities. ([page](https://aistudio.google.com/docs/terms), read 2026-11-27)
+- Data may be stored transiently or cached in any country where Google or its agents have facilities. ([page](https://aistudio.google.com/docs/terms), read 2026-11-28)
 
 **Retention**
 
-- Prompts and responses are retained 55 days to detect policy violations. ([page](https://aistudio.google.com/docs/usage-policies), read 2026-11-27)
+- Gemini API (Paid Services) prompts and responses are retained 55 days in restricted-access abuse-monitoring logs; zero data retention requires Vertex AI under Cloud DPA. ([page](https://aistudio.google.com/docs/usage-policies), read 2026-11-28)
 
 **Training**
 
-- Paid service: not used to improve its products. Unpaid service: used to improve them, and people may read it. ([page](https://aistudio.google.com/docs/terms), read 2026-11-27)
+- Paid Services: Google does not use prompts or responses to improve its products. Unpaid Services: used to improve products and human reviewers may read them (forbidden for Ignis). ([page](https://aistudio.google.com/docs/terms), read 2026-11-28)
 
 ## OpenAI
 
@@ -169,15 +169,15 @@ The code sends store=false.
 
 **Processing location**
 
-- A standard project is Global; regional processing or storage is for eligible organisations. ([page](https://developers.openai.com/api/docs/guides/data-residency), read 2026-11-27)
+- A standard project is Global; regional processing or storage is for eligible organisations. ([page](https://developers.openai.com/api/docs/guides/data-residency), read 2026-11-28)
 
 **Retention**
 
-- Abuse monitoring logs are retained up to 30 days by default; zero retention needs approval. ([page](https://developers.openai.com/api/docs/guides/your-data), read 2026-11-27)
+- With store=false sent by code, API abuse-monitoring logs are still retained up to 30 days by default; zero data retention requires prior OpenAI approval. ([page](https://developers.openai.com/api/docs/guides/your-data), read 2026-11-28)
 
 **Training**
 
-- API data is not used to train its models unless the customer opts in. ([page](https://developers.openai.com/api/docs/guides/your-data), read 2026-11-27)
+- API data is not used to train OpenAI models unless the customer explicitly opts in. ([page](https://developers.openai.com/api/docs/guides/your-data), read 2026-11-28)
 
 ## Cartesia
 
