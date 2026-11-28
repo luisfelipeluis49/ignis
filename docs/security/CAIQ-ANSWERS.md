@@ -22,7 +22,7 @@
 
 | yes | partly | planned | no | all |
 |---|---|---|---|---|
-| 1 | 43 | 123 | 116 | 283 |
+| 1 | 45 | 121 | 116 | 283 |
 
 ## A&A Audit and assurance
 
@@ -360,11 +360,11 @@
 | TVM-01.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
 | TVM-02.1 | Malware protection policy? | planned | CC6.8 | No written policy yet. |  |
 | TVM-02.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
-| TVM-03.1 | Monthly vulnerability detection? | planned | CC7.1 | Infrastructure written, not deployed. Image scan on push only; no dependency scan or schedule. | `infra/terraform/ecs.tf` |
+| TVM-03.1 | Monthly vulnerability detection? | partly | CC7.1 | Infrastructure written, not deployed. CI runs weekly and per-PR dependency, container-image, and CodeQL scans uploading SARIF to GitHub Security; ECR image scan on push is written, not deployed; no triage SLA or review cycle yet. | `.github/workflows/security.yml`, `infra/terraform/ecs.tf` |
 | TVM-04.1 | Threat analysis process? | no | CC3.2 | Not done. |  |
 | TVM-04.2 | Threat models built? | no | CC3.2 | Not done. |  |
 | TVM-05.1 | Detection signatures updated weekly? | no | CC7.1 | Not done. |  |
-| TVM-06.1 | Updates for third-party libraries identified? | planned | CC7.1 | Versions are pinned; nothing watches for fixes. | `docs/DECISIONS.md` |
+| TVM-06.1 | Updates for third-party libraries identified? | partly | CC7.1 | Versions are pinned; Dependabot checks npm, Cargo, Docker, Terraform, and GitHub Actions weekly and CI runs pnpm audit and Trivy. | `.github/dependabot.yml`, `.github/workflows/security.yml`, `docs/DECISIONS.md` |
 | TVM-07.1 | Periodic independent penetration tests? | planned | CC4.1, CC7.1 | None done. A scope is drafted. | `docs/security/PENTEST-SCOPE.md` |
 | TVM-08.1 | Scheduled and emergency response to vulnerabilities? | planned | CC7.1, CC7.4 | Fix times only proposed. | `docs/security/PENTEST-SCOPE.md` |
 | TVM-09.1 | Fixes ranked by a recognised method? | planned | CC7.1 | Proposed in the test scope. | `docs/security/PENTEST-SCOPE.md` |

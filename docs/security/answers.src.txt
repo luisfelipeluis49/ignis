@@ -75,6 +75,9 @@ $incidentp = docs/security/policies/incident-response.md::DRAFT
 $changep = docs/security/policies/change-management.md::DRAFT
 $gaps = docs/security/SOC2-GAPS.md::gap list
 $pentest = docs/security/PENTEST-SCOPE.md::DRAFT
+$secscan = .github/workflows/security.yml::aquasecurity/trivy-action
+$codeql = .github/workflows/security.yml::github/codeql-action/analyze
+$dependabot = .github/dependabot.yml::package-ecosystem
 
 ## A&A Audit and assurance
 A&A-01.1 | planned | CC1.1,CC5.3 | Written audit and assurance policy in use? | @nopolicy | $gaps
@@ -364,11 +367,11 @@ TVM-01.1 | planned | CC7.1,CC5.3 | Vulnerability management policy in use? | @no
 TVM-01.2 | no | CC5.3 | Reviewed yearly? | @review |
 TVM-02.1 | planned | CC6.8 | Malware protection policy? | @nopolicy |
 TVM-02.2 | no | CC5.3 | Reviewed yearly? | @review |
-TVM-03.1 | planned | CC7.1 | Monthly vulnerability detection? | @infra Image scan on push only; no dependency scan or schedule. | $ecr
+TVM-03.1 | partly | CC7.1 | Monthly vulnerability detection? | @infra CI runs weekly and per-PR dependency, container-image, and CodeQL scans uploading SARIF to GitHub Security; ECR image scan on push is written, not deployed; no triage SLA or review cycle yet. | $secscan ; $codeql ; $ecr
 TVM-04.1 | no | CC3.2 | Threat analysis process? | @none |
 TVM-04.2 | no | CC3.2 | Threat models built? | @none |
 TVM-05.1 | no | CC7.1 | Detection signatures updated weekly? | @none |
-TVM-06.1 | planned | CC7.1 | Updates for third-party libraries identified? | Versions are pinned; nothing watches for fixes. | $deps
+TVM-06.1 | partly | CC7.1 | Updates for third-party libraries identified? | Versions are pinned; Dependabot checks npm, Cargo, Docker, Terraform, and GitHub Actions weekly and CI runs pnpm audit and Trivy. | $dependabot ; $secscan ; $deps
 TVM-07.1 | planned | CC4.1,CC7.1 | Periodic independent penetration tests? | None done. A scope is drafted. | $pentest
 TVM-08.1 | planned | CC7.1,CC7.4 | Scheduled and emergency response to vulnerabilities? | Fix times only proposed. | $pentest
 TVM-09.1 | planned | CC7.1 | Fixes ranked by a recognised method? | Proposed in the test scope. | $pentest

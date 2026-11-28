@@ -15,7 +15,7 @@ Trust Services criteria ids below are our own proposal and **have not been check
 | 5 | No vendor review; no agreements signed; zero retention not confirmed | CC9.2 | Agreements, review per vendor, vendors' own audit reports (AWS first) |
 | 6 | Nothing deployed: infrastructure is written only | CC6, CC7, A1 | Deploy staging and production, keep evidence |
 | 7 | No account activity log, network flow log, access logs or alarms in Terraform | CC7.1 to CC7.3 | Add and name who watches |
-| 8 | No dependency or code scanning in CI; image scan results are not read by anyone | CC7.1 | Scanning, fix times, owner |
+| 8 | CI dependency (`pnpm audit`, Trivy fs), container image (Trivy + SARIF), CodeQL (`javascript-typescript`, `actions`), and weekly Dependabot configured (`.github/workflows/security.yml`, `.github/dependabot.yml`); formal triage SLAs and review owner still needed before audit | CC7.1 | Operational triage SLAs, assigned review cadence |
 | 9 | No penetration test | CC4.1, CC7.1 | Commission one (`PENTEST-SCOPE.md`) |
 | 10 | No staff access register, multi-factor rule, access reviews or record of database access | CC6.1 to CC6.3 | Access policy in force |
 | 11 | Incident plan never exercised; no contacts or on-call | CC7.3 to CC7.5 | Contacts, exercise |
