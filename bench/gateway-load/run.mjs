@@ -4,19 +4,42 @@
 //   corepack pnpm install && node bench/gateway-load/run.mjs
 //
 // Needs Docker, Linux and Node 22 or newer. Optional: SESSIONS (200), WARMUP (30), DURATION (300),
-// SERVER_CPUS ("2,10": one physical core), LOADGEN_CPUS ("4-7,12-15"), LABEL (result file name).
+// SERVER_CPUS ("2,10": one physical core), LOADGEN_CPUS ("4-7,12-15"), LABEL (result file name),
+// AWS_REGION (sa-east-1). It migrates the database and seeds usr_load_* members before starting.
 // Server memory and CPU are read from the host's /proc and cgroup, so sampling costs the server
 // nothing. Only containers, networks and images named t6load-* are created or removed.
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const results = new URL("./results/", import.meta.url);
-const SERVER_CPUS = process.env.SERVER_CPUS ?? "2,10";
-const LOADGEN_CPUS = process.env.LOADGEN_CPUS ?? "4-7,12-15";
+// The defaults assume 16 threads (one physical core for the server, others for the load); on a
+// smaller host the server takes CPU 0 and the load the rest, unless the variables say otherwise.
+const THREADS = cpus().length;
+const SERVER_CPUS = process.env.SERVER_CPUS ?? (THREADS >= 16 ? "2,10" : "0");
+const LOADGEN_CPUS =
+  process.env.LOADGEN_CPUS ?? (THREADS >= 16 ? "4-7,12-15" : `1-${Math.max(1, THREADS - 1)}`);
+const REGION = process.env.AWS_REGION || "sa-east-1";
+// The owner login migrates and seeds; the gateway uses the non-owner login that `--dev-login`
+// creates, so row-level security applies to it as in production (D-102, M6).
+const OWNER_URL = "postgresql://ignis:ignis_dev_only@t6load-pg:5432/ignis";
+const APP_URL = "postgresql://ignis_app_dev:ignis_app_dev_only@t6load-pg:5432/ignis";
+// Same as services/core/src/dev/ids.ts and bench/gateway-load/loadgen.ts (5 sessions per user).
+const PER_USER = 5;
+const DEV_COMPANY = "00000000-0000-7000-8000-00000000c001";
+const devId = (name) => {
+  const hex = createHash("sha256").update(name).digest("hex");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `8${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join("-");
+};
 const SESSIONS = Number(process.env.SESSIONS ?? 200);
 const WARMUP = Number(process.env.WARMUP ?? 30);
 const DURATION = Number(process.env.DURATION ?? 300);
@@ -81,15 +104,35 @@ try {
       return false;
     }
   });
+  // Migrations, the backend's login and the development company (scripts/dev.sh does the same).
+  docker(
+    ...["run", "--rm", "--network", NET, "--user", "1000:1000"],
+    ...["-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
+    ...["-e", `DATABASE_URL=${OWNER_URL}`, "-e", "IGNIS_ENV=dev", "-e", `AWS_REGION=${REGION}`],
+    ...["-e", "DO_NOT_TRACK=1"],
+    ...[BUN_IMAGE, "bun", "--no-env-file", "--no-install", "src/storage/migrate.ts", "--dev-login"],
+  );
+  // The load generator's users, active members of the development company.
+  const users = Array.from({ length: Math.ceil(SESSIONS / PER_USER) }, (_, i) => {
+    const name = `usr_load_${i}`;
+    return `('${DEV_COMPANY}', '${devId(name)}', '${name}@dev.invalid', 'Load ${i}', 'pt-BR', 'en', 'member')`;
+  });
+  docker(
+    ...["exec", "t6load-pg", "psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "ignis", "-d", "ignis"],
+    "-c",
+    `INSERT INTO users (company_id, id, email, display_name, native_language, learning_language, role)
+     VALUES ${users.join(",\n")}
+     ON CONFLICT (id) DO UPDATE SET status = 'active'`,
+  );
   run(
     "t6load-gateway",
     "--cpus=1",
     "--memory=2g",
     "--memory-swap=2g",
     `--cpuset-cpus=${SERVER_CPUS}`,
-    ...["-e", "IGNIS_ENV=dev", "-e", "IGNIS_ASR_ENGINE=fake"],
+    ...["-e", "IGNIS_ENV=dev", "-e", "IGNIS_ASR_ENGINE=fake", "-e", `AWS_REGION=${REGION}`],
     ...["-e", `SESSION_SIGNING_KEY=${key}`],
-    ...["-e", "DATABASE_URL=postgresql://ignis:ignis_dev_only@t6load-pg:5432/ignis"],
+    ...["-e", `DATABASE_URL=${APP_URL}`],
     ...["-e", "REDIS_URL=redis://t6load-valkey:6379"],
     IMAGE,
   );
@@ -130,7 +173,7 @@ try {
     ...["--user", "1000:1000", "-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
     ...["-e", "API=http://t6load-gateway:8080", "-e", `SESSION_SIGNING_KEY=${key}`],
     ...["-e", `SESSIONS=${SESSIONS}`, "-e", `WARMUP=${WARMUP}`, "-e", `DURATION=${DURATION}`],
-    ...["-e", "DO_NOT_TRACK=1"],
+    ...["-e", "DO_NOT_TRACK=1", "-e", `AWS_REGION=${REGION}`],
     ...[BUN_IMAGE, "bun", "--no-env-file", "--no-install", "/repo/bench/gateway-load/loadgen.ts"],
   ]);
   let out = "";
