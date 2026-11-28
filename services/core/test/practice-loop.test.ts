@@ -29,6 +29,8 @@ import {
 import {
   boundedModels,
   DEFAULT_MODELS_DIR,
+  MAX_SESSIONS,
+  MAX_WAITING_CALLS,
   modelPaths,
   startWorkerModels,
   VAD_CONTEXT,
@@ -194,6 +196,11 @@ describe("turn detector", () => {
 
 describe("backpressure", () => {
   const events: TurnEvents = { speechStarted: () => {}, turnEnded: () => {}, failed: () => {} };
+
+  it("caps practice tasks at 10 sessions and 20 waiting worker calls (D-113)", () => {
+    expect(MAX_SESSIONS).toBe(10);
+    expect(MAX_WAITING_CALLS).toBe(20);
+  });
 
   it("looks at no more than 500 ms of a session's waiting audio", async () => {
     let windows = 0;

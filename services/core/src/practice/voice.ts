@@ -11,8 +11,8 @@ export const VAD_WINDOW = 512;
 /** Samples of the window before, which Silero takes in front of each window. */
 export const VAD_CONTEXT = 64;
 export const VAD_STATE = 2 * 1 * 128;
-/** Live sessions one practice task takes. */
-export const MAX_SESSIONS = 20;
+/** Live sessions one practice task takes (locked per D-113 for 1 vCPU sizing). */
+export const MAX_SESSIONS = 10;
 /** Calls waiting for the worker: each session has one at a time, and a closed one may leave one. */
 export const MAX_WAITING_CALLS = 2 * MAX_SESSIONS;
 
