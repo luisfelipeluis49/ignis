@@ -263,11 +263,77 @@ describe("decide", () => {
       action: "ESCALATE",
       reason: "other_language",
     });
-    expect(gate(lowConf("guadashuva", 0.68), shared)).toEqual({
+    // Infinitive "to + ajar" escalates even at high confidence, while literal "was ajar" drops.
+    expect(gate(lowConf("ajar", 0.99), shared)).toEqual({
       action: "ESCALATE",
       reason: "other_language",
     });
-    expect(gate(lowConf("ajar", 0.99), shared)).toEqual({ action: "DROP" });
+    expect(
+      gate(
+        update("The door was ajar yesterday.", {
+          words: [
+            { text: "The", confidence: 1, startMs: 0, endMs: 100 },
+            { text: "door", confidence: 1, startMs: 100, endMs: 200 },
+            { text: "was", confidence: 1, startMs: 200, endMs: 300 },
+            { text: "ajar", confidence: 0.99, startMs: 300, endMs: 500 },
+            { text: "yesterday.", confidence: 1, startMs: 500, endMs: 700 },
+          ],
+        }),
+        shared,
+      ),
+    ).toEqual({ action: "DROP" });
+
+    // PT->EN phonetic skeleton rescues "guadashuva" and "guardachuva" in Tier 1.
+    expect(gate(update("I forgot my guadashuva at the office."), shared)).toMatchObject({
+      action: "FIRE",
+      card: { signal: "code_switch", expression: "umbrella", said: "guadashuva" },
+    });
+    expect(gate(update("I forgot my guardachuva at the office."), shared)).toMatchObject({
+      action: "FIRE",
+      card: { signal: "code_switch", expression: "umbrella", said: "guardachuva" },
+    });
+
+    // Wrong per-word pt-BR tags on English function words do not suppress desconto via inForeignRun.
+    expect(
+      gate(
+        update("They asked me for a desconto.", {
+          language: "pt-BR",
+          words: ["They", "asked", "me", "for", "a", "desconto."].map((text, i) => ({
+            text,
+            language: "pt-BR",
+            confidence: 0.95,
+            startMs: i * 200,
+            endMs: i * 200 + 180,
+          })),
+        }),
+        shared,
+      ),
+    ).toMatchObject({
+      action: "FIRE",
+      card: { signal: "code_switch", expression: "discount", said: "desconto" },
+    });
+
+    // Open-vocabulary OOV PT word outside CONCEPTS escalates even at high confidence,
+    // while common English words at 0.70 stay DROP (and escalate only below 0.60).
+    expect(
+      gate(
+        update("We need to issue an estorno today.", {
+          words: ["We", "need", "to", "issue", "an", "estorno", "today."].map((text, i) => ({
+            text,
+            language: "en",
+            confidence: 0.95,
+            startMs: i * 200,
+            endMs: i * 200 + 180,
+          })),
+        }),
+        shared,
+      ),
+    ).toEqual({ action: "ESCALATE", reason: "other_language" });
+    expect(gate(lowConf("adjust", 0.7), shared)).toEqual({ action: "DROP" });
+    expect(gate(lowConf("adjust", 0.55), shared)).toEqual({
+      action: "ESCALATE",
+      reason: "other_language",
+    });
 
     const tier2Switch = decide(
       sentence("I need to ajar my meeting."),

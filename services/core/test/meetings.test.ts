@@ -25,8 +25,9 @@ import { Nango } from "../src/integrations/nango.ts";
 import type { PragmaticEntry } from "../src/intelligence/pragmatics.ts";
 import { meetingKey, resolveMeeting } from "../src/memory/meeting.ts";
 import type { SessionPack } from "../src/memory/pack.ts";
-import { compilePack, MAX_KEYTERMS } from "../src/memory/pack.ts";
+import { compilePack, MAX_CARD_KEYTERMS, MAX_KEYTERMS } from "../src/memory/pack.ts";
 import { type PackStore, packKey, valkeyPackStore } from "../src/memory/packstore.ts";
+import type { WordCard } from "../src/memory/types.ts";
 import { ScriptedModel } from "../src/models/scripted.ts";
 import type { ModelPort } from "../src/models/types.ts";
 import { newUuid, openStorage, type Scope, type Storage } from "../src/storage/index.ts";
@@ -257,6 +258,94 @@ describe("the resolver", () => {
     expect(compiled.keyterms.length).toBe(MAX_KEYTERMS);
     expect(compiled.keyterms.slice(0, 4)).toEqual(["Ignis", "Zephyr", "Ana", "term120"]);
     expect(compiled.pack.terms.length).toBe(150);
+  });
+
+  it("includes up to MAX_CARD_KEYTERMS recent single-word card meanings after priority keyterms", () => {
+    const card = (id: number, meaning: string | null, minute: number): WordCard => ({
+      learning_event_id: `le_${id}`,
+      user_id: "u",
+      language: "en",
+      expression: `expr-${id}`,
+      meaning: meaning as unknown as string,
+      first_signal: "code_switch",
+      learning_state: "DISCOVERED",
+      state_history: [
+        {
+          learning_state: "DISCOVERED",
+          at: `2026-11-26T10:${String(minute).padStart(2, "0")}:00Z`,
+        },
+      ],
+      moments: 1,
+      moment_segments: [`seg_${id}`],
+      last_moment_at: `2026-11-26T10:${String(minute).padStart(2, "0")}:00Z`,
+    });
+    const terms = Array.from({ length: 120 }, (_, i) => ({
+      term_id: `t${i}`,
+      surface: i === 119 ? "Zephyr" : `term${i}`,
+      language: "en" as const,
+      kind: "product" as const,
+      status: "approved" as const,
+      meaning: "m",
+      meaning_language: "en" as const,
+      plain: null,
+    }));
+    const compiled = compilePack({
+      company_id: "c",
+      session_id: "s",
+      participants: [
+        {
+          user_id: "u",
+          display_name: "Ana",
+          native_language: "pt-BR",
+          learning_language: "en",
+          on_ignis: true,
+        },
+      ],
+      terms,
+      uses: new Map([["t80", 5]]),
+      title: "Roadmap with Zephyr",
+      cards: [
+        card(1, "antigo", 1),
+        card(2, "orçamento", 20),
+        card(3, "Orçamento", 19),
+        card(4, "linha do tempo", 18),
+        card(5, null, 17),
+        card(6, "  adiar  ", 16),
+        card(7, "ana", 15),
+        card(8, "zephyr", 14),
+        card(9, "ignis", 13),
+        card(10, "pré-venda", 12),
+        card(11, "planilha", 11),
+        card(12, "desconto", 10),
+        card(13, "prazo", 9),
+        card(14, "escopo", 8),
+        card(15, "entrega", 7),
+        card(16, "reunião", 6),
+        card(17, "contrato", 5),
+        card(18, "proposta", 4),
+      ],
+    });
+    expect(compiled.keyterms.length).toBe(MAX_KEYTERMS);
+    expect(compiled.keyterms.slice(0, 3)).toEqual(["Ignis", "Zephyr", "Ana"]);
+    const expectedCards = [
+      "orçamento",
+      "adiar",
+      "pré-venda",
+      "planilha",
+      "desconto",
+      "prazo",
+      "escopo",
+      "entrega",
+      "reunião",
+      "contrato",
+    ];
+    expect(expectedCards.length).toBe(MAX_CARD_KEYTERMS);
+    expect(compiled.keyterms.slice(3, 3 + MAX_CARD_KEYTERMS)).toEqual(expectedCards);
+    expect(compiled.keyterms[3 + MAX_CARD_KEYTERMS]).toBe("term80");
+    expect(compiled.keyterms).not.toContain("linha do tempo");
+    expect(compiled.keyterms).not.toContain("Orçamento");
+    expect(compiled.keyterms).not.toContain("proposta");
+    expect(compiled.keyterms).not.toContain("antigo");
   });
 });
 

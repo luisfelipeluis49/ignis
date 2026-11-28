@@ -1,11 +1,30 @@
 // What is built once from a context pack and cached by the pack object (9.1).
 
 import type { Language } from "@ignis/contracts";
+import { EN_COMMON } from "./data/en_common.ts";
 import { INTERPRETER_DATA } from "./data/interpreter.ts";
 import { LANGUAGE_DATA } from "./data/languages.ts";
 import { AhoCorasick, compilePattern, type Pattern } from "./matcher.ts";
 import { words } from "./text.ts";
 import type { ContextPack, FalseFriend, GlossaryTerm, LexiconEntry } from "./types.ts";
+
+/**
+ * Normalizes predictable Portuguese->English ASR phonetic corruptions (e.g. "guarda-chuva" ->
+ * "guadashuva" or "guardachuva") for guarded OOV matching.
+ */
+export function ptEnSkeleton(surface: string): string {
+  return surface
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[-\s]+/g, "")
+    .replaceAll("ch", "sh")
+    .replaceAll("lh", "l")
+    .replaceAll("ll", "l")
+    .replaceAll("nh", "n")
+    .replace(/([aeo])r([bcdfghjklmnpqstvwxyz])/g, "$1$2")
+    .replace(/(.)\1+/g, "$1");
+}
 
 export type Phrase =
   | { type: "word"; language: Language; entry: LexiconEntry }
@@ -37,6 +56,8 @@ export interface Compiled {
   function_words: Map<Language, Set<string>>;
   /** Cross-lingual orthographic drift (e.g. Spanish "planilla" for PT "planilha"). */
   cognates: Map<Language, Map<string, LexiconEntry>>;
+  /** Unique PT->EN ASR phonetic skeletons for long (len >= 7) PT lexicon entries. */
+  skeletons: Map<string, LexiconEntry>;
   /** Two-word spaced/hyphenated entries keyed by second token when both parts have length >= 4. */
   compounds: Map<Language, Map<string, CompoundEntry[]>>;
   /** Lexicon and glossary entries by their words joined with a space. */
@@ -65,6 +86,7 @@ export function compile(pack: ContextPack): Compiled {
     homographs: new Map(),
     function_words: new Map(),
     cognates: new Map(),
+    skeletons: new Map(),
     compounds: new Map(),
     entries: new Map(),
     terms: new Map(),
@@ -166,6 +188,24 @@ export function compile(pack: ContextPack): Compiled {
     }
   }
   compiled.cognates.set("pt-BR", ptCognates);
+
+  if (pack.languages.includes("pt-BR") && pack.languages.includes("en")) {
+    const ambiguous = new Set<string>();
+    for (const entry of pack.lexicons["pt-BR"] ?? []) {
+      const fused = entry.surface.replace(/[-\s]+/g, "");
+      if (fused.length < 7) continue;
+      const key = ptEnSkeleton(entry.surface);
+      if (key.length < 6 || EN_COMMON.has(key)) continue;
+      if (ambiguous.has(key)) continue;
+      const existing = compiled.skeletons.get(key);
+      if (existing && existing.translations.en?.[0] !== entry.translations.en?.[0]) {
+        compiled.skeletons.delete(key);
+        ambiguous.add(key);
+      } else {
+        compiled.skeletons.set(key, entry);
+      }
+    }
+  }
 
   for (const term of pack.terms) {
     const key = words(term.surface).join(" ");

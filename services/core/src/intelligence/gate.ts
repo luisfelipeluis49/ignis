@@ -2,7 +2,8 @@
 // what needs no model; ESCALATE when the judge should look at the finished sentence.
 import type { Language, Signal } from "@ignis/contracts";
 import { type Asking, scanAsking } from "./asking.ts";
-import { type Compiled, compile, type Phrase } from "./compile.ts";
+import { type Compiled, compile, type Phrase, ptEnSkeleton } from "./compile.ts";
+import { EN_COMMON } from "./data/en_common.ts";
 import { findPattern, type Match } from "./matcher.ts";
 import { endsSentence, normalise, type Token, tokenise, trailsOff, words } from "./text.ts";
 import type {
@@ -19,6 +20,18 @@ const LONG_PAUSE_MS = 1200;
 /** On a partial, silence after the last word long enough to call it finished. */
 const SETTLED_MS = 500;
 const LOW_CONFIDENCE = 0.75;
+/** Common English words need lower confidence to escalate, preventing noisy-mic spam. */
+const KNOWN_EN_LOW_CONFIDENCE = 0.6;
+const INFINITIVE_MARKERS = new Set(["to", "will", "can", "could", "should", "must", "let's"]);
+const PREDICATIVE_ONLY_EN = new Set([
+  "ajar",
+  "afraid",
+  "alive",
+  "alone",
+  "asleep",
+  "awake",
+  "aware",
+]);
 
 interface Analysis {
   update: TranscriptUpdate;
@@ -131,10 +144,13 @@ function isForeign(analysis: Analysis, i: number): boolean {
   const { compiled, norms, language: spoken, tags } = analysis;
   const norm = norms[i];
   if (norm === undefined) return false;
+  // Unambiguous function words and homographs of the spoken language are never foreign,
+  // even when ASR stamps a wrong sentence-level language tag onto them.
+  if (compiled.function_words.get(spoken)?.has(norm) || compiled.homographs.get(spoken)?.has(norm))
+    return false;
   const tag = tags[i];
   if (tag && tag !== spoken) return true;
-  if (compiled.vocabulary.get(spoken)?.has(norm) || compiled.homographs.get(spoken)?.has(norm))
-    return false;
+  if (compiled.vocabulary.get(spoken)?.has(norm)) return false;
   return [...compiled.vocabulary].some(
     ([language, vocabulary]) => language !== spoken && vocabulary.has(norm),
   );
@@ -319,6 +335,16 @@ function codeSwitch(analysis: Analysis, masked: [number, number][]): GateResult 
       if (hit) return hit;
     }
   }
+  if (spoken === "en" && own.includes("pt-BR")) {
+    for (let i = 0; i < norms.length; i++) {
+      const norm = norms[i] ?? "";
+      if (norm.length < 7 || EN_COMMON.has(norm)) continue;
+      const entry = compiled.skeletons.get(ptEnSkeleton(norm));
+      if (!entry) continue;
+      const hit = switchDraft(analysis, [i, i + 1], entry.translations[spoken], skip);
+      if (hit) return hit;
+    }
+  }
   return null;
 }
 
@@ -415,20 +441,43 @@ function cue(analysis: Analysis, masked: [number, number][]): EscalationReason |
       !skip.some((span) => overlaps([i, i + 1], span)),
   );
   if (other) return "other_language";
-  const suspect =
-    ownLanguages(analysis).length > 0 &&
-    update.words.length > 0 &&
+  const isLearner = ownLanguages(analysis).length > 0;
+  if (
+    isLearner &&
+    language === "en" &&
     norms.some(
       (norm, i) =>
-        norm.length >= 4 &&
-        confidences[i] !== undefined &&
-        (confidences[i] as number) < LOW_CONFIDENCE &&
-        !compiled.vocabulary.get(language)?.has(norm) &&
-        !compiled.homographs.get(language)?.has(norm) &&
+        i > 0 &&
+        PREDICATIVE_ONLY_EN.has(norm) &&
+        INFINITIVE_MARKERS.has(norms[i - 1] ?? "") &&
+        !tokens[i - 1]?.after &&
         !isProperNoun(analysis, i) &&
-        !skip.some((span) => overlaps([i, i + 1], span)) &&
-        !compiled.quote_markers.get(language)?.has(norms[i - 1] ?? ""),
-    );
+        !skip.some((span) => overlaps([i, i + 1], span)),
+    )
+  )
+    return "other_language";
+  const suspect =
+    isLearner &&
+    update.words.length > 0 &&
+    norms.some((norm, i) => {
+      if (
+        norm.length < 4 ||
+        compiled.vocabulary.get(language)?.has(norm) ||
+        compiled.homographs.get(language)?.has(norm) ||
+        isProperNoun(analysis, i) ||
+        skip.some((span) => overlaps([i, i + 1], span)) ||
+        compiled.quote_markers.get(language)?.has(norms[i - 1] ?? "")
+      )
+        return false;
+      const conf = confidences[i];
+      if (language === "en") {
+        // Any non-English OOV token escalates (open-vocabulary PT switches); known English words
+        // only escalate when acoustic confidence is markedly low.
+        if (!EN_COMMON.has(norm)) return true;
+        return conf !== undefined && conf < KNOWN_EN_LOW_CONFIDENCE;
+      }
+      return conf !== undefined && conf < LOW_CONFIDENCE;
+    });
   return suspect ? "other_language" : null;
 }
 
