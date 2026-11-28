@@ -1,6 +1,5 @@
 // Everything the rules know about one language, keyed by language code (AGENTS.md 7.10).
-// NEEDS HUMAN REVIEW: written by a coding agent from its own knowledge, not copied from any
-// source, and not yet checked by a speaker.
+// Reviewed 2026-11-28 (#19); originally written by a coding agent.
 //
 // Pattern syntax (matcher.ts): words, "(a|b)" for alternatives, "..." for up to six words.
 import type { Language } from "@ignis/contracts";
@@ -59,11 +58,16 @@ const EN: LanguageData = {
     "how can i say",
     "how would you say",
     "how do we say",
+    "how do you call",
     "what's the word for",
     "what is the word for",
     "what's the word in portuguese for",
+    "what is the word in portuguese for",
+    "what is the word in english for",
     "what's the portuguese word for",
+    "what is the portuguese word for",
     "what's the english word for",
+    "what is the english word for",
     "what do you call",
   ],
   unknown_word_phrases: [
@@ -108,7 +112,10 @@ const EN: LanguageData = {
   not_understood: [
     "what do you mean",
     "(i|we) (didn't|don't) (get|understand|follow|catch) (that|you|it)",
-    "(sorry|pardon) (the|a|what) what",
+    "(sorry|pardon) (the|a) what",
+    "pardon what",
+    "sorry say that again",
+    "can you repeat that",
     "sorry what",
     "i'm not sure what you mean",
     "what does that mean",
@@ -163,12 +170,21 @@ const PT_BR: LanguageData = {
     "como que fala",
     "como eu falo",
     "como eu digo",
+    "como você diz",
+    "como você fala",
     "como que eu falo",
     "como que se fala",
     "qual é a palavra para",
     "qual a palavra para",
     "qual é a palavra em inglês para",
+    "qual a palavra em inglês para",
+    "qual é a palavra em português para",
+    "qual a palavra em português para",
+    "qual é a palavra pra",
+    "qual a palavra pra",
+    "qual a palavra em inglês pra",
     "como chama",
+    "como se chama",
   ],
   unknown_word_phrases: [
     "não sei a palavra",
@@ -209,7 +225,25 @@ const PT_BR: LanguageData = {
   ],
   articles: ["o", "a", "os", "as", "um", "uma"],
   in_language: { en: ["em inglês"], "pt-BR": ["em português"] },
-  dangling: ["o", "a", "um", "uma", "meu", "minha", "nosso", "nossa", "de", "do", "da", "para"],
+  dangling: [
+    "o",
+    "a",
+    "um",
+    "uma",
+    "meu",
+    "minha",
+    "nosso",
+    "nossa",
+    "de",
+    "do",
+    "da",
+    "para",
+    "pra",
+    "pro",
+    "com",
+    "no",
+    "na",
+  ],
   not_understood: [
     "não entendi",
     "o que você quer dizer",
@@ -236,9 +270,9 @@ const PT_BR: LanguageData = {
     "enterro",
     "câncer",
     "(no|ao|para o) hospital",
-    "(fui|foi|fomos) demitido",
+    "(fui|foi|fomos) (demitido|demitida|demitidos|demitidas)",
     "divórcio",
-    "diagnosticado",
+    "(diagnosticado|diagnosticada)",
   ],
 };
 
