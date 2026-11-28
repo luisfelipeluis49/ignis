@@ -288,7 +288,7 @@ impl TapOps for CoreAudio {
         static INSTANCE: AtomicU32 = AtomicU32::new(0);
         // Unique, also against a device left by a process that crashed.
         let uid = format!(
-            "com.ignis.desktop.tap.{}.{}.{}",
+            "com.ignistalks.ignis.tap.{}.{}.{}",
             std::process::id(),
             INSTANCE.fetch_add(1, Ordering::Relaxed),
             self.tap_uid
