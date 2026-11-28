@@ -52,39 +52,43 @@ The only recogniser the configuration accepts outside development. That is not a
 
 Candidate, not chosen. Speech to text. Receives: Audio, word lists.
 
+Real-time streaming requires no opt-out parameter for zero retention or training exclusion; signed DPA and endpoint region confirmation are needed before commercial customer use.
+
 **Processing location**
 
-- Offers US, EU, Japan and India regions. Account, usage and billing data may be processed outside the chosen region. ([page](https://docs.soniox.com/data-residency), read 2026-11-27)
-- To be confirmed: Which region the address in the code uses.
+- Data Residency / Sovereign Cloud keeps processing and storage in the chosen region (US, EU, Japan and India). Account, usage and billing data may be processed outside the chosen region. ([page](https://docs.soniox.com/data-residency), read 2026-11-28)
+- To be confirmed: Which region stt-rt.soniox.com uses.
 
 **Retention**
 
-- Its page for the EU says audio is processed in memory and not retained. ([page](https://soniox.com/europe), read 2026-11-27)
+- Real-time/Streaming API processes audio transiently in memory with zero data retention of raw audio and transcripts by default; Async API only stores when configured and auto-deletes after 30 days. ([page](https://soniox.com/europe), read 2026-11-28)
+- Operational and billing metadata logs are content-free. ([page](https://docs.soniox.com/data-residency), read 2026-11-28)
+- To be confirmed: Signed customer DPA.
 
 **Training**
 
-- Audio, transcripts and metadata sent to the API are never used to train its models. ([page](https://docs.soniox.com/data-residency), read 2026-11-27)
+- Customer audio, transcripts and metadata sent to the API are never used for model training. ([page](https://docs.soniox.com/data-residency), read 2026-11-28)
 
 ## Gladia
 
 Candidate, not chosen. Speech to text. Receives: Audio, word lists.
 
-Its pricing page and security page do not agree about training. The code deletes each session afterwards, which is best effort. The live API reference read on 2026-11-27 lists no training or opt-out field, so the code sends none. Outside development the configuration refuses Gladia in any case, and would also need IGNIS_GLADIA_TRAINING_OFF=confirmed.
+Paid non-Enterprise plans keep audio and transcripts for 3 weeks by default without Zero Data Retention, which conflicts with AGENTS.md 8.4 for commercial customer use. Its pricing and security pages disagree on self-serve training opt-out. The code runs a best-effort DELETE per session afterwards. The live API reference lists no training or opt-out field, so the code sends none. Outside development the configuration refuses Gladia in any case, and would also need IGNIS_GLADIA_TRAINING_OFF=confirmed.
 
 **Processing location**
 
-- By default it uses a European provider based in France. ([page](https://www.gladia.io/security), read 2026-11-27)
+- Processing occurs in EU (France/OVH) and US clusters. ([page](https://www.gladia.io/security), read 2026-11-28)
 
 **Retention**
 
-- By default data is stored up to 12 months; shorter periods, down to none, are offered. ([page](https://www.gladia.io/security), read 2026-11-27)
+- Paid plans (Starter, Growth, Enterprise) store audio and transcripts for 3 weeks by default (core API metadata 1 year); Zero Data Retention (immediate deletion after processing) is Enterprise-only (non-Enterprise plans without ZDR conflict with AGENTS.md 8.4). ([page](https://www.gladia.io/security), read 2026-11-28)
+- To be confirmed: Signed customer DPA and Enterprise Zero Data Retention agreement.
 
 **Training**
 
-- Its pricing page says self-serve accounts are used for training unless they opt out. ([page](https://www.gladia.io/pricing), read 2026-11-27)
-- Its security page says only free-plan data is used for training. ([page](https://www.gladia.io/security), read 2026-11-27)
-- Its pricing page says self-serve accounts can opt out from the profile. ([page](https://www.gladia.io/pricing), read 2026-11-27)
-- To be confirmed: Which of the two applies.
+- Growth and Enterprise plans are never used for model training by default; Starter and Free plans may be used for training. ([page](https://www.gladia.io/security), read 2026-11-28)
+- Its pricing page says self-serve accounts are used for training unless they opt out from their profile. ([page](https://www.gladia.io/pricing), read 2026-11-28)
+- To be confirmed: Conflict between pricing and security pages on self-serve opt-out for Starter/Free plans.
 
 ## AssemblyAI
 
@@ -94,37 +98,37 @@ Outside development the configuration refuses AssemblyAI in any case, and would 
 
 **Processing location**
 
-- The default address, which the code uses, may process in any of its US or EU locations. ([page](https://www.assemblyai.com/docs/streaming/endpoints-and-data-zones), read 2026-11-27)
+- The default address, which the code uses, may process in any of its US or EU locations; dedicated EU servers are also offered. ([page](https://www.assemblyai.com/docs/streaming/endpoints-and-data-zones), read 2026-11-28)
 
 **Retention**
 
-- Streaming keeps no audio or transcripts only for accounts opted out of model training; some metadata is kept. ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-27)
-- To be confirmed: Retention for accounts that have not opted out.
+- Streaming API provides zero data retention of audio and transcripts only for accounts opted out of model training (minimal operational and billing metadata is kept). ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-28)
+- To be confirmed: Retention when the account is not opted out of model training, and signed customer DPA.
 
 **Training**
 
-- Some files are used for training as the contract permits, unless the account has opted out. ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-27)
-- Paid accounts opt out in the dashboard; it applies to later requests only. ([page](https://www.assemblyai.com/docs/faq/how-to-opt-out-of-data-sharing-for-model-training), read 2026-11-27)
+- Without opt-out, files may be used for model training as the contract permits after PII redaction. ([page](https://www.assemblyai.com/docs/data-retention-and-model-training), read 2026-11-28)
+- Paid Owner/Admin toggles opt-out in Dashboard -> Data Controls (applies to future requests only); EU servers and HIPAA BAA accounts are automatically excluded from training by default. ([page](https://www.assemblyai.com/docs/faq/how-to-opt-out-of-data-sharing-for-model-training), read 2026-11-28)
 
 ## ElevenLabs
 
 Candidate, not chosen. Speech to text and speech output. Receives: Audio and word lists (speech to text), text to be spoken (speech output).
 
-Outside development the configuration refuses ElevenLabs speech output without zero retention, and refuses ElevenLabs unless IGNIS_ELEVENLABS_TRAINING_OFF=confirmed says a person has checked that training is off for the account. It refuses ElevenLabs as a recogniser outside development in any case. No request parameter turning off training was found in the pages read, so the code sends none.
+Outside development the configuration refuses ElevenLabs speech output without zero retention (the code sends enable_logging=false only when IGNIS_ELEVENLABS_ZERO_RETENTION=true), and refuses ElevenLabs unless IGNIS_ELEVENLABS_TRAINING_OFF=confirmed says a person has checked that training is off for the account. It refuses ElevenLabs as a recogniser outside development in any case. No request parameter turning off training was found in the pages read, so the code sends none.
 
 **Processing location**
 
-- Stored in the US as standard; EU, India and Singapore only for Enterprise customers. ([page](https://elevenlabs.io/docs/overview/administration/data-residency), read 2026-11-27)
+- Stored in the US as standard; EU, India and Singapore only for Enterprise customers. ([page](https://elevenlabs.io/docs/overview/administration/data-residency), read 2026-11-28)
 
 **Retention**
 
-- Retains data by default; zero retention is for Enterprise customers. ([page](https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode), read 2026-11-27)
+- Retains data by default; Zero Retention Mode (transient in-memory processing, immediate deletion after request, no DB storage, restricted email logging) is Enterprise-only (code sends enable_logging=false only when IGNIS_ELEVENLABS_ZERO_RETENTION=true). ([page](https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode), read 2026-11-28)
 
 **Training**
 
-- Its privacy policy says it uses inputs and outputs to train its models, with an opt-out in the account. ([page](https://elevenlabs.io/privacy-policy), read 2026-11-27)
-- Its help page says anyone can opt out in the account (Data use), after which new data is not used; Enterprise customer data is not trained on by default. ([page](https://elevenlabs.io/docs/help-center/legal/is-my-data-used-to-improve-eleven-labs-ai-models), read 2026-11-27)
-- To be confirmed: What happens to data sent before opting out, and what a business agreement changes.
+- Self-serve accounts allow training on inputs and outputs by default unless toggled off in Terms and privacy -> Data use -> "Improve the models for everyone". ([page](https://elevenlabs.io/privacy-policy), read 2026-11-28)
+- Once toggled off, new data is excluded from training; Enterprise customer data is not trained on by default. ([page](https://elevenlabs.io/docs/help-center/legal/is-my-data-used-to-improve-eleven-labs-ai-models), read 2026-11-28)
+- To be confirmed: What happens to data sent before opting out, and business agreement / signed DPA specifics.
 
 ## Anthropic
 
