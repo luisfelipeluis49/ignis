@@ -42,7 +42,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No AWS credentials are present. Liv
   2. Set `DEEPGRAM_API_KEY` and `IGNIS_ASR_ENGINE=deepgram`; Deepgram terms checked 2026-11-28 (docs say `mip_opt_out=true` gives zero retention for audio and transcripts and `redact_usage=true` redacts keyterms from 90-day usage records, both sent by code; self-serve ToS does not contractually bind zero retention and no DPA is signed — acceptable for consented internal MVP testing only; DPA, regional endpoint and legal review deferred until real investors or customers).
   3. On macOS (14.2–14.5 and current) and Windows, in a real Zoom call: both sides' sentences in the panel within 1.5 s; nothing sent before start or after stop.
   4. On a Mac with a headset: other side heard, mic not duplicated, call audible; first-start permission prompt; denied state shows a warning; no leftover audio device after stop, quit or `kill -9`; switching output mid-call.
-  5. Set the real app identifier before signing (`com.ignis.desktop` is a placeholder).
+  5. Confirm `ignistalks.com` domain ownership before signing/notarization (app identifier updated from placeholder `com.ignis.desktop` to `com.ignistalks.ignis` in D-112).
 - **Known gaps:** no echo cancellation on Windows (the app warns; without headphones, others' voices can be shown as the user's own); no single-instance guard; placeholder icons and English-only tray; load test used single-stream sessions only.
 
 ## M2 It keeps the switch

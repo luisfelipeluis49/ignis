@@ -5,7 +5,8 @@
 use keyring::{Entry, Error};
 use serde::{Deserialize, Serialize};
 
-const SERVICE: &str = "com.ignis.desktop";
+// Pre-signing prototype/dev builds used "com.ignis.desktop".
+const SERVICE: &str = "com.ignistalks.ignis";
 const ACCOUNT: &str = "session";
 
 /// No `Debug`: it holds the token.
