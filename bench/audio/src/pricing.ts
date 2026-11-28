@@ -55,26 +55,30 @@ export const PRICES: Record<string, Price> = {
   },
 };
 
-// What the adapters in services/core/src/asr state about retention (vendor docs, 2026-11-25,
-// nothing run live). `optOut` is true only where the adapter, as the benchmark creates it, sends a
-// flag that stops the vendor keeping the audio: none does, so every live engine must be accepted.
+// What the adapters in services/core/src/asr state about retention (vendor docs verified
+// 2026-11-28, D-108). `optOut` is true only where the adapter, as the benchmark creates it, sends
+// a flag that stops the vendor keeping the audio: none does (Deepgram sends mip_opt_out=true, but
+// self-serve ToS does not contractually bind ZDR), so every live engine must be accepted.
 export const RETENTION: Record<string, { optOut: boolean; note: string }> = {
   deepgram: {
     optOut: false,
     note: "docs say mip_opt_out=true gives zero retention for audio and transcripts and redact_usage=true redacts keyterms from 90-day usage logs, but self-serve ToS does not contractually bind zero retention and no DPA is signed",
   },
-  soniox: { optOut: false, note: "says real-time streams are not stored; there is no flag" },
+  soniox: {
+    optOut: false,
+    note: "no flag; real-time API processes transiently with zero retention and never trains on data (content-free ops/billing metadata; Async API stores up to 30 days if configured), no signed DPA",
+  },
   gladia: {
     optOut: false,
-    note: "no flag; paid plans keep data 3 weeks; each session gets a best-effort DELETE",
+    note: "no flag; paid plans store audio/transcripts 3 weeks (metadata 1 yr) and ZDR is Enterprise-only; Growth/Enterprise excluded from training by default (Starter/Free opt-out docs conflict); best-effort DELETE per session",
   },
   elevenlabs: {
     optOut: false,
-    note: "retained by default; enable_logging=false is Enterprise only and off unless IGNIS_ELEVENLABS_ZERO_RETENTION=true",
+    note: "retained by default and self-serve trains unless toggled off in Data use; Zero Retention Mode (enable_logging=false) is Enterprise-only and off unless IGNIS_ELEVENLABS_ZERO_RETENTION=true",
   },
   assemblyai: {
     optOut: false,
-    note: "no flag; zero retention needs a model-training opt-out in the dashboard",
+    note: "no flag; streaming ZDR requires dashboard training opt-out (paid Owner/Admin Data Controls; EU/HIPAA excluded by default); minimal ops/billing metadata kept",
   },
   fake: { optOut: true, note: "no audio leaves the machine" },
 };
