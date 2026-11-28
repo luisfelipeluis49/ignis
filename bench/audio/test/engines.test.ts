@@ -16,7 +16,7 @@ describe("backend engines", () => {
   });
 
   it("are created by name, with only that engine's key", async () => {
-    expect(ENGINES).toContain("elevenlabs:scribe_v2_realtime");
+    expect(ENGINES).not.toContain("elevenlabs:scribe_v2_realtime");
     expect(ENGINES).toContain("elevenlabs:scribe_v3_live");
     for (const engine of ENGINES) {
       const variable = ASR_KEY_VARIABLES[vendorOf(engine) as keyof typeof ASR_KEY_VARIABLES];
