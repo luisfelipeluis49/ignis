@@ -19,7 +19,7 @@ Trust Services criteria ids below are our own proposal and **have not been check
 | 9 | No penetration test | CC4.1, CC7.1 | Commission one (`PENTEST-SCOPE.md`) |
 | 10 | No staff access register, multi-factor rule, access reviews or record of database access | CC6.1 to CC6.3 | Access policy in force |
 | 11 | Incident plan never exercised; no contacts or on-call | CC7.3 to CC7.5 | Contacts, exercise |
-| 12 | Branch protection and review not confirmed | CC8.1 | Set and evidence |
+| 12 | Partial / planned (`#73` open): `.github/CODEOWNERS` and `.github/pull_request_template.md` committed and target `main` ruleset documented (`policies/change-management.md`), but automated GitHub enforcement on `main` is blocked by GitHub Free on a private repository (HTTP `403`: `"Upgrade to GitHub Pro or make this repository public to enable this feature"`) | CC8.1 | Upgrade plan or change repository visibility, then enable `main` branch protection / ruleset and capture evidence |
 | 13 | Backups never restored; no continuity or disaster plan; one region per company; cache has no failover | A1.2, A1.3 | Restore test, plan, targets |
 | 14 | No capacity monitoring or load test of the whole system | A1.1 | Monitoring, targets |
 | 15 | No control monitoring or internal review | CC4.1, CC4.2 | Calendar of checks |
