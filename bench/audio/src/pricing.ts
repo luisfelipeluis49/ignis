@@ -61,7 +61,7 @@ export const PRICES: Record<string, Price> = {
 export const RETENTION: Record<string, { optOut: boolean; note: string }> = {
   deepgram: {
     optOut: false,
-    note: "mip_opt_out keeps audio out of model training; it is not zero retention",
+    note: "docs say mip_opt_out=true gives zero retention for audio and transcripts and redact_usage=true redacts keyterms from 90-day usage logs, but self-serve ToS does not contractually bind zero retention and no DPA is signed",
   },
   soniox: { optOut: false, note: "says real-time streams are not stored; there is no flag" },
   gladia: {

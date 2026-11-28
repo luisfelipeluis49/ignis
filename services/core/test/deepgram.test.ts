@@ -134,6 +134,7 @@ describe("deepgram adapter", () => {
       endpointing: "100",
       utterance_end_ms: "1000",
       mip_opt_out: "true",
+      redact_usage: "true",
     });
     expect(url.searchParams.getAll("keyterm")).toEqual(["Ignis", SENTINEL]);
     expect(url.searchParams.has("diarize")).toBe(false);
