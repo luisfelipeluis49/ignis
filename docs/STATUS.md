@@ -72,7 +72,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Built:** learning rules (`services/core/src/memory/`), Postgres storage with row-level security (`src/storage/`), private report writing (`src/workers/report/`), slow path on Valkey streams, `/v1/me/words`, `/me/reports`, `/me/digest`, words, report and digest screens.
 - **Demo:** `scripts/demo-m4.sh` (two cards with the right states, a report, a digest; a second user sees nothing). Migrations: `scripts/dev.sh` runs them.
 - **Never run:** a live report model; staging.
-- **A human must:** after a real meeting, see two cards with the right states and a report, and check a colleague sees none of it; choose the report model by bake-off with teacher grading on 50 consented transcripts.
+- **A human must:** after a real meeting, see two cards with the right states and a report, and check a colleague sees none of it. (`IGNIS_REPORT_MODEL` is locked to `google:gemini-3.5-flash-lite` per `D-129` / `#24`; commercial ZDR/DPA is still required before customer rollout, and Gemini 4 Helium will be re-evaluated when launched.)
 - **Known:** every user is treated as a pt-BR speaker learning English until the users table (M6), so another tester gets the wrong language; "Recalled in practice" arrives with M5; card feedback is only logged, not stored; if the gateway restarts mid-meeting, that meeting's report and stop-time state changes are lost (kept only in memory, for privacy).
 
 ## M5 It practises
@@ -80,7 +80,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Built:** speech output (Cartesia, ElevenLabs, fake, asked-word cache), practice scenes and model adapters, the voice loop (Silero VAD and Smart Turn on Bun), time limits, "Recalled in practice", the desktop practice screen and "say asked words in my ear", Terraform and image for the practice service.
 - **Demo:** `scripts/demo-m5.sh` (scripted: a target word said moves its card to "Recalled in practice"). App: `scripts/dev.sh`, then the desktop app.
 - **Never run:** any live speech or model vendor; real audio playback; macOS or Windows.
-- **A human must:** fetch the voice models (`corepack pnpm --filter @ignis/core models` — required on fresh clones because `services/core/models/` is gitignored; verified locally `2026-11-28` with `silero_vad.onnx` `2,327,524` bytes and `smart-turn-v3.2-cpu.onnx` `8,679,182` bytes SHA-256 verified, and real ONNX `vad()` + `turn()` inference passed on Bun via `services/core/test/practice-loop.test.ts`); choose the speech engine by listening test (`bench/tts/`) and the practice model by blind test with learners; then do a five-minute practice by voice; test talking over Ignis (about 200 ms) and echo on real speakers and headphones.
+- **A human must:** fetch the voice models (`corepack pnpm --filter @ignis/core models` — required on fresh clones because `services/core/models/` is gitignored; verified locally `2026-11-28` with `silero_vad.onnx` `2,327,524` bytes and `smart-turn-v3.2-cpu.onnx` `8,679,182` bytes SHA-256 verified, and real ONNX `vad()` + `turn()` inference passed on Bun via `services/core/test/practice-loop.test.ts`); do a live five-minute practice by voice and test real audio playback / talking over Ignis / echo on speakers and headphones. (`IGNIS_TTS_ENGINE` is locked to `elevenlabs` `eleven_flash_v2_5` per `D-130` / `#27` with Enterprise ZDR required for commercial customers, and `IGNIS_PRACTICE_MODEL` is locked to `google:gemini-3.5-flash-lite` per `D-131` / `#28` with commercial ZDR/DPA required.)
 - **Known:** Windows has no echo cancellation, so practise with headphones there; macOS tap exclusion and Windows muting of asked words never run (Windows meetings mute the other side during an asked word plus 400 ms); speech-end features not compared with the reference implementation; practice CPU sizing verified under load (`bench/reports/2026-11-28-practice-cpu-sizing.md`, D-113): `MAX_SESSIONS` locked at `10` (`MAX_WAITING_CALLS = 20`) in `services/core/src/practice/voice.ts` because current `0.5 vCPU` (`512` ECS units) saturates above 5 sessions while `1 vCPU / 1 GiB` (GCP) or `1024` CPU / `2048 MiB` (ECS Fargate) fits 10 sessions (`IaC` deferred to `#109`).
 
 ## M6 It knows the company
@@ -113,7 +113,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 
 **A human must:**
 1. Run the demo, then "Seen working": an admin looks at a real month.
-2. Tasnim or Matheus review and approve catalogue entries, including the Portuguese.
+2. Tasnim reviews and approves catalogue entries (`D-118`: Suhuai/Matheus left the founding team).
 3. Legal review of the privacy page, consent and deletion texts, chat notice, and the identity-provider impersonation clause.
 4. A real WorkOS round trip and a real export download; set `VITE_PRIVACY_URL` and host the privacy page; web hosting must serve `/sign-in` with a query.
 5. Check hover meanings on phones, Safari and WebView2, with a screen reader; check the misreading card in the desktop panel; review pt-BR wording.
@@ -138,7 +138,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 **A human must:**
 1. Answer a real security questionnaire from `docs/security/` without engineering changes ("Seen working").
 2. Reread the vendor pages behind each "verified" fact; check the CAIQ and SOC 2 ids.
-3. Adopt or edit the draft policies (proposed owner Luís); commission a penetration test; choose a SOC 2 tool and timing.
+3. Adopt or edit the draft policies (proposed owner Luís); commission a penetration test; choose the SOC 2 compliance tool from pre-seed quotes before the Month 12–15 Type I target (`D-127`, `#63`).
 4. Before a real deployment: SES production access and DKIM per region, WorkOS and Nango webhooks per region, web hosting per region, directory entries, Terraform inputs.
 5. Legal review (see the M8 list), including the customer agreement.
 

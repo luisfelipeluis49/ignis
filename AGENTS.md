@@ -141,7 +141,7 @@ Category to use: **cross-cultural communication intelligence**. Avoid: "AI meeti
 | Room add-on | **US$149 per room per month**, 12-month minimum, device included | Hardware cost recovered in ≈ 2–3 months (5.4) |
 | Pilot | **US$6,000** flat for 90 days (≈ US$67 per seat-month at 30 seats), credited to the first annual contract | Makes the pilot a decision, not a free trial |
 
-**Brazilian pricing.** Contracts with Brazilian companies are in BRL, set from the USD list at signing and adjusted yearly by IPCA. Nearshore firms often bill their clients in USD and will accept USD pricing.
+**Billing currency (`D-124`, `#82`).** All contracts are priced and billed in USD only for now (no BRL or other local-currency billing). Pilot test anchors above (`US$6,000` 90-day pilot, `US$29` Team, `US$45` Enterprise, `US$149` Room) will be finalized after the first three paid pilots; Team includes listener help up to **20 meeting-hours per seat per month** (split across Ignis users on shared calls per `D-042`, falling back to mic-only beyond the cap) and Enterprise includes **40+ hrs / custom** (uncapped only if sub-US$0.15/hr ASR is adopted, `D-125`).
 
 **ROI story for the buyer [A, illustrative].** If poor communication costs ≈ US$12.5k per employee per year (2.3) and Ignis removes 5% of that for a second-language employee, that is ≈ US$625 per year against US$348. Pilots must replace this with measured numbers (5.6).
 
@@ -251,20 +251,19 @@ Base-case path of ARR: month 9 ≈ US$115k, month 12 ≈ US$230k, month 15 ≈ U
 
 **Base case at month 18:** revenue ≈ US$48k per month; COGS (5.3) ≈ US$12–26k per month; **gross margin 45–75%**, depending on the recogniser and whether listener help needs a cap.
 
-**Money needed [A].** Four founders on modest Brazilian salaries plus tools, travel and legal: ≈ US$20–30k per month before gross profit, ≈ US$400–550k over 18 months. A pre-seed of US$500k–1M covers it, with room for SOC 2 around month 15.
+**Money needed [A].** Three founders (`D-118`: Luís full-time; Kauê and Tasnim currently part-time) plus modest founder compensation, tools, travel and legal: ≈ US$20–30k per month before gross profit, ≈ US$400–550k over 18 months. A pre-seed of US$500k–1M covers it, with room for SOC 2 Type I around month 12–15 (`D-127`).
 
-**What moves it most.** (1) Whether nearshore firms roll out to whole delivery teams, not one team; (2) the sales cycle (3–6 months is typical for enterprise deals in Brazil); (3) BRL pricing for Brazilian corporates, likely 20–40% lower in USD terms. US$500k–1M ARR at 18 months from paid, measured pilots is a strong pre-seed-to-seed story.
+**What moves it most.** (1) Whether nearshore firms roll out to whole delivery teams, not one team; (2) the sales cycle (3–6 months is typical for enterprise deals in Brazil/LATAM). USD pricing applies across all contracts (`D-124`). US$500k–1M ARR at 18 months from paid, measured pilots is a strong pre-seed-to-seed story.
 
-### 5.10 Founders and roles (proposed, not decided)
+### 5.10 Founders and roles (`D-118`, `#89`)
 
-| Founder | Proposed role | Owns | Background that fits |
+| Founder | Role & Commitment | Owns | Background that fits |
 |---|---|---|---|
-| **Luís** | CEO, keeping the system design and the decision engine | Vision, sales into nearshore firms, fundraising, pricing; final call on architecture and the gate/judge | Built the prototype's backend and decision engine; wrote this plan |
-| **Kauê** | CTO | The codebase and releases: desktop app, backend, recogniser benchmark, cost per hour, security, AWS | AI engineer |
-| **Matheus (Suhuai)** | Head of Learning | Practice, reports, learning states, how pilot outcomes are measured (5.6) and written up for L&D buyers | Pedagogue; runs an early-stage company teaching Chinese |
-| **Tasnim** | Head of Customers and Languages | Discovery interviews, pilots and onboarding; the pragmatics catalogue and idiom lists; the next language pairs | Fluent in five languages; has lived in Asia, Europe and South America |
+| **Luís** | CEO *(currently the only full-time founder)*, keeping the system design and the decision engine | Vision, sales into nearshore firms, fundraising, pricing; final call on architecture and the gate/judge | Built the prototype's backend and decision engine; wrote this plan |
+| **Kauê** | CTO *(part-time)* | The codebase and releases: desktop app, backend, recogniser benchmark, cost per hour, security, AWS | AI engineer |
+| **Tasnim** | CPO *(part-time)* | Product management, discovery interviews, pilots and onboarding; the pragmatics catalogue, idiom lists and next language pairs | Fluent in five languages; has lived in Asia, Europe and South America |
 
-No founder is a hardware engineer: the Room device (M7) needs a hire or a contractor. Still open (20.2): who is CEO, who is full-time, equity and vesting.
+No founder is a hardware engineer: the Room device (M7) needs a hire or a contractor. Equity split and vesting are settled off-repo in the founders' agreement (not committed to git).
 
 ---
 
@@ -297,7 +296,7 @@ Every meeting runs under one profile, chosen by the company per room and changea
 
 1. **Humans first.** Help people talk to each other, never to Ignis. Talking to Ignis is the point only in practice sessions or when someone asks it something by name.
 2. **Quiet by default.** Show something only when it is clearly worth it. The test for every card: *would a good colleague sitting next to this person have whispered this?*
-3. **Private.** What a person said, what they needed, what was wrong in it and their progress belong to that person. Nobody else sees it, not their manager, not an admin. The company sees counts across at least three people, never who.
+3. **Private.** What a person said, what they needed, what was wrong in it and their progress belong to that person. Nobody else sees it, not their manager, not an admin. The company sees counts only: weeks with fewer than three active people are suppressed, and breakdown figures require `3 <= count <= seats - 2` (effectively at least five active people, `D-086` / `D-128`), never who.
 4. **Only when on, and visibly on.** No audio leaves a device before the person (or the room) starts Ignis for a meeting, or after it stops. Everyone in the meeting can tell that it is on (Section 8.3). Raw audio is never stored.
 5. **Speak your own voice.** Ignis never replaces someone's speech by default. Interpreter mode exists for people who do not share a language, and it is asked for, by name, every time.
 6. **Earn every millisecond.** A hint that arrives after the conversation moved on is noise. A card that cannot be shown within its deadline is dropped, not shown late (7.2).
@@ -365,8 +364,8 @@ Each feature has an id. Acceptance criteria are testable without real people unl
 - *Accept:* a term added to the glossary is recognised in a test stream in the next session and explained with the glossary's meaning.
 
 **F14 — Team view (admins)**
-- Counts only: active seats, meetings with Ignis, expressions the team needs most (with people ≥ 3 and times), shared kinds of mistake (people ≥ 3), terms explained most, how many saved words reached each learning state, a weekly trend. Never a name next to an expression; never one person's numbers.
-- *Accept:* an expression or mistake needed by fewer than three people is absent from every response (authorization and aggregation tests).
+- Counts only (`D-086`, `D-128`): weeks under 3 active seats return no totals; active seats, meetings with Ignis, expressions the team needs most (with `3 <= count <= seats - 2`), shared kinds of mistake (`3 <= count <= seats - 2`), terms explained most, how many saved words reached each learning state, and a weekly trend require at least 5 active people in the period for breakdown figures. Never a name next to an expression; never one person's numbers.
+- *Accept:* an expression or mistake needed by fewer than three people (or covering all or all-but-one of active people) is absent from every response (authorization and aggregation tests).
 
 **F15 — Meeting-room device**
 - Ignis Room: 4-microphone array with echo cancellation, beamforming and direction of arrival; status ring; physical mute switch that cuts the microphones; button. People in the room who use Ignis pair their phone or laptop to the room session by scanning a code on the ring's base or tapping a link in the calendar invite; their private cards go there.
@@ -492,7 +491,7 @@ Every change appends to `state_history`. No "mastered" state, no score. Reading 
 
 ### 7.10 Languages
 
-v1 supports the pair **en ↔ pt-BR**. Everything language-specific is data, keyed by language code or pair: lexicons, false-friend pairs, asking phrases, stop phrases, pragmatics catalogues, prompts' examples. Adding **es** (Latin American Spanish) must need data and fixtures only, no code change. Language codes: `en`, `pt-BR`, `es-419`.
+v1 / MVP includes both **en ↔ pt-BR** and **es-419 ↔ en** (Latin American Spanish ↔ English, included for the Dec 2, 2026 investor presentation in Chile; `D-119`, `#88`). Everything language-specific is data, keyed by language code or pair: lexicons, false-friend pairs, asking phrases, stop phrases, pragmatics catalogues, prompts' examples (`es-419` language/pragmatics/TTS data population tracked as engineering follow-up). Language codes: `en`, `pt-BR`, `es-419`.
 
 ### 7.11 When Ignis speaks (voice out)
 
@@ -505,7 +504,7 @@ Ignis's voice is speech synthesis of text that the rules or the model wrote; the
 | Practice (F11, 7.5) | The person practising | The app (desktop, phone, web) | — |
 | Room greeting (F1) | The room | The device speaker | Off by default; Team only |
 
-**Never into a remote call.** Ignis does not inject audio into Zoom, Teams or Meet: the other side hears only what the person's own microphone sends. Speaking into a call would need a virtual microphone driver on macOS and Windows; that is an open decision (20.2).
+**Never into a remote call (`D-031`, `D-121`, `#86`).** Ignis does not inject audio into Zoom, Teams or Meet: the other side hears only what the person's own microphone sends; no virtual microphone driver is built for macOS or Windows. Desktop interpreter remains private cards + optional local headphones output; spoken interpreter stays on Ignis Room only.
 
 **Pipeline.** Text → `TtsPort` (streaming) → Opus frames down the same socket (source `0x10`, 13.1) → the client plays them. Every spoken text is also sent as text (`ignis.speaking`, 13.2), and Ignis says it is an AI when asked (8.1, Art. 50).
 
@@ -517,7 +516,7 @@ Ignis's voice is speech synthesis of text that the rules or the model wrote; the
 
 **Asked words are cached.** Audio is cached by (text, language, voice); company glossary terms and the most common lexicon words are synthesised ahead of time, so most spoken answers cost nothing and start at once.
 
-**Speech synthesis engine:** chosen in M5 by a listening test: natural pt-BR and en (one voice for both if possible), first audio ≤ 200 ms p50, price per character. Candidates: Cartesia Sonic, ElevenLabs Flash, Deepgram Aura-2 (Portuguese support not confirmed), Azure and Google neural voices. Published prices ≈ US$15–50 per million characters [S: vendors' pages and reviews disagree].
+**Speech synthesis engine (`D-130`, `#27`):** `elevenlabs` (`eleven_flash_v2_5`) selected (`D-103` Starter with training toggle off in `dev`; Enterprise Zero Retention Mode + DPA required before commercial pilots). Published synthesis prices ≈ US$15–50 per million characters [S: vendors' pages and reviews disagree].
 
 **Voice identity.** One Ignis voice per language, the same on every surface; never imitates a real person or a participant.
 
@@ -1175,22 +1174,22 @@ Decisions already built into this file and not reopened: no media server (9.2); 
 
 ### 20.2 Open
 
-1. **Speech recognition engine** (M2): by the benchmark rule in 10.2.
-2. **Speech synthesis engine** (M5): by the listening test in 7.11.
-3. **Model per task** (M3, M4, M5): by the bake-offs in 10.3 (D-001).
+1. **Speech recognition engine** (M2): by the benchmark rule in 10.2 (`#12`).
+2. *(Closed by D-130 (#27): `elevenlabs` `eleven_flash_v2_5`; Enterprise ZDR + DPA required before commercial customers.)*
+3. **Live judge model** (M3, `#16`): open (`D-108` provisional `google:gemini-3.5-flash-lite`); *(report & practice closed by D-129 (#24) and D-131 (#28): `google:gemini-3.5-flash-lite` on paid key, re-evaluate Gemini 4 Helium when launched, commercial ZDR/DPA required).*
 4. *(Closed by D-008: Bun.)*
-5. **First AWS region:** São Paulo (`sa-east-1`) is proposed if the first buyers are Brazilian companies; `us-east-1` if nearshore firms' US clients want US data. Ask in the discovery interviews.
-6. **Price points** (5.2) after the first three pilots, and the **fair-use rule for listener help** (5.3).
-7. **BRL or USD pricing** for Brazilian companies (5.2).
-8. **First segment and buyer:** nearshore firms (Head of Delivery) or US/EU companies with LATAM teams (L&D).
-9. **First capture client:** the desktop app (all call apps) or a Google Meet extension first for speed (it sends the same frames on the same socket); the desktop app is needed for Teams and Zoom either way.
-10. **Interpreter spoken into remote calls** through a virtual microphone driver, or text and own-headphones only (7.11).
-11. **Whether listeners without Ignis get anything.** Today they get nothing (they only see the notice). A "share explanations with the meeting chat" option would help them and also spread Ignis; it conflicts with Boardroom expectations.
+5. *(Closed by D-126 (#78): São Paulo `sa-east-1` first with the global region directory; deploy `us-east-1` first only if the first paid pilot is a US company requiring US data.)*
+6. *(Closed by D-125 (#81): keep US$6k pilot / US$29 Team / US$45 Enterprise / US$149 Room as pilot test anchors; Team listener-help cap 20 hrs/seat/mo, Enterprise 40+ hrs.)*
+7. *(Closed by D-124 (#82): USD only for all contracts for now; no BRL pricing.)*
+8. *(Closed by D-123 (#83): nearshore and staff-augmentation firms in Brazil/LATAM as primary wedge; US/EU companies with LATAM teams secondary.)*
+9. *(Closed by D-122 (#85): Tauri 2 desktop app first capture client for pilots; Meet extension only if native capture blocks a signed pilot.)*
+10. *(Closed by D-121 (#86): interpreter never speaks into remote calls; desktop stays private cards + own headphones, spoken output Room-only.)*
+11. *(Closed by D-120 (#87): listeners without Ignis receive only the F1 notice; revisit opt-in web guest link on pilot pull.)*
 12. **Model training on customer data:** default off; whether to offer an opt-in with a discount.
-13. **Which second language pair** (es-419 ↔ en is the default plan) and when.
-14. **SOC 2 timing** (Type I readiness in M9; Type II after 6 months of operation).
+13. *(Closed by D-119 (#88): `es-419 ↔ en` included in the MVP for the Dec 2, 2026 Chile investor presentation.)*
+14. *(Closed by D-127 (#63): Type I at Month 12–15, Type II +6 months later; compliance tool choice deferred to pre-seed quotes.)*
 15. **Legal review** of Section 8 before the first enterprise contract, especially the EU AI Act employment classification and US all-party consent states.
-16. **Founders:** who is CEO, who is full-time, equity and vesting (5.10).
+16. *(Closed by D-118 (#89): three founders — Luís CEO full-time, Kauê CTO part-time, Tasnim CPO part-time; Suhuai/Matheus out; equity & vesting off-repo in founders' agreement.)*
 17. **A dated timeline** for M0–M9 and a discovery phase (five or more conversations with HR/L&D leaders and nearshore firms) before the build.
 18. **Python's place:** allowed in `bench/` and on the Room device, or nowhere (10.1).
 19. **The name in speech:** whether "Ignis" survives speech recognition in both languages; test before the wake phrase is fixed.

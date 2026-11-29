@@ -1,6 +1,6 @@
 # SOC 2 Type I readiness: gap list
 
-> **DRAFT. No SOC 2 audit has been done or booked. No report exists. Ignis claims no certification.** This is our own list, not an auditor's. No SOC 2 tool is chosen (D-098). Proposed owner of every item: Luís, until the team assigns them.
+> **DRAFT. No SOC 2 audit has been done or booked. No report exists. Ignis claims no certification.** This is our own list, not an auditor's. Type I is targeted at Month 12–15 (Type II 6 months later); compliance tool selection (Vanta, Drata, Sprinto) is deferred to pre-seed quotes (`D-098`, `D-127`, `#63`). Proposed owner of every item: Luís, until the team assigns them.
 
 A Type I report says whether controls are suitably designed at one date. Most gaps are that controls are not written down, approved or running, because nothing is deployed and the team has no formal processes yet.
 
@@ -9,7 +9,7 @@ Trust Services criteria ids below are our own proposal and **have not been check
 | # | Gap | Criteria (proposed) | Needed |
 |---|---|---|---|
 | 1 | No approved policies; three drafts only | CC1.1, CC5.3 | Approve; write the missing ones (information security, data handling, vendor, risk, continuity, acceptable use, cryptography, vulnerability) |
-| 2 | No organisation chart, named roles or board-level oversight | CC1.2, CC1.3 | Assign roles; founders' roles are still open (AGENTS.md 20.2) |
+| 2 | Founding roles decided (`D-118`: Luís CEO full-time, Kauê CTO part-time, Tasnim CPO part-time), but no formal org chart or board-level oversight yet | CC1.2, CC1.3 | Formalise org chart and oversight structure before audit |
 | 3 | No hiring checks, signed confidentiality terms or security training | CC1.4, CC1.5, CC2.2 | Contracts, training, records |
 | 4 | No risk assessment or risk register | CC3.1 to CC3.4, CC9.1 | First assessment, yearly review |
 | 5 | No vendor review; no agreements signed; zero retention not confirmed | CC9.2 | Agreements, review per vendor, vendors' own audit reports (AWS first) |
