@@ -69,3 +69,19 @@ output "directory_alb_dns_name" {
 output "directory_ecr_repository_url" {
   value = one(module.directory[*].ecr_repository_url)
 }
+
+output "logs_bucket" {
+  value = aws_s3_bucket.logs.bucket
+}
+
+output "cloudtrail_arn" {
+  value = aws_cloudtrail.this.arn
+}
+
+output "vpc_flow_log_id" {
+  value = aws_flow_log.vpc.id
+}
+
+output "alarms_topic_arn" {
+  value = aws_sns_topic.alarms.arn
+}
