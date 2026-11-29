@@ -62,6 +62,7 @@ export async function startGateway(
       | "voice"
       | "joinWaitMs"
       | "exports"
+      | "cluster"
       | "region"
       | "apiUrl"
       | "pragmatics"

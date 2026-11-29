@@ -847,11 +847,27 @@ run "one_gateway_whatever_the_others" {
   }
 }
 
-run "refuses_two_gateways" {
+run "allows_multiple_gateways" {
   command = plan
 
   variables {
+    desired_count         = 2
     gateway_desired_count = 2
+    judge_model           = "openai:some-model"
+    report_model          = "anthropic:report-model"
+  }
+
+  assert {
+    condition     = aws_ecs_service.service["gateway"].desired_count == 2
+    error_message = "The gateway must scale when gateway_desired_count is raised (#91)."
+  }
+}
+
+run "refuses_negative_gateways" {
+  command = plan
+
+  variables {
+    gateway_desired_count = -1
   }
 
   expect_failures = [var.gateway_desired_count]

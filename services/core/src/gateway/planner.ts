@@ -129,7 +129,7 @@ export function createPlanner({ storage, calendar, log, extra, meetings }: Plann
       const key = meetingKey(company_id, event);
       const invitees: ReadonlySet<string> = new Set(addresses);
       const email = person.email?.toLowerCase() ?? "";
-      const live = meetings.row({ company_id, key, user_id, email, invitees });
+      const live = await meetings.row({ company_id, key, user_id, email, invitees });
       // Never the row of a live group that does not list this person: one of their own.
       const meeting_id =
         request.meeting_id ??

@@ -42,16 +42,16 @@ variable "desired_count" {
   default     = 0
 }
 
-# One gateway during pilots (D-048). A meeting's streams are grouped inside one gateway task
-# (AGENTS.md 9.4): more than one needs routing by meeting at the load balancer first.
+# One gateway by default during pilots; Valkey coordinates sessions, meeting grouping and room
+# state across tasks so gateway_desired_count can scale to 2 or more (#91).
 variable "gateway_desired_count" {
-  description = "Gateway tasks once desired_count is above 0 (D-048). More than one needs routing by meeting."
+  description = "Gateway tasks once desired_count is above 0; Valkey coordinates sessions and grouping across tasks (#91)."
   type        = number
   default     = 1
 
   validation {
-    condition     = contains([0, 1], var.gateway_desired_count)
-    error_message = "gateway_desired_count must be 0 or 1: more than one gateway needs routing by meeting (D-048)."
+    condition     = var.gateway_desired_count >= 0 && floor(var.gateway_desired_count) == var.gateway_desired_count
+    error_message = "gateway_desired_count must be a non-negative integer."
   }
 }
 

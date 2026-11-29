@@ -1,7 +1,6 @@
 // Sessions and the stream socket (AGENTS.md 13.1, 13.2). A room device is a session too, of no person; a phone in its meeting captures nothing
-// and gets its seat's words from it (room.ts). State is held in memory (debt:
-// Valkey-backed resume, 10.10). Audio goes from the socket to the recogniser (source.ts) and is
-// never kept, logged or written anywhere.
+// and gets its seat's words from it (room.ts). Live state coordinates across gateway tasks via Valkey (cluster.ts).
+// Audio goes from the socket to the recogniser (source.ts) and is never kept, logged or written anywhere.
 import {
   type AudioSource,
   type Card,
@@ -34,6 +33,15 @@ import type { AskedWordAudio } from "../tts/cache.ts";
 import type { Voice } from "../voice/index.ts";
 import type { Job, Notification } from "../workers/queue.ts";
 import { keepsText } from "./client.ts";
+import {
+  attachRoomHost,
+  type GatewayCluster,
+  type JoinedRoom,
+  type RemoteRoom,
+  type RoomRef,
+  type SharedSession,
+} from "./cluster.ts";
+import { devLanguage } from "./devlanguage.ts";
 import { Enrolment } from "./enrol.ts";
 import { createFastLog, type FastLog } from "./fastlog.ts";
 import { endedAt, FastPath, type Heard } from "./fastpath.ts";
@@ -43,7 +51,7 @@ import { loud, type Meetings, type Membership } from "./meetings.ts";
 import { type Person, roomPack, sessionPack } from "./participants.ts";
 import type { Plan, Planner, Prefetch } from "./planner.ts";
 import { SessionRecord, type SlowPathDeps } from "./record.ts";
-import type { RoomMeeting } from "./room.ts";
+import { RoomMeeting } from "./room.ts";
 import { RoomVoice } from "./roomvoice.ts";
 import { Source } from "./source.ts";
 import { SpokenWords } from "./spoken.ts";
@@ -132,7 +140,9 @@ export interface Session {
   /** A room device's own session, which has no person: `userId` is the device's id. */
   readonly device: boolean;
   /** The room meeting this device holds, or this phone joined. */
-  readonly room: RoomMeeting | null;
+  readonly room: JoinedRoom | null;
+  /** The local authoritative RoomMeeting when this session is the device host. */
+  readonly localRoom: RoomMeeting | null;
   /** The row of the meeting this session joined. */
   meetingId: string | null;
   /** What is kept for the slow path; null without one. */
@@ -161,7 +171,11 @@ interface Context {
   /** The session is over: its record is handed on and, with its last session, its meeting. */
   ended(session: Session, reason: string): void;
   /** To that person's phone in this room meeting, if it has a socket. */
-  seatState(room: RoomMeeting, user_id: string): void;
+  seatState(room: JoinedRoom, user_id: string): void;
+  syncSession?(session: Session): void;
+  trackMeeting?(session: Session, meetingId: string): void;
+  startDeviceRoom?(session: Session, room: RoomMeeting): Promise<void>;
+  notifyInterpreting?(room: RoomMeeting, active: boolean): void;
   /** Absent unless IGNIS_VOICEPRINTS is on. */
   voice: Voice | undefined;
   /** To the slow path; absent without one. */
@@ -240,7 +254,7 @@ export class Connection {
 
   /** The room device: how many phones wait for its button (D-067). */
   knock(): void {
-    const { room, device } = this.session;
+    const { localRoom: room, device } = this.session;
     if (!room || !device || !this.capture?.ready) return;
     this.emit({ type: "join.requested", payload: { count: room.door.count } });
   }
@@ -252,6 +266,7 @@ export class Connection {
     if (this.session.connection === this) {
       this.session.connection = null;
       this.session.unconnectedSince = this.context.now();
+      this.context.syncSession?.(this.session);
     }
     this.context.log("socket_closed", { session_id: this.session.id, code: String(code) });
   }
@@ -385,7 +400,7 @@ export class Connection {
     capture?.listener?.stop();
     capture?.member?.leave();
     capture?.leaveRoom?.();
-    const { room, device } = this.session;
+    const { localRoom: room, device } = this.session;
     if (capture && device && room) {
       room.recognise = null;
       room.seats.quiet();
@@ -489,18 +504,18 @@ export class Connection {
     }
     if (data.type === "card.feedback") return this.feedback(data.intervention_id, data.verdict);
     if (data.type === "interrupt") {
-      if (this.session.device) return this.session.room?.voice?.interrupt();
+      if (this.session.device) return this.session.localRoom?.voice?.interrupt();
       return this.capture?.spoken?.interrupt();
     }
     if (data.type === "seat.claim") return this.claim();
     if (data.type === "join.accept") {
-      if (this.capture?.ready) this.session.room?.door.accept();
+      if (this.capture?.ready) this.session.localRoom?.door.accept();
       return;
     }
     if (data.type === "doa") {
       // The room device's only; anyone else's is ignored.
       if (this.session.device && this.capture)
-        this.session.room?.seats.hear(data.angle_deg, data.energy, performance.now());
+        this.session.localRoom?.seats.hear(data.angle_deg, data.energy, performance.now());
       return;
     }
     if (data.type !== "session.start") return;
@@ -508,8 +523,8 @@ export class Connection {
     if (this.session.stoppedAt !== null)
       return this.error("session_stopped", "the session was stopped");
     if (this.capture) return this.error("already_started", "the session is already active");
-    const { room, device } = this.session;
-    if (device && room) return this.startDevice(room);
+    const { localRoom, room, device } = this.session;
+    if (device && localRoom) return this.startDevice(localRoom);
     // The room's profile, not the client's (6.2).
     const profile = room?.profile ?? data.profile;
     await this.start(data.mode, profile, new Set(data.sources), data.client, hint);
@@ -537,13 +552,13 @@ export class Connection {
     return mode !== "voice_enrol" && !sources.includes("room");
   }
 
-  private claim(): void {
+  private async claim(): Promise<void> {
     const { room, userId, id } = this.session;
     if (!room || !this.capture?.ready) {
       this.error("not_active", "start the session first");
       return;
     }
-    const { bound, released } = room.seats.claim(userId, performance.now());
+    const { bound, released } = await room.seats.claim(userId, performance.now(), id);
     this.context.log(bound ? "seat_bound" : "seat_unbound", { session_id: id });
     this.seat();
     if (released) this.context.seatState(room, released);
@@ -601,6 +616,7 @@ export class Connection {
       model: this.context.cards.model,
       speech: this.context.speech,
       emit: (event) => this.emit(event),
+      onInterpreting: (active) => this.context.notifyInterpreting?.(room, active),
       toRequester: (user_id, payload) => room.translation(user_id, payload),
       frame: (packet) => this.sendAudio(packet),
       // After the sentence has been dealt with: stopping takes the room apart.
@@ -627,6 +643,8 @@ export class Connection {
     if (this.capture !== capture) return;
     capture.ready = true;
     room.started = true;
+    await this.context.startDeviceRoom?.(this.session, room);
+    if (this.capture !== capture) return;
     this.session.startedAt ??= now();
     log("session_started", { session_id: id, count: 1 });
     this.sendState("active", capture);
@@ -784,7 +802,8 @@ export class Connection {
     if (this.capture !== capture) return;
     capture.ready = true;
     this.session.record?.begin(mode);
-    this.join(capture);
+    await this.join(capture);
+    if (this.capture !== capture) return;
     this.session.startedAt ??= now();
     log("session_started", { session_id: this.session.id, count: sources.size });
     this.sendState("active", capture);
@@ -794,27 +813,31 @@ export class Connection {
   }
 
   /** The pack takes effect, the session its row and, with a meeting, its group. */
-  private join(capture: Capture): void {
+  private async join(capture: Capture): Promise<void> {
     const { plan } = capture;
     const { room } = this.session;
     capture.base = plan?.pack ?? capture.base;
     if (!plan) {
       this.session.record?.joined(this.session.meetingId, []);
-      if (room) this.joinRoom(capture, room);
+      if (room) await this.joinRoom(capture, room);
       return;
     }
     const { companyId, userId, person } = this.session;
     const { meeting } = plan;
     this.session.meetingId = meeting?.meeting_id ?? this.session.meetingId;
+    if (this.session.meetingId) {
+      this.context.trackMeeting?.(this.session, this.session.meetingId);
+      this.context.syncSession?.(this.session);
+    }
     this.session.record?.joined(this.session.meetingId, plan.terms);
     // Its calendar gave the invitees (D-060); it groups with no desktop (9.4).
     if (room) {
-      this.joinRoom(capture, room);
+      await this.joinRoom(capture, room);
       return;
     }
     if (meeting) {
       capture.member =
-        this.context.grouping?.meetings.join({
+        (await this.context.grouping?.meetings.join({
           company_id: companyId,
           key: meeting.key,
           meeting_id: this.session.meetingId,
@@ -829,18 +852,18 @@ export class Connection {
           colleague: (heard) => {
             if (this.capture === capture) this.colleague(capture, heard);
           },
-        }) ?? null;
+        })) ?? null;
     }
     this.repack(capture);
     this.listenerHelp(capture, plan);
   }
 
   /** A phone in a room: its seat's words come from the room device, not from a source here. */
-  private joinRoom(capture: Capture, room: RoomMeeting): void {
+  private async joinRoom(capture: Capture, room: JoinedRoom): Promise<void> {
     const { userId, person, id } = this.session;
     const { display_name, native_language, learning_language } = person;
     const current = () => this.capture === capture;
-    capture.leaveRoom = room.listen({
+    capture.leaveRoom = await room.listen({
       participant: {
         user_id: userId,
         display_name,
@@ -1104,6 +1127,11 @@ export class Sessions {
   /** The device session of each room's current meeting, by company and room. */
   private readonly rooms = new Map<string, Session>();
   private readonly devices: DeviceRepository | undefined;
+  private readonly cluster: GatewayCluster | undefined;
+  private readonly roomHostUnsubs = new Map<string, () => Promise<void>>();
+  private readonly remoteRooms = new Map<string, RemoteRoom>();
+  private ctrlUnsub: (() => void) | null = null;
+  private readonly readyPromise: Promise<void>;
 
   constructor(
     asr: AsrAdapter,
@@ -1116,9 +1144,11 @@ export class Sessions {
     speech?: AskedWordAudio,
     grouping?: MeetingOptions,
     voice?: Voice,
+    cluster?: GatewayCluster,
   ) {
     this.slow = slow;
     this.devices = slow?.storage.devices;
+    this.cluster = cluster;
     this.context = {
       asr,
       systemAsr,
@@ -1132,7 +1162,31 @@ export class Sessions {
       ended: (session, reason) => this.ended(session, reason),
       seatState: (room, user_id) => {
         for (const s of this.all.values())
-          if (s.room === room && !s.device && s.userId === user_id) s.connection?.seat();
+          if (
+            s.room &&
+            s.room.companyId === room.companyId &&
+            s.room.roomId === room.roomId &&
+            !s.device &&
+            s.userId === user_id
+          ) {
+            s.connection?.seat();
+          }
+      },
+      syncSession: (session) => {
+        this.syncSessionRecord(session);
+      },
+      trackMeeting: (session, meetingId) => {
+        if (!this.cluster || session.device) return;
+        void this.cluster
+          .trackMeetingSession(session.companyId, meetingId, session.id)
+          .catch(() => {});
+      },
+      startDeviceRoom: (session, room) => this.onDeviceRoomStarted(session, room),
+      notifyInterpreting: (room, active) => {
+        if (!this.cluster) return;
+        void this.cluster
+          .publishRoom(room.companyId, room.roomId, { t: "room.interpreting", active })
+          .catch(() => {});
       },
       grouping,
       voice,
@@ -1147,6 +1201,158 @@ export class Sessions {
         }),
       keeps: (session, meeting_id, user_id) => this.keeps(session, meeting_id, user_id),
     };
+
+    if (cluster) {
+      this.ctrlUnsub = cluster.onControl((msg) => this.handleControl(msg));
+      this.readyPromise = cluster.ensureStarted().catch((error) => {
+        log("cluster_failed", { code: errorCode(error) });
+      });
+    } else {
+      this.readyPromise = Promise.resolve();
+    }
+  }
+
+  ready(): Promise<void> {
+    return this.readyPromise;
+  }
+
+  private roomRefOf(room: JoinedRoom): RoomRef {
+    return {
+      companyId: room.companyId,
+      roomId: room.roomId,
+      roomName: room.roomName,
+      meetingId: room.meetingId,
+      profile: room.profile,
+      interpreterAllowed: room.interpreterAllowed,
+      greetingOn: room.greetingOn,
+    };
+  }
+
+  private toShared(session: Session, owner: string | null): SharedSession {
+    return {
+      id: session.id,
+      companyId: session.companyId,
+      userId: session.userId,
+      person: session.person,
+      enrol: session.enrol,
+      device: session.device,
+      room: session.room ? this.roomRefOf(session.room) : null,
+      meetingId: session.meetingId,
+      owner,
+      stoppedAt: session.stoppedAt,
+      unconnectedSince: session.unconnectedSince,
+      createdAt: this.context.now(),
+    };
+  }
+
+  private syncSessionRecord(session: Session): void {
+    if (!this.cluster) return;
+    const owner = session.connection ? this.cluster.instanceId : null;
+    void this.cluster.saveSession(this.toShared(session, owner)).catch(() => {});
+  }
+
+  private handleControl(msg: {
+    t: string;
+    session_id?: string;
+    owner?: string;
+    reason?: string;
+    company_id?: string;
+    user_id?: string;
+    text?: string;
+    source?: AudioSource;
+    speaker_user_id?: string;
+  }): void {
+    if (msg.t === "session.claim" && msg.session_id && msg.owner !== this.cluster?.instanceId) {
+      const s = this.all.get(msg.session_id);
+      if (!s) return;
+      const conn = s.connection;
+      s.connection = null;
+      conn?.replace();
+      this.all.delete(s.id);
+      if (s.device && s.localRoom) {
+        const key = `${s.localRoom.companyId} ${s.localRoom.roomId}`;
+        if (this.rooms.get(key) === s) this.rooms.delete(key);
+        const unsub = this.roomHostUnsubs.get(key);
+        if (unsub) {
+          this.roomHostUnsubs.delete(key);
+          void unsub().catch(() => {});
+        }
+      }
+      return;
+    }
+    if (msg.t === "session.stop" && msg.session_id) {
+      const s = this.all.get(msg.session_id);
+      if (s && s.stoppedAt === null) this.localStop(s, msg.reason ?? "user");
+      return;
+    }
+    if (msg.t === "revoke" && msg.company_id && msg.user_id) {
+      this.localRevoke(msg.company_id, msg.user_id);
+      return;
+    }
+    if (msg.t === "discard_enrol" && msg.company_id && msg.user_id) {
+      this.localDiscardEnrolments(msg.company_id, msg.user_id);
+      return;
+    }
+    if (
+      msg.t === "dev.say" &&
+      msg.session_id &&
+      msg.text !== undefined &&
+      msg.source &&
+      msg.speaker_user_id !== undefined
+    ) {
+      const s = this.all.get(msg.session_id);
+      if (!s || s.stoppedAt !== null) return;
+      const stream = s.connection?.fakeStream(msg.source);
+      if (stream && (msg.source !== "mic" || msg.speaker_user_id === s.userId)) {
+        stream.inject(msg.text, devLanguage(msg.text));
+      }
+    }
+  }
+
+  private async onDeviceRoomStarted(session: Session, room: RoomMeeting): Promise<void> {
+    if (!this.cluster) return;
+    await this.readyPromise;
+    const key = `${room.companyId} ${room.roomId}`;
+    const prev = this.roomHostUnsubs.get(key);
+    if (prev) await prev().catch(() => {});
+    const unsub = await attachRoomHost(this.cluster, room, this.context.log);
+    this.roomHostUnsubs.set(key, unsub);
+    await this.cluster.saveRoom({
+      owner: this.cluster.instanceId,
+      deviceSessionId: session.id,
+      room: this.roomRefOf(room),
+      started: true,
+      ended: false,
+    });
+    await this.cluster
+      .publishRoom(room.companyId, room.roomId, {
+        t: "room.started",
+        deviceSessionId: session.id,
+        interpreting: room.voice?.on === true,
+      })
+      .catch(() => {});
+  }
+
+  private getOrCreateRemoteRoom(ref: RoomRef): RemoteRoom {
+    const key = `${ref.companyId} ${ref.roomId} ${ref.meetingId}`;
+    let remote = this.remoteRooms.get(key);
+    if (!remote && this.cluster) {
+      remote = this.cluster.remoteRoom(ref, this.context.log);
+      remote.onEnd = () => {
+        for (const phone of this.all.values()) {
+          if (phone.room === remote && !phone.device && phone.stoppedAt === null) {
+            this.localStop(phone, "room_stopped");
+          }
+        }
+        if (this.remoteRooms.get(key) === remote) this.remoteRooms.delete(key);
+      };
+      remote.onSeatUpdate = (userId) => {
+        if (remote) this.context.seatState(remote, userId);
+      };
+      this.remoteRooms.set(key, remote);
+    }
+    if (!remote) throw new Error("remoteRoom called without cluster");
+    return remote;
   }
 
   private keeps(session: Session, meetingId: string, userId: string): boolean {
@@ -1162,22 +1368,32 @@ export class Sessions {
   }
 
   /** A session that takes one voice enrolment (D-055). */
-  createEnrolment(identity: Identity, person: Person): Session | null {
-    return this.create(identity, person, undefined, true);
+  async createEnrolment(identity: Identity, person: Person): Promise<Session | null> {
+    return this.create(identity, person, null, true);
   }
 
   /** The person withdrew: what their open enrolments heard is thrown away. */
   discardEnrolments(companyId: string, userId: string): void {
+    this.localDiscardEnrolments(companyId, userId);
+    if (this.cluster) {
+      void this.cluster
+        .publishControl({ t: "discard_enrol", company_id: companyId, user_id: userId })
+        .catch(() => {});
+    }
+  }
+
+  private localDiscardEnrolments(companyId: string, userId: string): void {
     for (const session of this.all.values()) {
       if (!session.enrol || session.companyId !== companyId || session.userId !== userId) continue;
       session.connection?.cancelEnrolment();
-      this.stop(session);
+      this.localStop(session, "user");
     }
   }
 
   /** Once or more for a session that is over. The meeting ends with its last open session. */
   private ended(session: Session, reason: string): void {
     session.stoppedAt ??= this.context.now();
+    this.syncSessionRecord(session);
     if (session.device) {
       this.endRoom(session, reason);
       return;
@@ -1186,13 +1402,19 @@ export class Sessions {
     const written = session.record?.finish(reason);
     const { companyId, userId, meetingId, id } = session;
     if (!meetingId || !this.slow) return;
-    const open = [...this.all.values()].some(
+    const openLocally = [...this.all.values()].some(
       (s) => s.companyId === companyId && s.meetingId === meetingId && s.stoppedAt === null,
     );
-    if (open) return;
+    if (openLocally) return;
     const repo = this.slow.storage.forCompany({ company_id: companyId, user_id: userId });
-    void written
-      ?.then(() => repo.endMeeting(meetingId))
+    const checkCluster = this.cluster
+      ? this.cluster.untrackMeetingSession(companyId, meetingId, id).catch(() => 0)
+      : Promise.resolve(0);
+    void Promise.all([written ?? Promise.resolve(), checkCluster])
+      .then(([, remaining]) => {
+        if (remaining > 0) return;
+        return repo.endMeeting(meetingId);
+      })
       .catch((error) =>
         this.context.log("meeting_unrecorded", { session_id: id, code: errorCode(error) }),
       );
@@ -1208,15 +1430,34 @@ export class Sessions {
 
   /** The room stopped: its meeting ends, for every phone in it too. Once. */
   private endRoom(session: Session, reason: string): void {
-    const room = session.room as RoomMeeting;
-    if (room.ended) return;
+    const room = session.localRoom;
+    if (!room || room.ended) return;
     room.ended = true;
     room.door.close();
     const key = `${room.companyId} ${room.roomId}`;
     if (this.rooms.get(key) === session) this.rooms.delete(key);
+    const hostUnsub = this.roomHostUnsubs.get(key);
+    if (hostUnsub) {
+      this.roomHostUnsubs.delete(key);
+      void hostUnsub().catch(() => {});
+    }
     for (const phone of this.all.values())
       if (phone.room === room && !phone.device && phone.stoppedAt === null)
-        this.stop(phone, "room_stopped");
+        this.localStop(phone, "room_stopped");
+    if (this.cluster) {
+      void this.cluster
+        .saveRoom({
+          owner: this.cluster.instanceId,
+          deviceSessionId: session.id,
+          room: this.roomRefOf(room),
+          started: room.started,
+          ended: true,
+        })
+        .catch(() => {});
+      void this.cluster
+        .publishRoom(room.companyId, room.roomId, { t: "room.end", reason: "room_stopped" })
+        .catch(() => {});
+    }
     this.devices
       ?.endSession(room.companyId, session.id, reason)
       .catch((error) => this.unrecorded(session.id, error));
@@ -1227,20 +1468,40 @@ export class Sessions {
   }
 
   /** The room's current meeting, once its device has started. */
-  roomMeeting(companyId: string, roomId: string): RoomMeeting | null {
-    const room = this.rooms.get(`${companyId} ${roomId}`)?.room;
-    return room?.started && !room.ended ? room : null;
+  async roomMeeting(companyId: string, roomId: string): Promise<JoinedRoom | null> {
+    const local = this.rooms.get(`${companyId} ${roomId}`)?.localRoom;
+    if (local) return local.started && !local.ended ? local : null;
+    if (!this.cluster) return null;
+    await this.readyPromise;
+    const record = await this.cluster.getRoom(companyId, roomId);
+    if (!record?.started || record.ended) return null;
+    return this.getOrCreateRemoteRoom(record.room);
   }
 
   /** A device's session and its new meeting. It ends the room's meeting before, if any. */
-  createRoom(device_id: string, id: string, room: RoomMeeting): Session {
+  async createRoom(device_id: string, id: string, room: RoomMeeting): Promise<Session> {
+    await this.readyPromise;
     this.sweep();
     const key = `${room.companyId} ${room.roomId}`;
     const before = this.rooms.get(key);
     if (before) {
       const { connection } = before;
-      this.stop(before, "replaced");
+      await this.stop(before, "replaced");
       connection?.expire();
+    } else if (this.cluster) {
+      const prev = await this.cluster.getRoom(room.companyId, room.roomId);
+      if (prev && prev.deviceSessionId !== id && !prev.ended) {
+        const prevSess = await this.cluster.getSession(prev.deviceSessionId);
+        if (prevSess && prevSess.stoppedAt === null) {
+          prevSess.stoppedAt = this.context.now();
+          await this.cluster.saveSession(prevSess);
+        }
+        await this.cluster.publishControl({
+          t: "session.stop",
+          session_id: prev.deviceSessionId,
+          reason: "replaced",
+        });
+      }
     }
     const person: Person = {
       user_id: device_id,
@@ -1252,11 +1513,22 @@ export class Sessions {
       ...this.blank(id, room.companyId, device_id, person),
       device: true,
       room,
+      localRoom: room,
       meetingId: room.meetingId,
     };
     room.door.changed = () => session.connection?.knock();
     this.all.set(id, session);
     this.rooms.set(key, session);
+    if (this.cluster) {
+      await this.cluster.saveRoom({
+        owner: this.cluster.instanceId,
+        deviceSessionId: id,
+        room: this.roomRefOf(room),
+        started: false,
+        ended: false,
+      });
+      await this.cluster.saveSession(this.toShared(session, null));
+    }
     return session;
   }
 
@@ -1277,6 +1549,7 @@ export class Sessions {
       enrol: false,
       device: false,
       room: null,
+      localRoom: null,
       meetingId: null,
       record: null,
     };
@@ -1290,12 +1563,13 @@ export class Sessions {
    * Null when the user already holds as many live sessions as allowed. With `room`, a phone in
    * its meeting, which replaces the person's earlier one there.
    */
-  create(
+  async create(
     identity: Identity,
     person: Person,
-    room: RoomMeeting | null = null,
+    room: JoinedRoom | null = null,
     enrol = false,
-  ): Session | null {
+  ): Promise<Session | null> {
+    await this.readyPromise;
     this.sweep();
     const own = [...this.all.values()].filter(
       (s) => s.companyId === identity.company_id && s.userId === identity.user_id,
@@ -1304,16 +1578,46 @@ export class Sessions {
       .filter((s) => s.stoppedAt !== null)
       .sort((a, b) => (a.stoppedAt ?? 0) - (b.stoppedAt ?? 0));
     for (const old of stopped.slice(0, -MAX_STOPPED_SESSIONS_PER_USER)) this.evict(old);
-    const earlier = room ? own.filter((s) => s.room === room && s.stoppedAt === null) : [];
-    if (own.length - stopped.length - earlier.length >= MAX_LIVE_SESSIONS_PER_USER) return null;
+    const earlier = room
+      ? own.filter(
+          (s) =>
+            !s.device &&
+            s.room?.companyId === room.companyId &&
+            s.room?.roomId === room.roomId &&
+            s.stoppedAt === null,
+        )
+      : [];
+
+    let remoteEarlier: SharedSession[] = [];
+    if (this.cluster) {
+      const liveCluster = await this.cluster.liveUserSessions(
+        identity.company_id,
+        identity.user_id,
+        this.context.now(),
+        UNCONNECTED_SESSION_TTL_MS,
+      );
+      const localIds = new Set(own.map((s) => s.id));
+      const remoteLive = liveCluster.filter((s) => !localIds.has(s.id));
+      remoteEarlier = room
+        ? remoteLive.filter((s) => !s.device && s.room?.roomId === room.roomId)
+        : [];
+      const totalOpen =
+        own.length - stopped.length - earlier.length + (remoteLive.length - remoteEarlier.length);
+      if (totalOpen >= MAX_LIVE_SESSIONS_PER_USER) return null;
+    } else if (own.length - stopped.length - earlier.length >= MAX_LIVE_SESSIONS_PER_USER) {
+      return null;
+    }
+
     const id = newId("ses");
     const scope = { company_id: identity.company_id, user_id: identity.user_id };
+    const localRoom = room instanceof RoomMeeting ? room : null;
     const session: Session = {
       ...this.blank(id, identity.company_id, identity.user_id, person),
       // An enrolment is no meeting: no calendar and nothing kept for the slow path.
       prefetch: enrol ? null : (this.context.grouping?.planner.prefetch(scope) ?? null),
       enrol,
       room,
+      localRoom,
       meetingId: room?.meetingId ?? null,
       record:
         this.slow && !enrol
@@ -1321,18 +1625,100 @@ export class Sessions {
           : null,
     };
     this.all.set(session.id, session);
+    if (this.cluster) {
+      await this.cluster.saveSession(this.toShared(session, null));
+      if (session.meetingId && !enrol) {
+        await this.cluster.trackMeetingSession(session.companyId, session.meetingId, session.id);
+      }
+    }
     // After the new one is there, so that the seat stays theirs.
     for (const old of earlier) {
       const { connection } = old;
-      this.stop(old, "replaced");
+      await this.stop(old, "replaced");
       connection?.expire();
+    }
+    if (this.cluster) {
+      for (const old of remoteEarlier) {
+        old.stoppedAt = this.context.now();
+        await this.cluster.saveSession(old);
+        await this.cluster.publishControl({
+          t: "session.stop",
+          session_id: old.id,
+          reason: "replaced",
+        });
+      }
     }
     return session;
   }
 
   /** 404 outside the company (its existence is not revealed), 403 for a colleague's session. */
-  find(id: string, identity: Identity): Session | 403 | 404 {
-    const session = this.all.get(id);
+  async find(id: string, identity: Identity): Promise<Session | 403 | 404> {
+    let session = this.all.get(id);
+    if (!session && this.cluster) {
+      await this.readyPromise;
+      const shared = await this.cluster.getSession(id);
+      if (!shared) return 404;
+      if (
+        (shared.unconnectedSince !== null &&
+          this.context.now() - shared.unconnectedSince >= UNCONNECTED_SESSION_TTL_MS) ||
+        (shared.stoppedAt !== null &&
+          this.context.now() - shared.stoppedAt >= STOPPED_SESSION_TTL_MS)
+      ) {
+        await this.cluster.deleteSession(shared);
+        return 404;
+      }
+      if (shared.companyId !== identity.company_id) return 404;
+      if (shared.userId !== identity.user_id) return 403;
+      const scope = { company_id: shared.companyId, user_id: shared.userId };
+      const ownedElsewhere = shared.owner !== null && shared.owner !== this.cluster.instanceId;
+      let room: JoinedRoom | null = null;
+      let localRoom: RoomMeeting | null = null;
+      if (shared.device && shared.room && !ownedElsewhere) {
+        localRoom = new RoomMeeting({
+          companyId: shared.room.companyId,
+          roomId: shared.room.roomId,
+          roomName: shared.room.roomName,
+          meetingId: shared.room.meetingId,
+          profile: shared.room.profile,
+          interpreterAllowed: shared.room.interpreterAllowed,
+          greetingOn: shared.room.greetingOn,
+        });
+        room = localRoom;
+      } else if (shared.room) {
+        room = this.getOrCreateRemoteRoom(shared.room);
+      }
+      session = {
+        ...this.blank(shared.id, shared.companyId, shared.userId, shared.person),
+        stoppedAt: shared.stoppedAt,
+        unconnectedSince: shared.unconnectedSince,
+        prefetch:
+          shared.enrol || shared.device || ownedElsewhere
+            ? null
+            : (this.context.grouping?.planner.prefetch(scope) ?? null),
+        enrol: shared.enrol,
+        device: shared.device,
+        room,
+        localRoom,
+        meetingId: shared.meetingId,
+        record:
+          this.slow && !shared.enrol && !shared.device && !ownedElsewhere
+            ? new SessionRecord(
+                this.slow,
+                this.context.log,
+                scope,
+                shared.id,
+                () => session?.person ?? shared.person,
+              )
+            : null,
+      };
+      if (localRoom) {
+        const s = session;
+        localRoom.door.changed = () => s.connection?.knock();
+        this.rooms.set(`${localRoom.companyId} ${localRoom.roomId}`, s);
+      }
+      if (!ownedElsewhere) this.all.set(session.id, session);
+      return session;
+    }
     if (!session || session.companyId !== identity.company_id) return 404;
     if (expired(session, this.context.now())) {
       this.evict(session);
@@ -1356,29 +1742,111 @@ export class Sessions {
     session.connection?.expire();
     // A session nobody came back to has stopped too.
     this.ended(session, "expired");
+    if (this.cluster) void this.cluster.deleteSession(session).catch(() => {});
     this.context.log("session_evicted", { session_id: session.id });
   }
 
   /** One socket per session: a new one replaces the old one, which stops capturing. */
   attach(session: Session, socket: Socket): Connection {
+    if (!this.all.has(session.id)) {
+      // A session claimed onto this instance on reconnect: materialize local host state.
+      if (session.device && session.room && !session.localRoom) {
+        const room = new RoomMeeting({
+          companyId: session.room.companyId,
+          roomId: session.room.roomId,
+          roomName: session.room.roomName,
+          meetingId: session.room.meetingId,
+          profile: session.room.profile,
+          interpreterAllowed: session.room.interpreterAllowed,
+          greetingOn: session.room.greetingOn,
+        });
+        room.door.changed = () => session.connection?.knock();
+        session = { ...session, room, localRoom: room };
+        this.rooms.set(`${room.companyId} ${room.roomId}`, session);
+      }
+      this.all.set(session.id, session);
+    }
     session.connection?.replace();
     session.connection = new Connection(session, socket, this.context);
     session.unconnectedSince = null;
+    if (this.cluster) {
+      this.syncSessionRecord(session);
+      void this.cluster
+        .publishControl({
+          t: "session.claim",
+          session_id: session.id,
+          owner: this.cluster.instanceId,
+        })
+        .catch(() => {});
+    }
     return session.connection;
   }
 
-  stop(session: Session, reason = "user"): void {
-    session.connection?.stop(reason);
-    this.ended(session, reason);
+  private localStop(session: Session, reason = "user"): void {
+    if (session.connection) session.connection.stop(reason);
+    else this.ended(session, reason);
+  }
+
+  async stop(session: Session, reason = "user"): Promise<void> {
+    this.localStop(session, reason);
+    if (this.cluster) {
+      await this.cluster.publishControl({
+        t: "session.stop",
+        session_id: session.id,
+        reason,
+      });
+    }
+  }
+
+  /** Injects a fake ASR line into a live local or peer dev session. */
+  async devSay(
+    id: string,
+    text: string,
+    source: AudioSource,
+    speaker_user_id: string,
+    injectLocal: (text: string) => void,
+  ): Promise<boolean> {
+    const local = this.all.get(id);
+    const stream = local?.connection?.fakeStream(source);
+    if (local && stream) {
+      if (source !== "mic" || speaker_user_id === local.userId) injectLocal(text);
+      return true;
+    }
+    if (!this.cluster) return false;
+    const shared = await this.cluster.getSession(id);
+    if (
+      !shared ||
+      shared.stoppedAt !== null ||
+      !shared.owner ||
+      shared.owner === this.cluster.instanceId
+    )
+      return false;
+    await this.cluster.publishControl({
+      t: "dev.say",
+      session_id: id,
+      text,
+      source,
+      speaker_user_id,
+    });
+    return true;
   }
 
   /** The person, or the room device, may no longer act: their sessions stop, sockets close. */
   revoke(companyId: string, userId: string): void {
+    this.localRevoke(companyId, userId);
+    if (this.cluster) {
+      void this.cluster
+        .publishControl({ t: "revoke", company_id: companyId, user_id: userId })
+        .catch(() => {});
+    }
+  }
+
+  private localRevoke(companyId: string, userId: string): void {
     for (const session of this.all.values()) {
       if (session.companyId !== companyId || session.userId !== userId) continue;
       const { connection } = session;
       connection?.discardEnrolment();
-      this.stop(session);
+      this.localStop(session, "user");
       connection?.expire();
     }
   }
@@ -1406,7 +1874,12 @@ export class Sessions {
 
   /** The gateway is going away: what the open sessions heard is handed on first. */
   async finishAll(): Promise<void> {
+    this.ctrlUnsub?.();
+    this.ctrlUnsub = null;
     const open = [...this.all.values()];
+    for (const session of open) {
+      session.connection?.replace();
+    }
     await Promise.all([
       ...open.map((session) => session.record?.finish("shutdown")),
       ...[...this.rooms.values()].map((session) =>
@@ -1414,6 +1887,9 @@ export class Sessions {
           ?.endSession(session.companyId, session.id, "shutdown")
           .catch((error) => this.unrecorded(session.id, error)),
       ),
+      ...[...this.roomHostUnsubs.values()].map((unsub) => unsub().catch(() => {})),
     ]);
+    this.roomHostUnsubs.clear();
+    await this.cluster?.shutdown();
   }
 }
