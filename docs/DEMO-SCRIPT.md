@@ -38,7 +38,7 @@ Keep `.env`, API keys, and dev tokens out of screen shares and terminal captures
      ```
      Fill **`Server address`** = `http://127.0.0.1:8080` and **`Sign-in code`** = Ana's token off-screen.
    - **Web app (`apps/web`):** Request a magic link for `usr_ana@dev.invalid` in the browser, then open the `#token=...` URL written to `scripts/.dev/mail.jsonl` off-screen (`dev-token` is desktop-only).
-   - **Populate data before recording:** Run a short warm-up session speaking **at least 3 English sentences** (with hints shown) and stop it cleanly so a real private report and word cards exist. Note that `Team view` / `Insights` only shows **completed prior ISO weeks** with **`>= 3` active users** (`D-079`, `D-086`); a same-day single-user warm-up leaves it empty unless backdated multi-user data is seeded (as `scripts/demo-m8.ts` does).
+   - **Populate data before recording:** Run a short warm-up session speaking **at least 3 English sentences** (with hints shown) and stop it cleanly so a real private report and word cards exist. Note that `Team view` / `Insights` only shows **completed prior ISO weeks**: weeks with fewer than **`3` active users** hide totals too, and breakdown tables require **`3 <= count <= seats - 2`** (effectively **`>= 5` active users** per `D-079`, `D-086`, `D-128`); a same-day single-user warm-up leaves it empty unless backdated multi-user data is seeded (as `scripts/demo-m8.ts` does).
 
 4. **Audio check & guest consent rule:**
    - Test your mic in OS sound settings (Linux desktop capture is **microphone-only**; Windows/macOS capture builds are tracked separately in `#101`–`#104`).
