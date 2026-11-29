@@ -459,3 +459,42 @@ variable "directory_rate_limit" {
     error_message = "directory_rate_limit must be at least 10 (the firewall's minimum)."
   }
 }
+
+variable "alarm_emails" {
+  description = "Email addresses subscribed to operational and security alarms (CC7.2, CC7.3)."
+  type        = list(string)
+  default     = []
+}
+
+variable "alarm_owner" {
+  description = "Named person or team responsible for watching operational and security alarms."
+  type        = string
+  default     = "operations"
+
+  validation {
+    condition     = length(trimspace(var.alarm_owner)) > 0
+    error_message = "alarm_owner must name who watches the alarms."
+  }
+}
+
+variable "audit_log_retention_days" {
+  description = "Days to retain CloudTrail account activity events in S3 and CloudWatch."
+  type        = number
+  default     = 365
+
+  validation {
+    condition     = var.audit_log_retention_days >= 90
+    error_message = "audit_log_retention_days must be at least 90."
+  }
+}
+
+variable "security_log_retention_days" {
+  description = "Days to retain VPC flow logs and load balancer access logs."
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.security_log_retention_days >= 30
+    error_message = "security_log_retention_days must be at least 30."
+  }
+}

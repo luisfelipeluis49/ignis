@@ -7,6 +7,14 @@ resource "aws_lb" "this" {
   # Meeting sockets stay open for hours. 4000 s is the maximum; clients still send pings.
   idle_timeout               = 4000
   drop_invalid_header_fields = true
+
+  access_logs {
+    bucket  = aws_s3_bucket.logs.id
+    prefix  = "alb"
+    enabled = true
+  }
+
+  depends_on = [aws_s3_bucket_policy.logs]
 }
 
 resource "aws_lb_target_group" "gateway" {

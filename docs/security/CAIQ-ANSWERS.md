@@ -22,7 +22,7 @@
 
 | yes | partly | planned | no | all |
 |---|---|---|---|---|
-| 1 | 45 | 121 | 116 | 283 |
+| 1 | 49 | 120 | 113 | 283 |
 
 ## A&A Audit and assurance
 
@@ -270,7 +270,7 @@
 | I&S-01.1 | Infrastructure security policy in use? | planned | CC5.3, CC6.6 | No written policy yet. |  |
 | I&S-01.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
 | I&S-02.1 | Capacity planned and watched? | no | A1.1 | One load test of the audio path only. |  |
-| I&S-03.1 | Communication between services monitored? | no | CC7.2 | No flow logs or tracing in the infrastructure code. |  |
+| I&S-03.1 | Communication between services monitored? | partly | CC7.2 | Infrastructure written, not deployed. VPC flow logs and load balancer access logs capture traffic; no distributed tracing yet. | `infra/terraform/monitoring.tf`, `infra/terraform/alb.tf` |
 | I&S-03.2 | Communication encrypted? | partly | CC6.7 | Infrastructure written, not deployed. TLS to the load balancer, database, cache and bucket. | `infra/terraform/alb.tf`, `infra/terraform/data.tf` |
 | I&S-03.3 | Only authorised connections allowed? | partly | CC6.1, CC6.6 | Infrastructure written, not deployed. Private subnets and security groups; the cache has no password. | `infra/terraform/security.tf`, `infra/terraform/data.tf` |
 | I&S-03.4 | Network settings reviewed yearly? | no | CC6.6 | No review cycle exists yet. |  |
@@ -281,7 +281,7 @@
 | I&S-06.1 | Customers kept apart from each other? | partly | CC6.1, CC6.6 | Row security by company and region-bound tokens, tested; nothing deployed. | `services/core/test/storage.test.ts`, `services/core/test/region.test.ts` |
 | I&S-07.1 | Encrypted channels when migrating into the cloud? | planned | CC6.7 | Nothing to migrate yet. |  |
 | I&S-08.1 | High-risk environments identified? | no | CC3.2 | Not done. |  |
-| I&S-09.1 | Protection, detection and response against network attacks? | partly | CC6.6, CC7.2 | Infrastructure written, not deployed. Private network; firewall rate limit on the region directory only; no detection or alerts. | `infra/terraform/security.tf`, `infra/terraform/modules/directory/main.tf` |
+| I&S-09.1 | Protection, detection and response against network attacks? | partly | CC6.6, CC7.2 | Infrastructure written, not deployed. Private network; firewall rate limit on the region directory; VPC flow logs, access logs and security alarms are defined. | `infra/terraform/security.tf`, `infra/terraform/modules/directory/main.tf`, `infra/terraform/monitoring.tf` |
 
 ## LOG Logging and monitoring
 
@@ -290,8 +290,8 @@
 | LOG-01.1 | Logging policy in use? | planned | CC5.3, CC7.2 | No written policy yet. |  |
 | LOG-01.2 | Reviewed yearly? | no | CC5.3 | No review cycle exists yet. |  |
 | LOG-02.1 | Audit logs secured and retained? | partly | CC7.2 | The application only adds to the product audit log; an hourly purge deletes entries older than the company's retention (12 to 84 months, set by its admin; shorter starts after 30 days). Infrastructure log retention is written, not deployed. | `services/core/test/audit.test.ts`, `services/core/test/retention.test.ts`, `infra/terraform/variables.tf` |
-| LOG-03.1 | Security events identified and watched? | planned | CC7.2 | Applications log fixed codes; nobody watches them. | `docs/security/SOC2-GAPS.md` |
-| LOG-03.2 | Alerts to responsible people? | no | CC7.2, CC7.3 | No alarms are defined. |  |
+| LOG-03.1 | Security events identified and watched? | partly | CC7.2 | Infrastructure written, not deployed. CloudTrail security metric filters and alarms plus application log codes are defined; alarm_emails must be set before alerts fire. | `infra/terraform/monitoring.tf`, `infra/terraform/variables.tf` |
+| LOG-03.2 | Alerts to responsible people? | partly | CC7.2, CC7.3 | Infrastructure written, not deployed. Operational and security alarms send to SNS tagged with alarm_owner and subscribed alarm_emails once set. | `infra/terraform/monitoring.tf`, `infra/terraform/variables.tf` |
 | LOG-04.1 | Audit log access restricted and recorded? | partly | CC6.1, CC7.2 | Company admins only; reads of the log are not recorded. | `services/core/test/audit.test.ts` |
 | LOG-05.1 | Logs correlated to find anomalies? | no | CC7.2, CC7.3 | Not done. |  |
 | LOG-05.2 | Anomalies reviewed and acted on? | no | CC7.3, CC7.4 | Not done. |  |
@@ -299,12 +299,12 @@
 | LOG-07.1 | Is it defined what gets logged? | partly | CC7.2 | Only listed fields are written, never user text. No wider logging standard. | `services/core/test/unit.test.ts` |
 | LOG-07.2 | Scope reviewed yearly? | no | CC7.2 | No review cycle exists yet. |  |
 | LOG-08.1 | Can customers find and remove sensitive data in logs? | no | C1.1 | Not offered. Logs are built to hold no user text. |  |
-| LOG-09.1 | Audit records with security detail produced? | partly | CC7.2 | Admin, operator and directory-sync actions only; no cloud account activity log. | `services/core/test/audit.test.ts` |
+| LOG-09.1 | Audit records with security detail produced? | partly | CC7.2 | Infrastructure written, not deployed. Application admin, operator and directory-sync audit logs plus regional CloudTrail to S3 and CloudWatch. | `services/core/test/audit.test.ts`, `infra/terraform/monitoring.tf` |
 | LOG-10.1 | Audit records protected from change? | partly | CC6.1, CC7.2 | The application cannot change or delete any single entry. An hourly purge deletes those older than the company's retention (12 to 84 months, set by its admin). A shorter retention takes effect 30 days after the change: until then the longest value of the last 30 days is used, and leaving the Enterprise plan does not shorten it. A database owner could change or delete any. | `services/core/test/audit.test.ts`, `services/core/test/retention.test.ts` |
 | LOG-11.1 | Cryptographic operations monitored and reported? | no | CC7.2 | Not done. |  |
 | LOG-12.1 | Key lifecycle events logged? | no | CC7.2 | Not done. |  |
 | LOG-13.1 | Physical access logged? | planned | CC6.4, CC7.2 | Left to AWS as host; its audit reports have not been obtained or reviewed. |  |
-| LOG-14.1 | Failures of monitoring reported? | no | CC7.3 | No monitoring is set up. |  |
+| LOG-14.1 | Failures of monitoring reported? | partly | CC7.3 | Infrastructure written, not deployed. CloudTrail log-file validation is enabled and trail stop/delete/update events trigger an alarm. | `infra/terraform/monitoring.tf` |
 | LOG-14.2 | Owners told at once? | no | CC7.3, CC7.4 | Not done. |  |
 
 ## SEF Security incidents, discovery and forensics

@@ -65,6 +65,12 @@ $logs = infra/terraform/variables.tf::CloudWatch log retention
 $secrets = infra/terraform/iam.tf::aws_secretsmanager_secret
 $accounts = infra/terraform/versions.tf::allowed_account_ids
 $sg = infra/terraform/security.tf::aws_security_group
+$cloudtrail = infra/terraform/monitoring.tf::resource "aws_cloudtrail" "this"
+$flowlogs = infra/terraform/monitoring.tf::resource "aws_flow_log" "vpc"
+$alblogs = infra/terraform/alb.tf::access_logs
+$alarms = infra/terraform/monitoring.tf::aws_cloudwatch_metric_alarm
+$secfilters = infra/terraform/monitoring.tf::aws_cloudwatch_log_metric_filter
+$alarmowner = infra/terraform/variables.tf::alarm_owner
 $multiaz = infra/terraform/envs/prod-sa-east-1.tfvars.example::db_multi_az
 $waf = infra/terraform/modules/directory/main.tf::aws_wafv2_web_acl
 $deps = docs/DECISIONS.md::Dependencies added
@@ -291,7 +297,7 @@ IPY-04.1 | planned!legal | C1.2,CC2.3 | Contract says what happens to data at te
 I&S-01.1 | planned | CC5.3,CC6.6 | Infrastructure security policy in use? | @nopolicy |
 I&S-01.2 | no | CC5.3 | Reviewed yearly? | @review |
 I&S-02.1 | no | A1.1 | Capacity planned and watched? | One load test of the audio path only. |
-I&S-03.1 | no | CC7.2 | Communication between services monitored? | No flow logs or tracing in the infrastructure code. |
+I&S-03.1 | partly | CC7.2 | Communication between services monitored? | @infra VPC flow logs and load balancer access logs capture traffic; no distributed tracing yet. | $flowlogs ; $alblogs
 I&S-03.2 | partly | CC6.7 | Communication encrypted? | @infra TLS to the load balancer, database, cache and bucket. | $tls ; $dbssl ; $cache
 I&S-03.3 | partly | CC6.1,CC6.6 | Only authorised connections allowed? | @infra Private subnets and security groups; the cache has no password. | $sg ; $private
 I&S-03.4 | no | CC6.6 | Network settings reviewed yearly? | @review |
@@ -302,14 +308,14 @@ I&S-05.2 | planned | C1.1,CC8.1 | Production data cleaned before other use? | No
 I&S-06.1 | partly | CC6.1,CC6.6 | Customers kept apart from each other? | Row security by company and region-bound tokens, tested; nothing deployed. | $rls ; $region
 I&S-07.1 | planned | CC6.7 | Encrypted channels when migrating into the cloud? | Nothing to migrate yet. |
 I&S-08.1 | no | CC3.2 | High-risk environments identified? | @none |
-I&S-09.1 | partly | CC6.6,CC7.2 | Protection, detection and response against network attacks? | @infra Private network; firewall rate limit on the region directory only; no detection or alerts. | $sg ; $waf
+I&S-09.1 | partly | CC6.6,CC7.2 | Protection, detection and response against network attacks? | @infra Private network; firewall rate limit on the region directory; VPC flow logs, access logs and security alarms are defined. | $sg ; $waf ; $flowlogs ; $alarms
 
 ## LOG Logging and monitoring
 LOG-01.1 | planned | CC5.3,CC7.2 | Logging policy in use? | @nopolicy |
 LOG-01.2 | no | CC5.3 | Reviewed yearly? | @review |
 LOG-02.1 | partly | CC7.2 | Audit logs secured and retained? | The application only adds to the product audit log; an hourly purge deletes entries older than the company's retention (12 to 84 months, set by its admin; shorter starts after 30 days). Infrastructure log retention is written, not deployed. | $auditro ; $auditkeep ; $logs
-LOG-03.1 | planned | CC7.2 | Security events identified and watched? | Applications log fixed codes; nobody watches them. | $gaps
-LOG-03.2 | no | CC7.2,CC7.3 | Alerts to responsible people? | No alarms are defined. |
+LOG-03.1 | partly | CC7.2 | Security events identified and watched? | @infra CloudTrail security metric filters and alarms plus application log codes are defined; alarm_emails must be set before alerts fire. | $cloudtrail ; $secfilters ; $alarmowner
+LOG-03.2 | partly | CC7.2,CC7.3 | Alerts to responsible people? | @infra Operational and security alarms send to SNS tagged with alarm_owner and subscribed alarm_emails once set. | $alarms ; $alarmowner
 LOG-04.1 | partly | CC6.1,CC7.2 | Audit log access restricted and recorded? | Company admins only; reads of the log are not recorded. | services/core/test/audit.test.ts::for admins only
 LOG-05.1 | no | CC7.2,CC7.3 | Logs correlated to find anomalies? | @none |
 LOG-05.2 | no | CC7.3,CC7.4 | Anomalies reviewed and acted on? | @none |
@@ -317,12 +323,12 @@ LOG-06.1 | planned | CC7.2 | Reliable time source? | @aws |
 LOG-07.1 | partly | CC7.2 | Is it defined what gets logged? | Only listed fields are written, never user text. No wider logging standard. | $log
 LOG-07.2 | no | CC7.2 | Scope reviewed yearly? | @review |
 LOG-08.1 | no | C1.1 | Can customers find and remove sensitive data in logs? | Not offered. Logs are built to hold no user text. |
-LOG-09.1 | partly | CC7.2 | Audit records with security detail produced? | Admin, operator and directory-sync actions only; no cloud account activity log. | $audit
+LOG-09.1 | partly | CC7.2 | Audit records with security detail produced? | @infra Application admin, operator and directory-sync audit logs plus regional CloudTrail to S3 and CloudWatch. | $audit ; $cloudtrail
 LOG-10.1 | partly | CC6.1,CC7.2 | Audit records protected from change? | The application cannot change or delete any single entry. An hourly purge deletes those older than the company's retention (12 to 84 months, set by its admin). A shorter retention takes effect 30 days after the change: until then the longest value of the last 30 days is used, and leaving the Enterprise plan does not shorten it. A database owner could change or delete any. | $auditro ; $auditkeep
 LOG-11.1 | no | CC7.2 | Cryptographic operations monitored and reported? | @none |
 LOG-12.1 | no | CC7.2 | Key lifecycle events logged? | @none |
 LOG-13.1 | planned | CC6.4,CC7.2 | Physical access logged? | @aws |
-LOG-14.1 | no | CC7.3 | Failures of monitoring reported? | No monitoring is set up. |
+LOG-14.1 | partly | CC7.3 | Failures of monitoring reported? | @infra CloudTrail log-file validation is enabled and trail stop/delete/update events trigger an alarm. | $secfilters ; $alarms
 LOG-14.2 | no | CC7.3,CC7.4 | Owners told at once? | @none |
 
 ## SEF Security incidents, discovery and forensics
