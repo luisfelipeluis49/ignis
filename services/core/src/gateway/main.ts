@@ -1,8 +1,10 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
+import { readFileSync } from "node:fs";
 import { createAsrAdapter } from "../asr/index.ts";
 import {
   ConfigError,
   loadApiUrl,
+  loadDevTls,
   loadGatewayConfig,
   loadModelConfig,
   loadSignInOrigins,
@@ -88,7 +90,23 @@ function config() {
     const integrations = { port, ...terms };
     const exports = createObjects(process.env);
     const apiUrl = loadApiUrl(process.env, loaded.env);
-    const web = { apiUrl, practiceUrl, signIn, integrations, calendar: port, exports, identity };
+    const tlsPaths = loadDevTls(process.env, loaded.env);
+    const tls = tlsPaths
+      ? {
+          cert: readFileSync(tlsPaths.certPath, "utf8"),
+          key: readFileSync(tlsPaths.keyPath, "utf8"),
+        }
+      : undefined;
+    const web = {
+      apiUrl,
+      tls,
+      practiceUrl,
+      signIn,
+      integrations,
+      calendar: port,
+      exports,
+      identity,
+    };
     // Off unless IGNIS_VOICEPRINTS is true; refused outside dev (D-057).
     const voiceConfig = loadVoiceConfig(process.env, loaded.env);
     let voice: VoiceOptions | undefined;
@@ -132,6 +150,7 @@ const gateway = createGateway({
   integrations: cards.integrations,
   calendar: cards.calendar,
   ...(cards.apiUrl ? { apiUrl: cards.apiUrl } : {}),
+  ...(cards.tls ? { tls: cards.tls } : {}),
   exports: cards.exports,
   packs,
   dependencies,

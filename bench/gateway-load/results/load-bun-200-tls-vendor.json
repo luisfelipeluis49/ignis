@@ -1,0 +1,129 @@
+{
+  "label": "load-bun-200-tls-vendor",
+  "startedAt": "2026-11-29T02:13:52.430Z",
+  "gitCommit": "810365c",
+  "valid": false,
+  "invalidBecause": ["wrong events"],
+  "tls": true,
+  "vendor": "deepgram",
+  "latencyDefinition": "send of the 20 ms frame that triggers a deepgram recogniser result to receipt of its transcript.line, on the load generator's clock; same host, Docker bridge, TLS (https/wss); excludes capture, VAD, encoding, real internet RTT/ASR and the end-of-sentence wait",
+  "setup": {
+    "host": "AMD Ryzen 7 3700X 8-Core Processor, 16 threads (a developer machine in desktop use)",
+    "server": "infra/docker/Dockerfile, --cpus=1 --memory=2g, cpuset 2,10",
+    "loadgen": "oven/bun:1.4.5, cpuset 4-7,12-15 (also Postgres and Valkey)",
+    "bun": "1.4.5"
+  },
+  "sessions": 200,
+  "users": 40,
+  "sourcesPerSession": 1,
+  "totalStreams": 200,
+  "warmupS": 20,
+  "durationS": 90,
+  "windowStart": 1795918432430,
+  "windowEnd": 1795918522431,
+  "latencyMs": {
+    "n": 35892,
+    "p50": 1.13,
+    "p95": 184.03,
+    "p99": 498.96,
+    "max": 1268.54
+  },
+  "partialLatencyMs": {
+    "n": 26930,
+    "p50": 1.16,
+    "p95": 192.49,
+    "p99": 492.12,
+    "max": 1268.54
+  },
+  "finalLatencyMs": {
+    "n": 8962,
+    "p50": 1.03,
+    "p95": 156.03,
+    "p99": 519.98,
+    "max": 1216.21
+  },
+  "sendLatenessMs": {
+    "n": 900004,
+    "p50": 0.83,
+    "p95": 1.41,
+    "p99": 1.55,
+    "max": 12.68
+  },
+  "eventsPerSecond": 399,
+  "framesSent": 1090041,
+  "framesPerSecond": 10000,
+  "meanPacketBytes": 49,
+  "lostEvents": 0,
+  "mismatchedEvents": 108,
+  "unexpectedEvents": 19,
+  "invalidEvents": 0,
+  "errorEvents": {},
+  "disconnects": 0,
+  "loadgenCpuPercent": 25,
+  "server": {
+    "idleRssMiB": 78.5,
+    "rssMiB": {
+      "median": 579.4,
+      "min": 537.1,
+      "max": 605.4,
+      "first": 537.6,
+      "last": 590
+    },
+    "rssSeriesMiB": [538, 569, 588],
+    "cgroupMemoryMiB": {
+      "median": 538.5,
+      "min": 495.9,
+      "max": 565.4,
+      "first": 497.2,
+      "last": 549.7
+    },
+    "cpuPercentOfOneCpu": 91.4,
+    "throttledPeriodsPercent": 14.3,
+    "stageMs": {
+      "firstPartial": {
+        "n": 9011,
+        "p50": 1,
+        "p95": 154,
+        "p99": 393,
+        "max": 1088
+      },
+      "final": {
+        "n": 9038,
+        "p50": 201,
+        "p95": 311,
+        "p99": 704,
+        "max": 1400
+      }
+    },
+    "logCounts": {
+      "listening": 1,
+      "session_created": 200,
+      "http": 200,
+      "socket_opened": 200,
+      "session_started": 200,
+      "asr_partial": 10962,
+      "stage": 22072,
+      "asr_final": 11036,
+      "session_stopped": 200,
+      "socket_closed:1005": 200
+    },
+    "oomKilled": false,
+    "runningAtEnd": true
+  },
+  "vendorServer": {
+    "event": "mock_vendor_summary",
+    "opened": 200,
+    "peakActive": 200,
+    "activeAtStop": 0,
+    "audioFrames": 1090041,
+    "audioBytes": 697626240,
+    "partialsSent": 32685,
+    "finalsSent": 11036,
+    "unauthorized": 0
+  },
+  "environment": {
+    "hostLoadBefore": [1.7, 1.74, 1.38],
+    "hostLoad1Max": 2.55,
+    "otherContainers": 0
+  }
+}

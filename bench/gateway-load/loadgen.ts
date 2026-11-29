@@ -17,6 +17,7 @@ import { FakeAsrStream } from "../../services/core/src/asr/fake.ts";
 import { signToken } from "../../services/core/src/auth.ts";
 import { devId } from "../../services/core/src/dev/ids.ts";
 import { SourceDecoder } from "../../services/core/src/gateway/audio.ts";
+import { MockDeepgramTracker } from "./mock-deepgram.ts";
 
 const env = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
 const API = process.env.API ?? "http://127.0.0.1:8080";
@@ -24,6 +25,10 @@ const KEY = process.env.SESSION_SIGNING_KEY ?? "";
 // The gateway under test: a token counts in its region and in dev only.
 const REGION = process.env.AWS_REGION || "sa-east-1";
 const SESSIONS = env("SESSIONS", 200);
+const SOURCES = env("SOURCES", 1);
+if (SOURCES !== 1 && SOURCES !== 2) throw new Error("SOURCES must be 1 or 2");
+const VENDOR = process.env.VENDOR ?? "fake";
+if (VENDOR !== "fake" && VENDOR !== "deepgram") throw new Error("VENDOR must be fake or deepgram");
 const PER_USER = 5;
 const WARMUP_S = env("WARMUP", 30);
 const DURATION_S = env("DURATION", 300);
@@ -68,8 +73,23 @@ interface Expected {
 /** For each frame index of a stream, the result it causes, if any. */
 async function triggers(packets: Uint8Array[], frames: number): Promise<Map<number, Expected>> {
   const decoder = await SourceDecoder.create();
-  const asr = new FakeAsrStream();
   const found = new Map<number, Expected>();
+  if (VENDOR === "deepgram") {
+    const tracker = new MockDeepgramTracker();
+    for (let frame = 0; frame < frames; frame++) {
+      const decoded = decoder.decode(frame, packets[frame % packets.length] as Uint8Array);
+      if (!decoded) throw new Error("a packet of the corpus does not decode");
+      for (const pcm of decoded.pcm) {
+        const events = tracker.feed(pcm);
+        if (events.length > 1) throw new Error("two results from one frame");
+        const only = events[0];
+        if (only) found.set(frame, { text: only.text, final: only.isFinal });
+      }
+    }
+    decoder.free();
+    return found;
+  }
+  const asr = new FakeAsrStream();
   let frame = 0;
   const queue = (asr as unknown as { queue: { push(r: { kind: string; text: string }): void } })
     .queue;
@@ -104,11 +124,16 @@ const errorEvents: Record<string, number> = {};
 const latencies = { partial: [] as number[], final: [] as number[] };
 const lateness: number[] = [];
 
+interface PendingEvent extends Expected {
+  at: number;
+  measured: boolean;
+}
+
 interface Stream {
   socket: WebSocket;
   next: number;
   due: number;
-  pending: (Expected & { at: number; measured: boolean })[];
+  pending: { mic: PendingEvent[]; system: PendingEvent[] };
 }
 
 async function open(index: number): Promise<Stream> {
@@ -123,9 +148,11 @@ async function open(index: number): Promise<Stream> {
   if (!response.ok) throw new Error(`POST /v1/sessions answered ${response.status}`);
   const created = (await response.json()) as { session_id: string; stream_url: string };
   if (!validateSessionCreated(created)) throw new Error("unexpected body of POST /v1/sessions");
+  const sources = SOURCES === 2 ? ["mic", "system"] : ["mic"];
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(created.stream_url, { headers: { authorization } });
-    const stream: Stream = { socket, next: 0, due: 0, pending: [] };
+    const stream: Stream = { socket, next: 0, due: 0, pending: { mic: [], system: [] } };
+    let ready = false;
     socket.addEventListener("open", () =>
       socket.send(
         JSON.stringify({
@@ -133,7 +160,7 @@ async function open(index: number): Promise<Stream> {
           mode: "meeting",
           profile: "team",
           meeting_hint: { calendar_event_id: null, join_code: null },
-          sources: ["mic"],
+          sources,
           client: { kind: "desktop", version: "1.0.0", os: "load" },
         }),
       ),
@@ -143,13 +170,17 @@ async function open(index: number): Promise<Stream> {
       const event = JSON.parse(String(data));
       // A sample is validated, so that the generator's own cost stays small.
       if (++received % 200 === 1 && !validateServerEvent(event)) invalidEvents++;
-      if (event.type === "session.state") return resolve(stream);
+      if (event.type === "session.state") {
+        ready = true;
+        return resolve(stream);
+      }
       if (event.type === "error") {
         errorEvents[event.payload.code] = (errorEvents[event.payload.code] ?? 0) + 1;
         return;
       }
       if (event.type !== "transcript.line") return;
-      const next = stream.pending.shift();
+      const bucket = event.payload.speaker?.user_id === null ? "system" : "mic";
+      const next = stream.pending[bucket].shift();
       if (!next) {
         // A sentence cut off when sending ends is closed by the recogniser's idle timer.
         if (!sendingDone) unexpected++;
@@ -160,6 +191,7 @@ async function open(index: number): Promise<Stream> {
     });
     socket.addEventListener("error", () => reject(new Error("the socket failed")));
     socket.addEventListener("close", () => {
+      if (!ready) reject(new Error("socket closed before ready"));
       if (!stopping) disconnects++;
     });
   });
@@ -203,19 +235,27 @@ await new Promise<void>((done) => {
     for (const s of streams) {
       while (s.due <= now) {
         const packet = packets[s.next % packets.length] as Uint8Array;
-        const frame = new Uint8Array(5 + packet.length);
-        frame[0] = 0x01;
-        new DataView(frame.buffer).setUint32(1, s.next, false);
-        frame.set(packet, 5);
-        const at = performance.now();
         const result = expected.get(s.next);
-        if (result) s.pending.push({ ...result, at, measured: measuring });
-        s.socket.send(frame);
-        framesSent++;
-        if (measuring) {
-          lateness.push(at - s.due);
-          framesInWindow++;
-          bytesInWindow += packet.length;
+        for (let src = 0; src < SOURCES; src++) {
+          const frame = new Uint8Array(5 + packet.length);
+          frame[0] = src === 0 ? 0x01 : 0x02;
+          new DataView(frame.buffer).setUint32(1, s.next, false);
+          frame.set(packet, 5);
+          const at = performance.now();
+          if (result) {
+            s.pending[src === 0 ? "mic" : "system"].push({
+              ...result,
+              at,
+              measured: measuring,
+            });
+          }
+          s.socket.send(frame);
+          framesSent++;
+          if (measuring) {
+            lateness.push(at - s.due);
+            framesInWindow++;
+            bytesInWindow += packet.length;
+          }
         }
         s.next++;
         s.due += FRAME_MS;
@@ -228,7 +268,7 @@ await new Promise<void>((done) => {
 sendingDone = true;
 
 await Bun.sleep(5000);
-const lostEvents = streams.reduce((n, s) => n + s.pending.length, 0);
+const lostEvents = streams.reduce((n, s) => n + s.pending.mic.length + s.pending.system.length, 0);
 stopping = true;
 for (const s of streams) {
   s.socket.send(JSON.stringify({ type: "session.stop", reason: "user" }));
@@ -254,7 +294,9 @@ console.log(
   JSON.stringify({
     sessions: streams.length,
     users: Math.ceil(streams.length / PER_USER),
-    sourcesPerSession: 1,
+    sourcesPerSession: SOURCES,
+    totalStreams: streams.length * SOURCES,
+    vendor: VENDOR,
     warmupS: WARMUP_S,
     durationS: DURATION_S,
     windowStart,

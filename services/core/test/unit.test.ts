@@ -3,6 +3,7 @@ import { FakeAsr } from "../src/asr/fake.ts";
 import { bearerDetails, signToken, verifyToken, verifyTokenDetails } from "../src/auth.ts";
 import {
   loadApiUrl,
+  loadDevTls,
   loadGatewayConfig,
   requireTrainingOff,
   TRAINING_OFF_VARIABLES,
@@ -62,6 +63,23 @@ describe("IGNIS_API_URL", () => {
       "wss://api.example.test",
     ])
       expect(() => load(url, "prod")).toThrow("IGNIS_API_URL");
+  });
+});
+
+describe("IGNIS_DEV_TLS_*", () => {
+  it("allows cert+key in dev only and rejects partial or non-dev configs", () => {
+    expect(loadDevTls({}, "prod")).toBeUndefined();
+    expect(
+      loadDevTls({ IGNIS_DEV_TLS_CERT: "/a.pem", IGNIS_DEV_TLS_KEY: "/a.key" }, "dev"),
+    ).toEqual({ certPath: "/a.pem", keyPath: "/a.key" });
+    expect(() =>
+      loadDevTls({ IGNIS_DEV_TLS_CERT: "/a.pem", IGNIS_DEV_TLS_KEY: "/a.key" }, "prod"),
+    ).toThrow("allowed in dev only");
+    expect(() =>
+      loadDevTls({ IGNIS_DEV_TLS_CERT: "/a.pem", IGNIS_DEV_TLS_KEY: "/a.key" }, "staging"),
+    ).toThrow("allowed in dev only");
+    expect(() => loadDevTls({ IGNIS_DEV_TLS_CERT: "/a.pem" }, "dev")).toThrow("must both be set");
+    expect(() => loadDevTls({ IGNIS_DEV_TLS_KEY: "/a.key" }, "dev")).toThrow("must both be set");
   });
 });
 

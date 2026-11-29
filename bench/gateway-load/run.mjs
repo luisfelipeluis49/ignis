@@ -10,8 +10,9 @@
 // nothing. Only containers, networks and images named t6load-* are created or removed.
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { cpus, loadavg } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpus, homedir, loadavg } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -39,11 +40,23 @@ if (!Number.isInteger(SESSIONS) || SESSIONS < 1) {
 }
 const WARMUP = Number(process.env.WARMUP ?? 30);
 const DURATION = Number(process.env.DURATION ?? 300);
+const SOURCES = Number(process.env.SOURCES ?? 1);
+if (SOURCES !== 1 && SOURCES !== 2) throw new Error("SOURCES must be 1 or 2");
+const TLS = process.env.TLS === "1" || process.env.TLS === "true";
+const VENDOR = process.env.VENDOR ?? "fake";
+if (VENDOR !== "fake" && VENDOR !== "deepgram") throw new Error("VENDOR must be fake or deepgram");
 const LABEL = process.env.LABEL ?? `load-bun-${SESSIONS}`;
 const NET = "t6load-net";
 const IMAGE = "t6load-core";
 const BUN_IMAGE = "oven/bun:1.4.5";
-const CONTAINERS = ["t6load-loadgen", "t6load-gateway", "t6load-pg", "t6load-valkey"];
+const CONTAINERS = [
+  "t6load-loadgen",
+  "t6load-gateway",
+  "t6load-vendor",
+  "t6load-pg",
+  "t6load-valkey",
+];
+let certDir = null;
 
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 }).trim();
@@ -56,7 +69,83 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const cleanup = () => {
   quiet("rm", "-f", "-v", ...CONTAINERS);
   quiet("network", "rm", NET);
+  if (certDir) {
+    rmSync(certDir, { recursive: true, force: true });
+    certDir = null;
+  }
 };
+
+function createEphemeralCerts() {
+  const base = join(homedir(), ".ignis");
+  mkdirSync(base, { recursive: true });
+  const dir = mkdtempSync(join(base, "t6load-certs-"));
+  const ext = join(dir, "ext.cnf");
+  writeFileSync(
+    ext,
+    [
+      "subjectAltName=DNS:t6load-gateway,DNS:t6load-vendor,DNS:localhost,IP:127.0.0.1",
+      "basicConstraints=CA:FALSE",
+      "keyUsage=digitalSignature,keyEncipherment",
+      "extendedKeyUsage=serverAuth",
+    ].join("\n"),
+  );
+  execFileSync("openssl", [
+    "req",
+    "-x509",
+    "-newkey",
+    "ec",
+    "-pkeyopt",
+    "ec_paramgen_curve:prime256v1",
+    "-nodes",
+    "-keyout",
+    join(dir, "ca.key"),
+    "-out",
+    join(dir, "ca.pem"),
+    "-days",
+    "1",
+    "-subj",
+    "/CN=Ignis Load Test CA",
+  ]);
+  execFileSync("openssl", [
+    "req",
+    "-newkey",
+    "ec",
+    "-pkeyopt",
+    "ec_paramgen_curve:prime256v1",
+    "-nodes",
+    "-keyout",
+    join(dir, "server.key"),
+    "-out",
+    join(dir, "server.csr"),
+    "-subj",
+    "/CN=t6load-gateway",
+  ]);
+  execFileSync("openssl", [
+    "x509",
+    "-req",
+    "-in",
+    join(dir, "server.csr"),
+    "-CA",
+    join(dir, "ca.pem"),
+    "-CAkey",
+    join(dir, "ca.key"),
+    "-CAcreateserial",
+    "-out",
+    join(dir, "server.pem"),
+    "-days",
+    "1",
+    "-extfile",
+    ext,
+  ]);
+  // Non-root container user (1000:1000) reads mounted certs read-only.
+  execFileSync("chmod", [
+    "644",
+    join(dir, "ca.pem"),
+    join(dir, "server.pem"),
+    join(dir, "server.key"),
+  ]);
+  return dir;
+}
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     cleanup();
@@ -144,13 +233,61 @@ try {
     ...["-e", "DO_NOT_TRACK=1"],
     ...[BUN_IMAGE, "bun", "--no-env-file", "--no-install", "-e", seedScript],
   );
+  if (TLS || VENDOR === "deepgram") certDir = createEphemeralCerts();
+
+  if (VENDOR === "deepgram") {
+    run(
+      "t6load-vendor",
+      `--cpuset-cpus=${LOADGEN_CPUS}`,
+      "--user",
+      UID_GID,
+      "-v",
+      `${root}:/repo:ro`,
+      "-v",
+      `${certDir}:/certs:ro`,
+      "-w",
+      "/repo/bench/gateway-load",
+      ...["-e", "PORT=8443", "-e", "TLS_CERT=/certs/server.pem", "-e", "TLS_KEY=/certs/server.key"],
+      ...["-e", "DO_NOT_TRACK=1"],
+      BUN_IMAGE,
+      "bun",
+      "--no-env-file",
+      "--no-install",
+      "/repo/bench/gateway-load/mock-deepgram.ts",
+    );
+    await until("vendor", () => docker("logs", "t6load-vendor").includes('"listening"'));
+  }
+
   run(
     "t6load-gateway",
     "--cpus=1",
     "--memory=2g",
     "--memory-swap=2g",
     `--cpuset-cpus=${SERVER_CPUS}`,
-    ...["-e", "IGNIS_ENV=dev", "-e", "IGNIS_ASR_ENGINE=fake", "-e", `AWS_REGION=${REGION}`],
+    ...(certDir ? ["-v", `${certDir}:/certs:ro`] : []),
+    ...["-e", "IGNIS_ENV=dev", `-e`, `AWS_REGION=${REGION}`],
+    ...(VENDOR === "deepgram"
+      ? [
+          "-e",
+          "IGNIS_ASR_ENGINE=deepgram",
+          "-e",
+          "DEEPGRAM_API_KEY=load-test-token",
+          "-e",
+          "IGNIS_DEEPGRAM_URL=wss://t6load-vendor:8443/v1/listen",
+          "-e",
+          "NODE_EXTRA_CA_CERTS=/certs/ca.pem",
+        ]
+      : ["-e", "IGNIS_ASR_ENGINE=fake"]),
+    ...(TLS
+      ? [
+          "-e",
+          "IGNIS_DEV_TLS_CERT=/certs/server.pem",
+          "-e",
+          "IGNIS_DEV_TLS_KEY=/certs/server.key",
+          "-e",
+          "IGNIS_API_URL=https://t6load-gateway:8080",
+        ]
+      : []),
     ...["-e", `SESSION_SIGNING_KEY=${key}`],
     ...["-e", `DATABASE_URL=${APP_URL}`],
     ...["-e", "REDIS_URL=redis://t6load-valkey:6379"],
@@ -190,9 +327,27 @@ try {
   const child = spawn("docker", [
     ...["run", "--rm", "--name", "t6load-loadgen", "--network", NET],
     `--cpuset-cpus=${LOADGEN_CPUS}`,
+    ...(certDir ? ["-v", `${certDir}:/certs:ro`] : []),
     ...["--user", UID_GID, "-v", `${root}:/repo:ro`, "-w", "/repo/services/core"],
-    ...["-e", "API=http://t6load-gateway:8080", "-e", `SESSION_SIGNING_KEY=${key}`],
-    ...["-e", `SESSIONS=${SESSIONS}`, "-e", `WARMUP=${WARMUP}`, "-e", `DURATION=${DURATION}`],
+    ...[
+      "-e",
+      `API=${TLS ? "https://t6load-gateway:8080" : "http://t6load-gateway:8080"}`,
+      "-e",
+      `SESSION_SIGNING_KEY=${key}`,
+    ],
+    ...(TLS ? ["-e", "NODE_EXTRA_CA_CERTS=/certs/ca.pem"] : []),
+    ...[
+      "-e",
+      `SESSIONS=${SESSIONS}`,
+      "-e",
+      `SOURCES=${SOURCES}`,
+      "-e",
+      `VENDOR=${VENDOR}`,
+      "-e",
+      `WARMUP=${WARMUP}`,
+      "-e",
+      `DURATION=${DURATION}`,
+    ],
     ...["-e", "DO_NOT_TRACK=1", "-e", `AWS_REGION=${REGION}`],
     ...[BUN_IMAGE, "bun", "--no-env-file", "--no-install", "/repo/bench/gateway-load/loadgen.ts"],
   ]);
@@ -263,6 +418,18 @@ try {
   }
   if (running !== "true" || oomKilled === "true") reasons.push("gateway died");
 
+  let vendorServer = null;
+  if (VENDOR === "deepgram") {
+    quiet("kill", "--signal=SIGTERM", "t6load-vendor");
+    await sleep(300);
+    for (const line of docker("logs", "t6load-vendor").split("\n")) {
+      try {
+        const parsed = JSON.parse(line);
+        if (parsed.event === "mock_vendor_summary") vendorServer = parsed;
+      } catch {}
+    }
+  }
+
   const record = {
     label: LABEL,
     startedAt: new Date(result.windowStart || Date.now()).toISOString(),
@@ -271,10 +438,12 @@ try {
     }).trim(),
     valid: reasons.length === 0,
     invalidBecause: reasons,
+    tls: TLS,
+    vendor: VENDOR,
     latencyDefinition:
-      "send of the 20 ms frame that triggers a fake recogniser result to receipt of its " +
-      "transcript.line, on the load generator's clock; same host, Docker bridge, no TLS; excludes " +
-      "capture, VAD, encoding, real recognition and the end-of-sentence wait",
+      `send of the 20 ms frame that triggers a ${VENDOR} recogniser result to receipt of its ` +
+      `transcript.line, on the load generator's clock; same host, Docker bridge, ${TLS ? "TLS (https/wss)" : "no TLS"}; ` +
+      `excludes capture, VAD, encoding, ${VENDOR === "deepgram" ? "real internet RTT/ASR" : "real recognition"} and the end-of-sentence wait`,
     setup: {
       host: `${cpus()[0].model}, ${cpus().length} threads (a developer machine in desktop use)`,
       server: `infra/docker/Dockerfile, --cpus=1 --memory=2g, cpuset ${SERVER_CPUS}`,
@@ -307,6 +476,7 @@ try {
       oomKilled: oomKilled === "true",
       runningAtEnd: running === "true",
     },
+    ...(vendorServer ? { vendorServer } : {}),
     environment: {
       hostLoadBefore,
       hostLoad1Max: window.length ? Math.max(...window.map((s) => s.load1)) : null,
