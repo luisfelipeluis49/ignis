@@ -17,6 +17,7 @@ db_multi_az    = true
 # report_model  = "<vendor>:<model>"
 # image_tag     = "<tag pushed to this region's repository>"
 # desired_count = 0
+# gateway_desired_count = 2 # raise when scaling gateway past 1 task (#91)
 
 # The region directory is one for all regions: enable it in one prod stack only.
 # directory_enabled         = true

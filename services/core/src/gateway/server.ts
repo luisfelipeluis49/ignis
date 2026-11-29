@@ -37,6 +37,7 @@ import {
   type People,
   socketCredentials,
 } from "./auth.ts";
+import { type ClusterTransport, GatewayCluster } from "./cluster.ts";
 import { companyRoutes, type Reply } from "./company.ts";
 import { dataRoutes } from "./data.ts";
 import { devLanguage } from "./devlanguage.ts";
@@ -143,6 +144,8 @@ export interface GatewayOptions {
   voice?: VoiceOptions;
   /** Where export files are; without it POST /me/export answers 503. */
   exports?: ObjectStore | null;
+  /** Shared Valkey or in-memory cluster transport for multi-instance gateway coordination. */
+  cluster?: ClusterTransport;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
 }
@@ -305,7 +308,8 @@ export function createGateway(options: GatewayOptions) {
   const { asr, now, systemAsr, limits, slow } = options;
   // The development glossary stays in dev beside the company's, and nowhere else.
   const devTerms = env === "dev" ? DEV_USED_AS_IS : [];
-  const meetings = new Meetings();
+  const cluster = options.cluster ? new GatewayCluster(options.cluster) : undefined;
+  const meetings = new Meetings(cluster, log);
   const pragmatics = options.pragmatics ?? approvedCatalogue();
   const voice = slow && options.voice ? createVoice(slow.storage, options.voice) : undefined;
   const sessions = new Sessions(
@@ -335,11 +339,15 @@ export function createGateway(options: GatewayOptions) {
       packs: options.packs,
     },
     voice,
+    cluster,
   );
-  /** Resolves once the slow path's events can arrive. */
-  const subscribed = slow?.queue
-    .subscribe((notification) => sessions.notify(notification))
-    .catch((error) => log("notify_failed", { code: errorCode(error) }));
+  /** Resolves once the slow path's events and cluster bus can arrive. */
+  const subscribed = Promise.all([
+    slow?.queue
+      .subscribe((notification) => sessions.notify(notification))
+      .catch((error) => log("notify_failed", { code: errorCode(error) })),
+    sessions.ready(),
+  ]);
 
   const { people } = options;
   const revocation = options.revocation ?? memoryTokenRevocation();
@@ -411,15 +419,15 @@ export function createGateway(options: GatewayOptions) {
       if (typeof caller === "number") return caller;
       // A guest (D-054) reaches their own enrolment session and nothing else.
       if (caller.account.role === "guest") {
-        const own = sessions.find(id, caller.identity);
+        const own = await sessions.find(id, caller.identity);
         if (typeof own === "number" || !own.enrol) return 401;
       }
-      const session = sessions.find(id, caller.identity);
+      const session = await sessions.find(id, caller.identity);
       return { session, identity: caller.identity, account: caller.account };
     }
     const device = await identifyDevice(request);
     if (typeof device === "number") return device;
-    const found = sessions.find(id, device.identity);
+    const found = await sessions.find(id, device.identity);
     // Nothing of anybody else's is revealed to a device.
     const session = typeof found !== "number" && found.device ? found : (404 as const);
     return { session, identity: device.identity, account: null };
@@ -471,7 +479,7 @@ export function createGateway(options: GatewayOptions) {
       interpreterAllowed: settings.interpreter_allowed,
       greetingOn: settings.greeting_on,
     });
-    sessions.createRoom(device_id, session_id, room);
+    await sessions.createRoom(device_id, session_id, room);
     log("session_created", { session_id, company_id });
     return Response.json({ session_id, stream_url, meeting_id, profile });
   }
@@ -524,7 +532,7 @@ export function createGateway(options: GatewayOptions) {
         if (body !== undefined && JSON.stringify(body) !== "{}") return fail(422);
         const host = request.headers.get("host") ?? "";
         if (!HOST_HEADER.test(host)) return fail(400);
-        const session = sessions.create(identity, caller.account);
+        const session = await sessions.create(identity, caller.account);
         if (!session) return fail(429);
         log("session_created", {
           session_id: session.id,
@@ -552,7 +560,7 @@ export function createGateway(options: GatewayOptions) {
           return empty(204);
         }
         if (typeof session === "number") return fail(session);
-        sessions.stop(session);
+        await sessions.stop(session);
         log("session_stopped", { session_id: session.id });
         return empty(204);
       },
@@ -598,14 +606,10 @@ export function createGateway(options: GatewayOptions) {
         if (typeof session === "number") return fail(session);
         if (!validateDevSayRequest(body)) return fail(422);
         const { text, speaker_user_id, source } = body as DevSayRequest;
-        const stream = session.connection?.fakeStream(source);
-        if (!stream) return fail(409);
-        // A line goes to its speaker's own socket only. A colleague's sentence on the microphone
-        // has no socket here. System audio is other people: whatever the request names as the
-        // speaker, it is not attributed (8.5) and reaches the session owner, who heard it. In a
-        // room, the direction of arrival says whose it is.
-        if (source !== "mic" || speaker_user_id === session.userId)
-          stream.inject(text, devLanguage(text));
+        const ok = await sessions.devSay(session.id, text, source, speaker_user_id, (line) => {
+          session.connection?.fakeStream(source)?.inject(line, devLanguage(line));
+        });
+        if (!ok) return fail(409);
         return empty(204);
       },
     });
@@ -991,7 +995,7 @@ export function createGateway(options: GatewayOptions) {
           if (consent_text_version !== VOICE_CONSENT_VERSION)
             return Response.json(OLD_CONSENT, { status: 422 });
           const { identity, account } = caller;
-          const session = sessions.createEnrolment(identity, account);
+          const session = await sessions.createEnrolment(identity, account);
           if (!session) return fail(429);
           const stream_url = streamUrl(request, session.id);
           if (!stream_url) return fail(400);
@@ -1058,7 +1062,7 @@ export function createGateway(options: GatewayOptions) {
             ? await slow.storage.forRooms(identity).byJoinCode(code)
             : null;
         if (!room_id) return fail(404);
-        const room = sessions.roomMeeting(identity.company_id, room_id);
+        const room = await sessions.roomMeeting(identity.company_id, room_id);
         if (!room) return Response.json(NO_ACTIVE_MEETING, { status: 409 });
         // D-067: the request is held until the room's button admits it.
         const waitMs = options.joinWaitMs ?? JOIN_WAIT_MS;
@@ -1069,7 +1073,7 @@ export function createGateway(options: GatewayOptions) {
         // The account may have been closed while it waited.
         const still = await identify(request);
         if (typeof still === "number") return fail(still);
-        const session = sessions.create(identity, still.account, room);
+        const session = await sessions.create(identity, still.account, room);
         if (!session) return fail(429);
         const stream_url = streamUrl(request, session.id);
         if (!stream_url) return fail(400);

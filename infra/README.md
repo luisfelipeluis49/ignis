@@ -298,10 +298,9 @@ Before the first apply, a human must:
    - before real data, confirm each vendor's retention terms and list it as a subprocessor.
 9. Once an image exists: push it to ECR, apply with its `image_tag` and `desired_count` still 0,
    run the database migration below, then set `desired_count` (and `service_commands` if needed).
-   The gateway stays at one task whatever `desired_count` says (`gateway_desired_count`, 0 or 1,
-   D-048): a meeting's streams are grouped inside one gateway task, so more than one needs routing
-   by meeting first. During a rolling deploy ECS briefly runs the old and new task together:
-   deploy when no meeting is on.
+   `gateway_desired_count` defaults to `1` during pilots and can be raised (`>= 2`, D-117 / #91) now
+   that ElastiCache Valkey coordinates sessions, calendar meeting grouping and room state across
+   tasks behind the load balancer. Keep `desired_count` at 0 until an image exists.
 
 ### Database migration
 

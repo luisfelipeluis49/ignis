@@ -89,7 +89,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Demo:** `scripts/demo-m6.sh` (fakes: two members of one calendar meeting; a CSV glossary term passed as a keyterm and explained to the listener; each voice transcribed once).
 - **Never run:** Nango, calendars, Slack, SES, any live vendor; the web or desktop screens in a real browser or window.
 - **A human must:** register the domain and DNS, get SES production access, create the Nango account and integrations (with provider app reviews), list subprocessors, choose recogniser and model; then see a glossary term recognised and explained in a real meeting, and two members in one call each transcribed once.
-- **Known:** grouping needs both users on the one gateway instance (D-048) and does not join a Google and a Microsoft calendar; own-calendar grouping stops if the Microsoft owner address differs from the Ignis email; tokens last 12 hours and can be revoked individually via `POST /v1/auth/sign-out` (D-110); deactivation revokes all of a person's sessions; web hosting for `/sign-in` is a note only.
+- **Known:** calendar grouping and rooms now coordinate across multiple gateway tasks through Valkey (`D-117`, `#91`; verified offline with two gateways over `MemoryClusterHub` and code for `valkeyClusterTransport`, not yet exercised live across multiple ECS tasks); grouping does not join a Google and a Microsoft calendar; own-calendar grouping stops if the Microsoft owner address differs from the Ignis email; tokens last 12 hours and can be revoked individually via `POST /v1/auth/sign-out` (D-110); deactivation revokes all of a person's sessions; web hosting for `/sign-in` is a note only.
 
 ## M7 The room
 
@@ -97,7 +97,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 - **Demo:** `scripts/demo-m7.sh` (simulated room: four people, private cards to the right phones, silent Boardroom, interpreter, "Ignis, stop").
 - **Not written / never run:** real hardware adapters (array audio and direction over USB, speaker, ring, button and mute wiring), wake-phrase model (button only), iOS/Android apps and push (deferred), any real browser microphone test, a voice-recognition model.
 - **A human must:** hire or contract a hardware engineer (5.10); bring up the Raspberry Pi and array (study steps 0–e); decide the voice model and consent text with a lawyer before turning voiceprints on; find a safe way to register a device in staging; then four people around a table: cards reach the right phones, ring and mute behave, interpreter works both ways.
-- **Known:** one gateway instance only (room state and grouping); recognition in rooms has only "Ignis" as keyterm; a claimed seat can be misattributed by direction errors.
+- **Known:** room state and grouping now share across gateway tasks via Valkey (`D-117`, `#91`); recognition in rooms has only "Ignis" as keyterm; a claimed seat can be misattributed by direction errors.
 
 ## M8 The company sees
 

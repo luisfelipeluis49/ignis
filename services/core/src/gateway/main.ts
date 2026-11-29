@@ -1,15 +1,14 @@
 // Entry point "gateway": HTTP API and stream socket on HOST:PORT (default 0.0.0.0:8080).
-import { readFileSync } from "node:fs";
 import { createAsrAdapter } from "../asr/index.ts";
 import {
   ConfigError,
   loadApiUrl,
-  loadDevTls,
   loadGatewayConfig,
   loadModelConfig,
   loadSignInOrigins,
   loadTtsConfig,
   loadVoiceConfig,
+  readDevTls,
 } from "../config.ts";
 import { createEmail } from "../integrations/email.ts";
 import { createIdentity } from "../integrations/identity-factory.ts";
@@ -30,6 +29,7 @@ import { createEmbedder } from "../voice/embedder.ts";
 import type { VoiceOptions } from "../voice/index.ts";
 import { createPublisher } from "../workers/queue.ts";
 import { storagePeople } from "./auth.ts";
+import { valkeyClusterTransport } from "./cluster.ts";
 import { valkeyRateLimiter } from "./ratelimit.ts";
 import { valkeyTokenRevocation } from "./revocation.ts";
 import { createGateway } from "./server.ts";
@@ -90,13 +90,7 @@ function config() {
     const integrations = { port, ...terms };
     const exports = createObjects(process.env);
     const apiUrl = loadApiUrl(process.env, loaded.env);
-    const tlsPaths = loadDevTls(process.env, loaded.env);
-    const tls = tlsPaths
-      ? {
-          cert: readFileSync(tlsPaths.certPath, "utf8"),
-          key: readFileSync(tlsPaths.keyPath, "utf8"),
-        }
-      : undefined;
+    const tls = readDevTls(process.env, loaded.env);
     const web = {
       apiUrl,
       tls,
@@ -137,6 +131,7 @@ const practiceSessions = valkeyPracticeSessions(redisUrl, log);
 const limiter = valkeyRateLimiter(redisUrl, log);
 const packs = valkeyPackStore(redisUrl, log);
 const revocation = valkeyTokenRevocation(redisUrl, log);
+const cluster = valkeyClusterTransport(redisUrl, log);
 
 const gateway = createGateway({
   env,
@@ -147,6 +142,7 @@ const gateway = createGateway({
   identity: cards.identity,
   limiter,
   revocation,
+  cluster,
   integrations: cards.integrations,
   calendar: cards.calendar,
   ...(cards.apiUrl ? { apiUrl: cards.apiUrl } : {}),
@@ -172,6 +168,7 @@ log("listening", { service: "gateway", port: gateway.listen(host, port) });
 
 onShutdown(async () => {
   await gateway.close();
+  await cluster.close();
   await queue.close();
   await practiceSessions.close();
   await limiter.close();

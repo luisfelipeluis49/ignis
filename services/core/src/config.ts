@@ -1,5 +1,6 @@
 // Configuration from the environment (AGENTS.md 14). Errors name variables, never values.
 // PORT and HOST are not in section 14: they are the listen address of the gateway.
+import { readFileSync } from "node:fs";
 import type { Language } from "@ignis/contracts";
 import { ASR_ENGINES, ASR_KEY_VARIABLES, type AsrEngine } from "./asr/engines.ts";
 import { DEV_REGION } from "./region.ts";
@@ -77,6 +78,17 @@ export function loadDevTls(
   if (!certPath || !keyPath)
     throw new ConfigError("IGNIS_DEV_TLS_CERT and IGNIS_DEV_TLS_KEY must both be set");
   return { certPath, keyPath };
+}
+
+/** Reads local dev TLS PEM files configured by loadDevTls. Kept outside gateway/ for the privacy rule. */
+export function readDevTls(
+  env: Env,
+  ignisEnv: IgnisEnv,
+): { cert: string; key: string } | undefined {
+  const paths = loadDevTls(env, ignisEnv);
+  return paths
+    ? { cert: readFileSync(paths.certPath, "utf8"), key: readFileSync(paths.keyPath, "utf8") }
+    : undefined;
 }
 
 /**

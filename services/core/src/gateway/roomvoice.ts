@@ -49,6 +49,8 @@ export interface RoomVoiceContext {
   frame(packet: Uint8Array): void;
   /** "Ignis, stop" with the interpreter off: the room's session is to end (F1). */
   stopRoom(): void;
+  /** Interpreter mode turned on or off (for remote phone fast-path suppression). */
+  onInterpreting?(active: boolean): void;
   log: Log;
 }
 
@@ -230,7 +232,10 @@ export class RoomVoice {
       log("interpreter_refused", { session_id: sessionId });
       return;
     }
-    if (!this.interpreting) log("interpreter_on", { session_id: sessionId });
+    if (!this.interpreting) {
+      log("interpreter_on", { session_id: sessionId });
+      this.context.onInterpreting?.(true);
+    }
     this.interpreting = true;
     this.requester = speaker ?? this.requester;
     const line = INTERPRETER_DATA[language]?.confirmation;
@@ -248,6 +253,7 @@ export class RoomVoice {
       return;
     }
     this.interpreting = false;
+    this.context.onInterpreting?.(false);
     this.requester = null;
     this.generation++;
     this.context.log("interpreter_off", { session_id: this.context.sessionId });

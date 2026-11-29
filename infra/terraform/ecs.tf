@@ -130,7 +130,7 @@ resource "aws_ecs_service" "service" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.service[each.key].arn
   # Without a practice model and a speech engine the practice service could not start.
-  # The gateway: one task during pilots (D-048). More than one needs routing by meeting first.
+  # Gateway caps at gateway_desired_count (1 by default; Valkey shares state when scaled >= 2).
   desired_count = (
     each.key == "practice" && (var.practice_model == null || var.tts_engine == null) ? 0 :
     each.key == "gateway" ? min(var.desired_count, var.gateway_desired_count) :
