@@ -40,27 +40,6 @@ const MOATS = [
   ],
 ];
 
-const FOUNDERS = [
-  [
-    "LS",
-    "Luís Silva",
-    "CEO",
-    "Built the prototype’s backend and its decision engine: when to help, and when to stay quiet.",
-  ],
-  [
-    "K",
-    "Kauê",
-    "CTO",
-    "AI engineer. Owns the platform, the mixed-language speech benchmark and the cost per hour.",
-  ],
-  [
-    "T",
-    "Tasnim",
-    "CPO",
-    "Fluent in five languages; has lived in Asia, Europe and South America. Leads pilots and the cultural catalogue.",
-  ],
-];
-
 export function Company({ config }: { config: SiteConfig }) {
   return (
     <>
@@ -113,26 +92,6 @@ export function Company({ config }: { config: SiteConfig }) {
               <div class="ruled">
                 <div class="number">{i + 1}</div>
                 <h3 class="large">{title}</h3>
-                <p class="soft">{text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section class="section band">
-        <div class="wrap">
-          <h2>Founders</h2>
-          <div class="grid cols-3">
-            {FOUNDERS.map(([initials, name, role, text]) => (
-              <div class="tile">
-                <div class="avatar" aria-hidden="true">
-                  {initials}
-                </div>
-                <div>
-                  <h3 class="large">{name}</h3>
-                  <strong>{role}</strong>
-                </div>
                 <p class="soft">{text}</p>
               </div>
             ))}

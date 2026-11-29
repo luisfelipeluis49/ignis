@@ -17,6 +17,18 @@ type Props = {
   children: Child;
 };
 
+// The supplied mark, with the name set as text so it reads "IgnisTalks".
+function Wordmark() {
+  return (
+    <>
+      <img src="/brand/ignistalks-mark-on-dark.svg" alt="" width="23" height="28" />
+      <b>
+        Ignis<span>Talks</span>
+      </b>
+    </>
+  );
+}
+
 export function Layout({ path, title, description, children }: Props) {
   return (
     <html lang="en">
@@ -43,13 +55,8 @@ export function Layout({ path, title, description, children }: Props) {
         <header class="site-header">
           <div class="wrap">
             <div class="navbar">
-              <a href="/" class="logo">
-                <img
-                  src="/brand/ignistalks-horizontal-on-dark.svg"
-                  alt="IgnisTalks home"
-                  width="140"
-                  height="30"
-                />
+              <a href="/" class="wordmark" aria-label="IgnisTalks home">
+                <Wordmark />
               </a>
               <nav aria-label="Main">
                 {NAV.map(([href, label]) => (
@@ -68,12 +75,9 @@ export function Layout({ path, title, description, children }: Props) {
         <footer class="site-footer">
           <div class="wrap">
             <div class="footer-row">
-              <img
-                src="/brand/ignistalks-horizontal-on-dark.svg"
-                alt="IgnisTalks"
-                width="140"
-                height="30"
-              />
+              <span class="wordmark">
+                <Wordmark />
+              </span>
               <nav aria-label="Footer">
                 {NAV.map(([href, label]) => (
                   <a href={href}>{label}</a>

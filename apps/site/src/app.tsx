@@ -57,7 +57,7 @@ export function createApp(config: SiteConfig) {
     {
       path: "/company",
       title: "Company | IgnisTalks",
-      description: "Why now, where we start and who is building Ignis.",
+      description: "Why now, where we start and what gets stronger.",
       body: Company,
     },
   ];

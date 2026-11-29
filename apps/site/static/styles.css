@@ -231,9 +231,20 @@ em {
   border-radius: 16px;
   padding: 12px 12px 12px 20px;
 }
-.logo,
-.logo img {
-  display: block;
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--dark-text);
+}
+.wordmark:hover {
+  text-decoration: none;
+}
+.wordmark span {
+  color: var(--ash);
 }
 nav {
   display: flex;
@@ -1059,19 +1070,6 @@ fieldset input:focus-visible + span {
   font-weight: 700;
   line-height: 1;
 }
-.avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 999px;
-  background: var(--text);
-  color: var(--page);
-  font-size: 20px;
-  font-weight: 700;
-}
-
 @media (max-width: 720px) {
   .hero > .wrap,
   .section > .wrap,

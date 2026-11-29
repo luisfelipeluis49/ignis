@@ -64,8 +64,8 @@ export function Pricing() {
               <div class="price big-price">US$6,000</div>
             </div>
             <p>
-              Flat fee, up to 30 people. Weekly review with the founders, a written results report,
-              and the fee credited to your first annual contract.
+              Flat fee, up to 30 people. A weekly review, a written results report, and the fee
+              credited to your first annual contract.
             </p>
             <a class="btn btn-primary" href="/company#contact">
               Apply for a pilot
@@ -124,7 +124,7 @@ export function Pricing() {
                   type="range"
                   name="percent"
                   min="1"
-                  max="15"
+                  max="40"
                   step="0.5"
                   value={initial.percent}
                 />

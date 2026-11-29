@@ -22,7 +22,7 @@ Deno.test("static files are served and unknown paths are 404", async () => {
     "/site.js",
     "/savings.js",
     "/favicon.ico",
-    "/brand/ignistalks-horizontal-on-dark.svg",
+    "/brand/ignistalks-mark-on-dark.svg",
     "/fonts/space-grotesk-latin-400-normal.woff2",
   ];
   for (const path of files) {
