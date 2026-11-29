@@ -48,7 +48,7 @@ export function slowPath(options: SlowPathOptions) {
       session_id: "",
       participants: [],
       terms,
-      languages: ["en", "pt-BR"],
+      languages: ["en", "pt-BR", "es-419"],
     });
     packs.set(scope.company_id, { terms: key, pack });
     return pack;

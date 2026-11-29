@@ -3,8 +3,8 @@ import type { Language, Me, MeUpdateRequest } from "@ignis/contracts";
 import { type FormEvent, useState } from "react";
 import type { Messages } from "../i18n/index.ts";
 
-/** The pair of v1 (7.10). A person's other value stays selectable. */
-const OFFERED: readonly Language[] = ["en", "pt-BR"];
+/** The languages Ignis currently offers (7.10). Any other value stays selectable. */
+const OFFERED: readonly Language[] = ["en", "pt-BR", "es-419"];
 
 export function languageOptions(current?: Language): readonly Language[] {
   return current && !OFFERED.includes(current) ? [...OFFERED, current] : OFFERED;

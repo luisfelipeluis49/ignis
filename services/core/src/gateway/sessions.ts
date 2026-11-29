@@ -48,7 +48,7 @@ import { endedAt, FastPath, type Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
 import { type Listened, ListenerMeter, newListened } from "./listener.ts";
 import { loud, type Meetings, type Membership } from "./meetings.ts";
-import { type Person, roomPack, sessionPack } from "./participants.ts";
+import { languagePair, type Person, roomPack, sessionPack } from "./participants.ts";
 import type { Plan, Planner, Prefetch } from "./planner.ts";
 import { SessionRecord, type SlowPathDeps } from "./record.ts";
 import { RoomMeeting } from "./room.ts";
@@ -749,6 +749,7 @@ export class Connection {
       !this.session.room &&
       keepsText(client);
     // The mic first: what waited is handed on in this order, and it covers the system audio.
+    const pair = languagePair(person.native_language, person.learning_language);
     for (const name of [...names].sort()) {
       const source = new Source({
         ...(planner ? { keyterms } : {}),
@@ -760,6 +761,7 @@ export class Connection {
         sessionId: this.session.id,
         userId: this.session.userId,
         source: name,
+        languagePair: pair,
         asr: name === "system" ? systemAsr : asr,
         log,
         now,

@@ -3,11 +3,14 @@
 import { readFileSync } from "node:fs";
 import { approvedEntries, type PragmaticEntry, parseCatalogue } from "./intelligence/pragmatics.ts";
 
-const FILE = new URL("./intelligence/data/pragmatics/en-US__pt-BR.yaml", import.meta.url);
+const FILES = [
+  new URL("./intelligence/data/pragmatics/en-US__pt-BR.yaml", import.meta.url),
+  new URL("./intelligence/data/pragmatics/en-US__es-419.yaml", import.meta.url),
+];
 
 /** Every entry, drafts too: for checks and the benchmark. Never for anything a person sees. */
 export const readCatalogue = (): PragmaticEntry[] =>
-  parseCatalogue(Bun.YAML.parse(readFileSync(FILE, "utf8")));
+  parseCatalogue(FILES.flatMap((file) => Bun.YAML.parse(readFileSync(file, "utf8")) as unknown[]));
 
 let approved: readonly PragmaticEntry[] | undefined;
 

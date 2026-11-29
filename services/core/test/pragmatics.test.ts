@@ -122,23 +122,30 @@ describe("the repository's catalogue", () => {
     expect(approvedCatalogue()).toEqual(all.filter((e) => e.status === "approved"));
   });
 
-  it("covers both directions, in both languages, worded as a possibility", () => {
+  it("covers all three languages, worded as a possibility", () => {
     const hedged = {
       en: /^(Often|Can|May|Sometimes|Usually|In American usage)\b|, in American usage\.$/,
       "pt-BR": /^(Muitas vezes|Pode|Costuma|Às vezes|Geralmente|No inglês americano, muitas)/,
+      "es-419":
+        /^(Muchas veces|Puede|Suele|A veces|Generalmente|En el inglés estadounidense, muchas)/,
     };
-    const feeling = /\b(feel|angry|nervous|bored|annoyed|upset|sente|irritad|nervos|chatead)/i;
-    for (const language of ["en", "pt-BR"])
+    const feeling =
+      /\b(feel|angry|nervous|bored|annoyed|upset|sente|irritad|nervos|chatead|siente|enojad|molest|aburrid|frustrad)/i;
+    for (const language of ["en", "pt-BR", "es-419"])
       expect(all.filter((e) => e.language === language).length).toBeGreaterThanOrEqual(10);
-    for (const e of all)
-      for (const into of ["en", "pt-BR"] as const) {
-        expect([e.id, e.intended_meaning[into]]).toEqual([
+    for (const e of all) {
+      const targets =
+        e.language === "en" ? (["en", "pt-BR", "es-419"] as const) : (["en", e.language] as const);
+      for (const into of targets) {
+        expect([e.id, into, e.intended_meaning[into]]).toEqual([
           e.id,
+          into,
           expect.stringMatching(hedged[into]),
         ]);
         expect(e.misread_meaning[into]).toBeTruthy();
         expect(`${e.intended_meaning[into]} ${e.misread_meaning[into]}`).not.toMatch(feeling);
       }
+    }
   });
 
   it("has patterns that fit their own example", () => {
@@ -146,7 +153,7 @@ describe("the repository's catalogue", () => {
       company_id: "c",
       session_id: "",
       participants: [],
-      languages: ["en", "pt-BR"],
+      languages: ["en", "pt-BR", "es-419"],
       terms: [],
     });
     for (const e of asIfApproved) {
@@ -161,7 +168,7 @@ describe("the repository's catalogue", () => {
       company_id: "c",
       session_id: "",
       participants: [],
-      languages: ["en", "pt-BR"],
+      languages: ["en", "pt-BR", "es-419"],
       terms: [],
     });
     for (const e of drafts) {

@@ -92,4 +92,30 @@ export const INTERPRETER_DATA: Partial<Record<Language, InterpreterData>> = {
       "Eu sou o Ignis, uma IA. Vou traduzir para vocês. Para encerrar, diga: Ignis, pode parar.",
     greeting: "Oi, eu sou o Ignis, um assistente de IA. Estou ligado nesta sala e não gravo áudio.",
   },
+  "es-419": {
+    openers: words("hola|oye|oiga|ok|okay|entonces|y|eh|ah|bueno"),
+    fillers: words("por favor|ahora|entonces|ok|gracias"),
+    prefixes: words(
+      "puedes|puede|podrías|podría|empieza a|comienza a|puedes empezar a|puede empezar a",
+    ),
+    translate: words("traduce|traduzca|traducir|traduciendo|interpreta|interpretar"),
+    speak: words("habla|hable|hablar"),
+    beneficiaries: words("para nosotros|por nosotros|para mí|para todos|para la sala"),
+    speak_beneficiaries: words("por mí|por nosotros"),
+    stop_words: words("para|pare|parar|detente|basta"),
+    stop_fillers: words("puedes|puede|por|favor|ahora|ya|ok|entonces|gracias"),
+    stop_phrases: words(
+      "yo mismo hablo|yo misma hablo|yo hablo solo|yo hablo sola|deja de traducir|para de traducir|deja de interpretar|para de interpretar",
+    ),
+    negators: words("no|para de|pare de|parar de|deja de|deje de"),
+    negation_gap: words(
+      "hace falta|necesito|necesitas|más|quiero|quieres|que|me|nos|puedes|puede|vas|de|para|por|favor",
+    ),
+    invitations: words("por qué no"),
+    asks_word: words("traduce|traducir|puedes traducir|puede traducir"),
+    function_words:
+      "el|la|los|las|un|una|es|son|está|estoy|yo|tú|vos|usted|nosotros|ustedes|ellos|eso|esta|este|que|de|del|en|para|por|con|mi|nuestro|no|cómo|cuándo|dónde|necesito|vamos|pero|si|más|ya",
+    confirmation: "Soy Ignis, una IA. Voy a traducir para ustedes. Para terminar, di: Ignis, para.",
+    greeting: "Hola, soy Ignis, un asistente de IA. Estoy encendido en esta sala y no grabo audio.",
+  },
 };

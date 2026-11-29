@@ -287,7 +287,7 @@ export function loadTtsConfig(env: Env, ignisEnv: IgnisEnv): TtsConfig {
   const apiKey = required(env, TTS_KEY_VARIABLES[engine]);
   const voices: TtsVoices = {};
   for (const [language, variable] of Object.entries(TTS_VOICE_VARIABLES)) {
-    // es-419 is not offered yet; the pair of v1 is required.
+    // es-419 voice stays optional until a Latin American Spanish voice id is configured in env.
     const value = language === "es-419" ? env[variable] : required(env, variable);
     if (!value) continue;
     if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new ConfigError(`${variable} must be a voice id`);

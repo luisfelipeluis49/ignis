@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { safeRedirect } from "../src/api.ts";
 import en from "../src/i18n/en.json";
+import es419 from "../src/i18n/es-419.json";
 import ptBR from "../src/i18n/pt-BR.json";
 import { createSessionStore, isDataLink, takeLinkToken } from "../src/session.ts";
 
@@ -443,8 +444,18 @@ describe("administration", () => {
 });
 
 describe("text and addresses", () => {
-  it("has the same keys in both languages", () => {
-    expect(Object.keys(ptBR).sort()).toEqual(Object.keys(en).sort());
+  const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+
+  it("has the same keys and placeholders in every language", () => {
+    const keys = Object.keys(en).sort();
+    for (const messages of [ptBR, es419]) {
+      expect(Object.keys(messages).sort()).toEqual(keys);
+      for (const [key, value] of Object.entries(en)) {
+        const translated = (messages as Record<string, string>)[key];
+        expect(translated).toBeTruthy();
+        expect(placeholders(translated ?? "")).toEqual(placeholders(value));
+      }
+    }
   });
 
   it("follows only https, or http on this machine", () => {
