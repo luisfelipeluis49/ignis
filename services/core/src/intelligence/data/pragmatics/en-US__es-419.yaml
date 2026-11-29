@@ -1,0 +1,218 @@
+# The pragmatics catalogue for es-419 (AGENTS.md 7.6, F5, D-030, D-076): expressions commonly
+# misread between Latin American Spanish and English. Alert and hover text comes from here and
+# nowhere else.
+#
+# EVERY ENTRY BELOW IS A MODEL DRAFT, and the Spanish has not been read by a person. A draft is
+# never shown. To approve one, an approver (Tasnim or Matheus) checks the pattern and every text,
+# sets `status: approved` and `reviewed_by` to their own name, and raises `version` on any later
+# change of it (hover spans kept from an older version stop showing). No agent approves.
+
+- id: es-ahorita
+  language: es-419
+  pattern: "ahorita (lo|te|la|les) (vemos|envío|mando|reviso)"
+  expression: "ahorita lo vemos"
+  intended_meaning:
+    en: "Often means soon or later today, not necessarily this exact minute."
+    es-419: "Muchas veces quiere decir pronto o más tarde hoy, no necesariamente en este mismo minuto."
+  misread_meaning:
+    en: "It can be read as happening immediately, while still on the call."
+    es-419: "Puede entenderse como algo que ocurre de inmediato durante la llamada."
+  example: "Claro, ahorita lo vemos sin problema."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-lo-vemos
+  language: es-419
+  pattern: "(lo|la|eso) vemos (después|luego|pronto|mañana)"
+  expression: "lo vemos después"
+  intended_meaning:
+    en: "Often means no decision or commitment yet, and it may stay open."
+    es-419: "Muchas veces quiere decir que aún no hay decisión ni compromiso, y puede quedar abierto."
+  misread_meaning:
+    en: "It can be read as agreement to review it and return with an answer."
+    es-419: "Puede entenderse como un acuerdo para revisarlo y volver con respuesta."
+  example: "Sí, lo vemos después con calma."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-dejame-revisarlo
+  language: es-419
+  pattern: "(déjame|deja|déjeme) (revisarlo|verlo|chequearlo|confirmarlo)"
+  expression: "déjame revisarlo"
+  intended_meaning:
+    en: "Often means buying time to evaluate feasibility rather than saying yes."
+    es-419: "Muchas veces sirve para ganar tiempo y evaluar viabilidad, más que para decir que sí."
+  misread_meaning:
+    en: "It can be read as approval that just needs a quick check."
+    es-419: "Puede entenderse como aprobación que solo requiere una revisión rápida."
+  example: "Interesante punto, déjame revisarlo con el equipo."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-puede-ser-pero
+  language: es-419
+  pattern: "puede ser pero"
+  expression: "puede ser, pero"
+  intended_meaning:
+    en: "Often means hesitation or polite disagreement rather than partial agreement."
+    es-419: "Muchas veces expresa duda o desacuerdo cortés más que un acuerdo parcial."
+  misread_meaning:
+    en: "It can be read as agreement with one minor condition."
+    es-419: "Puede entenderse como un acuerdo con una condición menor."
+  example: "Puede ser, pero yo revisaría primero los costos."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-sin-problema
+  language: es-419
+  pattern: "no te preocupes sin problema"
+  expression: "sin problema"
+  intended_meaning:
+    en: "Often means courtesy and willingness to help, not a guarantee of every detail."
+    es-419: "Muchas veces expresa cortesía y disposición, no una garantía sobre cada detalle."
+  misread_meaning:
+    en: "It can be read as a firm commitment that there are zero blockers."
+    es-419: "Puede entenderse como una promesa firme de que no hay ningún impedimento."
+  example: "No te preocupes sin problema lo revisamos."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-cualquier-cosa
+  language: es-419
+  pattern: "cualquier cosa me (avisas|escribes|dices|llamas)"
+  expression: "cualquier cosa me avisas"
+  intended_meaning:
+    en: "Often means an offer of availability used to close a topic warmly."
+    es-419: "Muchas veces es una muestra de disponibilidad para cerrar un tema de manera cordial."
+  misread_meaning:
+    en: "It can be read as a request for status updates on every small step."
+    es-419: "Puede entenderse como un pedido de reportes ante cada detalle."
+  example: "Perfecto, cualquier cosa me avisas por acá."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-despues-te-mando
+  language: es-419
+  pattern: "(después|luego) te (mando|envío|paso)"
+  expression: "después te mando"
+  intended_meaning:
+    en: "Often means later at an unspecified time, with no deadline fixed."
+    es-419: "Muchas veces quiere decir más adelante, sin un plazo fijo definido."
+  misread_meaning:
+    en: "It can be read as right after this call ends."
+    es-419: "Puede entenderse como apenas termine esta llamada."
+  example: "Listo, después te mando el documento."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-en-un-rato
+  language: es-419
+  pattern: "en un rato (te|lo|la|nos) (aviso|mando|veo|vemos)"
+  expression: "en un rato"
+  intended_meaning:
+    en: "Often means sometime later today rather than within fifteen minutes."
+    es-419: "Muchas veces quiere decir más tarde en el día, no necesariamente en quince minutos."
+  misread_meaning:
+    en: "It can be read as a few minutes away."
+    es-419: "Puede entenderse como en unos pocos minutos."
+  example: "En un rato te mando los números finales."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-si-claro-pero
+  language: es-419
+  pattern: "(sí|si) claro pero"
+  expression: "sí claro, pero"
+  intended_meaning:
+    en: "Often softens a clear pushback or objection coming right after."
+    es-419: "Muchas veces suaviza una objeción clara que viene justo después."
+  misread_meaning:
+    en: "It can be read as enthusiastic agreement before a tiny note."
+    es-419: "Puede entenderse como acuerdo firme antes de una nota menor."
+  example: "Sí claro, pero para esta semana no alcanzamos."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-que-pena
+  language: es-419
+  pattern: "qué pena (que|no|pero|contigo)"
+  expression: "qué pena"
+  intended_meaning:
+    en: "Often means polite apology or empathy (excuse me / I am sorry about that), not shyness."
+    es-419: "Muchas veces es una disculpa cortés o empatía cotidiana, no vergüenza."
+  misread_meaning:
+    en: "It can be read literally as deep shame or pity."
+    es-419: "Puede entenderse literalmente como vergüenza profunda o lástima."
+  example: "Qué pena contigo, no alcancé a subir el archivo."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-ya-vamos-viendo
+  language: es-419
+  pattern: "(ya|ahí) vamos viendo (como|cómo|qué|que|si)"
+  expression: "ahí vamos viendo"
+  intended_meaning:
+    en: "Can mean keeping options open without locking a plan right now."
+    es-419: "Puede querer decir mantener opciones abiertas sin cerrar un plan todavía."
+  misread_meaning:
+    en: "It can be read as having a step-by-step plan already underway."
+    es-419: "Puede entenderse como tener ya un plan paso a paso en marcha."
+  example: "Empecemos el piloto y ahí vamos viendo cómo avanza."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-voy-a-intentar
+  language: es-419
+  pattern: "(voy|vamos) a (intentar|tratar) ... (hoy|mañana|viernes|semana)"
+  expression: "voy a intentar"
+  intended_meaning:
+    en: "Often means effort is offered, without guaranteeing the date."
+    es-419: "Muchas veces ofrece esfuerzo sin garantizar la fecha."
+  misread_meaning:
+    en: "It can be read as a firm commitment for that date."
+    es-419: "Puede entenderse como un compromiso firme para esa fecha."
+  example: "Voy a intentar enviarlo antes del viernes."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-un-poco-dificil
+  language: es-419
+  pattern: "(está|es|parece) un? (poco|algo)? (difícil|complicado) (para|con)"
+  expression: "está un poco difícil"
+  intended_meaning:
+    en: "Can mean a polite no without refusing directly."
+    es-419: "Puede ser un no cortés sin rechazar directamente."
+  misread_meaning:
+    en: "It can be read as a solvable obstacle they will still deliver."
+    es-419: "Puede entenderse como un obstáculo que igual se resolverá."
+  example: "Está un poco difícil para este trimestre sumar ese módulo."
+  status: draft
+  reviewed_by: ""
+  version: 1
+
+- id: es-nos-hablamos
+  language: es-419
+  pattern: "(nos|ahí) hablamos (después|luego|pronto)"
+  expression: "nos hablamos después"
+  intended_meaning:
+    en: "Often means a warm closing rather than a scheduled follow-up call."
+    es-419: "Muchas veces es una despedida cordial más que una llamada agendada."
+  misread_meaning:
+    en: "It can be read as a plan to speak again shortly."
+    es-419: "Puede entenderse como un plan para volver a hablar pronto."
+  example: "Muchas gracias por el tiempo, nos hablamos después."
+  status: draft
+  reviewed_by: ""
+  version: 1

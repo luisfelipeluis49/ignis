@@ -8,8 +8,8 @@ import { HttpTts, type HttpTtsOptions, type TtsRequest } from "./http.ts";
 import { TtsError, type VoiceId } from "./types.ts";
 
 export const ELEVENLABS_TTS_MODEL = "eleven_flash_v2_5";
-/** ISO 639-1, which does not tell pt-BR from pt-PT: the voice gives the accent. */
-const CODES: Partial<Record<Language, string>> = { en: "en", "pt-BR": "pt" };
+/** ISO 639-1, which leaves accent and region to the configured voice id. */
+const CODES: Partial<Record<Language, string>> = { en: "en", "pt-BR": "pt", "es-419": "es" };
 
 export class ElevenLabsTts extends HttpTts {
   protected readonly engine = "elevenlabs";

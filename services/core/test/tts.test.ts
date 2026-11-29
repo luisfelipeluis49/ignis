@@ -1,9 +1,11 @@
 // Speech synthesis against local stand-ins. Only the last tests reach a vendor, each only with
 // its own key and voice.
+
 import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Language } from "@ignis/contracts";
 import { OpusDecoder } from "opus-decoder";
 import { run } from "../../../bench/tts/harness.ts";
 import { loadTtsConfig } from "../src/config.ts";
@@ -190,6 +192,34 @@ describe("the vendors", () => {
     for (const secret of ["zqx", "umbrella"]) expect(written).not.toContain(secret);
   });
 
+  it("asks Cartesia and ElevenLabs for Spanish (es-419) using es", async () => {
+    const cartesia = vendor(() => chunked(pcm(), 501));
+    await expectSpeech(
+      await collect(
+        new CartesiaTts({ apiKey: KEY, url: cartesia.url, log }).speak(
+          TEXT,
+          "es-419",
+          VOICE,
+          never,
+        ),
+      ),
+    );
+    expect(cartesia.seen[0]?.body).toMatchObject({ locale: "es", transcript: TEXT });
+
+    const eleven = vendor(() => chunked(pcm(), 501));
+    await expectSpeech(
+      await collect(
+        new ElevenLabsTts({ apiKey: KEY, url: eleven.url, log }).speak(
+          TEXT,
+          "es-419",
+          VOICE,
+          never,
+        ),
+      ),
+    );
+    expect(eleven.seen[0]?.body).toMatchObject({ language_code: "es", text: TEXT });
+  });
+
   it("throws a fixed code on a refusal, an empty answer or a stall", async () => {
     const speak = (answer: () => Response) => {
       const { url } = vendor(answer);
@@ -205,7 +235,7 @@ describe("the vendors", () => {
     await expect(speak(stalling)).rejects.toMatchObject({ code: "unreachable" });
     expect(lines.join("")).not.toContain("zqx");
     const tts = new CartesiaTts({ apiKey: KEY, log, url: "http://127.0.0.1:1" });
-    await expect(collect(tts.speak(TEXT, "es-419", VOICE, never))).rejects.toMatchObject({
+    await expect(collect(tts.speak(TEXT, "fr" as Language, VOICE, never))).rejects.toMatchObject({
       code: "unsupported_language",
     });
   });

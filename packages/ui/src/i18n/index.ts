@@ -2,18 +2,20 @@
 import type { ErrorBody, Language } from "@ignis/contracts";
 import { KNOWN_ERROR_CODES, type KnownErrorCode } from "../bridge.ts";
 import en from "./en.json";
+import es419 from "./es-419.json";
 import ptBR from "./pt-BR.json";
 
-export type UiLanguage = Extract<Language, "en" | "pt-BR">;
+export type UiLanguage = Language;
 export type Messages = typeof en;
 
-export const MESSAGES: Record<UiLanguage, Messages> = { en, "pt-BR": ptBR };
+export const MESSAGES: Record<UiLanguage, Messages> = { en, "pt-BR": ptBR, "es-419": es419 };
 export const UI_LANGUAGES = Object.keys(MESSAGES) as UiLanguage[];
 
 export function preferredLanguage(languages: readonly string[]): UiLanguage {
   for (const tag of languages) {
     const primary = tag.toLowerCase().split("-")[0];
     if (primary === "pt") return "pt-BR";
+    if (primary === "es") return "es-419";
     if (primary === "en") return "en";
   }
   return "en";

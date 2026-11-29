@@ -51,7 +51,9 @@ const EN: LanguageData = {
     "normal natural legal local social digital global manual material formal central principal " +
     "especial hospital banner design layout site link chat email show shopping marketing online " +
     "software hardware mouse feedback status report slide slides call ticket test job deal fee " +
-    "taxi bus bar club lunch coffee café sale dia ideal original radio video virus bonus campus meta pronto",
+    "taxi bus bar club lunch coffee café sale dia ideal original radio video virus bonus campus " +
+    "meta pronto error color actor doctor motor sector factor favor honor regular popular " +
+    "familiar particular personal general cultural moral fiscal capital vital brutal",
   asking_phrases: [
     "how do you say",
     "how do i say",
@@ -63,9 +65,15 @@ const EN: LanguageData = {
     "what is the word for",
     "what's the word in portuguese for",
     "what is the word in portuguese for",
+    "what's the word in spanish for",
+    "what is the word in spanish for",
     "what is the word in english for",
     "what's the portuguese word for",
     "what is the portuguese word for",
+    "what's the spanish word for",
+    "what is the spanish word for",
+    "what's the spanish for",
+    "what is the spanish for",
     "what's the english word for",
     "what is the english word for",
     "what do you call",
@@ -107,7 +115,11 @@ const EN: LanguageData = {
     "quick question",
   ],
   articles: ["a", "an", "the"],
-  in_language: { en: ["in english"], "pt-BR": ["in portuguese", "in brazilian portuguese"] },
+  in_language: {
+    en: ["in english"],
+    "pt-BR": ["in portuguese", "in brazilian portuguese"],
+    "es-419": ["in spanish", "in latin american spanish"],
+  },
   dangling: ["the", "a", "an", "my", "our", "your", "their", "his", "to", "of", "for"],
   not_understood: [
     "what do you mean",
@@ -180,6 +192,9 @@ const PT_BR: LanguageData = {
     "qual a palavra em inglês para",
     "qual é a palavra em português para",
     "qual a palavra em português para",
+    "qual é a palavra em espanhol para",
+    "qual a palavra em espanhol para",
+    "qual a palavra em espanhol pra",
     "qual é a palavra pra",
     "qual a palavra pra",
     "qual a palavra em inglês pra",
@@ -224,7 +239,7 @@ const PT_BR: LanguageData = {
     "uma pergunta",
   ],
   articles: ["o", "a", "os", "as", "um", "uma"],
-  in_language: { en: ["em inglês"], "pt-BR": ["em português"] },
+  in_language: { en: ["em inglês"], "pt-BR": ["em português"], "es-419": ["em espanhol"] },
   dangling: [
     "o",
     "a",
@@ -276,7 +291,118 @@ const PT_BR: LanguageData = {
   ],
 };
 
+const ES_419: LanguageData = {
+  function_words:
+    "el la los las un una unos unas de del al en por para con sin sobre hasta entre y o pero " +
+    "si que quien quién cual cuál cuando cuándo donde dónde como cómo porque no sí ya todavía " +
+    "aún solo también muy poco más menos yo tú vos usted él ella nosotros nosotras ustedes " +
+    "ellos ellas me te le nos les mi mis tu tus su sus nuestro nuestra este esta estos estas " +
+    "ese esa eso esto aquel aquella aquello aquí acá ahí allí allá es son era fue ser estar " +
+    "estoy está están tiene tengo tenemos tenía va voy vamos ir hacer hace hizo dio da puede " +
+    "puedo podemos debe debemos bueno ahora entonces después antes hoy gracias hola chau chao " +
+    "todo nada algo alguien nadie cada otro otra mismo misma deja ver pues mira oye vale",
+  homographs:
+    "a no me data final total hotel real animal normal natural legal local social digital global " +
+    "manual material formal central principal especial hospital ideal original radio video virus " +
+    "bonus campus error color actor doctor motor sector factor favor honor humor terror horror " +
+    "mayor minor interior exterior superior anterior posterior junior senior regular popular " +
+    "circular singular similar familiar particular solar lunar polar linear nuclear modular " +
+    "personal general federal liberal cultural natural rural oral moral fiscal vocal mental " +
+    "dental capital vital brutal fatal canal email chat link site slide slides ticket job deal " +
+    "fee taxi bus bar club plan pan fin sin son pie red gas gel kit pop top zip",
+  asking_phrases: [
+    "cómo se dice",
+    "como se dice",
+    "cómo se llama",
+    "como se llama",
+    "cómo digo",
+    "como digo",
+    "cómo le dicen a",
+    "como le dicen a",
+    "cuál es la palabra para",
+    "cual es la palabra para",
+    "cuál es la palabra en inglés para",
+    "cual es la palabra en inglés para",
+    "cuál es la palabra en ingles para",
+    "cuál es la palabra en español para",
+    "cual es la palabra en español para",
+    "qué palabra se usa para",
+    "cómo se traduce",
+  ],
+  unknown_word_phrases: [
+    "no sé la palabra",
+    "no se la palabra",
+    "no sé cómo se dice",
+    "no se como se dice",
+    "no sé cómo decirlo",
+    "no me acuerdo de la palabra",
+    "no recuerdo la palabra",
+    "no recuerdo cómo se dice",
+    "se me olvidó la palabra",
+    "se me fue la palabra",
+    "cómo era la palabra",
+    "cómo se llamaba",
+  ],
+  filled_pauses: ["eh", "em", "ehm", "este", "mmm", "mm", "hmm", "ah", "o sea", "digamos", "tipo"],
+  openers: [
+    "hola",
+    "bueno",
+    "ok",
+    "entonces",
+    "y",
+    "pero",
+    "eh",
+    "este",
+    "pues",
+    "mira",
+    "oye",
+    "vale",
+    "claro",
+    "dale",
+    "perdón",
+    "disculpa",
+    "espera",
+    "una pregunta",
+  ],
+  articles: ["el", "la", "los", "las", "un", "una", "unos", "unas", "del", "al"],
+  in_language: {
+    en: ["en inglés", "en ingles"],
+    "es-419": ["en español", "en espanol", "en castellano"],
+    "pt-BR": ["en portugués", "en portugues"],
+  },
+  dangling: ["el", "la", "un", "una", "mi", "nuestro", "nuestra", "de", "del", "para", "con", "en"],
+  not_understood: [
+    "no entendí",
+    "qué quieres decir",
+    "cómo así",
+    "(perdón|disculpa) qué",
+    "no capté",
+    "no te sigo",
+    "qué significa eso",
+  ],
+  circumlocutions: [
+    "(cosa|algo|lugar|persona|archivo|documento|herramienta|aparato|parte) (que|donde|cuando)",
+    "(ese|esa|eso|aquel|aquella) (cosa|tema|rol|herramienta)",
+    "(un|una) especie de (cosa|archivo|documento|herramienta)",
+    "(día|fecha|lugar|archivo) (en que|donde)",
+  ],
+  name_connectors: ["de", "del", "de la", "de los", "de las"],
+  quote_markers: ["dice", "dijo", "habla", "habló", "escribió", "llamado", "llamada", "se llama"],
+  serious: [
+    "falleció",
+    "murió",
+    "funeral",
+    "velorio",
+    "cáncer",
+    "(en|al) hospital",
+    "(me|lo|la|nos) (despidieron|despidió)",
+    "divorcio",
+    "(fue|estaba) (diagnosticado|diagnosticada|diagnosticados|diagnosticadas)",
+  ],
+};
+
 export const LANGUAGE_DATA: Partial<Record<Language, LanguageData>> = {
   en: EN,
   "pt-BR": PT_BR,
+  "es-419": ES_419,
 };

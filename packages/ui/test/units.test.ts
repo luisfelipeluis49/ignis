@@ -29,12 +29,14 @@ describe("UI text", () => {
   it("uses no scoring or emotion words", () => {
     const text = UI_LANGUAGES.flatMap((language) => Object.values(MESSAGES[language])).join("\n");
     expect(text).not.toMatch(
-      /\b(score|fluency|ranking|mastered|nervous|angry|stress|emotion|pontuação|fluência|nervos|emoção)/i,
+      /\b(score|fluency|ranking|mastered|nervous|angry|stress|emotion|pontuação|fluência|nervos|emoção|puntaje|puntuación|fluidez|estrés|emoción)/i,
     );
   });
 
   it("takes the first language it has from the system's list", () => {
     expect(preferredLanguage(["fr-FR", "pt-PT", "en-US"])).toBe("pt-BR");
+    expect(preferredLanguage(["es-CL", "en-US"])).toBe("es-419");
+    expect(preferredLanguage(["fr-FR", "es", "pt-BR"])).toBe("es-419");
     expect(preferredLanguage(["en-GB", "pt-BR"])).toBe("en");
     expect(preferredLanguage([])).toBe("en");
   });

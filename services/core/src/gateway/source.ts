@@ -8,7 +8,7 @@ import { type Decoded, SourceDecoder } from "./audio.ts";
 import type { Heard } from "./fastpath.ts";
 import { newId } from "./ids.ts";
 
-const LANGUAGE_PAIR = "en__pt-BR";
+const DEFAULT_LANGUAGE_PAIR = "en__pt-BR";
 const KEYTERMS = ["Ignis"];
 const BYTES_PER_MS = 32;
 /** Frames held while the decoder and recogniser open: 5 s. */
@@ -27,6 +27,7 @@ export interface SourceContext {
   sessionId: string;
   userId: string;
   source: AudioSource;
+  languagePair?: string;
   asr: AsrAdapter;
   log: Log;
   now: () => number;
@@ -80,14 +81,15 @@ export class Source {
   async open(): Promise<void> {
     this.opening = true;
     try {
+      const pair = this.context.languagePair ?? DEFAULT_LANGUAGE_PAIR;
       const [decoder, stream] = await Promise.allSettled([
         this.decoder ?? SourceDecoder.create(),
         this.context.keyterms
           ? this.context.keyterms.then((keyterms) =>
               // Not opened for a capture that ended while its pack was compiled.
-              this.closed ? null : this.context.asr.open(LANGUAGE_PAIR, [...keyterms]),
+              this.closed ? null : this.context.asr.open(pair, [...keyterms]),
             )
-          : this.context.asr.open(LANGUAGE_PAIR, [...KEYTERMS]),
+          : this.context.asr.open(pair, [...KEYTERMS]),
       ]);
       if (decoder.status === "fulfilled") this.decoder = decoder.value;
       if (stream.status === "fulfilled" && stream.value) this.stream = stream.value;

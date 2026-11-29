@@ -10,7 +10,7 @@ import { TtsError, type VoiceId } from "./types.ts";
 /** A dated snapshot, which does not change under us. */
 export const CARTESIA_MODEL = "sonic-3.6-2026-08-27";
 const VERSION = "2026-08-14";
-const LOCALES: Partial<Record<Language, string>> = { en: "en", "pt-BR": "pt-BR" };
+const LOCALES: Partial<Record<Language, string>> = { en: "en", "pt-BR": "pt-BR", "es-419": "es" };
 
 export class CartesiaTts extends HttpTts {
   protected readonly engine = "cartesia";

@@ -218,7 +218,7 @@ function Line(props: { t: Text; line: SharedLine; target: Target }) {
   );
 }
 
-type Target = "none" | "en" | "pt-BR";
+type Target = "none" | Language;
 
 function Meeting(props: { api: Api; t: Text; id: string; onBack: () => void }) {
   const { api, t, id } = props;
@@ -277,6 +277,7 @@ function Meeting(props: { api: Api; t: Text; id: string; onBack: () => void }) {
           ["none", t.translationNone],
           ["en", t.lang_en],
           ["pt-BR", t["lang_pt-BR"]],
+          ["es-419", t["lang_es-419"]],
         ]}
         onChange={setTarget}
       />

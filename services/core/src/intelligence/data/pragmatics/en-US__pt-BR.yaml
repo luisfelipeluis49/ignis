@@ -18,9 +18,11 @@
   intended_meaning:
     en: "Often means no action is promised yet, and it may not be a priority."
     pt-BR: "Muitas vezes quer dizer que ainda não há compromisso de agir, e talvez não seja prioridade."
+    es-419: "Muchas veces quiere decir que aún no hay compromiso de actuar, y tal vez no sea prioridad."
   misread_meaning:
     en: "It can be read as a commitment to solve it."
     pt-BR: "Pode ser entendido como um compromisso de resolver."
+    es-419: "Puede entenderse como un compromiso para resolverlo."
   example: "Thanks for raising it, we'll look into it."
   status: draft
   reviewed_by: ""
@@ -33,9 +35,11 @@
   intended_meaning:
     en: "Can mean a soft no, especially when no date to answer is given."
     pt-BR: "Pode ser um não educado, principalmente quando não vem um prazo para responder."
+    es-419: "Puede ser un no cortés, sobre todo cuando no se da una fecha para responder."
   misread_meaning:
     en: "It can be read as interest that will soon become a yes."
     pt-BR: "Pode ser entendido como interesse que logo vira um sim."
+    es-419: "Puede entenderse como interés que pronto se convertirá en un sí."
   example: "Let me think about it and we can talk later."
   status: draft
   reviewed_by: ""
@@ -48,9 +52,11 @@
   intended_meaning:
     en: "Often means polite acknowledgement rather than agreement; doubts may follow."
     pt-BR: "Muitas vezes é um reconhecimento educado, não uma concordância; podem vir ressalvas."
+    es-419: "Muchas veces es un reconocimiento cortés más que un acuerdo; pueden venir reservas."
   misread_meaning:
     en: "It can be read as approval of the idea."
     pt-BR: "Pode ser entendido como aprovação da ideia."
+    es-419: "Puede entenderse como aprobación de la idea."
   example: "Hmm, that's an interesting approach to the problem."
   status: draft
   reviewed_by: ""
@@ -63,9 +69,11 @@
   intended_meaning:
     en: "Often means the date is not guaranteed."
     pt-BR: "Muitas vezes quer dizer que o prazo não está garantido."
+    es-419: "Muchas veces quiere decir que la fecha no está garantizada."
   misread_meaning:
     en: "It can be read as a firm promise for that date."
     pt-BR: "Pode ser entendido como uma promessa firme para esse prazo."
+    es-419: "Puede entenderse como una promesa firme para ese plazo."
   example: "I'll try to send it over by Friday."
   status: draft
   reviewed_by: ""
@@ -78,9 +86,11 @@
   intended_meaning:
     en: "Often means there are reservations still to be discussed."
     pt-BR: "Muitas vezes quer dizer que ainda há ressalvas a discutir."
+    es-419: "Muchas veces quiere decir que aún quedan reservas por discutir."
   misread_meaning:
     en: "It can be read as final approval."
     pt-BR: "Pode ser entendido como aprovação final."
+    es-419: "Puede entenderse como aprobación final."
   example: "That plan sounds good in principle to me."
   status: draft
   reviewed_by: ""
@@ -93,9 +103,11 @@
   intended_meaning:
     en: "Often means a clear disagreement, said gently."
     pt-BR: "Muitas vezes é uma discordância clara, dita com delicadeza."
+    es-419: "Muchas veces es un desacuerdo claro, dicho con suavidad."
   misread_meaning:
     en: "It can be read as a small doubt that asks for no change."
     pt-BR: "Pode ser entendido como uma dúvida pequena que não pede mudança."
+    es-419: "Puede entenderse como una duda menor que no pide cambios."
   example: "I'm not sure that is the best way to do it."
   status: draft
   reviewed_by: ""
@@ -108,9 +120,11 @@
   intended_meaning:
     en: "Often means a request to change something, more than an optional idea."
     pt-BR: "Muitas vezes é um pedido para mudar algo, mais do que uma ideia opcional."
+    es-419: "Muchas veces es un pedido para cambiar algo, más que una idea opcional."
   misread_meaning:
     en: "It can be read as a suggestion that is safe to ignore."
     pt-BR: "Pode ser entendido como uma sugestão que dá para ignorar."
+    es-419: "Puede entenderse como una sugerencia que se puede pasar por alto."
   example: "You might want to add tests before the review."
   status: draft
   reviewed_by: ""
@@ -123,9 +137,11 @@
   intended_meaning:
     en: "Often means discussing it later with fewer people, outside this meeting."
     pt-BR: "Muitas vezes quer dizer conversar sobre isso depois, com menos gente, fora desta reunião."
+    es-419: "Muchas veces quiere decir hablar de esto después con menos personas, fuera de esta reunión."
   misread_meaning:
     en: "It can be read as dropping the subject, or as talking without the internet."
     pt-BR: "Pode ser entendido como encerrar o assunto, ou como falar sem internet."
+    es-419: "Puede entenderse como dejar el tema de lado, o como hablar sin internet."
   example: "Good point, let's take this offline after the call."
   status: draft
   reviewed_by: ""
@@ -138,9 +154,11 @@
   intended_meaning:
     en: "Often means postponing it, in American usage."
     pt-BR: "No inglês americano, muitas vezes quer dizer adiar o assunto."
+    es-419: "En el inglés estadounidense, muchas veces quiere decir posponer el tema."
   misread_meaning:
     en: "It can be read as putting it up for discussion now, as in British usage."
     pt-BR: "Pode ser entendido como colocar o assunto em discussão agora, como no inglês britânico."
+    es-419: "Puede entenderse como poner el tema en discusión ahora, como en el inglés británico."
   example: "I think we should table this until next week."
   status: draft
   reviewed_by: ""
@@ -153,9 +171,11 @@
   intended_meaning:
     en: "Often means the answer has no stated time, or the topic is set aside for now."
     pt-BR: "Muitas vezes quer dizer que a resposta não tem prazo, ou que o assunto fica de lado por ora."
+    es-419: "Muchas veces quiere decir que la respuesta no tiene plazo, o que el tema queda aparte por ahora."
   misread_meaning:
     en: "It can be read as a promise of a quick answer."
     pt-BR: "Pode ser entendido como promessa de uma resposta rápida."
+    es-419: "Puede entenderse como promesa de una respuesta rápida."
   example: "Let me check and I'll get back to you."
   status: draft
   reviewed_by: ""
@@ -168,9 +188,11 @@
   intended_meaning:
     en: "Often means a friendly closing rather than a plan to meet."
     pt-BR: "Muitas vezes é uma despedida cordial, não um plano de encontro."
+    es-419: "Muchas veces es una despedida cordial, no un plan para reunirse."
   misread_meaning:
     en: "It can be read as an invitation to schedule it now."
     pt-BR: "Pode ser entendido como um convite para marcar agora."
+    es-419: "Puede entenderse como una invitación para agendarlo ahora."
   example: "Great talking, we should catch up sometime."
   status: draft
   reviewed_by: ""
@@ -183,9 +205,11 @@
   intended_meaning:
     en: "Often means it is unlikely to work as asked."
     pt-BR: "Muitas vezes quer dizer que dificilmente vai funcionar como foi pedido."
+    es-419: "Muchas veces quiere decir que difícilmente funcionará como se pidió."
   misread_meaning:
     en: "It can be read as a difficulty that will surely be overcome."
     pt-BR: "Pode ser entendido como uma dificuldade que com certeza será superada."
+    es-419: "Puede entenderse como una dificultad que sin duda se superará."
   example: "Honestly, that might be a bit of a challenge."
   status: draft
   reviewed_by: ""
@@ -198,9 +222,11 @@
   intended_meaning:
     en: "Often means a real request, not only a wish."
     pt-BR: "Muitas vezes é um pedido de verdade, não só um desejo."
+    es-419: "Muchas veces es un pedido real, no solo un deseo."
   misread_meaning:
     en: "It can be read as optional."
     pt-BR: "Pode ser entendido como opcional."
+    es-419: "Puede entenderse como algo opcional."
   example: "It would be great if the report came earlier."
   status: draft
   reviewed_by: ""
@@ -213,9 +239,11 @@
   intended_meaning:
     en: "Often means the request still stands; the phrase mainly softens it."
     pt-BR: "Muitas vezes o pedido continua valendo; a frase serve mais para suavizar."
+    es-419: "Muchas veces el pedido sigue en pie; la frase sirve sobre todo para suavizarlo."
   misread_meaning:
     en: "It can be read as saying the request does not matter."
     pt-BR: "Pode ser entendido como se o pedido não tivesse importância."
+    es-419: "Puede entenderse como que el pedido no tiene importancia."
   example: "Could you check it today? No worries if not."
   status: draft
   reviewed_by: ""
@@ -228,9 +256,11 @@
   intended_meaning:
     en: "Often means a strong disagreement is coming."
     pt-BR: "Muitas vezes anuncia uma discordância forte."
+    es-419: "Muchas veces anuncia un desacuerdo fuerte."
   misread_meaning:
     en: "It can be read as a compliment or as deference."
     pt-BR: "Pode ser entendido como elogio ou deferência."
+    es-419: "Puede entenderse como un elogio o deferencia."
   example: "With all due respect, the numbers say otherwise."
   status: draft
   reviewed_by: ""
@@ -243,9 +273,11 @@
   intended_meaning:
     en: "Often means a direct comment on the idea, not on the person."
     pt-BR: "Muitas vezes é um comentário direto sobre a ideia, não sobre a pessoa."
+    es-419: "Muchas veces es un comentario directo sobre la idea, no sobre la persona."
   misread_meaning:
     en: "It can be read as rudeness or as personal criticism."
     pt-BR: "Pode ser entendido como grosseria ou crítica pessoal."
+    es-419: "Puede entenderse como falta de cortesía o crítica personal."
   example: "No, that won't work with our release schedule."
   status: draft
   reviewed_by: ""

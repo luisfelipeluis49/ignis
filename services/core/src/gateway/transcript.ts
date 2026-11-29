@@ -13,7 +13,7 @@ import type { Caller } from "./auth.ts";
 import { page } from "./me.ts";
 import { type RateLimiter, rateKey } from "./ratelimit.ts";
 
-const TARGETS: readonly string[] = ["en", "pt-BR"];
+const TARGETS: readonly string[] = ["en", "pt-BR", "es-419"];
 export const NOT_SHARING = "Someone who isn't sharing spoke";
 /** Model calls a person may cause per window. What is cached costs none. */
 export const TRANSLATIONS_PER_WINDOW = 600;

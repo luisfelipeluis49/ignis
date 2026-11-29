@@ -10,13 +10,12 @@ import { compilePack, normalized, type SessionPack } from "../memory/pack.ts";
 import type { CompanyRepository, Scope, Storage } from "../storage/index.ts";
 import type { ListenerAllowance } from "./listener.ts";
 import type { Meetings } from "./meetings.ts";
-import type { Person } from "./participants.ts";
+import { languagePair, type Person } from "./participants.ts";
 
 const CALENDAR_TIMEOUT_MS = 2500;
 const PLAN_TIMEOUT_MS = 4000;
 /** Calendar answers read when the session was created are good for this long. */
 const PREFETCH_TTL_MS = 60_000;
-const LANGUAGE_PAIR = "en__pt-BR";
 const OFF: ListenerAllowance = { enabled: false, leftSeconds: 0 };
 
 export interface Prefetch {
@@ -138,7 +137,7 @@ export function createPlanner({ storage, calendar, log, extra, meetings }: Plann
           .meetingFor({
             calendar_event_id: live === null ? null : key,
             profile,
-            language_pair: LANGUAGE_PAIR,
+            language_pair: languagePair(person.native_language, person.learning_language),
           })
           .catch((error) => {
             failed("meeting_unrecorded", session_id)(error);
