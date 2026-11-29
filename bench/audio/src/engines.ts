@@ -16,6 +16,9 @@ export const ENGINES: string[] = VENDORS.flatMap((v) =>
   v === "elevenlabs" ? ELEVENLABS_ENTRIES : [v],
 );
 
+/** Active benchmark suite for `--engine all` (Soniox deferred per D-115: US$100 minimum balance). */
+export const ACTIVE_ENGINES: string[] = ENGINES.filter((e) => e !== "soniox");
+
 export const vendorOf = (engine: string) => engine.split(":")[0] as string;
 
 type CoreAsr = typeof import("../../../services/core/src/asr/index.ts");
