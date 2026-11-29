@@ -7,7 +7,14 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { AsrAdapter } from "../../../services/core/src/asr/types.ts";
 import { loadCorpus, type Recording } from "./corpus.ts";
-import { ELEVENLABS_ENTRIES, ENGINES, liveAdapter, TIMEOUTS, vendorOf } from "./engines.ts";
+import {
+  ACTIVE_ENGINES,
+  ELEVENLABS_ENTRIES,
+  ENGINES,
+  liveAdapter,
+  TIMEOUTS,
+  vendorOf,
+} from "./engines.ts";
 import { BenchError } from "./errors.ts";
 import { scriptedFake } from "./fake.ts";
 import { lexicon, scoreFile } from "./metrics.ts";
@@ -20,8 +27,8 @@ import { BYTES_PER_MS } from "./wav.ts";
 
 export const USAGE = `usage: scripts/bench.sh audio [folder] [options]
   folder                    corpus of <id>.wav and <id>.labels.json (default: synthetic sample)
-  --engine a,b | all        fake (default), ${ENGINES.join(", ")}
-                            (elevenlabs means both of its models)
+  --engine a,b | all        fake (default), ${ACTIVE_ENGINES.join(", ")}
+                            (soniox also supported if funded; elevenlabs uses scribe_v3_live)
   --location TEXT           where the run is made from; required for live engines
   --max-usd N               limit over all live runs so far (default ${DEFAULT_LIMIT_USD})
   --accept-retention a,b    engines without a retention opt-out that may receive the audio
@@ -81,7 +88,7 @@ function parse(argv: string[]) {
 export async function bench(argv: string[], options: BenchOptions = {}): Promise<string | null> {
   const { env = process.env, print = console.log } = options;
   const { values, positionals } = parse(argv);
-  const named = values.engine === "all" ? ENGINES : list(values.engine ?? "fake");
+  const named = values.engine === "all" ? ACTIVE_ENGINES : list(values.engine ?? "fake");
   const engines = [
     ...new Set(named.flatMap((e) => (e === "elevenlabs" ? ELEVENLABS_ENTRIES : [e]))),
   ];

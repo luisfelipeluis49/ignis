@@ -1,6 +1,6 @@
 // Totals per engine, the decision rule of AGENTS.md 10.2 and the report. The report holds
 // engine names, counts, rates and timings: never transcript text, labelled words or keyterms.
-import { ENGINES, vendorOf } from "./engines.ts";
+import { ACTIVE_ENGINES, vendorOf } from "./engines.ts";
 import { type Count, type Direction, emptyDirection, type FileScore, OUTCOMES } from "./metrics.ts";
 import { PRICES, RETENTION } from "./pricing.ts";
 import { bootstrap, bootstrapPercentile, type Interval, percentile, ratio } from "./stats.ts";
@@ -252,7 +252,7 @@ export function renderReport(input: ReportInput): string {
     if (!realTime) return "not measured";
     return i ? `${ms(i.value)} (${ms(i.low)} to ${ms(i.high)})` : "-";
   };
-  const missing = ENGINES.filter((e) => !runs.some((r) => r.engine === e));
+  const missing = ACTIVE_ENGINES.filter((e) => !runs.some((r) => r.engine === e));
   const failed = all.filter((s) => s.run.failures.length);
 
   const out: string[] = [`# Audio benchmark, ${date}`, ""];

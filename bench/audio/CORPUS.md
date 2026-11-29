@@ -68,7 +68,9 @@ Live engines read their key from the environment (no `.env` file is read). A liv
 time: for each engine, twice the length of the corpus (without and with keyterms).
 
 ElevenLabs benchmarks `elevenlabs:scribe_v3_live` (`elevenlabs` and `all` run it;
-`IGNIS_ELEVENLABS_MODEL` is ignored here; D-106). Every live engine
+`IGNIS_ELEVENLABS_MODEL` is ignored here; D-106). `soniox` is deferred from `all` per D-115
+(US$100 minimum prepaid balance exceeds the US$20 build cap), so `all` runs the 4 active engines
+(`deepgram`, `gladia`, `elevenlabs:scribe_v3_live`, `assemblyai`). Every live engine
 gets the same timings: asked to finish after 500 ms without audio, abandoned 2000 ms later.
 
 Spend: the estimate is added to `~/.ignis/bench-audio-spend.json` (or the file named by
