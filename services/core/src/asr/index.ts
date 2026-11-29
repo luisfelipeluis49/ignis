@@ -53,8 +53,16 @@ export function createAsrAdapter(
     ...(abandonMs === undefined ? {} : { abandonMs }),
   };
   switch (known) {
-    case "deepgram":
-      return new DeepgramAsr(options);
+    case "deepgram": {
+      const url = env.IGNIS_DEEPGRAM_URL || undefined;
+      if (url) {
+        if (env.IGNIS_ENV !== "dev")
+          throw new ConfigError("IGNIS_DEEPGRAM_URL is allowed in dev only");
+        if (!/^wss?:\/\/.+/.test(url) || !URL.canParse(url))
+          throw new ConfigError("IGNIS_DEEPGRAM_URL must be ws:// or wss://");
+      }
+      return new DeepgramAsr({ ...options, ...(url ? { url } : {}) });
+    }
     case "soniox":
       return new SonioxAsr(options);
     case "gladia":

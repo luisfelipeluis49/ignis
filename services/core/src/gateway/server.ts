@@ -86,6 +86,8 @@ export interface GatewayOptions {
   signingKey: string;
   /** The deployment's: another region's company is refused (D-099). */
   region: string;
+  /** Dev-only TLS keypair passed directly to Bun.serve for local load testing. */
+  tls?: { cert: string; key: string };
   /**
    * This region's public API (IGNIS_API_URL). With it stream_url is built from it and never from
    * the request's headers; without it, from the Host header.
@@ -437,8 +439,13 @@ export function createGateway(options: GatewayOptions) {
 
   /** Where the socket of a session is; null as streamBase. */
   function streamUrl(request: Request, session_id: string): string | null {
-    const base = streamBase(request);
-    return base ? `${base}/v1/stream?session=${session_id}` : null;
+    const base = apiSockets ?? streamBase(request);
+    if (!base) return null;
+    const withTls =
+      !apiSockets && options.tls && !request.headers.get("x-forwarded-proto")
+        ? base.replace(/^ws:/, "wss:")
+        : base;
+    return `${withTls}/v1/stream?session=${session_id}`;
   }
 
   /** The device's button: a meeting under its room's profile (D-061). */
@@ -1139,6 +1146,7 @@ export function createGateway(options: GatewayOptions) {
     return Bun.serve<SocketData>({
       hostname,
       port,
+      ...(options.tls ? { tls: options.tls } : {}),
       development: false,
       idleTimeout: HTTP_IDLE_SECONDS,
       maxRequestBodySize: HARD_BODY_BYTES,

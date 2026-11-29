@@ -62,6 +62,24 @@ export function loadRegion(env: Env, ignisEnv: IgnisEnv): string {
 }
 
 /**
+ * IGNIS_DEV_TLS_CERT / IGNIS_DEV_TLS_KEY: load-test-only local TLS certificate paths for the
+ * gateway's Bun server. Refused outside dev so production always terminates TLS at the load balancer.
+ */
+export function loadDevTls(
+  env: Env,
+  ignisEnv: IgnisEnv,
+): { certPath: string; keyPath: string } | undefined {
+  const certPath = env.IGNIS_DEV_TLS_CERT || "";
+  const keyPath = env.IGNIS_DEV_TLS_KEY || "";
+  if (!certPath && !keyPath) return undefined;
+  if (ignisEnv !== "dev")
+    throw new ConfigError("IGNIS_DEV_TLS_CERT and IGNIS_DEV_TLS_KEY are allowed in dev only");
+  if (!certPath || !keyPath)
+    throw new ConfigError("IGNIS_DEV_TLS_CERT and IGNIS_DEV_TLS_KEY must both be set");
+  return { certPath, keyPath };
+}
+
+/**
  * IGNIS_API_URL: this region's public API, https://<host> with no port (clients refuse one) and no
  * path. Dev may use plain http and a port. Unset: undefined.
  */

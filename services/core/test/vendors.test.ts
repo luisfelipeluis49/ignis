@@ -186,6 +186,27 @@ describe("createAsrAdapter", () => {
       const env = { [ASR_KEY_VARIABLES[engine]]: KEY, [name]: SENTINEL };
       expect(() => createAsrAdapter(engine, env)).toThrow(`${name} must be one of`);
     }
+    expect(() =>
+      createAsrAdapter("deepgram", {
+        DEEPGRAM_API_KEY: KEY,
+        IGNIS_ENV: "dev",
+        IGNIS_DEEPGRAM_URL: "wss://127.0.0.1:8443/v1/listen",
+      }),
+    ).not.toThrow();
+    expect(() =>
+      createAsrAdapter("deepgram", {
+        DEEPGRAM_API_KEY: KEY,
+        IGNIS_ENV: "prod",
+        IGNIS_DEEPGRAM_URL: "wss://127.0.0.1:8443/v1/listen",
+      }),
+    ).toThrow("allowed in dev only");
+    expect(() =>
+      createAsrAdapter("deepgram", {
+        DEEPGRAM_API_KEY: KEY,
+        IGNIS_ENV: "dev",
+        IGNIS_DEEPGRAM_URL: "https://not-ws.example.test",
+      }),
+    ).toThrow("must be ws:// or wss://");
   });
 });
 

@@ -26,7 +26,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No AWS credentials are present. Liv
 - **Tests (2026-11-25):** 120 contract tests; 34 backend tests with live Postgres and Valkey; 3 mocked Terraform tests; lint has warnings only (from the spike code).
 - **Seen working (2026-11-27, Pop!_OS 24.04 LTS x86_64):** `scripts/dev.sh` started Postgres, Valkey, migrations and the backend with fakes, and `scripts/say.sh "hello"` printed a `transcript.line` event for `"hello"`.
 - **A human must:** (1) run the demo and watch the `transcript.line` ("Seen working") — done 2026-11-27; (2) push a branch and get a green CI run: **CI has only been linted, never run**, because nothing is pushed.
-- **Not proven:** Bun under load, Opus decode and `onnxruntime` on Bun.
+- **Measured under load (D-113, D-116):** Bun gateway measured in Docker (`1 vCPU / 2 GiB`) with `opus-decoder`, inbound/outbound TLS, dual sources, and mock Deepgram (`bench/reports/2026-11-29-gateway-load-tls-vendor.md`: `100` streams clean, `150` max burst, `210`-decoder WASM OOM ceiling); `onnxruntime-node` Silero VAD + Smart Turn measured in `bench/practice-cpu/` (`D-113`, `MAX_SESSIONS = 10`). (Not yet run: 3-hour multi-instance WAN tests with live Deepgram.)
 - **Debt for M1, before staging takes traffic:** sessions are held in gateway memory while ECS plans two or more tasks (needs stickiness or Valkey-backed sessions); dev tokens last 12 hours and cannot be revoked; no device token yet; Bun's idle WebSocket behaviour during long silences is unmeasured.
 - **Provisional defaults and behaviour:** see `docs/DECISIONS.md`.
 
@@ -43,7 +43,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No AWS credentials are present. Liv
   3. On macOS (14.2–14.5 and current) and Windows, in a real Zoom call: both sides' sentences in the panel within 1.5 s; nothing sent before start or after stop.
   4. On a Mac with a headset: other side heard, mic not duplicated, call audible; first-start permission prompt; denied state shows a warning; no leftover audio device after stop, quit or `kill -9`; switching output mid-call.
   5. Confirm `ignistalks.com` domain ownership before signing/notarization (app identifier updated from placeholder `com.ignis.desktop` to `com.ignistalks.ignis` in D-112).
-- **Known gaps:** no echo cancellation on Windows (the app warns; without headphones, others' voices can be shown as the user's own); no single-instance guard; placeholder icons and English-only tray; load test used single-stream sessions only.
+- **Known gaps:** no echo cancellation on Windows (the app warns; without headphones, others' voices can be shown as the user's own); no single-instance guard; placeholder icons and English-only tray; gateway `1 vCPU / 2 GiB` load tests (`#8`, `D-116`) cap clean TLS + outbound vendor capacity at `100` streams (`150` burst) and hit an `opus-decoder` WASM `RangeError: Out of memory` near ~`210` decoders in `2 GiB`.
 
 ## M2 It keeps the switch
 
@@ -144,7 +144,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 
 ## Open questions
 
-1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. Its stated reason (faster and more reliable, especially with WebSockets) is marked [A]: not measured here; the M1 load test should check it. `onnxruntime-node` Silero VAD + Smart Turn inference ran and was load-benchmarked on Bun (`D-113`, `bench/reports/2026-11-28-practice-cpu-sizing.md`), while Opus decode (M1) remains unproven under load. Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
+1. **Runtime (D-008, Bun).** `AGENTS.md` 1.2 now names Bun. `onnxruntime-node` Silero VAD + Smart Turn inference ran and was load-benchmarked on Bun (`D-113`, `bench/reports/2026-11-28-practice-cpu-sizing.md`), and `opus-decoder` WASM, inbound `Bun.serve` TLS, outbound `DeepgramAsr` TLS, dual sources (`mic+system`), and `>200`-stream limits are now measured on Bun (`D-116`, `bench/reports/2026-11-29-gateway-load-tls-vendor.md`: `100`–`150` streams clean on `1 vCPU / 2 GiB`; `opus-decoder` WASM hits `RangeError: Out of memory` near ~`210` decoders in `2 GiB`). Node 22 (end of life 2027-04-30) is still pinned in `.nvmrc` for client tooling; move it in M1.
 2. *(Closed by D-009.)*
 3. **Room beam has no source name** in `sources` / `vad.source` (13.1); contracts allow only `mic` and `system` (needed in M7).
 4. **Unspecified bodies:** `/me`, `/company/*`, `/health`, `/ready`, the `POST /sessions` request, the `/dev/.../say` response, the `DELETE /me/data` job-id field. (`/me/words`, `/me/reports`, `/me/digest`: closed by D-012.)
