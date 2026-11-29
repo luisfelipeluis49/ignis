@@ -1,6 +1,7 @@
 # Phase 1 Assessment: Migrating Cloud Infrastructure from AWS to GCP (Issue #109)
 
-- **Date:** 2026-11-28 (Phase 1 assessment; no IaC, contracts, `docs/DECISIONS.md`, or runtime code modified)
+- **Date:** 2026-11-28 (Phase 1 assessment; outcome recorded in `D-114`)
+- **Outcome (`D-114`, `2026-11-28`):** **Option A selected — Stay on AWS.** Reaffirms `D-003` (AWS) and `D-004` (Amazon RDS PostgreSQL); declines full GCP migration (`#109` closed); keeps Dec 2 MVP local (`D-105`).
 - **Context:** `D-105` (2026-11-28) keeps the Dec 2, 2026 MVP demo running locally first while evaluating an AWS-to-GCP move (`D-003` stands until a new decision is approved). Available GCP billing credit context: **`366.00 BRL`** (~US$61–66 at late-Nov 2026 USD/BRL `5.55–6.00`).
 - **Scope:** Complete audit of every AWS touchpoint in the repository, WebSocket 180-minute session vs. Cloud Run 60-minute limit audit, GCP service mapping & `southamerica-east1` pricing/constraints (checked `2026-11-28`), three-option cost & runway comparison, reversibility plan, recommendation, and open Phase 1 approval questions for Luís.
 
