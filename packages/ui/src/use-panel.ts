@@ -14,7 +14,7 @@ const readSharing = (bridge: IgnisBridge): Promise<boolean> =>
     () => true,
   );
 
-export type Command = "signIn" | "signOut" | "link" | "start" | "stop" | "ear";
+export type Command = "signIn" | "signOut" | "link" | "start" | "stop" | "ear" | "share";
 
 export function toErrorBody(error: unknown): ErrorBody {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -182,6 +182,8 @@ export function usePanel(bridge: IgnisBridge) {
         await bridge.setSayAskedWords({ on });
         dispatch({ type: "ear", on });
       }),
+    /** The shell's event changes what is shown, in every window. */
+    setScreenSharing: (on: boolean) => run("share", () => bridge.setScreenSharing({ on })),
     stop: () =>
       run("stop", async () => {
         await bridge.stop();

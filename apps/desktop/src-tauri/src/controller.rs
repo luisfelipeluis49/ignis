@@ -84,6 +84,8 @@ struct State {
     credentials: Option<Option<Credentials>>,
     call: Option<CallApp>,
     capture: CaptureState,
+    /// For the running or the next session only: it is off again when a session ends.
+    screen_sharing: bool,
     session: Option<Session>,
     sessions_begun: u64,
     linked: Option<Linked>,
@@ -213,6 +215,7 @@ impl Controller {
             capture: state.capture.clone(),
             call: state.call.as_ref().map(detected),
             say_asked_words: self.ear.load(Ordering::SeqCst),
+            screen_sharing: state.screen_sharing,
             finds_server: self.servers.builtin.is_some(),
         }
     }
@@ -228,6 +231,23 @@ impl Controller {
             .map_err(|_| error("internal"))?;
         self.ear.store(request.on, Ordering::SeqCst);
         Ok(())
+    }
+
+    /// The person's "I'm sharing my screen" switch (D-135), from the panel or the tray.
+    pub fn set_screen_sharing(&self, on: bool) {
+        let mut state = self.lock();
+        self.switch_screen_sharing(&mut state, on);
+    }
+
+    pub fn screen_sharing(&self) -> bool {
+        self.lock().screen_sharing
+    }
+
+    fn switch_screen_sharing(&self, state: &mut State, on: bool) {
+        if state.screen_sharing != on {
+            state.screen_sharing = on;
+            self.sink.emit(UiEvent::ScreenSharing(on));
+        }
     }
 
     /// Whether the phase is anything but idle: the "Ignis on" indicator must show.
@@ -657,6 +677,7 @@ impl Controller {
             state.session = None;
             state.capture = CaptureState::default();
             self.emit_capture(&state);
+            self.switch_screen_sharing(&mut state, false);
             self.ended.notify_all();
         }
     }

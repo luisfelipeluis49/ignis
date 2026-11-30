@@ -40,6 +40,7 @@ export const COMMANDS = {
   digest: "get_digest",
   practice: "start_practice",
   setSayAskedWords: "set_say_asked_words",
+  setScreenSharing: "set_screen_sharing",
   requestSignInLink: "request_sign_in_link",
   me: "get_me",
   updateMe: "update_me",
@@ -57,6 +58,7 @@ export const EVENTS = {
   cardCleared: "ignis://card-cleared",
   suggestion: "ignis://suggestion-shown",
   speaking: "ignis://speaking",
+  screenSharing: "ignis://screen-sharing",
 } as const;
 
 async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
@@ -75,6 +77,7 @@ async function subscribe(listener: BridgeListener): Promise<Unsubscribe> {
     ),
     on<SuggestionShownEvent>(EVENTS.suggestion, (event) => listener({ type: "suggestion", event })),
     on<boolean>(EVENTS.speaking, (speaking) => listener({ type: "speaking", speaking })),
+    on<boolean>(EVENTS.screenSharing, (on_) => listener({ type: "screen_sharing", on: on_ })),
   ]);
   const unlisten = () => {
     for (const result of results) if (result.status === "fulfilled") result.value();
@@ -97,6 +100,7 @@ export const tauriBridge: IgnisBridge = {
   start: (request) => invoke(COMMANDS.start, { request }),
   practice: () => invoke(COMMANDS.practice),
   setSayAskedWords: (request) => invoke(COMMANDS.setSayAskedWords, { request }),
+  setScreenSharing: (request) => invoke(COMMANDS.setScreenSharing, { request }),
   stop: () => invoke(COMMANDS.stop),
   feedback: (request) => invoke(COMMANDS.feedback, { request }),
   status: () => invoke<ShellStatus>(COMMANDS.status),

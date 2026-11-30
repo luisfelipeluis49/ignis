@@ -27,6 +27,8 @@ export interface PanelState {
   capture: CaptureState;
   call: DetectedCall | null;
   sayAskedWords: boolean;
+  /** The person is sharing their screen: no card is kept or drawn (D-135). */
+  screenSharing: boolean;
   /** The company wants the "I posted the notice" tick before Start (D-046), as last read. */
   noticeRequired: boolean;
   /** The notice's wording (D-087): true unless the server last said the person does not share. */
@@ -58,6 +60,7 @@ export const INITIAL_STATE: PanelState = {
   capture: IDLE_CAPTURE,
   call: null,
   sayAskedWords: false,
+  screenSharing: false,
   noticeRequired: false,
   sharing: true,
   speaking: false,
@@ -109,7 +112,8 @@ const hearing = (state: PanelState) =>
 
 function withCard(state: PanelState, action: Extract<PanelAction, { type: "card" }>): PanelState {
   const { payload: card, at } = action.event;
-  if (!hearing(state) || state.gone.includes(card.intervention_id)) return state;
+  if (!hearing(state) || state.screenSharing) return state;
+  if (state.gone.includes(card.intervention_id)) return state;
   const until = deadline(at, card.expires_at, action.now);
   if (until === null) return state;
   const others = state.cards.filter((c) => c.card.intervention_id !== card.intervention_id);
@@ -128,7 +132,7 @@ function withSuggestion(
 ): PanelState {
   const { payload: suggestion, at } = action.event;
   const { intervention_id, for_intervention_id } = suggestion;
-  if (!hearing(state)) return state;
+  if (!hearing(state) || state.screenSharing) return state;
   if (state.gone.includes(intervention_id) || state.gone.includes(for_intervention_id)) {
     return state;
   }
@@ -192,6 +196,8 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         serverUrl: status.server_url,
         findsServer: status.finds_server === true,
         sayAskedWords: status.say_asked_words,
+        screenSharing: status.screen_sharing === true,
+        ...(status.screen_sharing === true ? { cards: [], suggestions: [] } : {}),
       };
     }
     case "capture":
@@ -255,6 +261,13 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return state.capture.practice ? { ...state, speaking: action.speaking } : state;
     case "ear":
       return { ...state, sayAskedWords: action.on };
+    case "screen_sharing":
+      // What is on screen goes, and does not come back when the sharing ends.
+      return {
+        ...state,
+        screenSharing: action.on,
+        ...(action.on ? { cards: [], suggestions: [] } : {}),
+      };
     case "notice":
       return { ...state, noticeRequired: action.required };
     case "sharing":

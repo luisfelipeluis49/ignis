@@ -82,6 +82,8 @@
   "practiceSpeaking": "Ignis está hablando. Puedes hablar encima.",
   "practiceYourTurn": "Tu turno.",
   "listeningPractice": "Escuchando tu micrófono",
+  "shareSwitch": "Estoy compartiendo mi pantalla",
+  "shareHint": "Las tarjetas se ocultan hasta que desactives esto o termine la sesión.",
   "earSwitch": "Decirme al oído las palabras que pregunto",
   "earHint": "Cuando preguntes cómo se dice algo, escucha la respuesta en este equipo. Nunca se envía a la llamada.",
   "error_practice_unavailable": "No se pudo iniciar la práctica.",

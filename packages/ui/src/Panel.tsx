@@ -9,6 +9,7 @@ import { MyProfile } from "./components/MyProfile.tsx";
 import { OnBadge } from "./components/OnBadge.tsx";
 import { EarSwitch, PracticeRunning, PracticeStart } from "./components/Practice.tsx";
 import { ReviewView, type View, Views } from "./components/Review.tsx";
+import { ShareSwitch } from "./components/ShareSwitch.tsx";
 import { SignIn } from "./components/SignIn.tsx";
 import { StartCard } from "./components/StartCard.tsx";
 import { Transcript } from "./components/Transcript.tsx";
@@ -81,6 +82,9 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
           stopping={pending.has("stop") || state.capture.phase === "stopping"}
           onStop={panel.stop}
         />
+        {(meeting || (state.signedIn && idle && home)) && (
+          <ShareSwitch messages={t} on={state.screenSharing} onChange={panel.setScreenSharing} />
+        )}
         {meeting && (
           <Cards
             messages={t}

@@ -60,5 +60,15 @@ it("asks for room while it has a card, and for none once the card is answered", 
     command: "feedback",
     request: { intervention_id: "int_1", verdict: "helpful" },
   });
+  // No card is drawn while the person shares their screen (D-135), also one already up.
+  const next = { ...card, payload: { ...card.payload, intervention_id: "int_2" } };
+  await act(async () => bridge.emit({ type: "card", event: next as never }));
+  expect(heights.at(-1)).toBeGreaterThan(0);
+  await act(async () => bridge.setScreenSharing({ on: true }));
+  expect(heights.at(-1)).toBe(0);
+  expect(host.textContent).not.toContain("postpone");
+  const third = { ...card, payload: { ...card.payload, intervention_id: "int_3" } };
+  await act(async () => bridge.emit({ type: "card", event: third as never }));
+  expect(host.textContent).not.toContain("postpone");
   act(() => root.unmount());
 });

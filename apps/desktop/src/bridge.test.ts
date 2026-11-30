@@ -35,6 +35,7 @@ describe("Tauri bridge", () => {
     await tauriBridge.start({ cross_language: true, sources: ["mic"] });
     await tauriBridge.practice();
     await tauriBridge.setSayAskedWords({ on: true });
+    await tauriBridge.setScreenSharing({ on: true });
     await tauriBridge.stop();
     await tauriBridge.status();
     await tauriBridge.feedback({ intervention_id: "int_1", verdict: "wrong" });
@@ -52,6 +53,7 @@ describe("Tauri bridge", () => {
       ["start_session", { request: { cross_language: true, sources: ["mic"] } }],
       ["start_practice"],
       ["set_say_asked_words", { request: { on: true } }],
+      ["set_screen_sharing", { request: { on: true } }],
       ["stop_session"],
       ["get_status"],
       ["send_feedback", { request: { intervention_id: "int_1", verdict: "wrong" } }],
@@ -75,6 +77,7 @@ describe("Tauri bridge", () => {
     tauri.handlers.get("ignis://call-ended")?.({ payload: null });
     tauri.handlers.get("ignis://stopped-by-person")?.({ payload: null });
     tauri.handlers.get("ignis://speaking")?.({ payload: true });
+    tauri.handlers.get("ignis://screen-sharing")?.({ payload: true });
     tauri.handlers.get("ignis://card-shown")?.({ payload: { seq: 1 } });
     tauri.handlers.get("ignis://card-cleared")?.({ payload: { intervention_id: "int_1" } });
     tauri.handlers.get("ignis://suggestion-shown")?.({ payload: { seq: 2 } });
@@ -83,6 +86,7 @@ describe("Tauri bridge", () => {
       { type: "call_ended" },
       { type: "stopped_by_person" },
       { type: "speaking", speaking: true },
+      { type: "screen_sharing", on: true },
       { type: "card", event: { seq: 1 } },
       { type: "card_cleared", cleared: { intervention_id: "int_1" } },
       { type: "suggestion", event: { seq: 2 } },

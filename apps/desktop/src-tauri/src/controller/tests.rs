@@ -90,6 +90,7 @@ impl Sink for LogSink {
             UiEvent::CardCleared(cleared) => format!("card cleared {}", cleared.intervention_id),
             UiEvent::Suggestion(s) => format!("suggestion {}", s.payload.intervention_id),
             UiEvent::Speaking(speaking) => format!("speaking {speaking}"),
+            UiEvent::ScreenSharing(on) => format!("screen sharing {on}"),
         });
     }
 }
@@ -949,6 +950,8 @@ fn the_shapes_are_the_bridges() {
         names::SPEAKING,
         "start_practice",
         "set_say_asked_words",
+        names::SCREEN_SHARING,
+        "set_screen_sharing",
     ] {
         assert!(webview.contains(&format!("\"{name}\"")), "{name}");
     }
@@ -961,6 +964,7 @@ fn the_shapes_are_the_bridges() {
             "capture": { "phase": "idle", "sources": [], "warnings": [], "practice": false },
             "call": null,
             "say_asked_words": false,
+            "screen_sharing": false,
             "finds_server": false
         })
     );
@@ -1094,6 +1098,18 @@ fn a_call_that_ends_does_not_end_a_practice() {
     rig.controller.start_practice().unwrap();
     rig.controller.on_call(CallEvent::Ended);
     assert_eq!(rig.phase(), CapturePhase::Active);
+}
+
+#[test]
+fn the_screen_sharing_switch_is_off_again_when_the_session_ends() {
+    let rig = Rig::new();
+    rig.start_both();
+    rig.controller.set_screen_sharing(true);
+    rig.controller.set_screen_sharing(true);
+    assert!(rig.controller.status().screen_sharing);
+    rig.controller.stop(StopReason::User);
+    assert!(!rig.controller.status().screen_sharing);
+    assert!(rig.log.position("screen sharing true") < rig.log.position("screen sharing false"));
 }
 
 #[test]

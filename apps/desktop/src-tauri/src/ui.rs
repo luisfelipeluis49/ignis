@@ -47,6 +47,8 @@ pub struct ShellStatus {
     pub capture: CaptureState,
     pub call: Option<DetectedCall>,
     pub say_asked_words: bool,
+    /// The person says they are sharing their screen: no card is drawn (D-135).
+    pub screen_sharing: bool,
     /// The server address may be left empty at sign-in.
     pub finds_server: bool,
 }
@@ -55,6 +57,11 @@ pub struct ShellStatus {
 #[derive(Deserialize)]
 pub struct CardsRequest {
     pub height: f64,
+}
+
+#[derive(Deserialize)]
+pub struct ScreenSharingRequest {
+    pub on: bool,
 }
 
 #[derive(Deserialize)]
@@ -119,6 +126,8 @@ pub enum UiEvent {
     Capture(CaptureState),
     /// In a practice: Ignis started or stopped speaking.
     Speaking(bool),
+    /// The screen sharing switch changed.
+    ScreenSharing(bool),
     Line(Box<TranscriptLinePayload>),
     Error(ErrorBody),
     CallDetected(DetectedCall),
@@ -139,6 +148,7 @@ pub mod names {
     pub const CARD_CLEARED: &str = "ignis://card-cleared";
     pub const SUGGESTION: &str = "ignis://suggestion-shown";
     pub const SPEAKING: &str = "ignis://speaking";
+    pub const SCREEN_SHARING: &str = "ignis://screen-sharing";
 }
 
 /// A failure as the webview gets it. The message stays empty: the UI has its own text per code.

@@ -21,6 +21,7 @@ fn main() {
         "update_me",
         "get_shared_transcript_consent",
         "show_cards",
+        "set_screen_sharing",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

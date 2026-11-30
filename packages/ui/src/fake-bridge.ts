@@ -33,6 +33,7 @@ export type FakeCall =
   | { command: "start"; request: StartRequest }
   | { command: "practice" }
   | { command: "setSayAskedWords"; request: { on: boolean } }
+  | { command: "setScreenSharing"; request: { on: boolean } }
   | { command: "stop" }
   | { command: "feedback"; request: FeedbackRequest };
 
@@ -245,6 +246,12 @@ export class FakeBridge implements IgnisBridge {
         capture: { phase, sources: ["mic"], warnings: [], practice: true },
       });
     }
+  }
+
+  async setScreenSharing(request: { on: boolean }): Promise<void> {
+    this.calls.push({ command: "setScreenSharing", request });
+    this.state = { ...this.state, screen_sharing: request.on };
+    this.emit({ type: "screen_sharing", on: request.on });
   }
 
   async setSayAskedWords(request: { on: boolean }): Promise<void> {

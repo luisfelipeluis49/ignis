@@ -14,7 +14,7 @@ use ignis_contracts::{
     SharedTranscriptConsent, WordsPage,
 };
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
 
@@ -24,8 +24,8 @@ use crate::overlay;
 use crate::settings::Marker;
 use crate::ui::{
     error, names, CapturePhase, CardsRequest, EarRequest, FeedbackRequest, ReportRequest,
-    ReportsRequest, ShellStatus, SignInLinkRequest, SignInRequest, StartRequest, UiEvent,
-    WordsRequest,
+    ReportsRequest, ScreenSharingRequest, ShellStatus, SignInLinkRequest, SignInRequest,
+    StartRequest, UiEvent, WordsRequest,
 };
 use crate::vault::Keychain;
 
@@ -160,6 +160,14 @@ async fn get_status(controller: State<'_, Shared>) -> Result<ShellStatus, ErrorB
     blocking(controller, |c| c.status()).await
 }
 
+#[tauri::command]
+async fn set_screen_sharing(
+    controller: State<'_, Shared>,
+    request: ScreenSharingRequest,
+) -> Result<(), ErrorBody> {
+    blocking(controller, move |c| c.set_screen_sharing(request.on)).await
+}
+
 /// Not async: it runs on the main thread, which the window calls need.
 #[tauri::command]
 fn show_cards(app: AppHandle, request: CardsRequest) {
@@ -171,7 +179,10 @@ fn show_cards(app: AppHandle, request: CardsRequest) {
         .get_webview_window(PANEL)
         .and_then(|panel| panel.current_monitor().ok().flatten())
         .or_else(|| window.primary_monitor().ok().flatten());
-    overlay::show(&window, request.height, screen);
+    // No card on a shared screen, whatever the card window asks for (D-135).
+    let sharing = app.state::<Shared>().screen_sharing();
+    let height = if sharing { 0.0 } else { request.height };
+    overlay::show(&window, height, screen);
 }
 
 /// Queues events for the thread that talks to the webview and the tray.
@@ -203,6 +214,7 @@ struct Tray {
     icon: TrayIcon,
     status: MenuItem<Wry>,
     stop: MenuItem<Wry>,
+    sharing: CheckMenuItem<Wry>,
 }
 
 impl Tray {
@@ -211,13 +223,27 @@ impl Tray {
         let show = MenuItem::with_id(app, "show", "Show panel", true, None::<&str>)?;
         let stop = MenuItem::with_id(app, "stop", "Stop Ignis", false, None::<&str>)?;
         let quit = MenuItem::with_id(app, "quit", "Quit Ignis", true, None::<&str>)?;
-        let menu = Menu::with_items(app, &[&status, &show, &stop, &quit])?;
+        let sharing = CheckMenuItem::with_id(
+            app,
+            "sharing",
+            "I'm sharing my screen (hide cards)",
+            true,
+            false,
+            None::<&str>,
+        )?;
+        let menu = Menu::with_items(app, &[&status, &show, &sharing, &stop, &quit])?;
         let icon = TrayIconBuilder::with_id("ignis")
             .icon(tray_image(false))
             .tooltip("Ignis")
             .menu(&menu)
             .on_menu_event(|app, event| match event.id().as_ref() {
                 "show" => show_panel(app, true),
+                "sharing" => {
+                    let controller = app.state::<Shared>().inner().clone();
+                    thread::spawn(move || {
+                        controller.set_screen_sharing(!controller.screen_sharing());
+                    });
+                }
                 "stop" => {
                     let controller = app.state::<Shared>().inner().clone();
                     thread::spawn(move || controller.stop(StopReason::User));
@@ -227,7 +253,12 @@ impl Tray {
                 _ => {}
             })
             .build(app)?;
-        Ok(Self { icon, status, stop })
+        Ok(Self {
+            icon,
+            status,
+            stop,
+            sharing,
+        })
     }
 
     /// The "Ignis on" indicator outside the panel (F1, 8.3). The title shows in the macOS menu
@@ -304,6 +335,18 @@ fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
             UiEvent::CardCleared(cleared) => app.emit(names::CARD_CLEARED, cleared),
             UiEvent::Suggestion(suggestion) => app.emit(names::SUGGESTION, suggestion),
             UiEvent::Speaking(speaking) => app.emit(names::SPEAKING, speaking),
+            UiEvent::ScreenSharing(on) => {
+                if let Some(tray) = &tray {
+                    let _ = tray.sharing.set_checked(on);
+                }
+                if on {
+                    if let Some(cards) = app.get_webview_window(CARDS) {
+                        // At once, without waiting for the card window's own page.
+                        let _ = app.run_on_main_thread(move || overlay::hide(&cards));
+                    }
+                }
+                app.emit(names::SCREEN_SHARING, on)
+            }
         };
     }
 }
@@ -329,7 +372,8 @@ pub fn run() {
             get_me,
             update_me,
             get_shared_transcript_consent,
-            show_cards
+            show_cards,
+            set_screen_sharing
         ])
         .setup(move |app| {
             // macOS shows another application's full screen only to windows of an accessory

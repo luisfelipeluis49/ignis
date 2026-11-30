@@ -57,6 +57,8 @@ export interface ShellStatus {
   call: DetectedCall | null;
   /** "Say asked words in my ear" (D-032): off unless the person switched it on. */
   say_asked_words: boolean;
+  /** The person says they are sharing their screen: no card is drawn (D-135). */
+  screen_sharing?: boolean;
   /** The server address may be left empty at sign-in: the shell finds it (D-095). */
   finds_server?: boolean;
 }
@@ -121,7 +123,9 @@ export type BridgeEvent =
   /** The person stopped it themselves, in the panel or outside it (the tray). */
   | { type: "stopped_by_person" }
   /** In a practice: Ignis started or stopped speaking. */
-  | { type: "speaking"; speaking: boolean };
+  | { type: "speaking"; speaking: boolean }
+  /** The screen sharing switch changed, in a window or in the tray (D-135). */
+  | { type: "screen_sharing"; on: boolean };
 
 export type BridgeListener = (event: BridgeEvent) => void;
 export type Unsubscribe = () => void;
@@ -162,6 +166,7 @@ export interface IgnisBridge {
   practice(): Promise<void>;
   /** The local switch of D-032. With it off, no asked word is played. */
   setSayAskedWords(request: { on: boolean }): Promise<void>;
+  setScreenSharing(request: { on: boolean }): Promise<void>;
   stop(): Promise<void>;
   /** The person's verdict on a card. Rejects when there is no session to send it on. */
   feedback(request: FeedbackRequest): Promise<void>;
