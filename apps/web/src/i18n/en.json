@@ -336,5 +336,9 @@
   "startNoDownload": "No download is published yet. Ask your administrator.",
   "nav_practice": "Practice",
   "practiceEnd": "End the scene",
-  "practiceInterrupt": "Stop Ignis talking"
+  "practiceInterrupt": "Stop Ignis talking",
+  "tileMeetings": "Meetings with Ignis",
+  "tileNeeded": "Words you needed",
+  "tileMoved": "Words that moved",
+  "tileOwn": "Used on your own"
 }

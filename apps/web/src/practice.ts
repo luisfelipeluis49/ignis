@@ -170,7 +170,7 @@ function browserSpeaker(): Speaker {
       },
       error: () => {},
     });
-    made.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 1 });
+    made.configure({ codec: "opus", sampleRate: 16000, numberOfChannels: 1 });
     return made;
   };
   return {

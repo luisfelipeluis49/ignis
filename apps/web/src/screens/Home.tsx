@@ -20,6 +20,7 @@ import { Learning } from "./Learning.tsx";
 import { Lines } from "./Lines.tsx";
 import { Members } from "./Members.tsx";
 import { MyData } from "./MyData.tsx";
+import { Overview } from "./Overview.tsx";
 import { Plan } from "./Plan.tsx";
 import { Practice } from "./Practice.tsx";
 import { Rooms } from "./Rooms.tsx";
@@ -201,10 +202,12 @@ export function Home(props: {
         )}
         {me && shown === "start" && <Start t={t} />}
         {me && shown === "overview" && (
-          <>
-            <h2>{t.nav_overview}</h2>
-            <Learning key="digest" api={api} t={t} language={props.language} view="digest" />
-          </>
+          <Overview
+            api={api}
+            t={t}
+            onPractice={() => setView("practice")}
+            onReports={() => setView("reports")}
+          />
         )}
         {me && shown === "words" && (
           <Learning key="words" api={api} t={t} language={props.language} view="words" />

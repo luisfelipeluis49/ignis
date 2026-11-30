@@ -231,13 +231,28 @@ describe("roles", () => {
     for (const view of [...admin, "sso", "audit"]) {
       expect(find(`[data-view="${view}"]`)).toBeNull();
     }
-    // The overview reads their own words, reports and digest, and nothing of the company.
-    expect(routes().sort()).toEqual([
-      "GET /me",
-      "GET /me/digest",
-      "GET /me/reports",
-      "GET /me/words",
-    ]);
+    // The overview reads their own digest and reports, and nothing of the company.
+    expect(routes().sort()).toEqual(["GET /me", "GET /me/digest", "GET /me/reports"]);
+  });
+
+  it("counts the person's own week on the overview", async () => {
+    const moved = { expression: "postpone", language: "en", from: "ASSISTED" };
+    replies["GET /me/digest"] = [
+      200,
+      {
+        week: "2026-W49",
+        meetings: 3,
+        words_needed: [{ expression: "postpone", meaning: "adiar", times: 2 }],
+        moved: [{ ...moved, to: "USED_INDEPENDENTLY" }],
+        encouragement: "Well asked.",
+      },
+    ];
+    replies["GET /me/reports"] = [200, { items: [], next_cursor: null }];
+    await signedIn(MEMBER);
+    const tiles = [...host.querySelectorAll('[data-testid="tiles"] .price')];
+    expect(tiles.map((tile) => tile.textContent)).toEqual(["3", "1", "1", "1"]);
+    await click('[data-action="go-practice"]');
+    expect(find('[data-action="practice"]')).not.toBeNull();
   });
 
   it("shows the plan and seats to an admin only", async () => {

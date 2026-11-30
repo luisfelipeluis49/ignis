@@ -1,4 +1,4 @@
-// The person's own words, reports and week in the browser, with the desktop app's views (F9, F10,
+// The person's own words and reports in the browser, with the desktop app's views (F9, F10,
 // F12). Only theirs: the routes name nobody.
 import { type IgnisBridge, ReviewView, type UiLanguage, useReview } from "@ignis/ui";
 import { useMemo } from "react";
@@ -9,7 +9,7 @@ export function Learning(props: {
   api: Api;
   t: Text;
   language: UiLanguage;
-  view: "digest" | "words" | "reports";
+  view: "words" | "reports";
 }) {
   const { api, t, language, view } = props;
   // `useReview` reads these four and nothing else of a bridge.

@@ -336,5 +336,9 @@
   "startNoDownload": "Todavía no hay descarga publicada. Consulta a quien administra.",
   "nav_practice": "Práctica",
   "practiceEnd": "Terminar la escena",
-  "practiceInterrupt": "Interrumpir a Ignis"
+  "practiceInterrupt": "Interrumpir a Ignis",
+  "tileMeetings": "Reuniones con Ignis",
+  "tileNeeded": "Palabras que necesitaste",
+  "tileMoved": "Palabras que avanzaron",
+  "tileOwn": "Usadas por tu cuenta"
 }
