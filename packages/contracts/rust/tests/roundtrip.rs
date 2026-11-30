@@ -66,6 +66,8 @@ fn cases() -> Vec<(&'static str, RoundTrip)> {
         ("reports-page", through::<ReportsPage>),
         ("report", through::<Report>),
         ("digest", through::<Digest>),
+        ("next-meeting", through::<NextMeeting>),
+        ("plan-summary", through::<PlanSummary>),
         ("magic-link-request", through::<MagicLinkRequest>),
         ("magic-link-accepted", through::<MagicLinkAccepted>),
         (
