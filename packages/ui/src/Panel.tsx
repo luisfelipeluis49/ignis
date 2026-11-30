@@ -53,10 +53,11 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
 
   return (
     <main className="panel">
-      <header>
-        {/* The mark alone (D-100): its text is the product's name. */}
+      <header className="bar">
+        {/* The company's mark beside the product's name (D-100). */}
         <h1 className="brand">
-          <BrandMark alt="Ignis" />
+          <BrandMark alt="" dark />
+          Ignis
         </h1>
         <select
           aria-label={t.languageSwitch}

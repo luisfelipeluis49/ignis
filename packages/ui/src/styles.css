@@ -33,6 +33,18 @@
   --on-fg: #ffffff;
   --warn-bg: #fff3d6;
   --error-bg: #fde5e3;
+  /* The top bar is Ink in both schemes, as on the website. */
+  --bar: var(--it-ink-deep);
+  --bar-fg: #f4f3ef;
+  --bar-control: #161614;
+  --bar-line: var(--it-line-dark);
+  /* A private card stands out by being the opposite of the page. */
+  --card: var(--it-ink);
+  --card-fg: #f4f3ef;
+  --card-muted: var(--it-ash);
+  --card-control: #161614;
+  --card-line: var(--it-line-dark);
+  --card-accent: var(--it-ember-bright);
   color-scheme: light dark;
   font-family: "Space Grotesk", system-ui, sans-serif;
   font-size: 14px;
@@ -51,6 +63,12 @@
     --on-fg: #0d1f15;
     --warn-bg: #3d3217;
     --error-bg: #46201d;
+    --card: var(--it-paper);
+    --card-fg: var(--it-ink);
+    --card-muted: var(--it-graphite);
+    --card-control: var(--it-white);
+    --card-line: var(--it-line-light);
+    --card-accent: var(--it-ember);
   }
 }
 
@@ -91,16 +109,17 @@ p {
 
 h1 {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 h2 {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 a {
@@ -123,14 +142,32 @@ a {
   height: 28px;
 }
 
+/* Selectors with the element, to win over the shared header rule. */
+header.bar,
+.panel header.bar {
+  --surface: var(--bar-control);
+  --fg: var(--bar-fg);
+  --line: var(--bar-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  background: var(--bar);
+  color: var(--bar-fg);
+  border: 1px solid var(--bar-line);
+  border-radius: 16px;
+  color-scheme: dark;
+}
+
 .card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 10px;
+  padding: 16px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .offer {
@@ -184,7 +221,8 @@ button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-fg);
-  font-weight: 600;
+  font-weight: 700;
+  padding: 10px 20px;
 }
 
 :focus-visible {
@@ -221,10 +259,26 @@ button.primary {
 }
 
 .hint-card {
+  --surface: var(--card-control);
+  --fg: var(--card-fg);
+  --muted: var(--card-muted);
+  --line: var(--card-line);
+  --accent: var(--card-accent);
   flex-shrink: 0;
-  border-color: var(--accent);
-  gap: 4px;
+  background: var(--card);
+  color: var(--card-fg);
+  border-color: var(--card-line);
+  gap: 6px;
   overflow-wrap: anywhere;
+}
+
+/* Its kind, as a caption. */
+.hint-card > .hint:first-child {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .hint-card ul {
@@ -233,10 +287,14 @@ button.primary {
 }
 
 .expression {
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.hint-card .expression {
+  font-size: 32px;
 }
 
 .on .row {
@@ -308,15 +366,28 @@ button.primary {
   font-weight: 600;
 }
 
+/* Tabs: the current one is underlined in Ember. */
 .views {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  column-gap: 4px;
+  border-bottom: 1px solid var(--line);
 }
 
-.views [aria-current="page"] {
-  border-color: var(--accent);
+.views [data-view] {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 8px 6px;
+  color: var(--muted);
   font-weight: 600;
+}
+
+.views [data-view][aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
 }
 
 .row.between {

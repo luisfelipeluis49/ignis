@@ -48,6 +48,11 @@ const TEXT_PAIRS = [
   ["--on-fg", "--on"],
   ["--fg", "--warn-bg"],
   ["--fg", "--error-bg"],
+  ["--bar-fg", "--bar"],
+  ["--bar-fg", "--bar-control"],
+  ["--card-fg", "--card"],
+  ["--card-fg", "--card-control"],
+  ["--card-muted", "--card"],
 ] as const;
 
 /** What is not text, against the page: the focus ring and the "on" badge. */

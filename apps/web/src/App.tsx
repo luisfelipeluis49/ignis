@@ -2,8 +2,6 @@ import type { AuthToken } from "@ignis/contracts";
 import { BrandMark, preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
-import logoOnDark from "./assets/ignistalks-horizontal-on-dark.svg";
-import logoOnLight from "./assets/ignistalks-horizontal-on-light.svg";
 import { createServerFinder, type DirectoryConfig } from "./directory.ts";
 import { forgetJobId } from "./job.ts";
 import type { OpenRoomSocket } from "./room.ts";
@@ -114,17 +112,17 @@ export function App(props: AppProps) {
   };
 
   return (
-    <main className="app">
+    <main className={signingIn ? "app signing" : "app"}>
       {signingIn && (
-        <picture className="logo">
-          <source srcSet={logoOnDark} media="(prefers-color-scheme: dark)" />
-          <img src={logoOnLight} alt="IgnisTalks" />
-        </picture>
+        <p className="logo">
+          <BrandMark alt="" dark />
+          IgnisTalks
+        </p>
       )}
-      <header className="row between">
+      <header className="bar row between">
         <h1 className="brand">
-          {/* Not under the logo, which has the mark already. */}
-          {!signingIn && <BrandMark alt="" />}
+          {/* Not under the company's name, which has the mark already. */}
+          {!signingIn && <BrandMark alt="" dark />}
           Ignis
         </h1>
         <select

@@ -73,7 +73,7 @@ function Figures(props: { t: Text; data: CompanyInsights }) {
   return (
     <>
       {period}
-      <section className="card">
+      <section className="card figures">
         <p>
           {fill(t.activeSeats, "n", data.active_seats)}
           <br />

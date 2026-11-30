@@ -3,31 +3,80 @@
   font-size: 16px;
 }
 
-.app h2 {
-  font-size: 20px;
+.app > h2 {
+  margin-top: 16px;
+  font-size: clamp(32px, 6vw, 48px);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
 }
 
 .app h3 {
-  font-size: 16px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.app header.bar {
+  padding: 12px 12px 12px 16px;
+}
+
+.app .card {
+  padding: 24px;
 }
 
 /* The company's logo on the sign-in screens: above its 120 px minimum, with its clear space. */
 .logo {
-  align-self: flex-start;
-  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .logo img {
   display: block;
-  width: 180px;
-  height: auto;
+  width: auto;
+  height: 32px;
+}
+
+/* Before there is a session the page is dark, like the website's first screen. */
+:root:has(.app.signing) {
+  --bg: var(--it-ink-deep);
+  --surface: #161614;
+  --fg: #f4f3ef;
+  --muted: var(--it-ash);
+  --line: var(--it-line-dark);
+  --accent: var(--it-ember-bright);
+  --warn-bg: #3d3217;
+  --error-bg: #46201d;
+  color-scheme: dark;
+}
+
+.app.signing {
+  max-width: 440px;
+  gap: 20px;
+  padding-top: 64px;
+}
+
+.app.signing header.bar {
+  align-items: flex-end;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.app.signing h1 {
+  font-size: 64px;
+  line-height: 1;
+  letter-spacing: -0.045em;
 }
 
 .app {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 640px;
+  max-width: 880px;
   margin: 0 auto;
   padding: 16px;
 }
@@ -61,9 +110,16 @@ table {
   width: 100%;
 }
 
+thead th {
+  border-bottom-color: var(--fg);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 th,
 td {
-  padding: 4px 8px 4px 0;
+  padding: 12px 8px 12px 0;
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
@@ -118,4 +174,19 @@ td {
 .gloss:focus-within > .tip,
 .gloss.open > .tip {
   visibility: visible;
+}
+
+.views [data-action="sign-out"] {
+  margin-left: auto;
+  margin-bottom: 6px;
+}
+
+/* The team view's headline counts. */
+.card.figures {
+  background: var(--card);
+  color: var(--card-fg);
+  border-color: var(--card-line);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }

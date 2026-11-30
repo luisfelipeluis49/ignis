@@ -111,7 +111,7 @@ const text = () => host.textContent ?? "";
 describe("sign-in (D-036, D-044)", () => {
   it("shows the company's logo until there is a session, then the mark beside the name", async () => {
     await show();
-    expect(get<HTMLImageElement>(".logo img").alt).toBe("IgnisTalks");
+    expect(get(".logo").textContent).toBe("IgnisTalks");
     expect(get("h1").textContent).toBe("Ignis");
     expect(find("h1 img")).toBeNull();
     act(() => root.unmount());

@@ -3,11 +3,12 @@
 import onDark from "../brand/ignistalks-mark-on-dark.svg";
 import onLight from "../brand/ignistalks-mark-on-light.svg";
 
-export function BrandMark(props: { alt: string }) {
+/** `dark`: it sits on a dark bar in both colour schemes. */
+export function BrandMark(props: { alt: string; dark?: boolean }) {
   return (
     <picture>
-      <source srcSet={onDark} media="(prefers-color-scheme: dark)" />
-      <img src={onLight} alt={props.alt} width="36" height="43.75" />
+      {!props.dark && <source srcSet={onDark} media="(prefers-color-scheme: dark)" />}
+      <img src={props.dark ? onDark : onLight} alt={props.alt} width="36" height="43.75" />
     </picture>
   );
 }
