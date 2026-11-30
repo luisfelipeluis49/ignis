@@ -449,10 +449,6 @@ h3 {
   letter-spacing: -0.03em;
 }
 
-.card > button {
-  align-self: flex-start;
-}
-
 /* The desktop app's card window: the cards fill it, and it is as tall as they are. */
 :root:has(.overlay) body {
   background: var(--card);

@@ -112,13 +112,14 @@ export function App(props: AppProps) {
   };
 
   return (
-    <main className={signingIn ? "app signing" : "app"}>
+    <main className={signingIn ? "app signing" : screen.name === "home" ? "app shell" : "app"}>
       {signingIn && (
         <p className="logo">
           <BrandMark alt="" dark />
           IgnisTalks
         </p>
       )}
+      {signingIn && <p className="tagline">{t.tagline}</p>}
       <header className="bar row between">
         <h1 className="brand">
           {/* Not under the company's name, which has the mark already. */}
@@ -170,6 +171,7 @@ export function App(props: AppProps) {
           openRoomSocket={props.openRoomSocket}
           voiceDevices={props.voiceDevices}
           token={session.token}
+          language={language}
           onSignOut={signOut}
         />
       )}

@@ -231,11 +231,26 @@ describe("roles", () => {
     for (const view of [...admin, "sso", "audit"]) {
       expect(find(`[data-view="${view}"]`)).toBeNull();
     }
-    expect(routes()).toEqual(["GET /me"]);
+    // The overview reads their own words, reports and digest, and nothing of the company.
+    expect(routes().sort()).toEqual([
+      "GET /me",
+      "GET /me/digest",
+      "GET /me/reports",
+      "GET /me/words",
+    ]);
+  });
+
+  it("shows the plan and seats to an admin only", async () => {
+    replies["GET /company/plan"] = [200, { plan: "pilot", seats_used: 12 }];
+    await signedIn(ADMIN);
+    await click('[data-view="plan"]');
+    expect(get('[data-testid="plan"]').textContent).toContain("12");
+    expect(text()).toContain("Nothing is charged here.");
   });
 
   it("saves the profile", async () => {
     await signedIn(MEMBER);
+    await click('[data-view="profile"]');
     replies["PATCH /me"] = [200, { ...MEMBER, display_name: "Ana B" }];
     await type('input[name="display_name"]', "Ana B");
     await click('[data-form="profile"] button[type="submit"]');

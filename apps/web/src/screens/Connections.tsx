@@ -6,6 +6,9 @@ import { useAction, useLoad } from "../hooks.ts";
 import { Failure } from "../parts.tsx";
 import type { Text } from "../text.ts";
 
+/** Shown as planned, with nothing to press (D-136). */
+const PLANNED = ["Notion", "Confluence", "Jira"];
+
 const PROVIDERS: Record<Owner, readonly IntegrationProvider[]> = {
   me: ["google", "microsoft"],
   company: ["slack", "google", "microsoft"],
@@ -78,6 +81,16 @@ export function Connections(props: {
               </li>
             );
           })}
+        </ul>
+      )}
+      {owner === "company" && (
+        <ul className="rows">
+          {PLANNED.map((name) => (
+            <li key={name} className="card" data-planned={name}>
+              <strong>{name}</strong>
+              <span className="hint">{t.planned}</span>
+            </li>
+          ))}
         </ul>
       )}
     </>

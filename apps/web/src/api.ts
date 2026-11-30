@@ -8,6 +8,7 @@ import type {
   CompanySso,
   DevicePaired,
   DevicePairRequest,
+  Digest,
   GuestCreated,
   GuestCreateRequest,
   IntegrationProvider,
@@ -16,6 +17,7 @@ import type {
   Job,
   JobAccepted,
   Language,
+  LearningState,
   LinesPage,
   Me,
   MeetingSessionCreated,
@@ -25,6 +27,9 @@ import type {
   MembersPage,
   MemberUpdateRequest,
   MeUpdateRequest,
+  PlanSummary,
+  Report,
+  ReportsPage,
   Room,
   RoomCreateRequest,
   RoomsList,
@@ -40,6 +45,7 @@ import type {
   TermsImportResult,
   TermsPage,
   Voiceprint,
+  WordsPage,
 } from "@ignis/contracts";
 import type { SessionStore } from "./session.ts";
 
@@ -171,6 +177,18 @@ export function createApi(options: ApiOptions) {
       }),
     signOut: () => call<void>("POST", "/auth/sign-out"),
     me: () => call<Me>("GET", "/me"),
+    /** The person's own words, reports and digest (13.5). */
+    words: (request: { state?: LearningState; cursor?: string } = {}) =>
+      call<WordsPage>(
+        "GET",
+        `/me/words${page(request.cursor ?? null, request.state ? { state: request.state } : {})}`,
+      ),
+    reports: (request: { cursor?: string } = {}) =>
+      call<ReportsPage>("GET", `/me/reports${page(request.cursor ?? null)}`),
+    report: (request: { report_id: string }) =>
+      call<Report>("GET", `/me/reports/${one(request.report_id)}`),
+    digest: () => call<Digest>("GET", "/me/digest"),
+    plan: () => call<PlanSummary>("GET", "/company/plan"),
     /** A guest's own kept sentences (D-091). */
     lines: (cursor: string | null) => call<LinesPage>("GET", `/me/lines${page(cursor)}`),
     updateMe: (change: MeUpdateRequest) => call<Me>("PATCH", "/me", { json: change }),

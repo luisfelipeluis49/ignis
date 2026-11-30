@@ -87,17 +87,21 @@ export function WeekAndPractice(props: {
           {digest.words_needed.length > 0 && (
             <p className="hint">{digest.words_needed.map((w) => w.expression).join(", ")}</p>
           )}
-          <button type="button" data-action="see-week" onClick={props.onWeek}>
-            {t.open}
-          </button>
+          <div className="row">
+            <button type="button" data-action="see-week" onClick={props.onWeek}>
+              {t.open}
+            </button>
+          </div>
         </section>
       )}
       <section className="card">
         <h3>{t.practiceTitle}</h3>
         <p className="hint">{t.practiceAbout}</p>
-        <button type="button" data-action="go-practice" onClick={props.onPractice}>
-          {t.open}
-        </button>
+        <div className="row">
+          <button type="button" data-action="go-practice" onClick={props.onPractice}>
+            {t.open}
+          </button>
+        </div>
       </section>
     </>
   );
