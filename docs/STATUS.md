@@ -113,7 +113,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 
 **A human must:**
 1. Run the demo, then "Seen working": an admin looks at a real month.
-2. Tasnim reviews and approves catalogue entries (`D-118`: Suhuai/Matheus left the founding team).
+2. Luís reviews and approves catalogue entries (`D-133`).
 3. Legal review of the privacy page, consent and deletion texts, chat notice, and the identity-provider impersonation clause.
 4. A real WorkOS round trip and a real export download; set `VITE_PRIVACY_URL` and host the privacy page; web hosting must serve `/sign-in` with a query.
 5. Check hover meanings on phones, Safari and WebView2, with a screen reader; check the misreading card in the desktop panel; review pt-BR wording.

@@ -9,7 +9,7 @@ Trust Services criteria ids below are our own proposal and **have not been check
 | # | Gap | Criteria (proposed) | Needed |
 |---|---|---|---|
 | 1 | No approved policies; three drafts only | CC1.1, CC5.3 | Approve; write the missing ones (information security, data handling, vendor, risk, continuity, acceptable use, cryptography, vulnerability) |
-| 2 | Founding roles decided (`D-118`: Luís CEO full-time, Kauê CTO part-time, Tasnim CPO part-time), but no formal org chart or board-level oversight yet | CC1.2, CC1.3 | Formalise org chart and oversight structure before audit |
+| 2 | One founder (`D-133`: Luís); technology and product roles open, no formal org chart or board-level oversight yet | CC1.2, CC1.3 | Formalise org chart and oversight structure before audit |
 | 3 | No hiring checks, signed confidentiality terms or security training | CC1.4, CC1.5, CC2.2 | Contracts, training, records |
 | 4 | No risk assessment or risk register | CC3.1 to CC3.4, CC9.1 | First assessment, yearly review |
 | 5 | No vendor review; no agreements signed; zero retention not confirmed | CC9.2 | Agreements, review per vendor, vendors' own audit reports (AWS first) |

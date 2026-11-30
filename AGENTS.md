@@ -2,7 +2,7 @@
 
 This is the root `AGENTS.md` of the Ignis repository. It is written so that a coding agent (or a new teammate) can read it once and build Ignis from an empty repository: the business it serves, the product, the rules the product follows, the architecture, the contracts, the order of work and how to know each step is done. It needs no other document.
 
-- **Version:** 1.2, 2026-11-25 (1.2 moves the backend runtime to Bun, D-008. Earlier: 1.1, 2026-11-24; 1.0 the same day; 1.1 records the team's decisions D-001 to D-005, Section 20.1: model vendor by bake-off, TypeScript backend, AWS, Amazon RDS, the 18-month plan; and adds Ignis's voice (7.11), full unit costs with practice and hosting (5.3), the 18-month plan (5.9) and the founders' roles (5.10)). Facts about the market, competitors, vendors and law were checked on the web on that date; each carries a source in Section 22 and a confidence mark: **[V]** verified on a primary or several consistent sources, **[S]** single or vendor source, **[A]** our own assumption or estimate. Re-check every [S] and [A] before it goes into a contract, a price list or an investor slide.
+- **Version:** 1.3, 2026-11-30 (1.3: one founder, D-133). 1.2, 2026-11-25 (1.2 moves the backend runtime to Bun, D-008. Earlier: 1.1, 2026-11-24; 1.0 the same day; 1.1 records the team's decisions D-001 to D-005, Section 20.1: model vendor by bake-off, TypeScript backend, AWS, Amazon RDS, the 18-month plan; and adds Ignis's voice (7.11), full unit costs with practice and hosting (5.3), the 18-month plan (5.9) and the founders' roles (5.10)). Facts about the market, competitors, vendors and law were checked on the web on that date; each carries a source in Section 22 and a confidence mark: **[V]** verified on a primary or several consistent sources, **[S]** single or vendor source, **[A]** our own assumption or estimate. Re-check every [S] and [A] before it goes into a contract, a price list or an investor slide.
 - **Lineage:** Ignis grew out of a hackathon prototype (November 2026: a Raspberry Pi table device plus a web app, English ↔ Brazilian Portuguese). What that prototype proved and where it failed is in Section 19. Nothing in this repository depends on its code.
 - **One rule above all:** the contracts in Section 13 are shared between the backend, the clients and the device. Do not rename, add or remove a field, event, endpoint or enum value on your own. Propose it to a human, and record the decision in `docs/DECISIONS.md`.
 
@@ -127,7 +127,7 @@ Category to use: **cross-cultural communication intelligence**. Avoid: "AI meeti
 
 | Plan | For | Includes |
 |---|---|---|
-| **Pilot** (90 days, paid) | First 3–5 design partners | Up to 30 seats, one room device optional, weekly review with the founders, a written results report |
+| **Pilot** (90 days, paid) | First 3–5 design partners | Up to 30 seats, one room device optional, weekly review with the founder, a written results report |
 | **Team** | 10–250 seats | Desktop app (macOS, Windows), phone companion, live help, reports, practice, team view, Slack/email digest, Google/Microsoft calendar |
 | **Enterprise** | 250+ seats or regulated | Team + SSO and SCIM, company glossary connectors (Slack, Notion, Confluence, Jira), data residency (US, EU, Brazil), audit log export, custom retention, DPA, security review support |
 | **Room add-on** | Any plan | The Ignis Room device, leased; replaced if it fails; per room per month |
@@ -251,19 +251,17 @@ Base-case path of ARR: month 9 ≈ US$115k, month 12 ≈ US$230k, month 15 ≈ U
 
 **Base case at month 18:** revenue ≈ US$48k per month; COGS (5.3) ≈ US$12–26k per month; **gross margin 45–75%**, depending on the recogniser and whether listener help needs a cap.
 
-**Money needed [A].** Three founders (`D-118`: Luís full-time; Kauê and Tasnim currently part-time) plus modest founder compensation, tools, travel and legal: ≈ US$20–30k per month before gross profit, ≈ US$400–550k over 18 months. A pre-seed of US$500k–1M covers it, with room for SOC 2 Type I around month 12–15 (`D-127`).
+**Money needed [A].** One founder (`D-133`: Luís, full-time) plus modest founder compensation, tools, travel and legal: ≈ US$20–30k per month before gross profit, ≈ US$400–550k over 18 months. A pre-seed of US$500k–1M covers it, with room for SOC 2 Type I around month 12–15 (`D-127`). *The figures were estimated for a team of three and have not been redone since D-133.*
 
 **What moves it most.** (1) Whether nearshore firms roll out to whole delivery teams, not one team; (2) the sales cycle (3–6 months is typical for enterprise deals in Brazil/LATAM). USD pricing applies across all contracts (`D-124`). US$500k–1M ARR at 18 months from paid, measured pilots is a strong pre-seed-to-seed story.
 
-### 5.10 Founders and roles (`D-118`, `#89`)
+### 5.10 Founder and roles (`D-133`)
 
 | Founder | Role & Commitment | Owns | Background that fits |
 |---|---|---|---|
 | **Luís** | CEO *(currently the only full-time founder)*, keeping the system design and the decision engine | Vision, sales into nearshore firms, fundraising, pricing; final call on architecture and the gate/judge | Built the prototype's backend and decision engine; wrote this plan |
-| **Kauê** | CTO *(part-time)* | The codebase and releases: desktop app, backend, recogniser benchmark, cost per hour, security, AWS | AI engineer |
-| **Tasnim** | CPO *(part-time)* | Product management, discovery interviews, pilots and onboarding; the pragmatics catalogue, idiom lists and next language pairs | Fluent in five languages; has lived in Asia, Europe and South America |
 
-No founder is a hardware engineer: the Room device (M7) needs a hire or a contractor. Equity split and vesting are settled off-repo in the founders' agreement (not committed to git).
+The technology and product roles (codebase and releases, recogniser benchmark, security, AWS; discovery, pilots, the pragmatics catalogue and next language pairs) have no dedicated person. There is no hardware engineer: the Room device (M7) needs a hire or a contractor. Equity matters are settled off-repo (not committed to git).
 
 ---
 
@@ -1189,7 +1187,7 @@ Decisions already built into this file and not reopened: no media server (9.2); 
 13. *(Closed by D-119 (#88): `es-419 ↔ en` included in the MVP for the Dec 2, 2026 Chile investor presentation.)*
 14. *(Closed by D-127 (#63): Type I at Month 12–15, Type II +6 months later; compliance tool choice deferred to pre-seed quotes.)*
 15. **Legal review** of Section 8 before the first enterprise contract, especially the EU AI Act employment classification and US all-party consent states.
-16. *(Closed by D-118 (#89): three founders — Luís CEO full-time, Kauê CTO part-time, Tasnim CPO part-time; Suhuai/Matheus out; equity & vesting off-repo in founders' agreement.)*
+16. *(Closed by D-133: one founder, Luís, CEO full-time; the technology and product roles are open.)*
 17. **A dated timeline** for M0–M9 and a discovery phase (five or more conversations with HR/L&D leaders and nearshore firms) before the build.
 18. **Python's place:** allowed in `bench/` and on the Room device, or nowhere (10.1).
 19. **The name in speech:** whether "Ignis" survives speech recognition in both languages; test before the wake phrase is fixed.

@@ -199,10 +199,9 @@ describe("the repository's catalogue", () => {
   });
 
   it("takes an approval from an approver only", () => {
-    expect(approvedEntries([entry({ reviewed_by: "Tasnim" })])).toHaveLength(1);
-    expect(approvedEntries([entry({ reviewed_by: "Matheus" })])).toHaveLength(1);
+    expect(approvedEntries([entry({ reviewed_by: "Luís" })])).toHaveLength(1);
     expect(approvedEntries([entry({ reviewed_by: "someone else" })])).toEqual([]);
-    expect(approvedEntries([entry({ reviewed_by: "Tasnim", status: "draft" })])).toEqual([]);
+    expect(approvedEntries([entry({ reviewed_by: "Luís", status: "draft" })])).toEqual([]);
   });
 });
 

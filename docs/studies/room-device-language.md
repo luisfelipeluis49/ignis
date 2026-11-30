@@ -56,7 +56,7 @@ Needs work, from reading the code:
 
 ### Team skills (5.10)
 
-There is no hardware engineer; M7 needs a hire or contractor. 10.1 already accepts Rust in the desktop core ("needing some Rust"), and 5.10 gives the desktop app to the CTO. Nothing records who actually writes Rust.
+There is no hardware engineer; M7 needs a hire or contractor. 10.1 already accepts Rust in the desktop core ("needing some Rust"), and since D-133 the technology role in 5.10 is open. Nothing records who actually writes Rust.
 
 ## Hardware questions found on the way (for Luís; not decided here)
 

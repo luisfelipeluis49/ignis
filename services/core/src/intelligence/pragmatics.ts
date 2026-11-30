@@ -7,8 +7,8 @@ import { compilePattern, findPattern, type Pattern } from "./matcher.ts";
 import { words } from "./text.ts";
 import type { ContextPack, Participant, TranscriptUpdate } from "./types.ts";
 
-/** Who may approve an entry (D-076). */
-export const APPROVERS: readonly string[] = ["Tasnim", "Matheus"];
+/** Who may approve an entry (D-076, D-133). */
+export const APPROVERS: readonly string[] = ["Luís"];
 /** A model is offered at most this many entries for a sentence. */
 export const MAX_CANDIDATES = 3;
 

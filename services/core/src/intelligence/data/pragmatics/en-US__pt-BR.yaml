@@ -2,7 +2,7 @@
 # misread between the two cultures. Alert and hover text comes from here and nowhere else.
 #
 # EVERY ENTRY BELOW IS A MODEL DRAFT, and the Portuguese has not been read by a person. A draft is
-# never shown. To approve one, an approver (Tasnim or Matheus) checks the pattern and every text,
+# never shown. To approve one, an approver (Luís) checks the pattern and every text,
 # sets `status: approved` and `reviewed_by` to their own name, and raises `version` on any later
 # change of it (hover spans kept from an older version stop showing). No agent approves.
 #
