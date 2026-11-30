@@ -6,6 +6,7 @@
 
 pub mod controller;
 pub mod engine;
+mod overlay;
 pub mod settings;
 mod shell;
 pub mod ui;

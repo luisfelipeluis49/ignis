@@ -137,6 +137,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-131 | 2026-11-29 | **Lock `IGNIS_PRACTICE_MODEL` to `google:gemini-3.5-flash-lite`** (paid Gemini key only; overrides `D-001` 10-learner blind-test gate); re-evaluate Gemini 4 Helium once launched; commercial rollout requires contracted ZDR/DPA (`D-107`) | 7.5, 10.3, `D-001`, `D-107`, 20.2 #3, #28 |
 | D-132 | 2026-11-29 | **Public website in `apps/site`:** Hono JSX on Deno, server-rendered with no build step, to be hosted on Deno Deploy (host and free choice of framework asked by Luís). Deno's docs say Deploy is sunset in April 2027, so a new host is needed before then | 12, `D-003`, `D-100` |
 | D-133 | 2026-11-30 | **Luís is the only founder on the project.** The technology and product roles are open. **Luís is the only approver of pragmatics catalogue entries**; the Portuguese and Spanish drafts still need a person who reads those languages before approval. Earlier entries were edited to remove former members' names (git history keeps them) | 5.9, 5.10, 7.6, supersedes D-118 and the approvers in D-076 |
+| D-134 | 2026-11-30 | **Desktop private cards also appear in a window of their own above every other application** (asked by Luís): no focus, hidden when there is no card or no session, excluded from screen capture where the system allows it (macOS 15 and later may still capture it; not tried). On macOS the app becomes an accessory application (no Dock icon, tray stays) so that the card can show over another app's full screen. The panel still shows the cards too | 6.1, 6.3 rule 3, F3, 10.4 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2 and 3 stand; conditions 4 and 5 are closed by `D-113` (`onnxruntime-node` in M5) and `D-116` (Opus decode, TLS, outbound vendor streams, and >200-stream ceiling on Bun).
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
@@ -185,6 +186,7 @@ Backend on Bun (after D-008):
 `ws`, `fastify` and Vitest in `services/core`, listed under D-006, were removed with D-008.
 | 2026-11-25 | Build-only images and actions: `node:22.23.5-slim`, `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0 (pinned by commit), `rhysd/actionlint` 1.7.12, runner `ubuntu-24.04`; `NODE_ENV=production` in the image (outside section 14) | — | Docker build and CI |
 | 2026-11-29 | `jsr:@hono/hono`, `jsr:@std/http`, `jsr:@std/assert` (dev); service: Deno Deploy (not yet set up); Space Grotesk woff2 files copied from `@fontsource/space-grotesk` | 4.13.23, 1.1.4, 1.0.19 | public website `apps/site` (D-132) |
+| 2026-11-30 | `objc2-app-kit` as a direct macOS dependency of the desktop shell (already in its lockfile through Tauri) | 0.3.2 | the card window over full screen apps (D-134) |
 
 ## Provisional behaviour, awaiting a human (M0)
 

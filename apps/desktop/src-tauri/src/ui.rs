@@ -51,6 +51,12 @@ pub struct ShellStatus {
     pub finds_server: bool,
 }
 
+/// The height the card window needs, in CSS pixels; 0 hides it.
+#[derive(Deserialize)]
+pub struct CardsRequest {
+    pub height: f64,
+}
+
 #[derive(Deserialize)]
 pub struct EarRequest {
     pub on: bool,

@@ -10,7 +10,8 @@ use std::time::Duration;
 use ignis_capture::platform::{default_call_detector, CallWatcher};
 use ignis_capture::StopReason;
 use ignis_contracts::{
-    Digest, ErrorBody, Me, MeUpdateRequest, Report, ReportsPage, SharedTranscriptConsent, WordsPage,
+    CardClearedPayload, Digest, ErrorBody, Me, MeUpdateRequest, Report, ReportsPage,
+    SharedTranscriptConsent, WordsPage,
 };
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
@@ -19,14 +20,18 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry};
 
 use crate::controller::{Controller, Servers, Sink};
 use crate::engine::Desktop;
+use crate::overlay;
 use crate::settings::Marker;
 use crate::ui::{
-    error, names, CapturePhase, EarRequest, FeedbackRequest, ReportRequest, ReportsRequest,
-    ShellStatus, SignInLinkRequest, SignInRequest, StartRequest, UiEvent, WordsRequest,
+    error, names, CapturePhase, CardsRequest, EarRequest, FeedbackRequest, ReportRequest,
+    ReportsRequest, ShellStatus, SignInLinkRequest, SignInRequest, StartRequest, UiEvent,
+    WordsRequest,
 };
 use crate::vault::Keychain;
 
 const PANEL: &str = "main";
+/// The card window (overlay.rs).
+const CARDS: &str = "cards";
 const CALL_POLL: Duration = Duration::from_secs(2);
 const ICON_SIDE: u32 = 32;
 
@@ -109,9 +114,15 @@ async fn stop_session(controller: State<'_, Shared>) -> Result<(), ErrorBody> {
 
 #[tauri::command]
 async fn send_feedback(
+    app: AppHandle,
     controller: State<'_, Shared>,
     request: FeedbackRequest,
 ) -> Result<(), ErrorBody> {
+    // An answered card leaves the other window too.
+    let cleared = CardClearedPayload {
+        intervention_id: request.intervention_id.clone(),
+    };
+    let _ = app.emit(names::CARD_CLEARED, cleared);
     blocking(controller, move |c| c.feedback(request)).await?
 }
 
@@ -147,6 +158,20 @@ async fn get_digest(controller: State<'_, Shared>) -> Result<Digest, ErrorBody> 
 #[tauri::command]
 async fn get_status(controller: State<'_, Shared>) -> Result<ShellStatus, ErrorBody> {
     blocking(controller, |c| c.status()).await
+}
+
+/// Not async: it runs on the main thread, which the window calls need.
+#[tauri::command]
+fn show_cards(app: AppHandle, request: CardsRequest) {
+    let Some(window) = app.get_webview_window(CARDS) else {
+        return;
+    };
+    // The screen the panel is on.
+    let screen = app
+        .get_webview_window(PANEL)
+        .and_then(|panel| panel.current_monitor().ok().flatten())
+        .or_else(|| window.primary_monitor().ok().flatten());
+    overlay::show(&window, request.height, screen);
 }
 
 /// Queues events for the thread that talks to the webview and the tray.
@@ -257,6 +282,9 @@ fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
                     }
                     if on {
                         show_panel(app, false);
+                    } else if let Some(cards) = app.get_webview_window(CARDS) {
+                        // No card outlives its session, whatever the card window does.
+                        let _ = app.run_on_main_thread(move || overlay::hide(&cards));
                     }
                 }
                 app.emit(names::CAPTURE, capture)
@@ -270,8 +298,8 @@ fn deliver(app: &AppHandle, tray: Option<Tray>, events: Receiver<UiEvent>) {
             }
             UiEvent::CallEnded => app.emit(names::CALL_ENDED, ()),
             UiEvent::StoppedByPerson => app.emit(names::STOPPED_BY_PERSON, ()),
-            // Cards never touch the window: it is on top while Ignis is on, and showing it
-            // could take the keyboard from the call app.
+            // Cards never touch the panel: showing it could take the keyboard from the call app.
+            // The card window shows them above everything (overlay.rs).
             UiEvent::Card(card) => app.emit(names::CARD, card),
             UiEvent::CardCleared(cleared) => app.emit(names::CARD_CLEARED, cleared),
             UiEvent::Suggestion(suggestion) => app.emit(names::SUGGESTION, suggestion),
@@ -300,9 +328,17 @@ pub fn run() {
             request_sign_in_link,
             get_me,
             update_me,
-            get_shared_transcript_consent
+            get_shared_transcript_consent,
+            show_cards
         ])
         .setup(move |app| {
+            // macOS shows another application's full screen only to windows of an accessory
+            // application: no Dock icon. The tray stays.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            if let Some(cards) = app.get_webview_window(CARDS) {
+                overlay::prepare(&cards);
+            }
             let (queue, events) = channel();
             let controller = Controller::new(
                 Box::new(Desktop),
@@ -340,6 +376,9 @@ pub fn run() {
                 return;
             };
             api.prevent_close();
+            if window.label() != PANEL {
+                return;
+            }
             // While Ignis is on, the panel and its badge stay up.
             if window.state::<Shared>().is_on() {
                 return;

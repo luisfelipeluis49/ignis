@@ -413,3 +413,28 @@ h3 {
   font-size: 14px;
   font-weight: 600;
 }
+
+/* The desktop app's card window: the cards fill it, and it is as tall as they are. */
+:root:has(.overlay) body {
+  background: var(--card);
+}
+
+.overlay {
+  max-height: 100vh;
+  overflow-y: auto;
+}
+
+.overlay .cards {
+  max-height: none;
+  overflow: visible;
+  gap: 1px;
+}
+
+.overlay .hint-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.overlay .hint-card + .hint-card {
+  border-top: 1px solid var(--line);
+}

@@ -20,6 +20,7 @@ fn main() {
         "get_me",
         "update_me",
         "get_shared_transcript_consent",
+        "show_cards",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("the Tauri build step failed");

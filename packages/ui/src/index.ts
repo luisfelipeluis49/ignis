@@ -1,4 +1,5 @@
 export * from "./bridge.ts";
+export { CardOverlay } from "./CardOverlay.tsx";
 export { BrandMark } from "./components/BrandMark.tsx";
 export { Cards } from "./components/Cards.tsx";
 export { LanguageSelect, languageOptions, Profile } from "./components/Profile.tsx";

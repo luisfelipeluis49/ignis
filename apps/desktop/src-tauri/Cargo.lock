@@ -2101,6 +2101,7 @@ dependencies = [
  "ignis-capture",
  "ignis-contracts",
  "keyring",
+ "objc2-app-kit",
  "serde",
  "serde_json",
  "tauri",

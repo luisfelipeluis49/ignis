@@ -23,6 +23,26 @@
         "visibleOnAllWorkspaces": true,
         "maximizable": false,
         "acceptFirstMouse": true
+      },
+      {
+        "label": "cards",
+        "title": "Ignis card",
+        "width": 340,
+        "height": 200,
+        "visible": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "focusable": false,
+        "contentProtected": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "acceptFirstMouse": true,
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {
