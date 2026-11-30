@@ -2711,6 +2711,13 @@ pub struct NeededExpression {
     pub people: i64,
     pub times: i64,
 }
+///`NextMeeting`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct NextMeeting {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub starts_at: ::std::option::Option<::std::string::String>,
+}
 ///`Participant`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2767,6 +2774,72 @@ impl ::std::convert::TryFrom<&str> for PersonalIntegrationProvider {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for PersonalIntegrationProvider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`PlanSummary`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PlanSummary {
+    pub plan: PlanSummaryPlan,
+    pub seats_used: u64,
+}
+///`PlanSummaryPlan`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlanSummaryPlan {
+    #[serde(rename = "pilot")]
+    Pilot,
+    #[serde(rename = "team")]
+    Team,
+    #[serde(rename = "enterprise")]
+    Enterprise,
+}
+impl ::std::fmt::Display for PlanSummaryPlan {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pilot => f.write_str("pilot"),
+            Self::Team => f.write_str("team"),
+            Self::Enterprise => f.write_str("enterprise"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlanSummaryPlan {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pilot" => Ok(Self::Pilot),
+            "team" => Ok(Self::Team),
+            "enterprise" => Ok(Self::Enterprise),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlanSummaryPlan {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlanSummaryPlan {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

@@ -19,6 +19,7 @@ import type { ObjectStore } from "../integrations/objects.ts";
 import { DEFAULT_SETTINGS, DEV_USED_AS_IS, type DecisionSettings } from "../intelligence/index.ts";
 import type { PragmaticEntry } from "../intelligence/pragmatics.ts";
 import { errorCode, type Log } from "../log.ts";
+import { NEXT_MEETING_MS, nextMeetingStart, readCalendars } from "../memory/meeting.ts";
 import type { PackStore } from "../memory/packstore.ts";
 import { FakeModel } from "../models/fake.ts";
 import type { ModelPort } from "../models/types.ts";
@@ -894,6 +895,21 @@ export function createGateway(options: GatewayOptions) {
         mine(me.reports(who.identity, query)),
       ),
       userRoute("GET", "/v1/me/reports/:id", (who, id) => mine(me.report(who.identity, id))),
+      userRoute("GET", "/v1/me/next-meeting", async (who) => {
+        // Read for this person alone, and kept nowhere. No calendar service: no next meeting.
+        const found = options.calendar
+          ? await readCalendars(
+              slow.storage.forCompany(who.identity),
+              options.calendar,
+              Date.now(),
+              (error) => log("calendar_failed", { code: errorCode(error) }),
+              NEXT_MEETING_MS,
+            )
+          : [];
+        const start = nextMeetingStart(found, who.account.email, Date.now());
+        return { body: { starts_at: start === null ? null : new Date(start).toISOString() } };
+      }),
+      userRoute("GET", "/v1/company/plan", (who) => company.plan(who)),
       userRoute("GET", "/v1/me/digest", (who, _id, _body, query) =>
         mine(me.digest(who.identity, query, who.account.native_language)),
       ),

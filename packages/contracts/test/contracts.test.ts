@@ -52,6 +52,8 @@ const cases: Case[] = [
   ["reports-page", contracts.validateReportsPage],
   ["report", contracts.validateReport],
   ["digest", contracts.validateDigest],
+  ["next-meeting", contracts.validateNextMeeting],
+  ["plan-summary", contracts.validatePlanSummary],
   ["magic-link-request", contracts.validateMagicLinkRequest],
   ["magic-link-accepted", contracts.validateMagicLinkAccepted],
   ["magic-link-exchange-request", contracts.validateMagicLinkExchangeRequest],

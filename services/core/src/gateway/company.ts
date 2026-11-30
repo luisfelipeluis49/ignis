@@ -104,6 +104,15 @@ export function companyRoutes(storage: Storage, hooks: CompanyHooks) {
       return account ? { body: await profile(caller, account) } : refusal(404);
     },
 
+    plan: (caller: Caller) =>
+      adminOnly(caller, async () => {
+        const [{ plan }, seats_used] = await Promise.all([
+          of(caller).company(),
+          of(caller).seatsUsed(),
+        ]);
+        return { body: { plan, seats_used } };
+      }),
+
     members: (caller: Caller, query: URLSearchParams) =>
       adminOnly(caller, async () => ({
         body: await of(caller).members({ cursor: query.get("cursor") }),

@@ -161,6 +161,32 @@
         }
       }
     },
+    "NextMeeting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["starts_at"],
+      "properties": {
+        "starts_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "PlanSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plan", "seats_used"],
+      "properties": {
+        "plan": {
+          "type": "string",
+          "enum": ["pilot", "team", "enterprise"]
+        },
+        "seats_used": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "MagicLinkRequest": {
       "type": "object",
       "additionalProperties": false,

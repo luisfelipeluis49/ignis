@@ -56,7 +56,9 @@ import type {
   MeUpdateRequest,
   MistakeKind,
   MistakeTopic,
+  NextMeeting,
   PersonalIntegrationProvider,
+  PlanSummary,
   PracticeStartRequest,
   Profile,
   Report,
@@ -186,6 +188,8 @@ export declare const validateWordsPage: Validator<WordsPage>;
 export declare const validateReportsPage: Validator<ReportsPage>;
 export declare const validateReport: Validator<Report>;
 export declare const validateDigest: Validator<Digest>;
+export declare const validateNextMeeting: Validator<NextMeeting>;
+export declare const validatePlanSummary: Validator<PlanSummary>;
 export declare const validateMagicLinkRequest: Validator<MagicLinkRequest>;
 export declare const validateMagicLinkAccepted: Validator<MagicLinkAccepted>;
 export declare const validateMagicLinkExchangeRequest: Validator<MagicLinkExchangeRequest>;

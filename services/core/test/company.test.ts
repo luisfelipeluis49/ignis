@@ -111,6 +111,12 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
     await query(adminUrl, `DROP ROLE IF EXISTS ${login}`);
   });
 
+  it("counts the seats in use, for admins only (D-136)", async () => {
+    // The admin and Ana at least; guests and deactivated people are not seats.
+    expect(await repo(boss).seatsUsed()).toBeGreaterThanOrEqual(2);
+    await expect(repo(ana).seatsUsed()).rejects.toThrow("admins only");
+  });
+
   it("lists members for admins, a page at a time", async () => {
     const first = await repo(boss).members({ limit: 1 });
     expect(first.items).toMatchObject([{ email: "boss@acme.test", role: "admin" }]);

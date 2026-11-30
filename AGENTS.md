@@ -955,6 +955,8 @@ Practice sessions connect to `/v1/practice/stream?session=<session_id>` instead 
 POST /sessions                         create a session → { session_id, stream_url }
 POST /sessions/{id}/stop
 GET  /me                               the user
+GET  /me/next-meeting                  { starts_at | null }: the next calendar event, time only (D-136)
+GET  /company/plan           (admin)   { plan, seats_used } (D-136)
 GET  /me/words?state=                  my word cards, newest first
 GET  /me/reports, /me/reports/{id}
 GET  /me/digest?week=2026-W47

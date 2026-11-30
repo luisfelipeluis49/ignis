@@ -22,6 +22,7 @@ export async function readCalendars(
   calendar: CalendarPort,
   now: number,
   failed: (error: unknown) => void,
+  lookAhead = LOOK_AHEAD_MS,
 ): Promise<Found[]> {
   const [mine, team] = await Promise.all([repo.myIntegrations(), repo.teamCalendars()]);
   const connections = [
@@ -36,7 +37,7 @@ export async function readCalendars(
         external_id,
         provider as CalendarProvider,
         new Date(now),
-        new Date(now + LOOK_AHEAD_MS),
+        new Date(now + lookAhead),
       );
       return events.map((event) => ({ event, own }));
     }),
@@ -46,6 +47,29 @@ export async function readCalendars(
     failed(result.reason);
     return [];
   });
+}
+
+/** How far ahead "your next meeting" looks (D-136). */
+export const NEXT_MEETING_MS = 24 * 60 * 60_000;
+
+/** Whether the person at `address` is invited to the event and has not declined it. */
+function attends({ event, own }: Found, address: string): boolean {
+  const invitee = event.invitees.find((i) => i.email === address);
+  if (!invitee || invitee.declined) return false;
+  return !own || (Boolean(invitee.self) && !event.owner_declined);
+}
+
+/** When the person's next meeting starts, epoch milliseconds; one just begun counts. */
+export function nextMeetingStart(
+  found: readonly Found[],
+  email: string,
+  now: number,
+): number | null {
+  const address = email.toLowerCase();
+  const starts = found
+    .filter((f) => f.event.end > now && f.event.start >= now - EARLY_MS && attends(f, address))
+    .map((f) => f.event.start);
+  return starts.length ? Math.min(...starts) : null;
 }
 
 const occurrence = (event: CalendarEvent) => `${event.uid}|${event.occurrence_start}`;
@@ -65,9 +89,7 @@ export function resolveMeeting(
   const candidates = new Map<string, CalendarEvent>();
   for (const { event, own } of found) {
     if (event.end <= now || event.start > now + LOOK_AHEAD_MS) continue;
-    const invitee = event.invitees.find((i) => i.email === address);
-    if (!invitee || invitee.declined) continue;
-    if (own && (!invitee.self || event.owner_declined)) continue;
+    if (!attends({ event, own }, address)) continue;
     // The same event in two calendars: the first (the person's own) wins.
     if (!candidates.has(occurrence(event))) candidates.set(occurrence(event), event);
   }

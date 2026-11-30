@@ -480,6 +480,21 @@ export interface Digest {
 }
 /**
  * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "NextMeeting".
+ */
+export interface NextMeeting {
+  starts_at: string | null;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
+ * via the `definition` "PlanSummary".
+ */
+export interface PlanSummary {
+  plan: "pilot" | "team" | "enterprise";
+  seats_used: number;
+}
+/**
+ * This interface was referenced by `ContractsRoot`'s JSON-Schema
  * via the `definition` "MagicLinkRequest".
  */
 export interface MagicLinkRequest {

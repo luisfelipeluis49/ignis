@@ -58,6 +58,8 @@ export interface CompanyRepository {
   updateAccount(change: MeUpdateRequest): Promise<Account | null>;
   /** The company's plan and name. */
   company(): Promise<{ name: string; plan: CompanyPlan; region: string }>;
+  /** Admin. Active people who are not guests (D-136). */
+  seatsUsed(): Promise<number>;
   /** With the defaults for what was never set. */
   settings(): Promise<CompanySettings>;
   /** Admin. */
@@ -289,6 +291,14 @@ export function companyRepository(db: Db, scope: Scope, retentionDays: number): 
         const found = await tx.query("SELECT name, plan, region FROM companies");
         if (!found.rows[0]) throw new StorageError("forbidden", "no such company");
         return found.rows[0];
+      }),
+
+    seatsUsed: () =>
+      asAdmin(async (tx) => {
+        const found = await tx.query<{ used: number }>(
+          "SELECT count(*)::int AS used FROM users WHERE status = 'active' AND role <> 'guest'",
+        );
+        return found.rows[0]?.used ?? 0;
       }),
 
     settings: () => run(readSettings),

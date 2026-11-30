@@ -23,7 +23,7 @@ import { type CalendarEvent, eventsRequest, parseEvents } from "../src/integrati
 import { FakeIntegrations } from "../src/integrations/fake.ts";
 import { Nango } from "../src/integrations/nango.ts";
 import type { PragmaticEntry } from "../src/intelligence/pragmatics.ts";
-import { meetingKey, resolveMeeting } from "../src/memory/meeting.ts";
+import { meetingKey, nextMeetingStart, resolveMeeting } from "../src/memory/meeting.ts";
 import type { SessionPack } from "../src/memory/pack.ts";
 import { compilePack, MAX_CARD_KEYTERMS, MAX_KEYTERMS } from "../src/memory/pack.ts";
 import { type PackStore, packKey, valkeyPackStore } from "../src/memory/packstore.ts";
@@ -1225,5 +1225,37 @@ describe.skipIf(!process.env.REDIS_URL)("the pack store", () => {
     expect(await valkey.exists(key)).toBe(0);
     await store.close();
     await valkey.quit();
+  });
+});
+
+describe("the next meeting (D-136)", () => {
+  const now = Date.parse("2026-12-02T12:00:00.000Z");
+  const at = (minutes: number, over: Partial<CalendarEvent> = {}): CalendarEvent => ({
+    event_id: `e${minutes}`,
+    uid: `u${minutes}`,
+    occurrence_start: new Date(now + minutes * 60_000).toISOString(),
+    start: now + minutes * 60_000,
+    end: now + (minutes + 30) * 60_000,
+    title: "x",
+    invitees: [{ email: "ana@acme.test", declined: false, self: true }],
+    owner_declined: false,
+    ...over,
+  });
+  const next = (events: CalendarEvent[], own = true) =>
+    nextMeetingStart(
+      events.map((event) => ({ event, own })),
+      "Ana@acme.test",
+      now,
+    );
+
+  it("is the earliest one the person attends, also one just begun", () => {
+    expect(next([at(90), at(45)])).toBe(now + 45 * 60_000);
+    expect(next([at(-3), at(45)])).toBe(now - 3 * 60_000);
+  });
+
+  it("skips what is over, long begun, declined or not theirs", () => {
+    expect(next([at(-60), at(-20)])).toBeNull();
+    expect(next([at(30, { owner_declined: true })])).toBeNull();
+    expect(next([at(30, { invitees: [] })])).toBeNull();
   });
 });
