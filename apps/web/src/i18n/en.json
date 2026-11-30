@@ -333,5 +333,8 @@
   "startDevice": "Your computer",
   "startCode": "Install Ignis on your computer, then sign in there with the code shown after you sign in here.",
   "startDownload": "Download Ignis",
-  "startNoDownload": "No download is published yet. Ask your administrator."
+  "startNoDownload": "No download is published yet. Ask your administrator.",
+  "nav_practice": "Practice",
+  "practiceEnd": "End the scene",
+  "practiceInterrupt": "Stop Ignis talking"
 }

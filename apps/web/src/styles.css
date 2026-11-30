@@ -304,3 +304,9 @@ td {
     padding: 16px;
   }
 }
+
+.scene-line {
+  font-size: 26px;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}

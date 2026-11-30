@@ -333,5 +333,8 @@
   "startDevice": "Tu equipo",
   "startCode": "Instala Ignis en tu equipo e inicia sesión allí con el código que aparece después de entrar aquí.",
   "startDownload": "Descargar Ignis",
-  "startNoDownload": "Todavía no hay descarga publicada. Consulta a quien administra."
+  "startNoDownload": "Todavía no hay descarga publicada. Consulta a quien administra.",
+  "nav_practice": "Práctica",
+  "practiceEnd": "Terminar la escena",
+  "practiceInterrupt": "Interrumpir a Ignis"
 }

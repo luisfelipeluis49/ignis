@@ -6,6 +6,7 @@ import type { Api } from "../api.ts";
 import { useAction, useLoad } from "../hooks.ts";
 import { pendingJobId } from "../job.ts";
 import { Failure } from "../parts.tsx";
+import { browserPracticeDevices, type PracticeDevices } from "../practice.ts";
 import type { OpenRoomSocket } from "../room.ts";
 import type { Text } from "../text.ts";
 import { browserVoiceDevices, type VoiceDevices } from "../voice.ts";
@@ -20,6 +21,7 @@ import { Lines } from "./Lines.tsx";
 import { Members } from "./Members.tsx";
 import { MyData } from "./MyData.tsx";
 import { Plan } from "./Plan.tsx";
+import { Practice } from "./Practice.tsx";
 import { Rooms } from "./Rooms.tsx";
 import { Sso } from "./Sso.tsx";
 import { Start } from "./Start.tsx";
@@ -32,6 +34,7 @@ const OWN = [
   "overview",
   "words",
   "reports",
+  "practice",
   "join",
   "transcripts",
   "start",
@@ -82,6 +85,7 @@ export function Home(props: {
   openRoomSocket: OpenRoomSocket | undefined;
   token: () => string | null;
   voiceDevices?: VoiceDevices | undefined;
+  practiceDevices?: PracticeDevices | undefined;
   language: UiLanguage;
 }) {
   const { api, t, joinCode } = props;
@@ -187,6 +191,14 @@ export function Home(props: {
         )}
         {me && shown === "settings" && <Settings api={api} t={t} />}
         {me && shown === "plan" && <Plan api={api} t={t} />}
+        {me && shown === "practice" && (
+          <Practice
+            api={api}
+            t={t}
+            token={props.token}
+            devices={props.practiceDevices ?? browserPracticeDevices}
+          />
+        )}
         {me && shown === "start" && <Start t={t} />}
         {me && shown === "overview" && (
           <>

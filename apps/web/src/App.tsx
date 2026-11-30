@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
 import { createServerFinder, type DirectoryConfig } from "./directory.ts";
 import { forgetJobId } from "./job.ts";
+import type { PracticeDevices } from "./practice.ts";
 import type { OpenRoomSocket } from "./room.ts";
 import { Home } from "./screens/Home.tsx";
 import { MyData } from "./screens/MyData.tsx";
@@ -32,6 +33,8 @@ export interface AppProps {
   openRoomSocket?: OpenRoomSocket;
   /** The microphone and socket of voice enrolment; the browser's unless given. */
   voiceDevices?: VoiceDevices;
+  /** The microphone, speaker and socket of practice; the browser's unless given. */
+  practiceDevices?: PracticeDevices;
   navigate: (url: string) => void;
   fetch?: typeof fetch;
   language?: UiLanguage;
@@ -170,6 +173,7 @@ export function App(props: AppProps) {
           joinCode={props.joinCode ?? null}
           openRoomSocket={props.openRoomSocket}
           voiceDevices={props.voiceDevices}
+          practiceDevices={props.practiceDevices}
           token={session.token}
           language={language}
           onSignOut={signOut}

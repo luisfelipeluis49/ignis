@@ -227,6 +227,7 @@ export function createApi(options: ApiOptions) {
       call<SessionCreated>("POST", "/me/voiceprint", { json: { consent_text_version } }).then(
         ownStream,
       ),
+    startPractice: () => call<SessionCreated>("POST", "/me/practice", { json: {} }).then(ownStream),
     deleteVoiceprint: () => call<void>("DELETE", "/me/voiceprint"),
     transcriptConsent: () => call<SharedTranscriptConsent>("GET", "/me/consents/shared_transcript"),
     /** `text_version`: the wording the person was shown (D-083). */

@@ -78,7 +78,7 @@ Keep `.env`, API keys, and dev tokens out of screen shares and terminal captures
    - **Point out:** Shows **`deadline`** privately to the speaker.
 
 ### `1:25–2:15` (50s) — Act 2: Private learning loop
-*(On `main`, `This week` digest, `My words`, `Reports`, and `Practice` live inside the desktop app `packages/ui`, while `apps/web` hosts `Insights`/Team view, `Members`, `Glossary`, and `Settings`. On the pending `web/menu-and-learning-pages` branch, `Overview`, `/#/words`, `/#/reports`, `/#/practice`, and the hamburger menu also run in the browser.)*
+*(`Overview`, `My words`, `Reports` and `Practice` are in the desktop app and, since 2026-11-30, in the web app's sidebar, beside `Team view`, `Members`, `Glossary` and `Settings`. Browser practice has not been tried against a running server.)*
 
 1. **This week / Overview (`12s`):** Show weekly meeting count, words moved across stages, and encouragement line — **never a score or ranking**.
 2. **My words (`15s`):** Show the **4 named stages** (`Hint shown` → `Used with help` → `Recalled in practice` → `Used on your own`) tracking word progress, not grading the person.
