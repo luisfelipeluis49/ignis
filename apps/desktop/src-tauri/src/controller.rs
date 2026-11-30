@@ -15,8 +15,8 @@ use ignis_capture::{
 };
 use ignis_contracts::{
     AudioSource, AuthToken, Digest, ErrorBody, MagicLinkExchangeRequest, MagicLinkRequest, Me,
-    MeUpdateRequest, Report, ReportsPage, ServerEvent, SessionMode, SharedTranscriptConsent,
-    WordsPage,
+    MeUpdateRequest, NextMeeting, Report, ReportsPage, ServerEvent, SessionMode,
+    SharedTranscriptConsent, WordsPage,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -592,6 +592,11 @@ impl Controller {
             return Err(error("not_found"));
         }
         self.read(&["me", "reports", id], &[])
+    }
+
+    /// When the person's next meeting starts (D-136): a time only.
+    pub fn next_meeting(&self) -> Result<NextMeeting, ErrorBody> {
+        self.read(&["me", "next-meeting"], &[])
     }
 
     /// This week's digest.

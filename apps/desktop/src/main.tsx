@@ -21,7 +21,8 @@ createRoot(root).render(
     {cardWindow ? (
       <CardOverlay bridge={bridge} onHeight={showCards} />
     ) : (
-      <Panel bridge={bridge} demo={demo} />
+      // In the shell, cards are in the window above everything (D-134); the demo has none.
+      <Panel bridge={bridge} demo={demo} floatingCards={isTauri()} />
     )}
   </StrictMode>,
 );

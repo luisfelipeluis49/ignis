@@ -5,6 +5,7 @@ import type { IgnisBridge } from "./bridge.ts";
 import { BrandMark } from "./components/BrandMark.tsx";
 import { Cards } from "./components/Cards.tsx";
 import { ChatNotice } from "./components/ChatNotice.tsx";
+import { EndedCard, NextMeetingCard, WeekAndPractice, Welcome } from "./components/HomeCards.tsx";
 import { MyProfile } from "./components/MyProfile.tsx";
 import { OnBadge } from "./components/OnBadge.tsx";
 import { EarSwitch, PracticeRunning, PracticeStart } from "./components/Practice.tsx";
@@ -23,7 +24,13 @@ import {
 import { usePanel } from "./use-panel.ts";
 import { useReview } from "./use-review.ts";
 
-export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: UiLanguage }) {
+export function Panel(props: {
+  bridge: IgnisBridge;
+  demo?: boolean;
+  language?: UiLanguage;
+  /** Cards have a window of their own (the desktop app, D-134): the panel draws none. */
+  floatingCards?: boolean;
+}) {
   const panel = usePanel(props.bridge);
   const { state, pending } = panel;
   // Not remembered: the webview stores nothing.
@@ -82,10 +89,10 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
           stopping={pending.has("stop") || state.capture.phase === "stopping"}
           onStop={panel.stop}
         />
-        {(meeting || (state.signedIn && idle && home)) && (
+        {meeting && (
           <ShareSwitch messages={t} on={state.screenSharing} onChange={panel.setScreenSharing} />
         )}
-        {meeting && (
+        {meeting && !props.floatingCards && (
           <Cards
             messages={t}
             cards={state.cards}
@@ -146,6 +153,17 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
 
       {state.signedIn && idle && home && (
         <>
+          {state.welcome && <Welcome messages={t} onDone={panel.dismissWelcome} />}
+          {state.meetingEnded && !offer && (
+            <EndedCard
+              messages={t}
+              onReport={() => {
+                panel.seenEnded();
+                setView("reports");
+              }}
+            />
+          )}
+          {!offer && <NextMeetingCard bridge={props.bridge} messages={t} language={language} />}
           <StartCard
             key={state.call ? "call" : "manual"}
             messages={t}
@@ -160,6 +178,15 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
             onDismiss={panel.dismissOffer}
           />
           {ear}
+          <ShareSwitch messages={t} on={state.screenSharing} onChange={panel.setScreenSharing} />
+          {!offer && (
+            <WeekAndPractice
+              messages={t}
+              digest={review.digest.data}
+              onWeek={() => setView("digest")}
+              onPractice={() => setView("practice")}
+            />
+          )}
           <footer>
             <span className="hint">{state.serverUrl}</span>
             <button
@@ -178,7 +205,8 @@ export function Panel(props: { bridge: IgnisBridge; demo?: boolean; language?: U
         <>
           {ear}
           <ChatNotice language={language} sharing={state.sharing} />
-          <Transcript messages={t} lines={state.lines} />
+          {/* The transcript is private too: not on a shared screen (D-135). */}
+          {!state.screenSharing && <Transcript messages={t} lines={state.lines} />}
         </>
       )}
     </main>

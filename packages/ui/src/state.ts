@@ -37,6 +37,10 @@ export interface PanelState {
   speaking: boolean;
   /** A practice has ended since the panel opened. */
   practised: boolean;
+  /** A meeting has ended and nobody has looked at what came of it. */
+  meetingEnded: boolean;
+  /** The person has just signed in: what to know before the first meeting. */
+  welcome: boolean;
   offerDismissed: boolean;
   /** The call ended while it was being offered or heard. */
   endedWithCall: boolean;
@@ -65,6 +69,8 @@ export const INITIAL_STATE: PanelState = {
   sharing: true,
   speaking: false,
   practised: false,
+  meetingEnded: false,
+  welcome: false,
   offerDismissed: false,
   endedWithCall: false,
   onDuringCall: false,
@@ -90,6 +96,8 @@ export type PanelAction =
   | { type: "signed_in"; serverUrl: string }
   | { type: "signed_out" }
   | { type: "dismiss_offer" }
+  | { type: "dismiss_welcome" }
+  | { type: "seen_ended" }
   | { type: "failed"; error: ErrorBody }
   | { type: "clear_error" }
   | { type: "ear"; on: boolean }
@@ -164,6 +172,10 @@ function withCapture(state: PanelState, capture: CaptureState): PanelState {
     capture,
     speaking: starts || stops ? false : state.speaking,
     practised: state.practised || (stops && state.capture.practice === true),
+    meetingEnded: starts
+      ? false
+      : state.meetingEnded ||
+        (stops && state.capture.phase !== "idle" && state.capture.practice !== true),
     // Sentences live only during their session (8.4).
     lines: starts || stops ? [] : state.lines,
     // A practice belongs to no call.
@@ -239,7 +251,13 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         endedWithCall: state.onDuringCall && !state.stoppedByPerson,
       };
     case "signed_in":
-      return { ...state, signedIn: true, serverUrl: action.serverUrl, error: null };
+      return {
+        ...state,
+        signedIn: true,
+        serverUrl: action.serverUrl,
+        error: null,
+        welcome: true,
+      };
     case "signed_out":
       return {
         ...state,
@@ -250,9 +268,15 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
         sharing: true,
         lines: [],
         error: null,
+        meetingEnded: false,
+        welcome: false,
       };
     case "stopped_by_person":
       return { ...state, ...NO_CARDS, stoppedByPerson: true, endedWithCall: false };
+    case "dismiss_welcome":
+      return { ...state, welcome: false };
+    case "seen_ended":
+      return { ...state, meetingEnded: false };
     case "dismiss_offer":
       return { ...state, offerDismissed: true };
     case "clear_error":

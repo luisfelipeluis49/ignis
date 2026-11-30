@@ -135,6 +135,7 @@ describe("fetching (D-019)", () => {
     expect(bridge.fetches.map((f) => f.command).sort()).toEqual([
       "digest",
       "me",
+      "nextMeeting",
       "reports",
       "sharedTranscriptConsent",
       "words",

@@ -414,6 +414,45 @@ h3 {
   font-weight: 600;
 }
 
+/* A card that leads: the opposite of the page, like a private card. */
+.card.feature {
+  --surface: var(--card-control);
+  --fg: var(--card-fg);
+  --muted: var(--card-muted);
+  --line: var(--card-line);
+  --accent: var(--card-accent);
+  background: var(--card);
+  color: var(--card-fg);
+  border-color: var(--card-line);
+}
+
+.caption {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Short, so that Start stays in view in the small window. */
+.card.next {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+
+.figure {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.card > button {
+  align-self: flex-start;
+}
+
 /* The desktop app's card window: the cards fill it, and it is as tall as they are. */
 :root:has(.overlay) body {
   background: var(--card);

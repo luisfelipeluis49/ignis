@@ -12,6 +12,7 @@ import type {
   LearningState,
   Me,
   MeUpdateRequest,
+  NextMeeting,
   Report,
   ReportsPage,
   SharedTranscriptConsent,
@@ -179,6 +180,8 @@ export interface IgnisBridge {
   reports(request: ReportsRequest): Promise<ReportsPage>;
   report(request: ReportRequest): Promise<Report>;
   digest(): Promise<Digest>;
+  /** When the next calendar event starts (D-136). */
+  nextMeeting(): Promise<NextMeeting>;
 }
 
 /** Error codes the UI has its own text for. Any other code shows a general message. */

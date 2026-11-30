@@ -83,7 +83,7 @@
   "practiceYourTurn": "Tu turno.",
   "listeningPractice": "Escuchando tu micrófono",
   "shareSwitch": "Estoy compartiendo mi pantalla",
-  "shareHint": "Las tarjetas se ocultan hasta que desactives esto o termine la sesión.",
+  "shareHint": "Las tarjetas y la transcripción se ocultan hasta que desactives esto o termine la sesión.",
   "earSwitch": "Decirme al oído las palabras que pregunto",
   "earHint": "Cuando preguntes cómo se dice algo, escucha la respuesta en este equipo. Nunca se envía a la llamada.",
   "error_practice_unavailable": "No se pudo iniciar la práctica.",
@@ -155,5 +155,15 @@
   "save": "Guardar",
   "saved": "Guardado",
   "error_rate_limited": "Demasiados intentos. Espera unos minutos.",
-  "error_sso_required": "Tu empresa inicia sesión con inicio de sesión único (SSO). Inicia sesión en la app web y luego pega el código aquí."
+  "error_sso_required": "Tu empresa inicia sesión con inicio de sesión único (SSO). Inicia sesión en la app web y luego pega el código aquí.",
+  "welcomeTitle": "Antes de tu primera reunión",
+  "welcomeMic": "Tu equipo pedirá el micrófono. Ignis lo necesita para escucharte.",
+  "welcomeCall": "Para escuchar a los demás, también pide el audio de la llamada. Tú eliges cada vez.",
+  "welcomeYours": "Tus pistas, palabras e informes son solo tuyos. Ignis no guarda grabaciones.",
+  "welcomeDone": "Entendido",
+  "nextMeeting": "Próxima reunión",
+  "endedTitle": "Tu reunión terminó",
+  "endedAbout": "Si hablaste lo suficiente, aparece un informe privado en unos minutos.",
+  "endedSee": "Ver informes",
+  "open": "Abrir"
 }

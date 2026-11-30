@@ -4,6 +4,7 @@ import type {
   LearningEvent,
   Me,
   MeUpdateRequest,
+  NextMeeting,
   Report,
   ReportsPage,
   SharedTranscriptConsent,
@@ -42,6 +43,7 @@ export type FakeFetch =
   | { command: "reports"; request: ReportsRequest }
   | { command: "report"; request: ReportRequest }
   | { command: "digest" }
+  | { command: "nextMeeting" }
   | { command: "me" }
   | { command: "sharedTranscriptConsent" };
 
@@ -50,6 +52,7 @@ export interface FakeData {
   words: LearningEvent[];
   reports: Report[];
   digest: Digest;
+  nextMeeting: NextMeeting;
   me: Me;
   /** Whether the person shares their words (D-069). */
   sharing: boolean;
@@ -71,6 +74,7 @@ const NO_DATA: FakeData = {
   words: [],
   reports: [],
   digest: { week: "2026-W48", meetings: 0, words_needed: [], moved: [], encouragement: "" },
+  nextMeeting: { starts_at: null },
   me: NO_ONE,
   sharing: false,
 };
@@ -121,6 +125,7 @@ const DEMO_DATA: FakeData = {
       },
     },
   ],
+  nextMeeting: { starts_at: "2026-12-02T17:00:00.000Z" },
   digest: {
     week: "2026-W48",
     meetings: 1,
@@ -302,6 +307,11 @@ export class FakeBridge implements IgnisBridge {
     const found = this.data.reports.find((report) => report.report_id === request.report_id);
     if (!found) throw { code: "not_found", message: "" };
     return found;
+  }
+
+  async nextMeeting(): Promise<NextMeeting> {
+    this.fetches.push({ command: "nextMeeting" });
+    return this.data.nextMeeting;
   }
 
   async digest(): Promise<Digest> {

@@ -909,9 +909,9 @@ fn sign_out_stops_and_then_forgets_the_token() {
     assert!(rig.log.position(IDLE) < rig.log.position("token deleted"));
     assert!(
         rig.log.position("token deleted")
-            < rig
-                .log
-                .position(&format!("Post https://api.example.test auth/sign-out token={TOKEN} "))
+            < rig.log.position(&format!(
+                "Post https://api.example.test auth/sign-out token={TOKEN} "
+            ))
     );
     assert!(rig.vault.stored.lock().unwrap().is_none());
     assert!(!rig.controller.status().signed_in);

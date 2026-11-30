@@ -10,7 +10,7 @@ use std::time::Duration;
 use ignis_capture::platform::{default_call_detector, CallWatcher};
 use ignis_capture::StopReason;
 use ignis_contracts::{
-    CardClearedPayload, Digest, ErrorBody, Me, MeUpdateRequest, Report, ReportsPage,
+    CardClearedPayload, Digest, ErrorBody, Me, MeUpdateRequest, NextMeeting, Report, ReportsPage,
     SharedTranscriptConsent, WordsPage,
 };
 use tauri::image::Image;
@@ -148,6 +148,11 @@ async fn get_report(
     request: ReportRequest,
 ) -> Result<Report, ErrorBody> {
     blocking(controller, move |c| c.report(request)).await?
+}
+
+#[tauri::command]
+async fn get_next_meeting(controller: State<'_, Shared>) -> Result<NextMeeting, ErrorBody> {
+    blocking(controller, |c| c.next_meeting()).await?
 }
 
 #[tauri::command]
@@ -366,6 +371,7 @@ pub fn run() {
             get_reports,
             get_report,
             get_digest,
+            get_next_meeting,
             start_practice,
             set_say_asked_words,
             request_sign_in_link,

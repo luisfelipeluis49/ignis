@@ -136,6 +136,8 @@ export function usePanel(bridge: IgnisBridge) {
       bridge.feedback({ intervention_id, verdict }).catch(() => {});
     },
     dismissOffer: () => dispatch({ type: "dismiss_offer" }),
+    dismissWelcome: () => dispatch({ type: "dismiss_welcome" }),
+    seenEnded: () => dispatch({ type: "seen_ended" }),
     dismissError: () => dispatch({ type: "clear_error" }),
     signIn: (request: SignInRequest) =>
       run("signIn", async () => {

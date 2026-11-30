@@ -9,6 +9,7 @@ import type {
   Digest,
   ErrorBody,
   Me,
+  NextMeeting,
   Report,
   ReportsPage,
   SharedTranscriptConsent,
@@ -38,6 +39,7 @@ export const COMMANDS = {
   reports: "get_reports",
   report: "get_report",
   digest: "get_digest",
+  nextMeeting: "get_next_meeting",
   practice: "start_practice",
   setSayAskedWords: "set_say_asked_words",
   setScreenSharing: "set_screen_sharing",
@@ -109,4 +111,5 @@ export const tauriBridge: IgnisBridge = {
   reports: (request) => invoke<ReportsPage>(COMMANDS.reports, { request }),
   report: (request) => invoke<Report>(COMMANDS.report, { request }),
   digest: () => invoke<Digest>(COMMANDS.digest),
+  nextMeeting: () => invoke<NextMeeting>(COMMANDS.nextMeeting),
 };

@@ -14,6 +14,7 @@ fn main() {
         "get_reports",
         "get_report",
         "get_digest",
+        "get_next_meeting",
         "start_practice",
         "set_say_asked_words",
         "request_sign_in_link",
