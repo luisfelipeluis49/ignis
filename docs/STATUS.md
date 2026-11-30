@@ -32,7 +32,7 @@ Build machine: Pop!_OS 24.04 (Linux x86_64). No AWS credentials are present. Liv
 
 ## M1 It hears
 
-- **Built:** Rust contract types and frame codec; gateway audio path with Opus decode and a Deepgram adapter; capture library (mic, system audio, echo cancellation except on Windows, Silero VAD, Opus, socket); desktop UI (`packages/ui`, `apps/desktop/src`); Tauri shell; `scripts/e2e.sh`.
+- **Built:** Rust contract types and frame codec; gateway audio path with Opus decode and a Deepgram adapter; capture library (mic, system audio, echo cancellation except on Windows, Silero VAD, Opus, socket); desktop UI (`packages/ui`, `apps/desktop/src`) with home view (`HomeCards`), floating card overlay window above other apps (`D-134`), and `"I'm sharing my screen"` switch (`D-135`); Tauri shell; `scripts/e2e.sh`.
 - **Demo:** `scripts/e2e.sh` (fake recogniser, generated audio). App: `scripts/dev.sh`, then `corepack pnpm --filter @ignis/desktop tauri dev` and paste a development token (`corepack pnpm --filter core run dev-token --user usr_ana`).
 - **Compiled and tested:** Linux only. macOS: platform crate type-checked, nothing linked or run. Windows: platform crate type-checked, capture and shell never compiled.
 - **Never run:** any real call on macOS or Windows, real microphone capture on this Linux host (blocked on local headphone mic hardware), the keychain on macOS/Windows, call detection, the 1.5 s F2 latency target in a real call.
@@ -85,7 +85,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 
 ## M6 It knows the company
 
-- **Built:** companies, members, roles and row-level security; magic-link sign-in (SES adapter, never sent); glossary with CSV upload and Slack extraction; Nango-based Google/Microsoft calendar and Slack connections; context packs; meeting grouping with each voice transcribed once; listener help; web app (`apps/web`) and desktop sign-in; Terraform (nothing applied).
+- **Built:** companies, members, roles and row-level security; magic-link sign-in (SES adapter, never sent); glossary with CSV upload and Slack extraction; Nango-based Google/Microsoft calendar and Slack connections; context packs; meeting grouping with each voice transcribed once; listener help; `es-419 ↔ en` support (`D-119`, `#144`/`#145`: intelligence pack, gateway/worker/TTS/email/migration `0032`, UI/web i18n); `GET /v1/me/next-meeting` and `GET /v1/company/plan` (`D-136`); web app (`apps/web`: sidebar with `Overview`, `My words`, `Reports`, `Practice` in browser, `Plan`, `Getting started`, planned connectors) and desktop sign-in; public website (`apps/site`, `D-132`, not yet deployed); Terraform (nothing applied).
 - **Demo:** `scripts/demo-m6.sh` (fakes: two members of one calendar meeting; a CSV glossary term passed as a keyterm and explained to the listener; each voice transcribed once).
 - **Never run:** Nango, calendars, Slack, SES, any live vendor; the web or desktop screens in a real browser or window.
 - **A human must:** register the domain and DNS, get SES production access, create the Nango account and integrations (with provider app reviews), list subprocessors, choose recogniser and model; then see a glossary term recognised and explained in a real meeting, and two members in one call each transcribed once.
@@ -106,7 +106,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 **Demo:** `scripts/demo-m8.sh` (fakes, backdated data): an admin sees the month's meetings and needed expressions without names; an expression needed by two people is absent; export, deletion and audit entries run.
 
 **Not seen / not working yet:**
-- No misreading alert appears: all 32 catalogue entries are unapproved drafts.
+- No misreading alert appears: all 46 catalogue entries (`32` in `en-US__pt-BR.yaml`, `14` in `en-US__es-419.yaml`) are unapproved drafts.
 - Never called live: WorkOS, S3, SES, any model for alerts or translation. Terraform was not applied.
 - Windows keeps no sentences until echo cancellation exists (D-085).
 - The desktop app has no single sign-on of its own; the web code is pasted into it.
@@ -116,7 +116,7 @@ D-013 to D-031 in `docs/DECISIONS.md` answer the open questions for M4 to M9. St
 2. Luís reviews and approves catalogue entries (`D-133`).
 3. Legal review of the privacy page, consent and deletion texts, chat notice, and the identity-provider impersonation clause.
 4. A real WorkOS round trip and a real export download; set `VITE_PRIVACY_URL` and host the privacy page; web hosting must serve `/sign-in` with a query.
-5. Check hover meanings on phones, Safari and WebView2, with a screen reader; check the misreading card in the desktop panel; review pt-BR wording.
+5. Check hover meanings on phones, Safari and WebView2, with a screen reader; check the misreading card in the desktop panel; review pt-BR and es-419 wording.
 6. Define how a deactivated person asks for a copy of their data and how identity is checked (D-092).
 7. Deploy workers before the gateway (D-085 behaviour).
 
