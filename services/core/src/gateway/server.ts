@@ -1250,7 +1250,7 @@ export function createGateway(options: GatewayOptions) {
     /** Closes every socket and connection at once. */
     async close(): Promise<void> {
       clearInterval(sweeper);
-      await sessions.finishAll();
+      await sessions.close();
       await server?.stop(true);
     },
   };

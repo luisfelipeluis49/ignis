@@ -43,6 +43,7 @@ export class SessionRecord {
   private row: Promise<void> | null = null;
   private terms: { term_id: string; normalized: string }[] = [];
   private readonly termsSaid = new Set<string>();
+  private readonly pending = new Set<Promise<void>>();
 
   constructor(deps: SlowPathDeps, log: Log, scope: Scope, sessionId: string, person: () => Person) {
     this.person = person;
@@ -166,7 +167,7 @@ export class SessionRecord {
       startedAt === null || mode !== "meeting"
         ? Promise.resolve()
         : this.stopped(said, own, interventions, startedAt).catch((error) => this.failed(error));
-    this.finished = Promise.all([handedOn, this.ended(reason)]).then(() => {});
+    this.finished = Promise.all([handedOn, this.ended(reason), ...this.pending]).then(() => {});
     return this.finished;
   }
 
@@ -249,12 +250,21 @@ export class SessionRecord {
 
   /** After the session's row, which says whose it is and in which meeting. */
   private publishInMeeting(job: Job): void {
-    if (this.row) void this.row.then(() => this.publish(job));
+    if (this.row) this.track(this.row.then(() => this.deps.queue.publish(job)));
     else this.publish(job);
   }
 
   private publish(job: Job): void {
-    this.deps.queue.publish(job).catch((error) => this.failed(error));
+    this.track(this.deps.queue.publish(job));
+  }
+
+  private track(work: Promise<void>): void {
+    const tracked = work
+      .catch((error) => this.failed(error))
+      .finally(() => {
+        this.pending.delete(tracked);
+      });
+    this.pending.add(tracked);
   }
 
   private failed(error: unknown): void {

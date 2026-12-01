@@ -708,6 +708,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0030_region_and_retention.sql",
         "0031_audit_retention_delay.sql",
         "0032_es_419_translations.sql",
+        "0033_session_recovery.sql",
       ]);
       const taken = await query(urlFor(old), "SELECT email_domains FROM companies");
       expect(taken.rows).toEqual([{ email_domains: ["earlier.test"] }]);
@@ -771,6 +772,7 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
         "0030_region_and_retention.sql",
         "0031_audit_retention_delay.sql",
         "0032_es_419_translations.sql",
+        "0033_session_recovery.sql",
       ]);
       const people = await query(urlFor(old), "SELECT status FROM users");
       expect(people.rows).toEqual([{ status: "deactivated" }, { status: "deactivated" }]);
