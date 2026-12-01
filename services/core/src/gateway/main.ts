@@ -3,6 +3,7 @@ import { createAsrAdapter } from "../asr/index.ts";
 import {
   ConfigError,
   loadApiUrl,
+  loadDemoLoginConfig,
   loadGatewayConfig,
   loadModelConfig,
   loadSignInOrigins,
@@ -108,7 +109,18 @@ function config() {
       const { key, threshold } = voiceConfig;
       voice = { embedder: createEmbedder(loaded.env), key, threshold };
     }
-    return { ...loaded, recognisers, model, decision, retentionDays, speech, voice, ...web };
+    const demoLogin = loadDemoLoginConfig(process.env, loaded.env);
+    return {
+      ...loaded,
+      recognisers,
+      model,
+      decision,
+      retentionDays,
+      speech,
+      voice,
+      ...(demoLogin ? { demoLogin } : {}),
+      ...web,
+    };
   } catch (error) {
     // Configuration messages name variables, never values, so they are safe to write.
     if (error instanceof ConfigError) process.stderr.write(`gateway: ${error.message}\n`);
@@ -155,6 +167,7 @@ const gateway = createGateway({
   model: cards.model,
   decision: cards.decision,
   slow: { queue, storage },
+  ...(cards.demoLogin ? { demoLogin: cards.demoLogin } : {}),
   ...(cards.speech ? { speech: cards.speech } : {}),
   ...(cards.voice ? { voice: cards.voice } : {}),
   practice: {

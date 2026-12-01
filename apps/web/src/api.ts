@@ -169,6 +169,8 @@ export function createApi(options: ApiOptions) {
     requestLink: (email: string) => begin<unknown>("/auth/magic-link", email),
     exchange: (token: string) =>
       call<AuthToken>("POST", "/auth/magic-link/exchange", { json: { token }, anonymous: true }),
+    demoSignIn: (email: string, password: string) =>
+      call<AuthToken>("POST", "/auth/demo", { json: { email, password }, anonymous: true }),
     ssoStart: (email: string) => begin<SsoStarted>("/auth/sso/start", email),
     ssoExchange: (code: string, state: string, flow_secret: string) =>
       call<AuthToken>("POST", "/auth/sso/exchange", {

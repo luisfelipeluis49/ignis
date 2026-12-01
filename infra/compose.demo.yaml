@@ -22,6 +22,8 @@ services:
       DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
       IGNIS_SIGN_IN_URL: https://${IGNIS_APP_HOST:-ignis.cloversoftware.dev}/sign-in
       SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?set SESSION_SIGNING_KEY in .env}
+      IGNIS_DEMO_LOGIN_EMAIL: ${IGNIS_DEMO_LOGIN_EMAIL:-usr_ana@dev.invalid}
+      IGNIS_DEMO_LOGIN_PASSWORD: ${IGNIS_DEMO_LOGIN_PASSWORD:-}
 
   workers:
     environment:
@@ -42,6 +44,7 @@ services:
     build:
       args:
         VITE_API_URL: https://${IGNIS_API_HOST:-api.ignis.cloversoftware.dev}
+        VITE_DEMO_LOGIN: ${IGNIS_DEMO_LOGIN:-true}
     ports: !reset []
 
   directory:

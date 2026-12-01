@@ -333,3 +333,17 @@ export function loadVoiceConfig(env: Env, ignisEnv: IgnisEnv): VoiceConfig {
     throw new ConfigError("IGNIS_VOICE_MATCH_THRESHOLD must be between 0 and 1");
   return { enabled: true, key: Buffer.from(hex, "hex"), threshold };
 }
+
+export interface DemoLoginConfig {
+  email: string;
+  password: string;
+}
+
+/** Dev-only static credential login (D-144). Refused outside IGNIS_ENV=dev. */
+export function loadDemoLoginConfig(env: Env, ignisEnv: IgnisEnv): DemoLoginConfig | undefined {
+  const password = env.IGNIS_DEMO_LOGIN_PASSWORD?.trim() ?? "";
+  if (!password) return undefined;
+  if (ignisEnv !== "dev") throw new ConfigError("IGNIS_DEMO_LOGIN_PASSWORD is only allowed in dev");
+  const email = (env.IGNIS_DEMO_LOGIN_EMAIL?.trim() || "usr_ana@dev.invalid").toLowerCase();
+  return { email, password };
+}

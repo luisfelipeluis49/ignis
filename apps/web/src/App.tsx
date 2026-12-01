@@ -38,6 +38,7 @@ export interface AppProps {
   navigate: (url: string) => void;
   fetch?: typeof fetch;
   language?: UiLanguage;
+  demoLogin?: boolean;
 }
 
 type Screen =
@@ -142,7 +143,15 @@ export function App(props: AppProps) {
           ))}
         </select>
       </header>
-      {screen.name === "request" && <RequestLink api={api} t={t} navigate={props.navigate} />}
+      {screen.name === "request" && (
+        <RequestLink
+          api={api}
+          t={t}
+          navigate={props.navigate}
+          demoLogin={props.demoLogin ?? import.meta.env.VITE_DEMO_LOGIN === "true"}
+          onSignedIn={signedIn}
+        />
+      )}
       {screen.name === "sso" && (
         <SsoReturn
           api={api}

@@ -67,6 +67,7 @@ export async function startGateway(
       | "apiUrl"
       | "pragmatics"
       | "revocation"
+      | "demoLogin"
     >
   > = {},
 ) {

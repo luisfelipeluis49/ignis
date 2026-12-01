@@ -1,5 +1,6 @@
 // HTTP API and socket upgrade (AGENTS.md 13.1, 13.5) on Bun.serve. Nothing here may let Bun print
 // a request or an error: development mode is off and every failure is logged by code only.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import {
   type DevSayRequest,
@@ -12,7 +13,8 @@ import {
   validateVoiceprintEnrolRequest,
 } from "@ignis/contracts";
 import type { AsrAdapter } from "../asr/types.ts";
-import type { IgnisEnv } from "../config.ts";
+import type { DemoLoginConfig, IgnisEnv } from "../config.ts";
+import { devId } from "../dev/ids.ts";
 import type { CalendarPort } from "../integrations/calendar.ts";
 import { IDENTITY_SIGNATURE_HEADER, type IdentityPort } from "../integrations/identity.ts";
 import type { ObjectStore } from "../integrations/objects.ts";
@@ -36,6 +38,7 @@ import {
   type Caller,
   deviceBearer,
   type People,
+  sessionToken,
   socketCredentials,
 } from "./auth.ts";
 import { type ClusterTransport, GatewayCluster } from "./cluster.ts";
@@ -149,6 +152,8 @@ export interface GatewayOptions {
   cluster?: ClusterTransport;
   /** Items per page of /me/words and /me/reports. */
   pageSize?: number;
+  /** Dev-only static credential sign-in (D-144). Ignored outside IGNIS_ENV=dev. */
+  demoLogin?: DemoLoginConfig;
 }
 
 interface SocketData {
@@ -653,6 +658,41 @@ export function createGateway(options: GatewayOptions) {
         },
       },
     );
+  }
+
+  if (env === "dev" && options.demoLogin) {
+    const demo = options.demoLogin;
+    const demoLimiter = options.limiter ?? memoryRateLimiter();
+    const digest = (value: string) => createHash("sha256").update(value).digest();
+    const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
+    routes.push({
+      method: "POST",
+      pattern: "/v1/auth/demo",
+      handle: async (_request, _id, body, _query, ip) => {
+        if (!(await demoLimiter.take(rateKey(signingKey, "demo-login", ip), 10)))
+          return Response.json(RATE_LIMITED, { status: 429 });
+        if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400);
+        const { email, password } = body as Record<string, unknown>;
+        if (typeof email !== "string" || typeof password !== "string") return fail(400);
+        const emailOk = same(email.trim().toLowerCase(), demo.email);
+        const passwordOk = same(password, demo.password);
+        if (!emailOk || !passwordOk) {
+          return Response.json(
+            { code: "invalid_credentials", message: "invalid credentials" },
+            { status: 401, headers: { "cache-control": "no-store" } },
+          );
+        }
+        return Response.json(
+          sessionToken(
+            { company_id: devId("cmp_dev"), user_id: devId("usr_ana"), role: "admin" },
+            signingKey,
+            region,
+            "dev",
+          ),
+          { headers: { "cache-control": "no-store" } },
+        );
+      },
+    });
   }
 
   /** A route of a signed-in person; `guests` admits a guest too (D-054). */
