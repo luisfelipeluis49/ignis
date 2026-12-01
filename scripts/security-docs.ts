@@ -158,6 +158,8 @@ function checkCode() {
   for (const path of dirs.flatMap((d) => files(d, source))) {
     for (const [i, line] of read(path).split("\n").entries()) {
       if (/^\s*(\/\/|\*|\/\*|#)/.test(line) || line.includes('"$schema"')) continue;
+      // Editorial citation links on the public marketing site are not runtime subprocessors.
+      if (path.startsWith("apps/site/") && /<a\s+[^>]*href="/.test(line)) continue;
       for (const match of line.matchAll(/(?:https|wss):\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi)) {
         const host = (match[1] ?? "").toLowerCase();
         // Loopback, names reserved for tests and examples, and XML namespaces.
