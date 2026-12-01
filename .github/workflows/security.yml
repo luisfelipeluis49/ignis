@@ -4,7 +4,29 @@ name: Security
 on:
   push:
     branches: [main]
+    paths:
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "**/package.json"
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "infra/docker/**"
+      - "infra/terraform/**"
+      - ".dockerignore"
+      - ".github/workflows/security.yml"
+      - ".github/dependabot.yml"
   pull_request:
+    paths:
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "**/package.json"
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "infra/docker/**"
+      - "infra/terraform/**"
+      - ".dockerignore"
+      - ".github/workflows/security.yml"
+      - ".github/dependabot.yml"
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
@@ -21,6 +43,45 @@ env:
   DO_NOT_TRACK: "1"
 
 jobs:
+  changes:
+    name: Detect image input changes
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.filter.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+            files="$(git diff --name-only "$base...$head" 2>/dev/null)" || { echo "images=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            before="${{ github.event.before }}"
+            if [[ -z "$before" || "$before" == "0000000000000000000000000000000000000000" ]]; then
+              echo "images=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            files="$(git diff --name-only "$before" "${{ github.sha }}" 2>/dev/null)" || { echo "images=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          else
+            echo "images=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if printf '%s\n' "$files" | grep -qE '^(infra/docker/|\.dockerignore|package\.json|pnpm-lock\.yaml|services/core/package\.json|services/directory/package\.json|\.github/workflows/security\.yml)'; then
+            echo "images=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "images=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
   dependency-audit:
     name: Dependency and IaC scan
     runs-on: ubuntu-24.04
@@ -81,6 +142,8 @@ jobs:
 
   image-scan:
     name: Container image scan
+    needs: changes
+    if: ${{ !cancelled() && ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') || (needs.changes.result == 'success' && needs.changes.outputs.images == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

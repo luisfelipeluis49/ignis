@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_all:
+        description: Run the full CI matrix (macOS, Windows, Linux desktop, room device, demos)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -18,8 +24,79 @@ env:
   DO_NOT_TRACK: "1"
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      rust_contracts: ${{ steps.filter.outputs.rust_contracts }}
+      demos: ${{ steps.filter.outputs.demos }}
+      terraform: ${{ steps.filter.outputs.terraform }}
+      docker: ${{ steps.filter.outputs.docker }}
+      room: ${{ steps.filter.outputs.room }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          all_true() {
+            for k in core rust_contracts demos terraform docker room desktop; do
+              echo "$k=true" >> "$GITHUB_OUTPUT"
+            done
+          }
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.run_all }}" != "false" ]]; then
+            all_true
+            cat "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+            files="$(git diff --name-only "$base...$head" 2>/dev/null)" || { all_true; exit 0; }
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            before="${{ github.event.before }}"
+            if [[ -z "$before" || "$before" == "0000000000000000000000000000000000000000" ]]; then
+              all_true
+              cat "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            files="$(git diff --name-only "$before" "${{ github.sha }}" 2>/dev/null)" || { all_true; exit 0; }
+          else
+            files="$(git diff --name-only HEAD^ HEAD 2>/dev/null)" || { all_true; exit 0; }
+          fi
+
+          match() {
+            local key="$1"
+            local pattern="$2"
+            if printf '%s\n' "$files" | grep -qE "$pattern"; then
+              echo "$key=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$key=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+
+          match core '^(services/|packages/|apps/web/|apps/site/|bench/|scripts/|docs/security/|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig.*\.json|biome\.json|\.nvmrc|\.github/workflows/ci\.yml)'
+          match rust_contracts '^(packages/contracts/|Cargo\.toml|Cargo\.lock|\.github/workflows/ci\.yml)'
+          match demos '^(services/core/|packages/contracts/|scripts/(dev\.sh|say\.|demo-m8\.|demo-m9\.|reset\.sh|migrate\.sh)|infra/compose\.yaml|\.github/workflows/ci\.yml)'
+          match terraform '^(infra/terraform/|\.github/workflows/ci\.yml)'
+          match docker '^(infra/docker/|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|services/core/package\.json|services/directory/package\.json|services/core/src/practice/models\.json|\.github/workflows/ci\.yml)'
+          match room '^(device/roomd/|packages/contracts/|\.github/workflows/ci\.yml)'
+          match desktop '^(apps/desktop/|crates/ignis-capture/|packages/contracts/|packages/ui/|Cargo\.toml|Cargo\.lock|\.github/workflows/ci\.yml)'
+
+          cat "$GITHUB_OUTPUT"
+
   check:
     name: Lint, types, tests, contracts
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.desktop == 'true' || needs.changes.outputs.room == 'true' || needs.changes.outputs.terraform == 'true' || needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The same images as infra/compose.yaml. Service containers take no command, so
@@ -63,6 +140,7 @@ jobs:
       - name: Contract drift
         run: corepack pnpm --filter @ignis/contracts run check:generated
       - name: Rust contract types
+        if: needs.changes.outputs.rust_contracts == 'true' || needs.changes.outputs.desktop == 'true' || needs.changes.outputs.room == 'true'
         run: cargo test --locked --manifest-path packages/contracts/rust/Cargo.toml
       - name: Tests
         # With these set, the test against real Postgres and Valkey is not skipped.
@@ -77,6 +155,8 @@ jobs:
 
   dev-scripts:
     name: dev.sh and say.sh
+    needs: changes
+    if: needs.changes.outputs.demos == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # No service containers: dev.sh starts its own through compose, on the same ports.
@@ -122,6 +202,8 @@ jobs:
 
   infra:
     name: Terraform and image
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true' || needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -129,15 +211,20 @@ jobs:
         with:
           persist-credentials: false
       - name: Terraform fmt, validate and mocked tests
+        if: needs.changes.outputs.terraform == 'true'
         run: infra/terraform/check.sh
       - name: Build the image
+        if: needs.changes.outputs.docker == 'true'
         run: docker build -f infra/docker/Dockerfile -t ignis-core:ci .
       - name: Build the region directory image
+        if: needs.changes.outputs.docker == 'true'
         run: docker build -f infra/docker/directory.Dockerfile -t ignis-directory:ci .
 
   # Fake hardware; the aarch64 build is compiled and linked, never run.
   room-device:
     name: Room device service
+    needs: changes
+    if: needs.changes.outputs.room == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -151,6 +238,8 @@ jobs:
 
   desktop-linux:
     name: Desktop check (Linux) and end to end
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-24.04
     # The first builds in the container are cold: WebRTC, the capture library and the shell.
     timeout-minutes: 60
@@ -198,6 +287,8 @@ jobs:
   # microphone or system audio to speak of, so a green job is not "seen working".
   desktop-macos:
     name: Capture library and shell (macOS)
+    needs: changes
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.desktop == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -213,6 +304,17 @@ jobs:
       # llvm-tools and meson/ninja: needed to build the bundled WebRTC echo canceller.
       - run: rustup toolchain install 1.92 --profile minimal --component llvm-tools
       - run: brew install meson ninja
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/ignis-capture/target
+            apps/desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('crates/ignis-capture/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
       # The shell embeds the built webview.
       - run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
       - run: corepack pnpm --filter @ignis/desktop build
@@ -227,6 +329,8 @@ jobs:
 
   desktop-windows:
     name: Capture library and shell (Windows)
+    needs: changes
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.desktop == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     env:
@@ -240,6 +344,17 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: rustup toolchain install 1.92 --profile minimal
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/ignis-capture/target
+            apps/desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('crates/ignis-capture/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
       # The shell embeds the built webview.
       - run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
       - run: corepack pnpm --filter @ignis/desktop build
