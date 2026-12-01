@@ -5,8 +5,8 @@ const STAGES = [
     now: false,
     items: [
       "A prototype for English ↔ Brazilian Portuguese, tried in two real meetings.",
-      "Built in development: live hints, reports, practice, company glossary, room software, team view, enterprise controls.",
-      "Tested with stand-ins. Not yet proven with real users, calls or hardware.",
+      "Built and running in a hosted live demo: English ↔ Brazilian Portuguese and English ↔ Latin American Spanish hints, reports, practice, company glossary, room software, team view, and enterprise controls.",
+      "Passed local simulation, Rust desktop/room tests, and live judge bake-offs; full real-call customer pilots come next.",
     ],
   },
   {
@@ -14,10 +14,10 @@ const STAGES = [
     title: "Prove it with teams",
     now: true,
     items: [
-      "Paid pilots with 3 to 5 nearshore and global teams.",
-      "Choose speech recognition by our own mixed-language benchmark.",
-      "Desktop app for macOS and Windows, with no bot in the call.",
-      "Hosting in São Paulo.",
+      "Paid pilots with 3 to 5 Brazilian and Spanish-speaking Latin American nearshore and global teams.",
+      "Complete mixed-language speech recognition benchmark on consented audio.",
+      "Mac and Windows Tauri desktop apps launched with no bot in the call (Linux Tauri remains dev-only).",
+      "AWS hosting in the US and São Paulo.",
       "Publish results against plain AI-prompt baselines.",
     ],
   },

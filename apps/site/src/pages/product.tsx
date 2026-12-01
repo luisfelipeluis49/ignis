@@ -8,12 +8,12 @@ const LIVE = [
   [
     "Asked words",
     "Ask how to say something and the answer comes at once. Ask a colleague by name and Ignis stays silent.",
-    "“Como se diz fila?”",
+    "“Como se diz fila?” / “¿Cómo se dice fila?”",
     "queue",
   ],
   [
     "Idioms and jargon",
-    "Listeners get the meaning of an idiom, a Brazilianism or a company term. Your glossary comes first.",
+    "Listeners get the meaning of an idiom, a Brazilian Portuguese or Latin American Spanish expression, or a company term. Your glossary comes first.",
     "“Vamos bater o martelo.”",
     "make the final call",
   ],

@@ -15,6 +15,8 @@ services:
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-2}
       DATABASE_URL: postgresql://ignis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/ignis
+      IGNIS_DEV_ADMIN_EMAIL: ${IGNIS_DEMO_LOGIN_EMAIL:-demo_ana@ycombinator.com}
+      IGNIS_DEV_ADMIN_NATIVE_LANGUAGE: ${IGNIS_DEMO_ADMIN_NATIVE_LANGUAGE:-es-419}
 
   gateway:
     environment:
@@ -22,7 +24,7 @@ services:
       DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
       IGNIS_SIGN_IN_URL: https://${IGNIS_APP_HOST:-ignis.cloversoftware.dev}/sign-in
       SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?set SESSION_SIGNING_KEY in .env}
-      IGNIS_DEMO_LOGIN_EMAIL: ${IGNIS_DEMO_LOGIN_EMAIL:-usr_ana@dev.invalid}
+      IGNIS_DEMO_LOGIN_EMAIL: ${IGNIS_DEMO_LOGIN_EMAIL:-demo_ana@ycombinator.com}
       IGNIS_DEMO_LOGIN_PASSWORD: ${IGNIS_DEMO_LOGIN_PASSWORD:-}
 
   workers:

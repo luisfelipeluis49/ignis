@@ -9,6 +9,7 @@
 //       Running it again sets the password again.
 // A DATABASE_URL without a user and password takes them from PGUSER and PGPASSWORD.
 import { readdir, readFile } from "node:fs/promises";
+import { LANGUAGES, type Language } from "@ignis/contracts";
 import pg from "pg";
 import { loadRegion } from "../config.ts";
 import { errorCode } from "../log.ts";
@@ -145,7 +146,16 @@ if (import.meta.main) {
   }
   try {
     const ran = await migrate(url, { appLogin });
-    if (devLogin) await seedDev(url, loadRegion(process.env, "dev"));
+    if (devLogin) {
+      const adminEmail = process.env.IGNIS_DEV_ADMIN_EMAIL?.trim();
+      const rawLang = process.env.IGNIS_DEV_ADMIN_NATIVE_LANGUAGE?.trim();
+      const adminNativeLanguage =
+        rawLang && LANGUAGES.includes(rawLang as Language) ? (rawLang as Language) : undefined;
+      await seedDev(url, loadRegion(process.env, "dev"), {
+        ...(adminEmail ? { adminEmail } : {}),
+        ...(adminNativeLanguage ? { adminNativeLanguage } : {}),
+      });
+    }
     console.log(`migrate: ${ran.length ? ran.join(", ") : "nothing to apply"}`);
   } catch (error) {
     // The code only: a message may echo values.

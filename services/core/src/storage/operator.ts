@@ -217,26 +217,44 @@ const DEV_PEOPLE: [name: string, display: string, role: Role][] = [
   ["usr_e2e", "E2E", "member"],
 ];
 
+export interface DevSeedOptions {
+  adminEmail?: string;
+  adminNativeLanguage?: Language;
+}
+
 /** The development company, as often as asked. Takes over the placeholders of a backfill. */
-export function seedDev(databaseUrl: string, region = DEV_REGION): Promise<void> {
+export function seedDev(
+  databaseUrl: string,
+  region = DEV_REGION,
+  options: DevSeedOptions = {},
+): Promise<void> {
   const company = devId("cmp_dev");
+  const adminEmail = options.adminEmail?.trim().toLowerCase() || "usr_ana@dev.invalid";
+  const adminNative: Language = options.adminNativeLanguage ?? "pt-BR";
+  const adminDomain = adminEmail.split("@")[1];
+  const domains =
+    adminDomain && adminDomain !== "dev.invalid" ? ["dev.invalid", adminDomain] : ["dev.invalid"];
   return asOwner(databaseUrl, async (client) => {
     await client.query(
       `INSERT INTO companies (id, name, plan, region, email_domains)
-       VALUES ($1, 'Development', 'enterprise', $2, '{dev.invalid}')
+       VALUES ($1, 'Development', 'enterprise', $2, $3::text[])
        ON CONFLICT (id) DO UPDATE SET name = excluded.name, plan = excluded.plan,
          region = excluded.region, email_domains = excluded.email_domains`,
-      [company, region],
+      [company, region, domains],
     );
-    for (const [name, display, role] of DEV_PEOPLE)
+    for (const [name, display, role] of DEV_PEOPLE) {
+      const email = name === "usr_ana" ? adminEmail : `${name}@dev.invalid`;
+      const nativeLanguage: Language = name === "usr_ana" ? adminNative : "pt-BR";
       await client.query(
         `INSERT INTO users (company_id, id, email, display_name, native_language,
            learning_language, role)
-         VALUES ($1, $2, $3, $4, 'pt-BR', 'en', $5)
+         VALUES ($1, $2, $3, $4, $5, 'en', $6)
          ON CONFLICT (id) DO UPDATE SET email = excluded.email,
-           display_name = excluded.display_name, role = excluded.role, status = 'active'`,
-        [company, devId(name), `${name}@dev.invalid`, display, role],
+           display_name = excluded.display_name, native_language = excluded.native_language,
+           learning_language = excluded.learning_language, role = excluded.role, status = 'active'`,
+        [company, devId(name), email, display, nativeLanguage, role],
       );
+    }
   });
 }
 
