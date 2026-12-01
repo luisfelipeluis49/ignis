@@ -101,8 +101,13 @@ run "regional_logs_trail_and_alarms" {
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.alb_5xx.alarm_name == "ignis-prod-alb-5xx" && aws_cloudwatch_metric_alarm.rds_storage_low.threshold == 4294967296
-    error_message = "Operational alarms must cover ALB 5XX and RDS free storage."
+    condition     = aws_cloudwatch_metric_alarm.alb_5xx.alarm_name == "ignis-prod-alb-5xx" && aws_cloudwatch_metric_alarm.alb_latency_high.alarm_name == "ignis-prod-alb-latency-high" && aws_cloudwatch_metric_alarm.rds_storage_low.threshold == 4294967296 && aws_cloudwatch_metric_alarm.rds_connections_high.alarm_name == "ignis-prod-rds-connections-high"
+    error_message = "Operational and capacity alarms must cover ALB 5XX/latency and RDS storage/connections."
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.ecs_memory_high) == 3 && aws_cloudwatch_dashboard.this.dashboard_name == "ignis-prod-capacity"
+    error_message = "Capacity monitoring must include ECS memory alarms for all services and a capacity dashboard."
   }
 
   assert {

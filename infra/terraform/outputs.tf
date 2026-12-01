@@ -95,3 +95,7 @@ output "vpc_flow_log_id" {
 output "alarms_topic_arn" {
   value = aws_sns_topic.alarms.arn
 }
+
+output "capacity_dashboard_name" {
+  value = aws_cloudwatch_dashboard.this.dashboard_name
+}

@@ -367,6 +367,47 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu_high" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "ecs_memory_high" {
+  for_each = aws_ecs_service.service
+
+  alarm_name          = "${local.name}-${each.key}-memory-high"
+  alarm_description   = "ECS service ${each.key} memory utilization is high."
+  namespace           = "AWS/ECS"
+  metric_name         = "MemoryUtilization"
+  statistic           = "Average"
+  period              = 300
+  evaluation_periods  = 2
+  threshold           = 80
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  tags                = local.alarm_tags
+
+  dimensions = {
+    ClusterName = aws_ecs_cluster.this.name
+    ServiceName = each.value.name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "alb_latency_high" {
+  alarm_name          = "${local.name}-alb-latency-high"
+  alarm_description   = "ALB target response time p95 is elevated."
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "TargetResponseTime"
+  extended_statistic  = "p95"
+  period              = 60
+  evaluation_periods  = 3
+  threshold           = 1.5
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  tags                = local.alarm_tags
+
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "rds_cpu_high" {
   alarm_name          = "${local.name}-rds-cpu-high"
   alarm_description   = "PostgreSQL CPU utilization is high."
@@ -422,6 +463,114 @@ resource "aws_cloudwatch_metric_alarm" "cache_memory_high" {
   dimensions = {
     ReplicationGroupId = aws_elasticache_replication_group.this.id
   }
+}
+
+resource "aws_cloudwatch_metric_alarm" "rds_connections_high" {
+  alarm_name          = "${local.name}-rds-connections-high"
+  alarm_description   = "RDS database connection count is high."
+  namespace           = "AWS/RDS"
+  metric_name         = "DatabaseConnections"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 2
+  threshold           = 80
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  tags                = local.alarm_tags
+
+  dimensions = {
+    DBInstanceIdentifier = aws_db_instance.this.identifier
+  }
+}
+
+resource "aws_cloudwatch_dashboard" "this" {
+  dashboard_name = "${local.name}-capacity"
+  dashboard_body = jsonencode({
+    widgets = [
+      {
+        type   = "metric"
+        x      = 0
+        y      = 0
+        width  = 12
+        height = 6
+        properties = {
+          title  = "ECS CPU & Memory (%)"
+          region = var.region
+          stat   = "Average"
+          period = 60
+          metrics = [
+            for name, svc in aws_ecs_service.service : [
+              "AWS/ECS",
+              "CPUUtilization",
+              "ClusterName",
+              aws_ecs_cluster.this.name,
+              "ServiceName",
+              svc.name,
+              { label = "${name} CPU" },
+            ]
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        x      = 12
+        y      = 0
+        width  = 12
+        height = 6
+        properties = {
+          title  = "ECS Memory (%)"
+          region = var.region
+          stat   = "Average"
+          period = 60
+          metrics = [
+            for name, svc in aws_ecs_service.service : [
+              "AWS/ECS",
+              "MemoryUtilization",
+              "ClusterName",
+              aws_ecs_cluster.this.name,
+              "ServiceName",
+              svc.name,
+              { label = "${name} Mem" },
+            ]
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        x      = 0
+        y      = 6
+        width  = 12
+        height = 6
+        properties = {
+          title  = "ALB Requests & Target Latency (p95)"
+          region = var.region
+          period = 60
+          metrics = [
+            ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", aws_lb.this.arn_suffix, { stat = "Sum" }],
+            ["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", aws_lb.this.arn_suffix, { stat = "p95", yAxis = "right" }],
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        x      = 12
+        y      = 6
+        width  = 12
+        height = 6
+        properties = {
+          title  = "RDS & Cache Capacity"
+          region = var.region
+          period = 60
+          metrics = [
+            ["AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", aws_db_instance.this.identifier, { stat = "Average" }],
+            ["AWS/RDS", "DatabaseConnections", "DBInstanceIdentifier", aws_db_instance.this.identifier, { stat = "Maximum", yAxis = "right" }],
+            ["AWS/ElastiCache", "DatabaseMemoryUsagePercentage", "ReplicationGroupId", aws_elasticache_replication_group.this.id, { stat = "Average" }],
+          ]
+        }
+      },
+    ]
+  })
 }
 
 # Security metric filters and alarms fed by regional CloudTrail events.

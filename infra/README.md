@@ -103,16 +103,17 @@ A room device needs nothing of its own from Terraform: it calls the same API
 `certificate_arn` must be set.
 
 1. At assembly: `DATABASE_URL=<owner URL> scripts/register-device.sh --serial <serial>` prints the
-   device's secret and a single-use pairing code, once. Write
-   `{"serial": "...", "secret": "..."}` to `/etc/ignis-roomd/identity.json` (mode 0600) and give
-   the code to the company's admin.
-2. On the device: `IGNIS_SERVER_URL=https://<api>`, optionally `IGNIS_RING_LEDS`; the unit is
+   device's secret and a single-use pairing code, once (or `--out <file>` writes mode `0600` JSON
+   without printing credentials to stdout). Write `{"serial": "...", "secret": "..."}` to
+   `/etc/ignis-roomd/identity.json` (mode 0600) and give the code to the company's admin.
+2. Against staging or production (where RDS is private): open an SSM/bastion port-forward tunnel to
+   RDS and run `DATABASE_URL=<tunnel owner URL> scripts/aws-register-device.sh --serial <serial>`
+   (`--out <file>` or default AWS Secrets Manager `ignis/room-devices/<serial>`). Because it never
+   runs inside an ECS task or echoes credentials to stdout, nothing is written to CloudWatch Logs.
+3. On the device: `IGNIS_SERVER_URL=https://<api>`, optionally `IGNIS_RING_LEDS`; the unit is
    `device/roomd/systemd/ignis-roomd.service`. Only `--fake` runs: no hardware adapter exists.
-3. The admin creates the room and pairs it in the web app. The room's printed code or link
+4. The admin creates the room and pairs it in the web app. The room's printed code or link
    (`/join#code=...`) is how phones join.
-
-Registering a device against staging has no safe path yet: the database is private, and a one-off
-task would write the secret and code to CloudWatch. A human decides how before the first unit.
 
 `device/roomd/check/check.sh` builds and tests the service in a container (CI runs it, and
 `cross.sh` for aarch64). `scripts/demo-m7.sh` shows a room end to end with a scripted device.
