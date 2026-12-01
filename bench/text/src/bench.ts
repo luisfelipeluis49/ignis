@@ -15,7 +15,16 @@ import type { Provider } from "../../../services/core/src/models/provider.ts";
 import { BenchError } from "../../audio/src/errors.ts";
 import { DEFAULT_LIMIT_USD, ledgerPath, reserve } from "../../audio/src/spend.ts";
 import { loadCases, loadTalk, SPLITS, type Split } from "./cases.ts";
-import { estimateUsd, type LiveRun, type Mode, modelItems, plannedCalls, runLive } from "./live.ts";
+import {
+  DEFAULT_DELAY_MS,
+  DEFAULT_MAX_RETRIES,
+  estimateUsd,
+  type LiveRun,
+  type Mode,
+  modelItems,
+  plannedCalls,
+  runLive,
+} from "./live.ts";
 import { replayMisread } from "./misread.ts";
 import { type Price, priceOf, RETENTION } from "./pricing.ts";
 import { replayCase, replayTalk, scriptedJudge, suggestionFor, timeGate } from "./replay.ts";
@@ -29,6 +38,8 @@ export const USAGE = `usage: scripts/bench.sh [text] [options]
   --baseline a,b             vendor:model pairs for the plain-prompt baseline (live)
   --price vendor:model=I,O   US$ per million input and output tokens, for an unlisted model
   --max-usd N                limit over all live runs so far (default ${DEFAULT_LIMIT_USD})
+  --delay-ms N               pause in ms between live requests (default ${DEFAULT_DELAY_MS})
+  --max-retries N            max retries on transient failures per request (default ${DEFAULT_MAX_RETRIES})
   --accept-retention a,b     vendors that may receive the (synthetic) sentences
   --estimate                 print the cost estimate and stop; sends nothing
   --out DIR                  where the report goes (default bench/reports)`;
@@ -46,6 +57,24 @@ const list = (value: string | undefined) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+function parseNonNegativeNumber(raw: string | undefined, fallback: number, flag: string): number {
+  if (raw === undefined) return fallback;
+  if (!raw.trim()) throw new BenchError(`${flag} must be a non-negative number`);
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0)
+    throw new BenchError(`${flag} must be a non-negative number`);
+  return value;
+}
+
+function parseNonNegativeInt(raw: string | undefined, fallback: number, flag: string): number {
+  if (raw === undefined) return fallback;
+  if (!raw.trim()) throw new BenchError(`${flag} must be a non-negative integer`);
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0)
+    throw new BenchError(`${flag} must be a non-negative integer`);
+  return value;
+}
+
 function parse(argv: string[]) {
   try {
     return parseArgs({
@@ -55,6 +84,8 @@ function parse(argv: string[]) {
         baseline: { type: "string" },
         price: { type: "string", multiple: true },
         "max-usd": { type: "string" },
+        "delay-ms": { type: "string" },
+        "max-retries": { type: "string" },
         "accept-retention": { type: "string" },
         estimate: { type: "boolean" },
         out: { type: "string" },
@@ -141,6 +172,12 @@ function write(out: string | undefined, name: string, text: string, keep: boolea
 export async function bench(argv: string[], options: BenchOptions = {}): Promise<string | null> {
   const { env = process.env, print = console.log } = options;
   const values = parse(argv);
+  const delayMs = parseNonNegativeNumber(values["delay-ms"], DEFAULT_DELAY_MS, "--delay-ms");
+  const maxRetries = parseNonNegativeInt(
+    values["max-retries"],
+    DEFAULT_MAX_RETRIES,
+    "--max-retries",
+  );
   const date = new Date().toISOString().slice(0, 10);
   const named = values.models === "configured" ? configured(env) : list(values.models);
   const wanted = [...targets("ignis", named), ...targets("baseline", list(values.baseline))];
@@ -196,9 +233,9 @@ export async function bench(argv: string[], options: BenchOptions = {}): Promise
 
   const runs: LiveRun[] = [];
   for (const { mode, provider, price } of runnable) {
-    const run = await runLive(mode, items, provider, price);
+    const run = await runLive(mode, items, provider, price, { delayMs, maxRetries });
     runs.push(run);
-    print(`${mode} ${run.model}: ${run.calls} calls, ${run.failed} failed`);
+    print(`${mode} ${run.model}: ${run.calls} calls, ${run.failed} failed, ${run.retries} retries`);
   }
   const report = liveReport({
     date,
