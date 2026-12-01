@@ -140,6 +140,7 @@ Numbered decisions, newest last. D-001 to D-005 are copied from `AGENTS.md` 20.1
 | D-134 | 2026-11-30 | **Desktop private cards also appear in a window of their own above every other application** (asked by Luís): no focus, hidden when there is no card or no session, excluded from screen capture where the system allows it (macOS 15 and later may still capture it; not tried). On macOS the app becomes an accessory application (no Dock icon, tray stays) so that the card can show over another app's full screen. The panel still shows the cards too | 6.1, 6.3 rule 3, F3, 10.4 |
 | D-135 | 2026-11-30 | **"I'm sharing my screen" switch** (panel and tray; chosen by Luís): while on, the desktop app draws no card, in the panel or the card window; off again when the session ends. Reason: on macOS 15 and later no supported way was found to keep a window out of another app's screen capture, or to detect one. The transcript view is not covered, and a card not drawn is still recorded by the server as shown | 6.3 rule 3, F3, D-134 |
 | D-136 | 2026-11-30 | **Two read endpoints (approved by Luís):** `GET /v1/me/next-meeting` → `{ starts_at }` (own and team calendars, next 24 hours, no title) and `GET /v1/company/plan` (admin) → `{ plan, seats_used }`. **No payments yet:** the plan page shows planned prices and a contact address. Notion, Confluence and Jira are shown as planned, with no new provider values. Web build variables, both optional: `VITE_CONTACT_EMAIL` (plan page), `VITE_DOWNLOAD_URL` (getting started) | 13.5, 5.2 |
+| D-137 | 2026-12-01 | **Lock `IGNIS_JUDGE_MODEL` to `google:gemini-3.5-flash-lite`** (paid Gemini key only; optional fallback `google:gemini-3.6-flash`; Anthropic and OpenAI excluded by founder decision) based on the paced live bake-off (`bench/reports/2026-12-01-text-bakeoff.md`: held-out `87.9%` P / `67.4%` R, `0.0` false/hr, `p50 828 ms` / `p95 1014 ms`, `0` late cards, `US$0.0167` vs `3.6-flash` `83.3%` P / `69.8%` R, `p50 1368 ms`, `2` late cards, `US$0.1231`); re-evaluate Gemini 4 Helium on release; commercial rollout requires contracted ZDR/DPA (`D-107`) | 7.2, 10.3, `D-001`, `D-107`, 20.2 #3, #16 |
 
 **D-006 conditions** (from the Advisor review). Under D-008, condition 1 no longer applies. Conditions 2 and 3 stand; conditions 4 and 5 are closed by `D-113` (`onnxruntime-node` in M5) and `D-116` (Opus decode, TLS, outbound vendor streams, and >200-stream ceiling on Bun).
 1. Node 22 reaches end of life on 2027-04-30. Before then, rerun the spike on the next LTS line and move to it (a human decision).
@@ -156,7 +157,7 @@ Values used so that development can proceed while a question in `AGENTS.md` 20.2
 |---|---|---|
 | 1 Speech recognition engine | `fake` in dev (benchmark open in #12) | `IGNIS_ASR_ENGINE` |
 | 2 Speech synthesis engine | Decided by `D-130` (`elevenlabs`; `fake` in `scripts/dev.sh`) | `IGNIS_TTS_ENGINE` |
-| 3 Live judge model | Provisional `google:gemini-3.5-flash-lite` (`D-108`, #16 open); report & practice decided by `D-129`, `D-131` | `IGNIS_*_MODEL` |
+| 3 Live judge model | Decided by `D-137` (`google:gemini-3.5-flash-lite`); report & practice decided by `D-129`, `D-131` | `IGNIS_*_MODEL` |
 | 5 First AWS region | Decided by `D-126` (`sa-east-1`, unless US pilot requires `us-east-1`) | `AWS_REGION` |
 
 ## Dependencies added
