@@ -1,0 +1,22 @@
+{
+	email {$IGNIS_ACME_EMAIL:ops@cloversoftware.dev}
+}
+
+{$IGNIS_APP_HOST:ignis.cloversoftware.dev} {
+	encode gzip zstd
+	reverse_proxy web:80
+}
+
+{$IGNIS_API_HOST:api.ignis.cloversoftware.dev} {
+	# Never expose local dev token/mailbox routes on a public demo host.
+	@devRoutes path /v1/dev/*
+	respond @devRoutes 404
+
+	handle /v1/practice/* {
+		reverse_proxy practice:8080
+	}
+
+	handle {
+		reverse_proxy gateway:8080
+	}
+}
