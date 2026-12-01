@@ -194,6 +194,7 @@ export function liveReport(facts: LiveFacts): string {
     label(run),
     run.calls,
     run.failed,
+    run.retries,
     run.mode === "ignis" ? run.late : "—",
     (percentile(run.ms, 50) ?? 0).toFixed(0),
     (percentile(run.ms, 95) ?? 0).toFixed(0),
@@ -222,7 +223,10 @@ export function liveReport(facts: LiveFacts): string {
     ]),
     "## Calls, latency and cost",
     "Latency is the time to the **complete** answer: the adapters do not stream, so time to first token is **not measured** (it is at most this). Failed calls count as no card.",
-    table(["run", "calls", "failed", "late cards", "p50 ms", "p95 ms", "US$"], operations),
+    table(
+      ["run", "calls", "failed", "retries", "late cards", "p50 ms", "p95 ms", "US$"],
+      operations,
+    ),
     `Estimate reserved in the spend ledger before the run: US$${facts.estimateUsd.toFixed(2)}.`,
   ].join("\n\n")}\n`;
 }
