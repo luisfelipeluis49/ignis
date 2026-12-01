@@ -79,8 +79,8 @@ US$1, never above US$20). The file is outside the checkout, so all worktrees sha
 
 The report goes to `bench/reports/<date>-audio.md` and holds no transcript text. No engine is
 recommended on synthetic data, below 300 switch points, 3 hours or 10 recordings, with fewer than
-two engines, if any recording failed, if more than 5% of an engine's finals were abandoned, or if
-strict and lenient (accent-insensitive) recall pick different engines.
+two engines, if any recording failed, or if more than 5% of an engine's finals were abandoned. If
+strict and lenient (accent-insensitive) recall disagree, lenient recall decides (`D-138`).
 
 ## Wake-word survival (#90)
 

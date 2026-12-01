@@ -123,6 +123,15 @@ describe("wake-word matching across en, pt-BR, and es-419 (#90)", () => {
       card: { kind: "asked_answer", signal: "asks_ignis" },
     });
 
+    // Colleague named Agnes using `asks_word` ("can you translate") does not trigger asks_ignis or says_unknown.
+    expect(gate(segment("Agnes, can you translate fila?", "en"), withColleagues)).toMatchObject({
+      action: "FIRE",
+      card: { kind: "word_hint", signal: "code_switch", expression: "queue" },
+    });
+    expect(gate(segment("Agnes, can you translate the report?", "en"), withColleagues)).toEqual({
+      action: "DROP",
+    });
+
     expect(
       interpreterCommand("Agnes, translate for us", {
         nameVariants: withColleagues.name_variants,
