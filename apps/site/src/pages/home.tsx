@@ -72,7 +72,7 @@ const QUESTIONS = [
   ],
   [
     "Can I use it today?",
-    "Ignis is in development and not yet available. We are looking for the first paid pilot teams.",
+    "A live hosted demo is running for evaluations across English ↔ Brazilian Portuguese and English ↔ Latin American Spanish while we recruit the first paid pilot teams.",
   ],
 ];
 

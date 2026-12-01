@@ -344,6 +344,6 @@ export function loadDemoLoginConfig(env: Env, ignisEnv: IgnisEnv): DemoLoginConf
   const password = env.IGNIS_DEMO_LOGIN_PASSWORD?.trim() ?? "";
   if (!password) return undefined;
   if (ignisEnv !== "dev") throw new ConfigError("IGNIS_DEMO_LOGIN_PASSWORD is only allowed in dev");
-  const email = (env.IGNIS_DEMO_LOGIN_EMAIL?.trim() || "usr_ana@dev.invalid").toLowerCase();
+  const email = (env.IGNIS_DEMO_LOGIN_EMAIL?.trim() || "demo_ana@ycombinator.com").toLowerCase();
   return { email, password };
 }

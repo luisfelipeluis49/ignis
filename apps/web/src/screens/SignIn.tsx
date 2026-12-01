@@ -16,17 +16,15 @@ export function RequestLink(props: {
   onSignedIn?: (session: AuthToken) => void;
 }) {
   const { api, t } = props;
-  const [email, setEmail] = useState("");
+  const demoMode = Boolean(props.demoLogin && props.onSignedIn);
+  const [email, setEmail] = useState(() => (demoMode ? "demo_ana@ycombinator.com" : ""));
+  const [demoPassword, setDemoPassword] = useState("");
   const [sent, setSent] = useState(false);
   const [missing, setMissing] = useState(false);
   const { busy, error, run } = useAction();
-  const [demoEmail, setDemoEmail] = useState("usr_ana@dev.invalid");
-  const [demoPassword, setDemoPassword] = useState("");
-  const demo = useAction();
   const required = error === "sso_required";
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const sendMagicLink = () => {
     setMissing(!email.trim());
     if (!email.trim()) return;
     setSent(false);
@@ -36,13 +34,18 @@ export function RequestLink(props: {
     });
   };
 
-  const submitDemo = (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    const onSignedIn = props.onSignedIn;
-    if (!onSignedIn || !demoEmail.trim() || !demoPassword) return;
-    demo.run(async () => {
-      onSignedIn(await api.demoSignIn(demoEmail.trim(), demoPassword));
-    });
+    if (demoMode && props.onSignedIn) {
+      setMissing(!email.trim());
+      if (!email.trim() || !demoPassword) return;
+      const onSignedIn = props.onSignedIn;
+      run(async () => {
+        onSignedIn(await api.demoSignIn(email.trim(), demoPassword));
+      });
+      return;
+    }
+    sendMagicLink();
   };
 
   const sso = () => {
@@ -59,60 +62,56 @@ export function RequestLink(props: {
   };
 
   return (
-    <>
-      <form className="card" data-form="link" onSubmit={submit} noValidate>
-        <h2>{t.signInTitle}</h2>
-        <p>{t.signInIntro}</p>
-        <Field label={t.email} name="email" type="email" value={email} onChange={setEmail} />
-        {missing && <p role="alert">{t.missingEmail}</p>}
-        <Failure t={t} code={error} />
-        {/* The same for every address of such a company (D-089). */}
-        {required && <p className="hint">{t.ssoClosedAccount}</p>}
-        <button type="submit" className={required ? undefined : "primary"} disabled={busy}>
-          {t.sendLink}
-        </button>
-        {/* Offered always: a company may have SSO without requiring it. */}
-        <button
-          type="button"
-          className={required ? "primary" : undefined}
-          data-action="sso"
-          disabled={busy}
-          onClick={sso}
-        >
-          {t.ssoSignIn}
-        </button>
-        {/* The same whether or not the address has an account. */}
-        <output className="hint">{sent ? t.linkSent : ""}</output>
-      </form>
-      {props.demoLogin && props.onSignedIn && (
-        <form className="card" data-form="demo-login" onSubmit={submitDemo} noValidate>
-          <h2>{t.demoSignInTitle}</h2>
-          <p>{t.demoSignInIntro}</p>
-          <Field
-            label={t.email}
-            name="demoEmail"
-            type="email"
-            value={demoEmail}
-            onChange={setDemoEmail}
-          />
-          <Field
-            label={t.demoPassword}
-            name="demoPassword"
-            type="password"
-            value={demoPassword}
-            onChange={setDemoPassword}
-          />
-          <Failure t={t} code={demo.error} />
+    <form className="card" data-form="link" onSubmit={submit} noValidate>
+      <h2>{t.signInTitle}</h2>
+      <p>{demoMode ? t.demoSignInIntro : t.signInIntro}</p>
+      <Field label={t.email} name="email" type="email" value={email} onChange={setEmail} />
+      {demoMode && (
+        <Field
+          label={t.demoPassword}
+          name="demoPassword"
+          type="password"
+          value={demoPassword}
+          onChange={setDemoPassword}
+        />
+      )}
+      {missing && <p role="alert">{t.missingEmail}</p>}
+      <Failure t={t} code={error} />
+      {/* The same for every address of such a company (D-089). */}
+      {required && <p className="hint">{t.ssoClosedAccount}</p>}
+      {demoMode ? (
+        <>
           <button
             type="submit"
             className="primary"
-            disabled={demo.busy || !demoEmail.trim() || !demoPassword}
+            disabled={busy || !email.trim() || !demoPassword}
           >
             {t.demoSignInAction}
           </button>
-        </form>
+          <button type="button" data-action="magic-link" disabled={busy} onClick={sendMagicLink}>
+            {t.sendLink}
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="submit" className={required ? undefined : "primary"} disabled={busy}>
+            {t.sendLink}
+          </button>
+          {/* Offered always: a company may have SSO without requiring it. */}
+          <button
+            type="button"
+            className={required ? "primary" : undefined}
+            data-action="sso"
+            disabled={busy}
+            onClick={sso}
+          >
+            {t.ssoSignIn}
+          </button>
+        </>
       )}
-    </>
+      {/* The same whether or not the address has an account. */}
+      <output className="hint">{sent ? t.linkSent : ""}</output>
+    </form>
   );
 }
 

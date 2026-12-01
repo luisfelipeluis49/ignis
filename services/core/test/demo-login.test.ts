@@ -17,7 +17,7 @@ describe("dev-only static demo credential login (D-144)", () => {
     expect(loadDemoLoginConfig({}, "prod")).toBeUndefined();
     expect(
       loadDemoLoginConfig({ IGNIS_DEMO_LOGIN_PASSWORD: "secret-demo-password" }, "dev"),
-    ).toEqual({ email: "usr_ana@dev.invalid", password: "secret-demo-password" });
+    ).toEqual({ email: "demo_ana@ycombinator.com", password: "secret-demo-password" });
     expect(
       loadDemoLoginConfig(
         { IGNIS_DEMO_LOGIN_EMAIL: "Demo@Example.Test", IGNIS_DEMO_LOGIN_PASSWORD: "p" },

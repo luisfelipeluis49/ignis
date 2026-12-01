@@ -472,10 +472,13 @@ describe("administration", () => {
     expect(createSessionStore().token()).toBeNull();
   });
 
-  it("shows demo credential sign-in only when demoLogin is enabled and signs in via POST /auth/demo", async () => {
+  it("replaces SSO with password login in the single sign-in card when demoLogin is enabled", async () => {
     await show();
-    expect(find('[data-form="demo-login"]')).toBeNull();
+    expect(find('input[name="demoPassword"]')).toBeNull();
+    expect(find('[data-action="sso"]')).not.toBeNull();
 
+    act(() => root.unmount());
+    root = createRoot(host);
     await act(async () =>
       root.render(
         <App
@@ -489,23 +492,25 @@ describe("administration", () => {
         />,
       ),
     );
-    expect(find('[data-form="demo-login"]')).not.toBeNull();
+    expect(host.querySelectorAll("form.card")).toHaveLength(1);
+    expect(find('[data-action="sso"]')).toBeNull();
+    expect(get<HTMLInputElement>('input[name="email"]').value).toBe("demo_ana@ycombinator.com");
+    expect(find('input[name="demoPassword"]')).not.toBeNull();
 
-    await type('input[name="demoEmail"]', "usr_ana@dev.invalid");
     await type('input[name="demoPassword"]', "wrong");
     replies["POST /auth/demo"] = [401, { code: "invalid_credentials" }];
     await act(async () => {
-      get<HTMLFormElement>('[data-form="demo-login"]').requestSubmit();
+      get<HTMLFormElement>('[data-form="link"]').requestSubmit();
     });
     expect(text()).toContain(en.error_invalid_credentials);
 
     await type('input[name="demoPassword"]', "right-pass");
     replies["POST /auth/demo"] = [200, { token: "demo.mac", expires_at: LATER }];
     await act(async () => {
-      get<HTMLFormElement>('[data-form="demo-login"]').requestSubmit();
+      get<HTMLFormElement>('[data-form="link"]').requestSubmit();
     });
     expect(last().route).toBe("POST /auth/demo");
-    expect(last().body).toEqual({ email: "usr_ana@dev.invalid", password: "right-pass" });
+    expect(last().body).toEqual({ email: "demo_ana@ycombinator.com", password: "right-pass" });
     expect(createSessionStore().token()).toBe("demo.mac");
   });
 });

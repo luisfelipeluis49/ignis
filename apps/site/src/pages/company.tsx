@@ -18,9 +18,9 @@ const WHY_NOW = [
 const CORRIDOR = [
   [
     "First",
-    "Brazilian and Latin American nearshore firms working in English with US and European clients.",
+    "Brazilian (English ↔ Portuguese) and Spanish-speaking Latin American (English ↔ Spanish) teams working with US and European clients.",
   ],
-  ["Then", "More of Spanish-speaking Latin America, on the same corridor into English."],
+  ["Then", "More European and global engineering, consulting, and sales corridors into English."],
   ["Beyond", "Any company whose working language is not most people’s first."],
 ];
 
