@@ -104,7 +104,7 @@ resource "aws_vpc_endpoint" "s3" {
 }
 
 resource "aws_vpc_endpoint" "interface" {
-  for_each = toset(["ecr.api", "ecr.dkr", "secretsmanager"])
+  for_each = var.vpc_interface_endpoints_enabled ? toset(["ecr.api", "ecr.dkr", "secretsmanager"]) : toset([])
 
   vpc_id              = aws_vpc.this.id
   service_name        = "com.amazonaws.${var.region}.${each.key}"

@@ -5,6 +5,15 @@ aws_account_id = "000000000000" # the staging account's id: staging and prod are
 vpc_cidr       = "10.20.0.0/16"
 db_multi_az    = false
 
+# Save ~$45-66/mo in staging by using the NAT gateway instead of private VPC interface endpoints
+# for ECR and Secrets Manager (keep true in prod to save NAT data transfer).
+vpc_interface_endpoints_enabled = false
+
+# Optional: lower gateway sizing in low-load staging (default is 1024 CPU / 2048 MiB per D-116).
+# practice_task_cpu stays at >= 1024 / 2048 MiB per D-113.
+# gateway_task_cpu    = 512
+# gateway_task_memory = 1024
+
 # This region's own addresses (ignis.example is a placeholder: no domain is registered).
 # api_url         = "https://api.sa-east-1.staging.ignis.example"
 # sign_in_url     = "https://app.sa-east-1.staging.ignis.example/sign-in"
@@ -12,10 +21,15 @@ db_multi_az    = false
 # certificate_arn = "arn:aws:acm:sa-east-1:000000000000:certificate/<id>"
 
 # No model or speech engine is chosen (D-001).
-# judge_model   = "<vendor>:<model>"
-# report_model  = "<vendor>:<model>"
-# image_tag     = "<tag pushed to this region's repository>"
-# desired_count = 0
+# judge_model     = "<vendor>:<model>"
+# report_model    = "<vendor>:<model>"
+# practice_model  = "<vendor>:<model>"
+# tts_engine      = "<cartesia|elevenlabs>"
+# tts_voice_en    = "<voice_id>"
+# tts_voice_pt_br = "<voice_id>"
+# tts_voice_es_419 = "<voice_id>"
+# image_tag       = "<tag pushed to this region's repository>"
+# desired_count   = 0
 
 # Operational and security alarms (CC7.2, CC7.3). Name who watches and where alerts go.
 # alarm_owner  = "on-call@ignis.example"

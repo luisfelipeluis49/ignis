@@ -549,6 +549,7 @@ run "practice_with_choices" {
     tts_engine                      = "cartesia"
     tts_voice_en                    = "voice-en"
     tts_voice_pt_br                 = "voice-pt"
+    tts_voice_es_419                = "voice-es"
   }
 
   assert {
@@ -571,9 +572,16 @@ run "practice_with_choices" {
         { name = "IGNIS_CARTESIA_TRAINING_OFF", value = "confirmed" },
         { name = "IGNIS_TTS_VOICE_EN", value = "voice-en" },
         { name = "IGNIS_TTS_VOICE_PT_BR", value = "voice-pt" },
+        { name = "IGNIS_TTS_VOICE_ES_419", value = "voice-es" },
       ] : contains(jsondecode(aws_ecs_task_definition.service["practice"].container_definitions)[0].environment, wanted)
-    ])
-    error_message = "Practice must be told its model, engine and voices."
+      ]) && contains(
+      jsondecode(aws_ecs_task_definition.service["gateway"].container_definitions)[0].environment,
+      { name = "IGNIS_TTS_VOICE_ES_419", value = "voice-es" },
+      ) && !contains(
+      jsondecode(aws_ecs_task_definition.service["workers"].container_definitions)[0].environment,
+      { name = "IGNIS_TTS_VOICE_ES_419", value = "voice-es" },
+    )
+    error_message = "Gateway and practice must receive their model, engine and all configured voices (and workers must not)."
   }
 
   assert {
