@@ -27,6 +27,20 @@ run "staging_defaults" {
   }
 
   assert {
+    condition = (
+      aws_ecs_task_definition.service["practice"].cpu == "1024" &&
+      aws_ecs_task_definition.service["practice"].memory == "2048" &&
+      aws_ecs_task_definition.service["gateway"].cpu == "1024" &&
+      aws_ecs_task_definition.service["gateway"].memory == "2048" &&
+      aws_ecs_task_definition.service["workers"].cpu == "512" &&
+      aws_ecs_task_definition.service["workers"].memory == "1024" &&
+      aws_ecs_task_definition.migrate.cpu == "512" &&
+      aws_ecs_task_definition.migrate.memory == "1024"
+    )
+    error_message = "Per-service ECS sizing must give practice and gateway 1024/2048 (D-113, D-116) while workers and migrate default to 512/1024."
+  }
+
+  assert {
     condition     = alltrue([for s in aws_ecs_service.service : s.desired_count == 0])
     error_message = "All services must have desired count 0: no image exists."
   }
@@ -107,4 +121,31 @@ run "refuses_public_plain_http" {
   }
 
   expect_failures = [var.http_ingress_cidrs]
+}
+
+run "refuses_underpowered_practice" {
+  command = plan
+
+  variables {
+    practice_task_cpu = 512
+  }
+
+  expect_failures = [var.practice_task_cpu]
+}
+
+run "staging_without_interface_endpoints" {
+  command = plan
+
+  variables {
+    vpc_interface_endpoints_enabled = false
+  }
+
+  assert {
+    condition = (
+      length(aws_vpc_endpoint.interface) == 0 &&
+      aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway" &&
+      aws_nat_gateway.this.tags["Name"] == "ignis-staging"
+    )
+    error_message = "Staging can omit interface endpoints while keeping the free S3 gateway endpoint and NAT gateway."
+  }
 }

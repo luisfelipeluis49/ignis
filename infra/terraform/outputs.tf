@@ -40,6 +40,16 @@ output "workers_security_group_id" {
   value = aws_security_group.service["workers"].id
 }
 
+output "database_url_secret_name" {
+  description = "Secrets Manager secret name holding the backend's PostgreSQL DATABASE_URL."
+  value       = aws_secretsmanager_secret.database_url.name
+}
+
+output "session_signing_key_secret_name" {
+  description = "Secrets Manager secret name holding this stack's SESSION_SIGNING_KEY."
+  value       = aws_secretsmanager_secret.session_signing_key.name
+}
+
 output "email_dkim_tokens" {
   description = "Publish each as CNAME <token>._domainkey.<domain> -> <token>.dkim.amazonses.com."
   value       = flatten([for identity in aws_sesv2_email_identity.sender : identity.dkim_signing_attributes[*].tokens])

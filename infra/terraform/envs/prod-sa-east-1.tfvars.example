@@ -13,10 +13,15 @@ db_multi_az    = true
 # certificate_arn = "arn:aws:acm:sa-east-1:000000000000:certificate/<id>"
 
 # No model or speech engine is chosen (D-001).
-# judge_model   = "<vendor>:<model>"
-# report_model  = "<vendor>:<model>"
-# image_tag     = "<tag pushed to this region's repository>"
-# desired_count = 0
+# judge_model     = "<vendor>:<model>"
+# report_model    = "<vendor>:<model>"
+# practice_model  = "<vendor>:<model>"
+# tts_engine      = "<cartesia|elevenlabs>"
+# tts_voice_en    = "<voice_id>"
+# tts_voice_pt_br = "<voice_id>"
+# tts_voice_es_419 = "<voice_id>"
+# image_tag       = "<tag pushed to this region's repository>"
+# desired_count   = 0
 # gateway_desired_count = 2 # raise when scaling gateway past 1 task (#91)
 
 # The region directory is one for all regions: enable it in one prod stack only.

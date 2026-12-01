@@ -1,2 +1,3 @@
-# Dev-only generated secrets and settings written by dev.sh.
+# Dev-only generated secrets and settings written by dev.sh and sim-stack.sh.
 .dev/
+.sim/

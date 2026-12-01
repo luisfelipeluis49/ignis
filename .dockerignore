@@ -5,6 +5,7 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!tsconfig.base.json
 !packages/contracts/package.json
 !packages/contracts/src
 !packages/contracts/schema
@@ -12,6 +13,15 @@
 !services/core/src
 !services/directory/package.json
 !services/directory/src
+!packages/ui/package.json
+!packages/ui/src
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/vite.config.ts
+!apps/web/index.html
+!apps/web/public
+!apps/web/src
+!infra/docker/web.nginx.conf
 
 **/node_modules
 **/.env

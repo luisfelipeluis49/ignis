@@ -36,6 +36,12 @@ variable "vpc_cidr" {
   default     = "10.20.0.0/16"
 }
 
+variable "vpc_interface_endpoints_enabled" {
+  description = "Create VPC interface endpoints for ECR and Secrets Manager (saves NAT transfer in prod; set false in staging to avoid fixed endpoint-hour cost)."
+  type        = bool
+  default     = true
+}
+
 variable "desired_count" {
   description = "Tasks per ECS service; the gateway never above gateway_desired_count. 0 until an image exists."
   type        = number
@@ -178,6 +184,12 @@ variable "tts_voice_pt_br" {
   default     = null
 }
 
+variable "tts_voice_es_419" {
+  description = "The engine's voice id for Latin American Spanish (IGNIS_TTS_VOICE_ES_419)."
+  type        = string
+  default     = null
+}
+
 variable "cartesia_training_off_confirmed" {
   description = "A person has confirmed that training is off for the Cartesia account (IGNIS_CARTESIA_TRAINING_OFF)."
   type        = bool
@@ -209,15 +221,69 @@ variable "container_port" {
 }
 
 variable "task_cpu" {
-  description = "Fargate CPU units per task."
+  description = "Default Fargate CPU units for workers and migration tasks."
   type        = number
   default     = 512
+
+  validation {
+    condition     = contains([256, 512, 1024, 2048, 4096], var.task_cpu)
+    error_message = "task_cpu must be a valid Fargate CPU size (256, 512, 1024, 2048, or 4096)."
+  }
 }
 
 variable "task_memory" {
-  description = "Fargate memory (MiB) per task."
+  description = "Default Fargate memory (MiB) for workers and migration tasks."
   type        = number
   default     = 1024
+
+  validation {
+    condition     = var.task_memory >= 512
+    error_message = "task_memory must be at least 512 MiB."
+  }
+}
+
+variable "gateway_task_cpu" {
+  description = "Fargate CPU units for gateway tasks (D-116: 1024 fits 100-150 concurrent streams)."
+  type        = number
+  default     = 1024
+
+  validation {
+    condition     = contains([512, 1024, 2048, 4096], var.gateway_task_cpu)
+    error_message = "gateway_task_cpu must be a valid Fargate CPU size (512, 1024, 2048, or 4096)."
+  }
+}
+
+variable "gateway_task_memory" {
+  description = "Fargate memory (MiB) for gateway tasks (D-116)."
+  type        = number
+  default     = 2048
+
+  validation {
+    condition     = var.gateway_task_memory >= 1024
+    error_message = "gateway_task_memory must be at least 1024 MiB."
+  }
+}
+
+variable "practice_task_cpu" {
+  description = "Fargate CPU units for practice tasks (D-113: at least 1024 for 10 voice sessions)."
+  type        = number
+  default     = 1024
+
+  validation {
+    condition     = contains([1024, 2048, 4096], var.practice_task_cpu)
+    error_message = "practice_task_cpu must be at least 1024 (1024, 2048, or 4096) for MAX_SESSIONS = 10 (D-113)."
+  }
+}
+
+variable "practice_task_memory" {
+  description = "Fargate memory (MiB) for practice tasks (D-113: Fargate minimum 2048 MiB for 1024 CPU)."
+  type        = number
+  default     = 2048
+
+  validation {
+    condition     = var.practice_task_memory >= 2048
+    error_message = "practice_task_memory must be at least 2048 MiB (Fargate minimum for 1024 CPU)."
+  }
 }
 
 variable "certificate_arn" {

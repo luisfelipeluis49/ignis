@@ -36,6 +36,25 @@ superuser URL: they make and drop their own database.
 pgvector is available but not enabled: run `CREATE EXTENSION vector;` (a migration will).
 Valkey keeps nothing across restarts.
 
+## Full local Docker simulation
+
+To run the complete production topology locally in Docker (`postgres`, `valkey`, `migrate`,
+`gateway`, `workers`, `practice`, Nginx `alb` routing `/v1/practice/*` vs `*`, built `web` SPA,
+and region `directory`), bound to `127.0.0.1` only (`infra/compose.full.yaml`):
+
+```sh
+scripts/sim-stack.sh up                       # build and start all services, run migrations
+scripts/sim-stack.sh smoke                    # verify health, directory, web SPA, magic-link, practice routing
+scripts/sim-stack.sh magic-link               # print clickable sign-in URL for usr_ana@dev.invalid
+scripts/sim-stack.sh logs gateway             # tail a service's logs
+scripts/sim-stack.sh down -v                  # stop containers and remove volumes and scripts/.sim
+```
+
+By default, all AI/speech services run in `dev` fake mode with no external API keys (`http://localhost:5173`
+for web, `http://localhost:8080` for the ALB API, and `http://localhost:8081` for the directory). To test
+with real vendors or avoid port collisions with `infra/compose.yaml`, pass env vars such as
+`IGNIS_SIM_PG_PORT=5433`, `IGNIS_SIM_VALKEY_PORT=6380`, or vendor keys via `.env` or the shell.
+
 ## Other variables
 
 Names not described elsewhere on this page (`.env.example` and `AGENTS.md` 14 list more).
@@ -308,11 +327,23 @@ The database is private, so migrations run as a one-off ECS task (`ignis-<env>-m
 runs what `scripts/migrate.sh --app-login` runs (the image has no `scripts/`):
 `src/storage/migrate.ts --app-login`. It connects as the RDS master user, with the user name and
 password taken from the secret RDS manages (so rotation does not matter), applies the migrations
-and makes the backend's login. Only its own execution role can read that secret.
+and makes the backend's login (`IN ROLE ignis_app`, never owner or `BYPASSRLS`, `#35`). Only its
+own execution role can read that secret.
 
-First set `ignis-<env>/DATABASE_URL` to the backend's URL. Choose a user name that is not the
-master's and a random password (for example `openssl rand -hex 32`); the host is the
-`database_address` output:
+You can bootstrap `ignis-<env>/DATABASE_URL` and `ignis-<env>/SESSION_SIGNING_KEY`, run the
+migration task, or rotate the non-owner backend database password safely without exposing values in
+shell history or process arguments:
+
+```sh
+scripts/aws-provision-secrets.sh --init-secrets --run-migrate
+scripts/aws-provision-secrets.sh --rotate-db-password
+```
+
+Pass `--dry-run` first to inspect the exact steps.
+
+To run the underlying steps by hand, first set `ignis-<env>/DATABASE_URL` to the backend's URL.
+Choose a user name that is not the master's (`ignis_admin`, `ignis_owner`, or `postgres`) and a
+random password (for example `openssl rand -hex 32`); the host is the `database_address` output:
 
 ```
 postgresql://ignis_backend:<password>@<database_address>:5432/ignis?sslmode=verify-full&sslrootcert=/etc/ssl/rds-global-bundle.pem
@@ -344,18 +375,25 @@ What is deliberately absent:
 
 Known limits:
 
-- `DATABASE_URL` is a hand-set secret: the backend's own login, never the master's (which owns
-  the database and rotates). Its password does not rotate by itself: change the secret, run the
-  migration task, restart the services.
+- `DATABASE_URL` holds the backend's own non-owner login (`IN ROLE ignis_app`), never the master's
+  (which owns the database and rotates). Its password does not rotate by itself: run
+  `scripts/aws-provision-secrets.sh --rotate-db-password` (or update the secret, re-run the
+  migration task with `--app-login`, and force a new ECS deployment).
 - The migration task, TLS to RDS with its certificate bundle, and the commands above have not run
   against AWS.
 - `REDIS_URL` is `rediss://` (TLS). The cache has no password; its security group
   admits only the three services.
 - Behind the load balancer, `/v1/practice/*` (the practice sockets) goes to `practice` and the
   rest to `gateway`; `POST /v1/me/practice` answers with a `stream_url` on that path (D-021).
-- `practice` runs the turn detector on `task_cpu` (512 by default). It was measured on 1 CPU
-  (about 80 ms a call): measure again, or raise it, before real use. Stopping a task ends its
-  sockets; a client that reconnects resumes the same scene and clock.
+- `practice` runs Silero VAD and Smart Turn on `practice_task_cpu = 1024` /
+  `practice_task_memory = 2048` by default (D-113, sized for `MAX_SESSIONS = 10`); `gateway` runs
+  on `gateway_task_cpu = 1024` / `gateway_task_memory = 2048` (D-116, `100`–`150` streams);
+  `workers` and `migrate` default to `task_cpu = 512` / `task_memory = 1024`. Stopping a `practice`
+  task ends its sockets; a client that reconnects resumes the same scene and clock.
+- `vpc_interface_endpoints_enabled` defaults to `true` (saves NAT gateway data-transfer cost for
+  ECR/Secrets Manager in production) and is set to `false` in the staging `.tfvars.example` files
+  to avoid fixed VPC interface endpoint-hour charges (`~$45–66/mo`) while keeping the free S3
+  gateway endpoint and the single NAT gateway (`#77`).
 - The image build downloads the two voice models from GitHub and Hugging Face (and the RDS
   certificates from AWS): it needs that network access.
 - `db_multi_az` is off by default. Turn it on before the first pilot.

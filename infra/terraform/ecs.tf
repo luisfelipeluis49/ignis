@@ -26,6 +26,7 @@ locals {
     IGNIS_TTS_ENGINE                = var.tts_engine
     IGNIS_TTS_VOICE_EN              = var.tts_engine == null ? null : var.tts_voice_en
     IGNIS_TTS_VOICE_PT_BR           = var.tts_engine == null ? null : var.tts_voice_pt_br
+    IGNIS_TTS_VOICE_ES_419          = var.tts_engine == null ? null : var.tts_voice_es_419
     IGNIS_CARTESIA_TRAINING_OFF     = var.tts_engine == "cartesia" && var.cartesia_training_off_confirmed ? "confirmed" : null
     IGNIS_ELEVENLABS_ZERO_RETENTION = var.tts_engine == "elevenlabs" ? tostring(var.elevenlabs_zero_retention) : null
     IGNIS_ELEVENLABS_TRAINING_OFF   = var.tts_engine == "elevenlabs" && var.elevenlabs_training_off_confirmed ? "confirmed" : null
@@ -44,9 +45,17 @@ resource "aws_ecs_task_definition" "service" {
   family                   = "${local.name}-${each.key}"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = var.task_cpu
-  memory                   = var.task_memory
-  execution_role_arn       = aws_iam_role.execution.arn
+  cpu = (
+    each.key == "practice" ? var.practice_task_cpu :
+    each.key == "gateway" ? var.gateway_task_cpu :
+    var.task_cpu
+  )
+  memory = (
+    each.key == "practice" ? var.practice_task_memory :
+    each.key == "gateway" ? var.gateway_task_memory :
+    var.task_memory
+  )
+  execution_role_arn = aws_iam_role.execution.arn
   task_role_arn = (
     each.key == "gateway" ? aws_iam_role.gateway_task.arn :
     each.key == "workers" ? aws_iam_role.workers_task.arn :
