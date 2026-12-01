@@ -17,11 +17,11 @@ describe("demo 18-seat data seed (demo-seed)", () => {
   });
 
   it("builds contract-valid ReportBody records for all 18 members across weeks and slots", () => {
-    for (const member of DEMO_MEMBERS) {
+    for (const [i, member] of DEMO_MEMBERS.entries()) {
       for (let weekOffset = 0; weekOffset <= member.joined_weeks_ago; weekOffset++) {
         for (let slot = 0; slot < 4; slot++) {
           const segmentId = devId(`utt_demo_${member.key}_w${weekOffset}_s${slot}`);
-          const body = buildDemoReportBody(member, weekOffset, slot, segmentId);
+          const body = buildDemoReportBody(member, weekOffset, slot, segmentId, i);
           expect(validateReportBody(body)).toBe(true);
         }
       }
