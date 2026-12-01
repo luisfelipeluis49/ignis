@@ -11,7 +11,8 @@ and to help quietly and privately, then turn those moments into each person's pr
 anonymous picture for the company. It is not a meeting translator, a note-taker or a performance
 monitor. The first language pair is English and Brazilian Portuguese.
 Planned surfaces are a desktop app (macOS, Windows), web, a phone companion and a room device
-([AGENTS.md](AGENTS.md) 6.1). A Linux-only Electron app is in the backlog, not started (D-101).
+([AGENTS.md](AGENTS.md) 6.1). The Tauri desktop shell also runs on Linux for local dev/testing
+only and will not be packaged or launched for customers (D-143, superseding D-101).
 
 ## Where things stand (2026-11-27)
 
@@ -95,7 +96,7 @@ corepack pnpm --filter @ignis/desktop tauri dev
 (set -a; . scripts/.dev/env; corepack pnpm --filter core run dev-token --user usr_ana)
 ```
 
-- **Linux (Ubuntu / Pop!_OS 24.04 — microphone only, no system/call audio capture):**
+- **Linux (Ubuntu / Pop!_OS 24.04 — local dev/testing only per D-143; microphone only, no system/call audio capture):**
   Install the Tauri and capture system packages (`apps/desktop/check/Dockerfile`):
   ```sh
   sudo apt-get update && sudo apt-get install -y \
@@ -103,7 +104,7 @@ corepack pnpm --filter @ignis/desktop tauri dev
     libasound2-dev libclang-dev libayatana-appindicator3-dev \
     librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev
   ```
-  On Ubuntu / Pop!_OS 24.04, if `webrtc-audio-processing-sys` fails with `'optional' file not found` (GCC 14 lib dir present without its C++ headers), either install `libstdc++-14-dev` or point `bindgen` at GCC 13 headers:
+  Run `scripts/dev-desktop.sh` (`--check` validates prerequisites and backend health without opening a window). If `webrtc-audio-processing-sys` fails with `'optional' file not found` (GCC 14 lib dir present without its C++ headers), `scripts/dev-desktop.sh` auto-sets `BINDGEN_EXTRA_CLANG_ARGS` for GCC 13 headers when present, or you can install `libstdc++-14-dev` or invoke directly:
   ```sh
   BINDGEN_EXTRA_CLANG_ARGS="-isystem /usr/include/c++/13 -isystem /usr/include/x86_64-linux-gnu/c++/13" \
     corepack pnpm --filter @ignis/desktop tauri dev
