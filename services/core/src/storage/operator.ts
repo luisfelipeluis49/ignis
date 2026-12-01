@@ -5,7 +5,8 @@
 //     --domain acme.example --email admin@acme.example --admin-name "Ana" [--region R] \
 //     [--native pt-BR] [--learning en]
 //   ... scripts/add-member.sh --company <id> --email E --name N [--role member|admin] [--team T]
-//   ... scripts/register-device.sh --serial S [--new-code | --new-secret]   (a room device, D-061)
+//   ... scripts/register-device.sh --serial S [--new-code | --new-secret] [--out FILE] (D-061)
+import { chmodSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { type AuditAction, LANGUAGES, type Language, type Role } from "@ignis/contracts";
 import pg from "pg";
@@ -346,14 +347,23 @@ function deviceCommand(url: string, args: string[]) {
           serial: { type: "string" },
           "new-code": { type: "boolean" },
           "new-secret": { type: "boolean" },
+          out: { type: "string" },
         },
       }).values,
   );
   if (!values?.serial || !SERIAL.test(values.serial)) return null;
   if (values["new-code"] && values["new-secret"]) return null;
+  if (values.out !== undefined && !values.out.trim()) return null;
   const serial = values.serial;
   const reissue = values["new-code"] ? "code" : values["new-secret"] ? "secret" : undefined;
-  return () => registerRoomUnit(url, serial, reissue);
+  const out = values.out?.trim();
+  return async () => {
+    const unit = await registerRoomUnit(url, serial, reissue);
+    if (!out) return unit;
+    writeFileSync(out, `${JSON.stringify(unit)}\n`, { mode: 0o600 });
+    chmodSync(out, 0o600);
+    return { serial: unit.serial, written: out };
+  };
 }
 
 const COMMANDS = { "add-member": memberCommand, "register-device": deviceCommand };
@@ -364,7 +374,7 @@ if (import.meta.main) {
       "--domain D [--domain D] --email E --admin-name N [--region R] [--native L] [--learning L]",
     "       DATABASE_URL=<owner URL> add-member.sh --company ID --email E --name N " +
       "[--role member|admin] [--native L] [--learning L] [--team T]",
-    "       DATABASE_URL=<owner URL> register-device.sh --serial S [--new-code | --new-secret]",
+    "       DATABASE_URL=<owner URL> register-device.sh --serial S [--new-code | --new-secret] [--out FILE]",
   ].join("\n");
   const url = process.env.DATABASE_URL;
   const args = process.argv.slice(2);
