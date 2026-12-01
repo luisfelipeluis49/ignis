@@ -508,15 +508,17 @@ export function buildDemoReportBody(
   weekOffset: number,
   slot: number,
   segmentId: string,
+  memberIdx = 0,
 ): ReportBody {
   const pool = expressionsFor(member.learning_language);
-  const offset = (weekOffset + slot) % MISTAKE_TEMPLATES.length;
-  const primaryMistake = MISTAKE_TEMPLATES[offset] as (typeof MISTAKE_TEMPLATES)[number];
-  const secondaryMistake = MISTAKE_TEMPLATES[
-    (offset + 1) % MISTAKE_TEMPLATES.length
-  ] as (typeof MISTAKE_TEMPLATES)[number];
-  const wordA = pool[(weekOffset + slot) % pool.length] as DemoExpression;
-  const wordB = pool[(weekOffset + slot + 1) % pool.length] as DemoExpression;
+  const cohortPool = memberIdx % 2 === 0 ? [0, 1, 2] : [3, 4];
+  const primaryIdx = cohortPool[(weekOffset + slot) % cohortPool.length] as number;
+  const secondaryIdx = cohortPool[(weekOffset + slot + 1) % cohortPool.length] as number;
+  const primaryMistake = MISTAKE_TEMPLATES[primaryIdx] as (typeof MISTAKE_TEMPLATES)[number];
+  const secondaryMistake = MISTAKE_TEMPLATES[secondaryIdx] as (typeof MISTAKE_TEMPLATES)[number];
+  const exprBase = (memberIdx % 2) * 4;
+  const wordA = pool[exprBase + (slot % 4)] as DemoExpression;
+  const wordB = pool[exprBase + ((slot + 1) % 4)] as DemoExpression;
 
   return {
     my_sentences: [
@@ -614,7 +616,7 @@ interface SeedStateHistory {
   history: { learning_state: LearningState; at: string }[];
 }
 
-function buildLearningCards(member: DemoMember, now: Date): SeedStateHistory[] {
+function buildLearningCards(member: DemoMember, now: Date, memberIdx: number): SeedStateHistory[] {
   const pool = expressionsFor(member.learning_language);
   const anchorMonday = utcMondayMs(now.getTime() - DAY_MS);
   const currentMonday = utcMondayMs(now.getTime());
@@ -633,58 +635,95 @@ function buildLearningCards(member: DemoMember, now: Date): SeedStateHistory[] {
     "USED_INDEPENDENTLY",
   ];
 
-  // One full progression inside each active ended week so every ended week meets MIN_PEOPLE = 3
-  // across all four learning states.
-  for (let w = 4; w >= 1; w--) {
-    if (w > member.joined_weeks_ago) continue;
-    const monday = anchorMonday - w * 7 * DAY_MS;
-    const expr = pool[4 - w] as DemoExpression;
-    cards.push({
-      expression: expr,
-      state: "USED_INDEPENDENTLY",
-      history: allStates.map((learning_state, i) => ({
-        learning_state,
-        at: new Date(monday + (weekStepOffsets[i] as number)).toISOString(),
-      })),
-    });
-  }
+  // D-086 requires BETWEEN 3 AND (seats - 2) users per state in each ended week. Cohort 0..8
+  // (9 users across W4..W1 where seats are 14..18) advances historical ended-week cards; cohort
+  // 9..17 advances in the current week so every seat still holds active cards.
+  if (memberIdx < 9) {
+    for (let w = 4; w >= 1; w--) {
+      if (w > member.joined_weeks_ago) continue;
+      const monday = anchorMonday - w * 7 * DAY_MS;
+      const expr = pool[4 - w] as DemoExpression;
+      cards.push({
+        expression: expr,
+        state: "USED_INDEPENDENTLY",
+        history: allStates.map((learning_state, i) => ({
+          learning_state,
+          at: new Date(monday + (weekStepOffsets[i] as number)).toISOString(),
+        })),
+      });
+    }
 
-  const w1Monday = anchorMonday - 7 * DAY_MS;
-  // Cross-week and current-week cards so Ana's weekly Overview digest shows movement & independent use.
-  cards.push(
-    {
-      expression: pool[4] as DemoExpression,
-      state: "USED_INDEPENDENTLY",
-      history: [
-        { learning_state: "DISCOVERED", at: new Date(w1Monday + 10 * HOUR_MS).toISOString() },
-        { learning_state: "ASSISTED", at: new Date(w1Monday + 34 * HOUR_MS).toISOString() },
-        { learning_state: "REINFORCED", at: new Date(w1Monday + 58 * HOUR_MS).toISOString() },
-        { learning_state: "USED_INDEPENDENTLY", at: curAt(0.3) },
-      ],
-    },
-    {
-      expression: pool[5] as DemoExpression,
-      state: "REINFORCED",
-      history: [
-        { learning_state: "DISCOVERED", at: new Date(w1Monday + 12 * HOUR_MS).toISOString() },
-        { learning_state: "ASSISTED", at: new Date(w1Monday + 36 * HOUR_MS).toISOString() },
-        { learning_state: "REINFORCED", at: curAt(0.55) },
-      ],
-    },
-    {
-      expression: pool[6] as DemoExpression,
-      state: "ASSISTED",
-      history: [
-        { learning_state: "DISCOVERED", at: new Date(w1Monday + 14 * HOUR_MS).toISOString() },
-        { learning_state: "ASSISTED", at: curAt(0.75) },
-      ],
-    },
-    {
-      expression: pool[7] as DemoExpression,
-      state: "DISCOVERED",
-      history: [{ learning_state: "DISCOVERED", at: curAt(0.9) }],
-    },
-  );
+    const w1Monday = anchorMonday - 7 * DAY_MS;
+    cards.push(
+      {
+        expression: pool[4] as DemoExpression,
+        state: "USED_INDEPENDENTLY",
+        history: [
+          { learning_state: "DISCOVERED", at: new Date(w1Monday + 10 * HOUR_MS).toISOString() },
+          { learning_state: "ASSISTED", at: new Date(w1Monday + 34 * HOUR_MS).toISOString() },
+          { learning_state: "REINFORCED", at: new Date(w1Monday + 58 * HOUR_MS).toISOString() },
+          { learning_state: "USED_INDEPENDENTLY", at: curAt(0.3) },
+        ],
+      },
+      {
+        expression: pool[5] as DemoExpression,
+        state: "REINFORCED",
+        history: [
+          { learning_state: "DISCOVERED", at: new Date(w1Monday + 12 * HOUR_MS).toISOString() },
+          { learning_state: "ASSISTED", at: new Date(w1Monday + 36 * HOUR_MS).toISOString() },
+          { learning_state: "REINFORCED", at: curAt(0.55) },
+        ],
+      },
+      {
+        expression: pool[6] as DemoExpression,
+        state: "ASSISTED",
+        history: [
+          { learning_state: "DISCOVERED", at: new Date(w1Monday + 14 * HOUR_MS).toISOString() },
+          { learning_state: "ASSISTED", at: curAt(0.75) },
+        ],
+      },
+      {
+        expression: pool[7] as DemoExpression,
+        state: "DISCOVERED",
+        history: [{ learning_state: "DISCOVERED", at: curAt(0.9) }],
+      },
+    );
+  } else {
+    cards.push(
+      {
+        expression: pool[4] as DemoExpression,
+        state: "USED_INDEPENDENTLY",
+        history: [
+          { learning_state: "DISCOVERED", at: curAt(0.1) },
+          { learning_state: "ASSISTED", at: curAt(0.25) },
+          { learning_state: "REINFORCED", at: curAt(0.4) },
+          { learning_state: "USED_INDEPENDENTLY", at: curAt(0.55) },
+        ],
+      },
+      {
+        expression: pool[5] as DemoExpression,
+        state: "REINFORCED",
+        history: [
+          { learning_state: "DISCOVERED", at: curAt(0.2) },
+          { learning_state: "ASSISTED", at: curAt(0.45) },
+          { learning_state: "REINFORCED", at: curAt(0.7) },
+        ],
+      },
+      {
+        expression: pool[6] as DemoExpression,
+        state: "ASSISTED",
+        history: [
+          { learning_state: "DISCOVERED", at: curAt(0.35) },
+          { learning_state: "ASSISTED", at: curAt(0.8) },
+        ],
+      },
+      {
+        expression: pool[7] as DemoExpression,
+        state: "DISCOVERED",
+        history: [{ learning_state: "DISCOVERED", at: curAt(0.92) }],
+      },
+    );
+  }
 
   return cards;
 }
@@ -711,9 +750,29 @@ export async function seedDemoData(
   const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5000 });
   await client.connect();
   try {
-    // 1. As ignis_owner: ensure company, 18 active seats, and clear frozen insight weeks so
-    //    updated usage is recomputed cleanly.
+    // 1. Reset prior cmp_dev activity when running as superuser so updated demo cohorts
+    //    replace stale rows cleanly, then upsert company and 18 active seats as ignis_owner.
     await client.query("BEGIN");
+    const roleCheck = await client.query<{ rolsuper: boolean }>(
+      "SELECT rolsuper FROM pg_roles WHERE rolname = current_user",
+    );
+    if (roleCheck.rows[0]?.rolsuper) {
+      for (const table of [
+        "feedback",
+        "word_moments",
+        "learning_events",
+        "interventions",
+        "conversation_reports",
+        "utterances",
+        "practice_scenes",
+        "listener_help_usage",
+        "sessions",
+        "meetings",
+        "insight_weeks",
+      ]) {
+        await client.query(`DELETE FROM ${table} WHERE company_id = $1`, [company]);
+      }
+    }
     await client.query("SET LOCAL ROLE ignis_owner");
     await client.query(
       `INSERT INTO companies (id, name, plan, region, email_domains)
@@ -818,8 +877,9 @@ export async function seedDemoData(
         const endedIso = m.endedAt.toISOString();
         const expiresIso = new Date(m.endedAt.getTime() + 60 * DAY_MS).toISOString();
         const month = `${m.startedAt.toISOString().slice(0, 7)}-01`;
-        const expr = memberPool[(m.weekOffset + m.slot) % memberPool.length] as DemoExpression;
-        const term = DEMO_TERMS[(m.weekOffset + m.slot) % DEMO_TERMS.length] as DemoTerm;
+        const exprIdx = (memberIdx % 2) * 4 + (m.slot % 4);
+        const expr = memberPool[exprIdx] as DemoExpression;
+        const term = DEMO_TERMS[exprIdx] as DemoTerm;
 
         await client.query(
           `INSERT INTO sessions (company_id, id, meeting_id, user_id, mode, started_at,
@@ -921,7 +981,7 @@ export async function seedDemoData(
           ],
         );
 
-        const reportBody = buildDemoReportBody(member, m.weekOffset, m.slot, uttId);
+        const reportBody = buildDemoReportBody(member, m.weekOffset, m.slot, uttId, memberIdx);
         await client.query(
           `INSERT INTO conversation_reports (company_id, id, user_id, session_id, body, created_at)
            VALUES ($1, $2, $3, $4, $5, $6)
@@ -971,7 +1031,7 @@ export async function seedDemoData(
         );
       }
 
-      for (const card of buildLearningCards(member, now)) {
+      for (const card of buildLearningCards(member, now, memberIdx)) {
         const lastAt = card.history[card.history.length - 1]?.at ?? now.toISOString();
         await client.query(
           `INSERT INTO learning_events (company_id, id, user_id, expression, expression_key,
