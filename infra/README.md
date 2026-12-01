@@ -397,4 +397,21 @@ Known limits:
   gateway endpoint and the single NAT gateway (`#77`).
 - The image build downloads the two voice models from GitHub and Hugging Face (and the RDS
   certificates from AWS): it needs that network access.
+
+## Demo deployment (Lightsail + Caddy, `#164`)
+
+For pre-revenue demos on a single Docker host (for example AWS Lightsail `medium_3_0` in `us-east-2`,
+4 GB RAM / 2 vCPU) without creating `infra/terraform/` drift:
+
+1. Point DNS `A` records for `ignis.<domain>` and `api.ignis.<domain>` at the host's static IP and
+   open only ports `22`, `80`, and `443`.
+2. Create an `.env` file (`chmod 600 .env`) with `POSTGRES_PASSWORD`, `SESSION_SIGNING_KEY` (64 hex
+   chars), `IGNIS_APP_HOST`, `IGNIS_API_HOST`, `IGNIS_ACME_EMAIL`, `AWS_REGION=us-east-2`, and your
+   model/ASR/TTS keys.
+3. Start the full stack behind Caddy automatic HTTPS/WSS (which keeps `postgres`, `valkey`, `alb`,
+   `web`, and `directory` off host ports and returns `404` for `/v1/dev/*`):
+
+```sh
+docker compose -f infra/compose.full.yaml -f infra/compose.demo.yaml up -d --build
+```
 - `db_multi_az` is off by default. Turn it on before the first pilot.

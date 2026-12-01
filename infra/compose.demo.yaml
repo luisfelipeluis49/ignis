@@ -1,0 +1,74 @@
+# Demo deployment overlay for infra/compose.full.yaml on a single TLS host (Lightsail / VPS).
+# Keeps postgres, valkey, alb, web, and directory off host ports and terminates HTTPS/WSS in Caddy.
+# Start:
+#   docker compose -f infra/compose.full.yaml -f infra/compose.demo.yaml up -d --build
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports: !reset []
+
+  valkey:
+    ports: !reset []
+
+  migrate:
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      DATABASE_URL: postgresql://ignis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/ignis
+
+  gateway:
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
+      IGNIS_SIGN_IN_URL: https://${IGNIS_APP_HOST:-ignis.cloversoftware.dev}/sign-in
+      SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?set SESSION_SIGNING_KEY in .env}
+
+  workers:
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
+      IGNIS_SIGN_IN_URL: https://${IGNIS_APP_HOST:-ignis.cloversoftware.dev}/sign-in
+
+  practice:
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
+      SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?set SESSION_SIGNING_KEY in .env}
+
+  alb:
+    ports: !reset []
+
+  web:
+    build:
+      args:
+        VITE_API_URL: https://${IGNIS_API_HOST:-api.ignis.cloversoftware.dev}
+    ports: !reset []
+
+  directory:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      IGNIS_APP_HOST: ${IGNIS_APP_HOST:-ignis.cloversoftware.dev}
+      IGNIS_API_HOST: ${IGNIS_API_HOST:-api.ignis.cloversoftware.dev}
+      IGNIS_ACME_EMAIL: ${IGNIS_ACME_EMAIL:-ops@cloversoftware.dev}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+      practice:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:
