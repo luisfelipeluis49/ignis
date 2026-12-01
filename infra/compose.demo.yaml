@@ -48,6 +48,7 @@ services:
       args:
         VITE_API_URL: https://${IGNIS_API_HOST:-api.ignis.cloversoftware.dev}
         VITE_DEMO_LOGIN: ${IGNIS_DEMO_LOGIN:-true}
+        VITE_DOWNLOAD_URL: ${VITE_DOWNLOAD_URL:-https://github.com/luisfelipeluis49/ignis-releases/releases/latest}
     ports: !reset []
 
   directory:

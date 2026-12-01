@@ -1,0 +1,274 @@
+# Builds macOS and Windows desktop installers on tag push or manual dispatch and uploads them to a
+# separate public releases repository ($0 budget on private source repos).
+name: Release Ignis Desktop
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+  workflow_dispatch:
+    inputs:
+      mac_target:
+        description: "macOS Rust target (aarch64 saves CI minutes; universal covers Apple Silicon + Intel)"
+        type: choice
+        default: "aarch64-apple-darwin"
+        options:
+          - "aarch64-apple-darwin"
+          - "universal-apple-darwin"
+      draft_release:
+        description: "Create release as a draft when creating a new release"
+        type: boolean
+        default: true
+      release_tag:
+        description: "Optional tag name (defaults to desktop-v<version> from tauri.conf.json)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  DO_NOT_TRACK: "1"
+  RUSTUP_TOOLCHAIN: "1.92"
+  RELEASES_REPO: ${{ vars.RELEASES_REPO || 'luisfelipeluis49/ignis-releases' }}
+
+jobs:
+  prepare-release:
+    name: Prepare release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::error::Missing RELEASES_REPO_TOKEN secret with Contents read/write access to ${RELEASES_REPO}."
+            exit 1
+          fi
+
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            VERSION="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+            TAG="desktop-v${VERSION}"
+          fi
+
+          if ! gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+            DRAFT_ARGS=()
+            if [[ "${{ inputs.draft_release }}" != "false" ]]; then
+              DRAFT_ARGS+=(--draft)
+            fi
+            gh release create "$TAG" \
+              --repo "$RELEASES_REPO" \
+              --prerelease \
+              "${DRAFT_ARGS[@]}" \
+              --title "Ignis Desktop ${TAG#desktop-}" \
+              --notes-file - <<'EOF'
+          ## Ignis Desktop Preview
+
+          These early preview builds are not Apple-notarized or Windows publisher-signed yet.
+
+          ### macOS (14.2+, Apple Silicon)
+          1. Download `Ignis-macos.dmg` (or the versioned `.dmg`) and drag **Ignis** to **Applications**.
+          2. Double-click **Ignis** in Applications; when macOS says it could not verify the app, click **Done** (not Move to Trash).
+          3. Open **System Settings → Privacy & Security → Security** and click **Open Anyway**, then confirm.
+          4. Allow **Microphone** and **System Audio Recording** when prompted.
+
+          ### Windows (10 / 11, x64)
+          1. Download `Ignis-windows-setup.exe` (or `Ignis-windows.msi`).
+          2. On the blue **Windows protected your PC** prompt, click **More info → Run anyway**.
+          EOF
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: Build macOS (${{ inputs.mac_target || 'aarch64-apple-darwin' }})
+    needs: prepare-release
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      MAC_TARGET: ${{ inputs.mac_target || 'aarch64-apple-darwin' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # llvm-tools and meson/ninja are required by the bundled WebRTC echo canceller in ignis-capture.
+      - name: Install Rust toolchain and macOS build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component llvm-tools
+          if [[ "$MAC_TARGET" == "universal-apple-darwin" ]]; then
+            rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-apple-darwin x86_64-apple-darwin
+          else
+            rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$MAC_TARGET"
+          fi
+          brew install meson ninja
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/ignis-capture/target
+            apps/desktop/src-tauri/target
+          key: ${{ runner.os }}-${{ inputs.mac_target || 'aarch64-apple-darwin' }}-cargo-${{ hashFiles('crates/ignis-capture/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ inputs.mac_target || 'aarch64-apple-darwin' }}-cargo-
+      - name: Install workspace dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
+      - name: Test capture library and desktop shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path crates/ignis-capture/Cargo.toml --locked
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+      - name: Configure macOS code-signing identity (optional self-signed .p12 or ad-hoc)
+        shell: bash
+        env:
+          P12_BASE64: ${{ secrets.APPLE_SELF_SIGNED_P12 }}
+          P12_PASS: ${{ secrets.APPLE_SELF_SIGNED_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${P12_BASE64}" ]]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/ignis-signing.keychain-db"
+            CERT_PATH="$RUNNER_TEMP/ignis.p12"
+            echo "$P12_BASE64" | base64 --decode > "$CERT_PATH"
+            security create-keychain -p "temp-pass" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "temp-pass" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" -P "$P12_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH"
+            IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -oE '"[^"]+"' | head -n 1 | tr -d '"')"
+            echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          else
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+          fi
+      - name: Build macOS desktop bundles (.app + .dmg)
+        shell: bash
+        run: corepack pnpm --filter @ignis/desktop tauri build --target "$MAC_TARGET" --bundles dmg,app -- --locked
+      - name: Smoke-check macOS bundle and startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="apps/desktop/src-tauri/target/${MAC_TARGET}/release/bundle"
+          APP_PATH="$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name '*.app' | head -n 1)"
+          DMG_PATH="$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)"
+          test -n "$APP_PATH" && test -n "$DMG_PATH"
+
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP_PATH/Contents/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" "$APP_PATH/Contents/Info.plist" >/dev/null
+
+          BIN_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Contents/Info.plist")"
+          lipo -info "$APP_PATH/Contents/MacOS/$BIN_NAME"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d --entitlements - "$APP_PATH"
+
+          hdiutil attach -nobrowse -readonly "$DMG_PATH" -mountpoint /Volumes/ignis-verify
+          ls -la /Volumes/ignis-verify
+          hdiutil detach /Volumes/ignis-verify
+
+          "$APP_PATH/Contents/MacOS/$BIN_NAME" &
+          APP_PID=$!
+          sleep 8
+          if ! kill -0 "$APP_PID" 2>/dev/null; then
+            echo "::error::Ignis desktop crashed during startup smoke test."
+            ls -la ~/Library/Logs/DiagnosticReports/ || true
+            exit 1
+          fi
+          kill "$APP_PID" || true
+          wait "$APP_PID" 2>/dev/null || true
+      - name: Upload macOS installers to releases repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="apps/desktop/src-tauri/target/${MAC_TARGET}/release/bundle"
+          DMG_PATH="$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)"
+          STABLE_DMG="$RUNNER_TEMP/Ignis-macos.dmg"
+          cp "$DMG_PATH" "$STABLE_DMG"
+          gh release upload "$RELEASE_TAG" "$DMG_PATH" "$STABLE_DMG" \
+            --repo "$RELEASES_REPO" \
+            --clobber
+
+  build-windows:
+    name: Build Windows (x86_64)
+    needs: prepare-release
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install Rust toolchain
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/ignis-capture/target
+            apps/desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('crates/ignis-capture/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - name: Install workspace dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --filter "@ignis/desktop..."
+      - name: Test capture library and desktop shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path crates/ignis-capture/Cargo.toml --locked
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+      - name: Build Windows installers (.exe + .msi)
+        shell: bash
+        run: corepack pnpm --filter @ignis/desktop tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi -- --locked
+      - name: Verify and upload Windows installers to releases repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle"
+          EXE_PATH="$(find "$BUNDLE_DIR/nsis" -maxdepth 1 -name '*.exe' | head -n 1)"
+          MSI_PATH="$(find "$BUNDLE_DIR/msi" -maxdepth 1 -name '*.msi' | head -n 1)"
+          test -n "$EXE_PATH" && test -n "$MSI_PATH"
+
+          STABLE_EXE="$RUNNER_TEMP/Ignis-windows-setup.exe"
+          STABLE_MSI="$RUNNER_TEMP/Ignis-windows.msi"
+          cp "$EXE_PATH" "$STABLE_EXE"
+          cp "$MSI_PATH" "$STABLE_MSI"
+          gh release upload "$RELEASE_TAG" "$EXE_PATH" "$MSI_PATH" "$STABLE_EXE" "$STABLE_MSI" \
+            --repo "$RELEASES_REPO" \
+            --clobber
