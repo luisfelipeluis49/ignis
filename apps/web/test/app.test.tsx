@@ -7,7 +7,9 @@ import { safeRedirect } from "../src/api.ts";
 import en from "../src/i18n/en.json";
 import es419 from "../src/i18n/es-419.json";
 import ptBR from "../src/i18n/pt-BR.json";
+import { Start } from "../src/screens/Start.tsx";
 import { createSessionStore, isDataLink, takeLinkToken } from "../src/session.ts";
+import { TEXT } from "../src/text.ts";
 
 const API = "https://api.example.test";
 const LATER = "2099-01-01T00:00:00.000Z";
@@ -535,5 +537,21 @@ describe("text and addresses", () => {
     for (const bad of ["http://example.test", "data:text/html,x", "/relative"]) {
       expect(safeRedirect(bad)).toBeNull();
     }
+  });
+
+  it("shows download link and preview install instructions on Start when configured", () => {
+    act(() => root.render(<Start t={TEXT.en} downloadUrl="" />));
+    expect(host.textContent).toContain(TEXT.en.startNoDownload);
+    expect(find("a")).toBeNull();
+
+    const releaseUrl = "https://github.com/luisfelipeluis49/ignis-releases/releases/latest";
+    act(() => root.render(<Start t={TEXT.en} downloadUrl={releaseUrl} />));
+    const link = get<HTMLAnchorElement>("a");
+    expect(link.href).toBe(releaseUrl);
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noreferrer");
+    expect(link.textContent).toBe(TEXT.en.startDownload);
+    expect(host.textContent).toContain(TEXT.en.startInstallMacTitle);
+    expect(host.textContent).toContain(TEXT.en.startInstallWinTitle);
   });
 });

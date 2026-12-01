@@ -4,9 +4,10 @@ import type { Text } from "../text.ts";
 
 const DOWNLOAD: string = import.meta.env.VITE_DOWNLOAD_URL ?? "";
 
-export function Start(props: { t: Text }) {
+export function Start(props: { t: Text; downloadUrl?: string }) {
   const { t } = props;
-  const download = DOWNLOAD ? safeRedirect(DOWNLOAD) : null;
+  const rawDownload = props.downloadUrl ?? DOWNLOAD;
+  const download = rawDownload ? safeRedirect(rawDownload) : null;
   return (
     <>
       <h2>{t.nav_start}</h2>
@@ -20,9 +21,20 @@ export function Start(props: { t: Text }) {
         <h3>{t.startDevice}</h3>
         <p>{t.startCode}</p>
         {download ? (
-          <p>
-            <a href={download}>{t.startDownload}</a>
-          </p>
+          <>
+            <p>
+              <a href={download} target="_blank" rel="noreferrer">
+                {t.startDownload}
+              </a>
+            </p>
+            <p className="hint">{t.startInstallNote}</p>
+            <p>
+              <strong>{t.startInstallMacTitle}:</strong> {t.startInstallMacSteps}
+            </p>
+            <p>
+              <strong>{t.startInstallWinTitle}:</strong> {t.startInstallWinSteps}
+            </p>
+          </>
         ) : (
           <p className="hint">{t.startNoDownload}</p>
         )}
