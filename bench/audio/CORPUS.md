@@ -81,3 +81,17 @@ The report goes to `bench/reports/<date>-audio.md` and holds no transcript text.
 recommended on synthetic data, below 300 switch points, 3 hours or 10 recordings, with fewer than
 two engines, if any recording failed, if more than 5% of an engine's finals were abandoned, or if
 strict and lenient (accent-insensitive) recall pick different engines.
+
+## Wake-word survival (#90)
+
+To measure specifically whether the name `"Ignis"` survives speech recognition across `en`, `pt-BR`,
+and `es-419` (exact hits vs accepted variants in `name_variants.json`, bare vs `keyterms: ["Ignis"]`,
+plus negative controls):
+
+```text
+scripts/bench.sh wakeword                              # synthetic 3-language tones with fake engine
+scripts/bench.sh wakeword <folder> --engine all \
+  --location "Sao Paulo, home fibre" --accept-retention ... --max-usd 3
+```
+
+The privacy-safe report goes to `bench/reports/<date>-wakeword.md`.
