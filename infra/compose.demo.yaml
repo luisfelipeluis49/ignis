@@ -17,6 +17,7 @@ services:
       DATABASE_URL: postgresql://ignis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/ignis
       IGNIS_DEV_ADMIN_EMAIL: ${IGNIS_DEMO_LOGIN_EMAIL:-demo_ana@ycombinator.com}
       IGNIS_DEV_ADMIN_NATIVE_LANGUAGE: ${IGNIS_DEMO_ADMIN_NATIVE_LANGUAGE:-es-419}
+      IGNIS_DEMO_SEED: ${IGNIS_DEMO_SEED:-true}
 
   gateway:
     environment:

@@ -13,6 +13,7 @@ import { LANGUAGES, type Language } from "@ignis/contracts";
 import pg from "pg";
 import { loadRegion } from "../config.ts";
 import { errorCode } from "../log.ts";
+import { seedDemoData } from "./demo-seed.ts";
 import { seedDev } from "./operator.ts";
 
 const MIGRATIONS = new URL("./migrations/", import.meta.url);
@@ -147,14 +148,19 @@ if (import.meta.main) {
   try {
     const ran = await migrate(url, { appLogin });
     if (devLogin) {
+      const region = loadRegion(process.env, "dev");
       const adminEmail = process.env.IGNIS_DEV_ADMIN_EMAIL?.trim();
       const rawLang = process.env.IGNIS_DEV_ADMIN_NATIVE_LANGUAGE?.trim();
       const adminNativeLanguage =
         rawLang && LANGUAGES.includes(rawLang as Language) ? (rawLang as Language) : undefined;
-      await seedDev(url, loadRegion(process.env, "dev"), {
+      const seedOptions = {
         ...(adminEmail ? { adminEmail } : {}),
         ...(adminNativeLanguage ? { adminNativeLanguage } : {}),
-      });
+      };
+      await seedDev(url, region, seedOptions);
+      if (process.env.IGNIS_DEMO_SEED === "true") {
+        await seedDemoData(url, region, seedOptions);
+      }
     }
     console.log(`migrate: ${ran.length ? ran.join(", ") : "nothing to apply"}`);
   } catch (error) {
