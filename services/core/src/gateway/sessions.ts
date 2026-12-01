@@ -67,6 +67,7 @@ export const STOPPED_SESSION_TTL_MS = 60_000;
 /** For a session without a socket: never connected, or disconnected and not back. */
 export const UNCONNECTED_SESSION_TTL_MS = 5 * 60_000;
 export const SESSION_SWEEP_MS = 30_000;
+export const SHUTDOWN_DRAIN_TIMEOUT_MS = 5000;
 
 /** AGENTS.md 14: IGNIS_SESSION_MAX_MINUTES and IGNIS_SILENCE_PAUSE_MINUTES. */
 export interface SessionLimits {
@@ -1134,6 +1135,7 @@ export class Sessions {
   private readonly remoteRooms = new Map<string, RemoteRoom>();
   private ctrlUnsub: (() => void) | null = null;
   private readonly readyPromise: Promise<void>;
+  private closing = false;
 
   constructor(
     asr: AsrAdapter,
@@ -1571,7 +1573,9 @@ export class Sessions {
     room: JoinedRoom | null = null,
     enrol = false,
   ): Promise<Session | null> {
+    if (this.closing) return null;
     await this.readyPromise;
+    if (this.closing) return null;
     this.sweep();
     const own = [...this.all.values()].filter(
       (s) => s.companyId === identity.company_id && s.userId === identity.user_id,
@@ -1874,15 +1878,39 @@ export class Sessions {
         session.connection?.notify(notification);
   }
 
+  /** Drains active sessions and shuts down cluster transport within a bounded timeout. */
+  async close(timeoutMs = SHUTDOWN_DRAIN_TIMEOUT_MS): Promise<void> {
+    await this.finishAll(timeoutMs);
+  }
+
   /** The gateway is going away: what the open sessions heard is handed on first. */
-  async finishAll(): Promise<void> {
+  async finishAll(timeoutMs = SHUTDOWN_DRAIN_TIMEOUT_MS): Promise<void> {
+    this.closing = true;
     this.ctrlUnsub?.();
     this.ctrlUnsub = null;
     const open = [...this.all.values()];
+    const activeMeetings: {
+      companyId: string;
+      userId: string;
+      meetingId: string;
+      sessionId: string;
+    }[] = [];
     for (const session of open) {
+      if (session.stoppedAt === null) {
+        session.stoppedAt = this.context.now();
+        this.syncSessionRecord(session);
+        if (!session.device && session.meetingId) {
+          activeMeetings.push({
+            companyId: session.companyId,
+            userId: session.userId,
+            meetingId: session.meetingId,
+            sessionId: session.id,
+          });
+        }
+      }
       session.connection?.replace();
     }
-    await Promise.all([
+    const drain = Promise.allSettled([
       ...open.map((session) => session.record?.finish("shutdown")),
       ...[...this.rooms.values()].map((session) =>
         this.devices
@@ -1890,8 +1918,48 @@ export class Sessions {
           .catch((error) => this.unrecorded(session.id, error)),
       ),
       ...[...this.roomHostUnsubs.values()].map((unsub) => unsub().catch(() => {})),
-    ]);
+    ]).then(async () => {
+      if (!this.slow || activeMeetings.length === 0) return;
+      await Promise.allSettled(
+        activeMeetings.map(async ({ companyId, userId, meetingId, sessionId }) => {
+          const remaining = this.cluster
+            ? await this.cluster
+                .untrackMeetingSession(companyId, meetingId, sessionId)
+                .catch(() => 0)
+            : 0;
+          if (remaining > 0) return;
+          const repo = this.slow?.storage.forCompany({ company_id: companyId, user_id: userId });
+          await repo?.endMeeting(meetingId).catch((error) => this.unrecorded(sessionId, error));
+        }),
+      );
+    });
+    const timedOut = await withTimeout(drain, timeoutMs);
+    if (timedOut) {
+      this.context.log("shutdown_drain_timeout", { count: open.length, ms: timeoutMs });
+    }
     this.roomHostUnsubs.clear();
-    await this.cluster?.shutdown();
+    if (this.cluster) {
+      await withTimeout(
+        this.cluster.shutdown().catch((error) => {
+          this.context.log("cluster_failed", { code: errorCode(error) });
+        }),
+        timeoutMs,
+      );
+    }
+  }
+}
+
+async function withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<boolean> {
+  if (timeoutMs <= 0) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work.then(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }

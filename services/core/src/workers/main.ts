@@ -11,12 +11,14 @@ import { loadReportModelConfig } from "../models/report-config.ts";
 import { guardProcess, onShutdown } from "../process.ts";
 import { loadRetentionDays, openStorage } from "../storage/index.ts";
 import { dataJobs } from "./datajobs.ts";
-import { dropQueued, startConsumer } from "./queue.ts";
+import { dropQueued, type Notify, queueNames, startConsumer } from "./queue.ts";
+import { loadRecoveryStaleMs, recoverOrphanedSessions } from "./recovery.ts";
 import { slowPath } from "./slowpath.ts";
 
 const PURGE_EVERY_MS = 3600_000;
 const HEARTBEAT_MS = 60_000;
 const JOBS_EVERY_MS = 5000;
+const RECOVERY_EVERY_MS = 60_000;
 
 const log = createLog();
 guardProcess(log, "workers");
@@ -34,7 +36,8 @@ function config() {
     const objects = createObjects(process.env);
     const email = createEmail(process.env);
     const webUrl = process.env.IGNIS_SIGN_IN_URL ?? "";
-    return { databaseUrl, redisUrl, retentionDays, model, objects, email, webUrl };
+    const staleAfterMs = loadRecoveryStaleMs(process.env);
+    return { databaseUrl, redisUrl, retentionDays, model, objects, email, webUrl, staleAfterMs };
   } catch (error) {
     // Configuration messages name variables, never values.
     if (error instanceof ConfigError) process.stderr.write(`workers: ${error.message}\n`);
@@ -43,17 +46,23 @@ function config() {
   }
 }
 
-const { databaseUrl, redisUrl, retentionDays, model, objects, email, webUrl } = config();
+const { databaseUrl, redisUrl, retentionDays, model, objects, email, webUrl, staleAfterMs } =
+  config();
 const storage = openStorage({
   databaseUrl,
   retentionDays,
   onError: (code) => log("postgres_error", { code }),
 });
-const consumer = startConsumer({ redisUrl, log, handle: slowPath({ storage, model, log }) });
+const handle = slowPath({ storage, model, log });
+const consumer = startConsumer({ redisUrl, log, handle });
 
 // A connection of its own: the consumer's block.
 const redis = new Redis(redisUrl, { maxRetriesPerRequest: 2 });
 redis.on("error", (error: unknown) => log("queue_error", { code: errorCode(error) }));
+const names = queueNames();
+const notify: Notify = async (notification) => {
+  await redis.publish(names.channel, JSON.stringify(notification));
+};
 const packs = valkeyPackStore(redisUrl, log);
 const jobs = dataJobs({
   storage,
@@ -79,6 +88,25 @@ function work(): void {
     });
 }
 
+let recovering: Promise<void> | null = null;
+function recover(): void {
+  recovering ??= recoverOrphanedSessions({
+    storage,
+    log,
+    staleAfterMs,
+    triggerStopped: (job) => handle(job, notify),
+  })
+    .then((summary) => {
+      if (summary.recovered > 0 || summary.failed > 0) {
+        log("recovery_sweep", { service: "workers", count: summary.recovered });
+      }
+    })
+    .catch((error) => log("recovery_failed", { service: "workers", code: errorCode(error) }))
+    .finally(() => {
+      recovering = null;
+    });
+}
+
 async function purge(): Promise<void> {
   try {
     const { utterances, reports, interventions } = await storage.purgeExpired();
@@ -90,16 +118,19 @@ async function purge(): Promise<void> {
 const timers = [
   setInterval(() => void purge(), PURGE_EVERY_MS),
   setInterval(work, JOBS_EVERY_MS),
+  setInterval(recover, RECOVERY_EVERY_MS),
   setInterval(() => log("healthy", { service: "workers" }), HEARTBEAT_MS),
 ];
 log("started", { service: "workers" });
 log("healthy", { service: "workers" });
 void purge();
+void recover();
 
 onShutdown(async () => {
   for (const timer of timers) clearInterval(timer);
   await consumer.close();
   await working;
+  await recovering;
   await packs.close();
   redis.disconnect();
   await storage.close();

@@ -12,6 +12,7 @@ import {
 import { openDb, type Scope, StorageError } from "./db.ts";
 import { type InsightsRepository, insightsRepository } from "./insights.ts";
 import { type PrivacyRepository, privacyRepository } from "./privacy.ts";
+import { type RecoveryRepository, recoveryRepository } from "./recovery.ts";
 import { type Repository, repository } from "./repository.ts";
 import {
   type DeviceRepository,
@@ -51,6 +52,7 @@ export {
   type Spoken,
   type StoredLine,
 } from "./privacy.ts";
+export type { OrphanedSession, RecoveryRepository } from "./recovery.ts";
 export type {
   ReportSummary,
   Repository,
@@ -105,6 +107,8 @@ export interface Storage {
   forSso(scope: Scope): SsoRepository;
   /** SSO sign-in and the identity service's webhook: there is no person yet. */
   sso: SsoSignInRepository;
+  /** Orphaned meeting session discovery for worker recovery. */
+  recovery: RecoveryRepository;
   /**
    * Deletes what has expired, of every company: sentences and interventions (the same
    * retention), reports and audit entries (each company's months, D-096), practice scenes (30
@@ -138,6 +142,7 @@ export function openStorage(options: {
     forRooms: (scope) => roomRepository(db, scope),
     forVoice: (scope) => voiceRepository(db, scope),
     devices: deviceRepository(db),
+    recovery: recoveryRepository(db),
     async purgeExpired() {
       // The team view counts the week that ended before anything of it expires; a failure there
       // does not stop the purge.
