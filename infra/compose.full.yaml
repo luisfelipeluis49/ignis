@@ -1,0 +1,229 @@
+# Full local production-simulation stack in Docker Compose.
+# Mirrors the deployed topology (postgres, valkey, migrate, gateway, workers, practice, alb, web,
+# directory) with all ports bound to 127.0.0.1 only. Use scripts/sim-stack.sh to start and test.
+name: ignis-sim
+
+x-core-service: &core-service
+  image: ignis-sim-core:local
+  pull_policy: never
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      # DEV ONLY credentials. Not secrets. Never reuse outside local Docker simulation.
+      POSTGRES_USER: ignis
+      POSTGRES_PASSWORD: ignis_dev_only
+      POSTGRES_DB: ignis
+    ports:
+      - "127.0.0.1:${IGNIS_SIM_PG_PORT:-5432}:5432"
+    volumes:
+      - sim-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ignis", "-d", "ignis"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:8.1
+    command:
+      ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${IGNIS_SIM_VALKEY_PORT:-6379}:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ignis-sim-core:local
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+    command: ["bun", "--no-env-file", "--no-install", "src/storage/migrate.ts", "--dev-login"]
+    environment:
+      IGNIS_ENV: dev
+      AWS_REGION: ${AWS_REGION:-sa-east-1}
+      DATABASE_URL: postgresql://ignis:ignis_dev_only@postgres:5432/ignis
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  gateway:
+    <<: *core-service
+    command: ["bun", "--no-env-file", "--no-install", "src/gateway/main.ts"]
+    environment:
+      IGNIS_ENV: dev
+      AWS_REGION: ${AWS_REGION:-sa-east-1}
+      DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
+      REDIS_URL: redis://valkey:6379
+      IGNIS_SIGN_IN_URL: http://localhost:${IGNIS_SIM_WEB_PORT:-5173}/sign-in
+      IGNIS_ASR_ENGINE: ${IGNIS_ASR_ENGINE:-fake}
+      IGNIS_TTS_ENGINE: ${IGNIS_TTS_ENGINE:-fake}
+      IGNIS_JUDGE_MODEL: ${IGNIS_JUDGE_MODEL:-}
+      IGNIS_REPORT_MODEL: ${IGNIS_REPORT_MODEL:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      IGNIS_TTS_VOICE_EN: ${IGNIS_TTS_VOICE_EN:-}
+      IGNIS_TTS_VOICE_PT_BR: ${IGNIS_TTS_VOICE_PT_BR:-}
+      IGNIS_TTS_VOICE_ES_419: ${IGNIS_TTS_VOICE_ES_419:-}
+      SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:-dev_sim_signing_key_0123456789abcdef0123456789abcdef0123456789ab}
+      IGNIS_DEV_MAIL_FILE: /var/lib/ignis-dev/mail.jsonl
+      IGNIS_DEV_EXPORT_DIR: /var/lib/ignis-dev/exports
+    volumes:
+      - ../scripts/.sim:/var/lib/ignis-dev
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "--no-env-file",
+          "-e",
+          "fetch('http://127.0.0.1:8080/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  workers:
+    <<: *core-service
+    command: ["bun", "--no-env-file", "--no-install", "src/workers/main.ts"]
+    environment:
+      IGNIS_ENV: dev
+      AWS_REGION: ${AWS_REGION:-sa-east-1}
+      DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
+      REDIS_URL: redis://valkey:6379
+      IGNIS_SIGN_IN_URL: http://localhost:${IGNIS_SIM_WEB_PORT:-5173}/sign-in
+      IGNIS_REPORT_MODEL: ${IGNIS_REPORT_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      IGNIS_DEV_MAIL_FILE: /var/lib/ignis-dev/mail.jsonl
+      IGNIS_DEV_EXPORT_DIR: /var/lib/ignis-dev/exports
+    volumes:
+      - ../scripts/.sim:/var/lib/ignis-dev
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+
+  practice:
+    <<: *core-service
+    command: ["bun", "--no-env-file", "--no-install", "src/practice/main.ts"]
+    environment:
+      IGNIS_ENV: dev
+      AWS_REGION: ${AWS_REGION:-sa-east-1}
+      DATABASE_URL: postgresql://ignis_app_dev:ignis_app_dev_only@postgres:5432/ignis
+      REDIS_URL: redis://valkey:6379
+      IGNIS_ASR_ENGINE: ${IGNIS_ASR_ENGINE:-fake}
+      IGNIS_TTS_ENGINE: ${IGNIS_TTS_ENGINE:-fake}
+      IGNIS_PRACTICE_MODEL: ${IGNIS_PRACTICE_MODEL:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      IGNIS_TTS_VOICE_EN: ${IGNIS_TTS_VOICE_EN:-}
+      IGNIS_TTS_VOICE_PT_BR: ${IGNIS_TTS_VOICE_PT_BR:-}
+      IGNIS_TTS_VOICE_ES_419: ${IGNIS_TTS_VOICE_ES_419:-}
+      SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:-dev_sim_signing_key_0123456789abcdef0123456789abcdef0123456789ab}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "--no-env-file",
+          "-e",
+          "fetch('http://127.0.0.1:8080/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  alb:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./docker/alb.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:${IGNIS_SIM_API_PORT:-8080}:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      practice:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/v1/health >/dev/null || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    image: ignis-sim-web:local
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_API_URL: http://localhost:${IGNIS_SIM_API_PORT:-8080}
+    ports:
+      - "127.0.0.1:${IGNIS_SIM_WEB_PORT:-5173}:80"
+    depends_on:
+      alb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  directory:
+    image: ignis-sim-directory:local
+    build:
+      context: ..
+      dockerfile: infra/docker/directory.Dockerfile
+    command:
+      [
+        "/bin/sh",
+        "-c",
+        'printf ''%s'' "$$IGNIS_DIRECTORY_ENTRIES" > "$$IGNIS_DIRECTORY_FILE" && exec bun --no-env-file --no-install src/main.ts',
+      ]
+    environment:
+      IGNIS_DIRECTORY_FILE: /tmp/directory.json
+      IGNIS_DIRECTORY_ENTRIES: '[{"domain":"dev.invalid","region":"sa-east-1","api_url":"https://api.sa-east-1.ignis.example"}]'
+    ports:
+      - "127.0.0.1:${IGNIS_SIM_DIRECTORY_PORT:-8081}:8080"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "--no-env-file",
+          "-e",
+          "fetch('http://127.0.0.1:8080/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  sim-postgres-data:

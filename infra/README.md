@@ -36,6 +36,25 @@ superuser URL: they make and drop their own database.
 pgvector is available but not enabled: run `CREATE EXTENSION vector;` (a migration will).
 Valkey keeps nothing across restarts.
 
+## Full local Docker simulation
+
+To run the complete production topology locally in Docker (`postgres`, `valkey`, `migrate`,
+`gateway`, `workers`, `practice`, Nginx `alb` routing `/v1/practice/*` vs `*`, built `web` SPA,
+and region `directory`), bound to `127.0.0.1` only (`infra/compose.full.yaml`):
+
+```sh
+scripts/sim-stack.sh up                       # build and start all services, run migrations
+scripts/sim-stack.sh smoke                    # verify health, directory, web SPA, magic-link, practice routing
+scripts/sim-stack.sh magic-link               # print clickable sign-in URL for usr_ana@dev.invalid
+scripts/sim-stack.sh logs gateway             # tail a service's logs
+scripts/sim-stack.sh down -v                  # stop containers and remove volumes and scripts/.sim
+```
+
+By default, all AI/speech services run in `dev` fake mode with no external API keys (`http://localhost:5173`
+for web, `http://localhost:8080` for the ALB API, and `http://localhost:8081` for the directory). To test
+with real vendors or avoid port collisions with `infra/compose.yaml`, pass env vars such as
+`IGNIS_SIM_PG_PORT=5433`, `IGNIS_SIM_VALKEY_PORT=6380`, or vendor keys via `.env` or the shell.
+
 ## Other variables
 
 Names not described elsewhere on this page (`.env.example` and `AGENTS.md` 14 list more).
