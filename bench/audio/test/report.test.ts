@@ -115,15 +115,15 @@ describe("decision rule", () => {
     return run;
   };
 
-  it("leaves the choice to a human when strict and lenient recall pick differently", () => {
+  it("prefers lenient (accent-insensitive) recall when strict and lenient pick differently (D-138)", () => {
     const accented = withAccents(
       engine("soniox", () => 20),
       10,
     );
     const result = decide([engine("deepgram", () => 27), accented]);
-    expect(result.engine).toBeNull();
-    expect(result.reasons.join()).toContain("strict recall picks deepgram");
-    expect(result.reasons.join()).toContain("picks soniox: a human must choose");
+    expect(result.engine).toBe("soniox");
+    expect(result.reasons.join()).toContain("strict recall picked deepgram");
+    expect(result.reasons.join()).toContain("D-138");
     const same = withAccents(
       engine("deepgram", () => 27),
       2,

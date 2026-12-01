@@ -218,10 +218,12 @@ export function recommend(summaries: Summary[], corpus: CorpusFacts): Recommenda
   const strict = pick(summaries, "strict");
   const lenient = pick(summaries, "lenient");
   if (strict.engine === lenient.engine) return strict;
+  // D-138: lenient (accent-insensitive) recall decides when strict and lenient disagree.
   return {
-    engine: null,
+    engine: lenient.engine,
     reasons: [
-      `strict recall picks ${strict.engine ?? "none"} and lenient (accent-insensitive) recall picks ${lenient.engine ?? "none"}: a human must choose`,
+      ...lenient.reasons,
+      `strict recall picked ${strict.engine ?? "none"}, so lenient (accent-insensitive) recall decided (D-138)`,
     ],
   };
 }
@@ -283,7 +285,7 @@ export function renderReport(input: ReportInput): string {
     "",
     "## Engines, in the order of the decision rule",
     "",
-    "Counter-metric gate, then strict switch-point recall, latency to final (p50, then p95) and price (the recommendation also applies the rule with lenient recall, which ignores accents and word breaks, and is withheld if the two pick differently); intervals are 95% bootstrap over recordings. For the recommendation: where recall intervals overlap, latency decides; an engine is slower only if its interval lies wholly above the quickest's; where neither p50 nor p95 separates engines, price decides.",
+    "Counter-metric gate, then strict switch-point recall, latency to final (p50, then p95) and price (lenient accent-insensitive recall decides if strict and lenient pick different engines per D-138); intervals are 95% bootstrap over recordings. For the recommendation: where recall intervals overlap, latency decides; an engine is slower only if its interval lies wholly above the quickest's; where neither p50 nor p95 separates engines, price decides.",
     "",
     table(
       [

@@ -53,8 +53,17 @@ export function scanAsking(
   compiled: Compiled,
   speaker: string | null,
 ): AskingScan {
+  const claimedByParticipant = (start: number) =>
+    matches.some((other) => other.value.type === "participant" && other.start === start);
   const phrases = matches
-    .filter(({ value }) => value.type === "asking")
+    .filter(
+      ({ start, value }) =>
+        value.type === "asking" &&
+        !(
+          claimedByParticipant(start) &&
+          matches.some((m) => m.value.type === "ignis" && m.start === start)
+        ),
+    )
     .sort((a, b) => a.start - b.start || b.end - a.end);
   const masked = phrases.map(({ end }): [number, number] => [end, clauseEnd(tokens, end)]);
   const question = phrases.find(({ start }) => startsClause(tokens, matches, start));

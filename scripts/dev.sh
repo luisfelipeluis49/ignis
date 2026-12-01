@@ -109,7 +109,13 @@ node scripts/dev-proxy.mjs "$PORT" "$gateway_port" "$practice_port" &
 pids+=($!)
 
 echo "dev: backend starting on http://127.0.0.1:$PORT (then: scripts/say.sh \"hello\")"
-# If any service dies, stop them all.
-wait -n || true
-echo "dev: a service stopped" >&2
-exit 1
+# Poll child PIDs so macOS's default Bash 3.2 works (no `wait -n`, #104).
+while true; do
+  for pid in "${pids[@]}"; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "dev: a service stopped" >&2
+      exit 1
+    fi
+  done
+  sleep 1
+done

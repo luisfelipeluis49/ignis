@@ -74,7 +74,7 @@ Companies on the Enterprise plan can also choose how long private reports are ke
 | Records of sessions and meetings, including who was in them (times, codes, no words) | 12 months after the session ends |
 | Listening-help time | At most 12 months (counted by calendar month) |
 | Your devices, and room devices | Removed after 12 months without use. A room device then has to be paired again |
-| Which sentences were recognised by your voice (ids and times, no words), if voice recognition was used | No time limit while your account has your data. They are how withdrawing consent finds what came of them. **To be confirmed** |
+| Which sentences were recognised by your voice (ids and times, no words), if voice recognition was used | Decided target (`D-141`, #49): company retention setting (default 30 days, at most 90), auto-purged; enforcement migration required before switching voice recognition on |
 | Your account (name, email, languages, team, role) | No time limit. It stays even after you delete your data |
 | Company glossary, and a count of how often each term was said (no names) | While your company uses Ignis |
 | Log of admin actions | Your company's setting, 12 to 84 months (usually 24). A shorter setting starts 30 days after the change |
@@ -162,10 +162,10 @@ While your account is active, you can ask for an export. You get a zip file with
 
 - The file can be downloaded for 24 hours, then it is deleted. We try to email you when it is ready.
 - Only you can ask for your export. An admin cannot.
-- **After your account is closed there is no export in the product.** Ask Ignis or your company for a copy. Your identity is checked first. **To be confirmed:** who to contact, how identity is checked and how the copy is sent.
+- **After your account is closed there is no export in the product.** Contact Ignis support (or your company admin) with alternate identity verification (such as an alternate personal email and workspace confirmation) before requesting deletion (`D-140`, #47).
 - An export asked for before your account was closed can no longer be downloaded. If it was not finished, it is not made available and no "ready" email is sent. Any file is deleted shortly after. An email already sent stays in your mailbox.
 - The voiceprint itself is not included.
-- **Not included today:** cards shown to you, session records, calendar connections, device list, listening-help time, and admin log entries about you. **To be confirmed** whether the law requires them.
+- **Not included today (`D-139`, #48):** cards shown to you, session records, calendar connections, device list, listening-help time, and admin log entries about you. **To be confirmed** whether counsel requires adding any of them.
 
 ## 10. Deleting your data
 
@@ -188,7 +188,7 @@ Deleting here does not delete emails already sent, or anything an outside compan
 
 You can still delete it yourself: ask for a sign-in link on the website with the same email address. The link opens a page that only deletes your data and shows whether that finished; nothing else is open. It gives no copy: for a copy, ask Ignis or your company, and your identity is checked (section 9). Ask **before** you delete. This also works if your company uses single sign-on. The website then says you must use single sign-on, and the link is still emailed to you.
 
-**Limits:** the link goes to your account's email address. If that is your work address, you may no longer receive it, and **your former employer, if it still controls that mailbox, could use it to delete your data.** It cannot use it to download your data. **To be confirmed** how a person who has lost the mailbox proves who they are.
+**Limits:** the link goes to your account's email address. If that is your work address and your former employer still controls that mailbox, you may not receive it and **your former employer could use it to delete your data** (it cannot use the link to download your data). If you have lost access to that mailbox, ask Ignis support with alternate identity verification before any deletion (`D-140`, #50).
 
 ## 11. Voice recognition (switched off)
 

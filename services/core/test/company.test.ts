@@ -499,7 +499,12 @@ describe.skipIf(!enabled)("company data against Postgres", () => {
       repo(boss).updateMember(ana.user_id, { role: "member" }),
       repo(ana).updateMember(boss.user_id, { role: "member" }),
     ]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    // Under READ COMMITTED, the winner updates its target and the loser either hits the
+    // `last_admin` trigger or sees RLS hide the row (`null`) once its own admin role is revoked.
+    expect(results.filter((r) => r.status === "fulfilled" && r.value !== null)).toHaveLength(1);
+    const loser = results.find((r) => !(r.status === "fulfilled" && r.value !== null));
+    if (loser?.status === "rejected") expect(loser.reason).toMatchObject(last);
+    else expect(loser).toEqual({ status: "fulfilled", value: null });
     const admins = await query(
       urlFor(database),
       "SELECT id FROM users WHERE company_id = $1 AND role = 'admin' AND status = 'active'",
