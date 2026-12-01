@@ -1123,7 +1123,7 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       }
       expect((await get(ana, `/meetings/${newUuid()}/transcript`)).status).toBe(404);
       expect((await get(ana, "/meetings/x/transcript")).status).toBe(404);
-      expect((await get(ana, `${path}?translate=es-419`)).status).toBe(400);
+      expect((await get(ana, `${path}?translate=fr`)).status).toBe(400);
 
       // Translated once, then from the cache; markers are never sent to a model.
       const translated = await get(ana, `${path}?translate=pt-BR`);
@@ -1142,6 +1142,13 @@ describe.skipIf(!enabled)("meetings through the gateway", () => {
       expect((await get(ana, path)).body.lines[0].spans).toEqual([
         expect.objectContaining({ meaning: "os boletos", meaning_language: "pt-BR" }),
       ]);
+      const esTranslated = await get(ana, `${path}?translate=es-419`);
+      expect(esTranslated.status).toBe(200);
+      expect(esTranslated.body.lines[0].translation).toBe(
+        "[es-419] We ship the invoices on Friday.",
+      );
+      await get(ben, `${path}?translate=es-419`);
+      expect(asked.length).toBe(4);
 
       // Over the limit: nothing new is translated; what needs no model is still read.
       const limited = await startGateway("dev", undefined, {

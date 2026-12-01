@@ -264,6 +264,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
       "0029_closed_account_no_export.sql",
       "0030_region_and_retention.sql",
       "0031_audit_retention_delay.sql",
+      "0032_es_419_translations.sql",
     ]);
     await addPeople(urlFor(database), company, [ana.user_id, ben.user_id]);
     await addPeople(urlFor(database), company, [admin.user_id], "admin");
@@ -645,6 +646,7 @@ describe.skipIf(!enabled)("storage against Postgres", () => {
         "0029_closed_account_no_export.sql",
         "0030_region_and_retention.sql",
         "0031_audit_retention_delay.sql",
+        "0032_es_419_translations.sql",
       ]);
       const rows = await query(
         urlFor(old),

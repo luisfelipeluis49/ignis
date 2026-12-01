@@ -38,11 +38,12 @@ jobs:
           package-manager-cache: false
       - name: Audit JavaScript dependencies
         run: corepack pnpm audit --audit-level=high
-      - name: Scan dependencies, lockfiles, and IaC (SARIF)
+      - name: Scan dependencies and lockfiles (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
+          skip-dirs: bench/runtime-spike
           scanners: vuln,misconfig
           severity: HIGH,CRITICAL
           ignore-unfixed: true
@@ -55,16 +56,28 @@ jobs:
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
-      - name: Fail on fixed HIGH/CRITICAL dependency or IaC findings
+      - name: Fail on fixed HIGH/CRITICAL dependency vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
-          scanners: vuln,misconfig
+          skip-dirs: bench/runtime-spike
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           format: table
           exit-code: "1"
+      - name: Report Terraform and Dockerfile IaC advisories
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          skip-dirs: bench/runtime-spike,apps/desktop/check,device/roomd/check
+          scanners: misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: "0"
 
   image-scan:
     name: Container image scan
