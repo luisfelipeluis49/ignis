@@ -139,7 +139,7 @@ export function otherRegionCors(
 // Not the integration or identity service's webhook, the stream, session creation (the web app captures no
 // audio), health or the dev routes.
 const WEB_APP_PATH =
-  /^\/v1\/(auth\/(magic-link(\/exchange)?|sso\/(start|exchange)|sign-out)|me(\/.*)?|company\/.+|integrations(\/(?!(workos\/)?webhook$).*)?|rooms(\/[^/]+(\/join)?)?|devices\/(room\/pair|(?!room$)[^/]+)|sessions\/[^/]+\/stop|meetings\/[^/]+\/transcript)$/;
+  /^\/v1\/(auth\/(magic-link(\/exchange)?|sso\/(start|exchange)|demo|sign-out)|me(\/.*)?|company\/.+|integrations(\/(?!(workos\/)?webhook$).*)?|rooms(\/[^/]+(\/join)?)?|devices\/(room\/pair|(?!room$)[^/]+)|sessions\/[^/]+\/stop|meetings\/[^/]+\/transcript)$/;
 
 /** The routes the web app calls from a browser. */
 export const webAppPath = (path: string): boolean => WEB_APP_PATH.test(path);

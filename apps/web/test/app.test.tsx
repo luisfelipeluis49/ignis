@@ -471,6 +471,43 @@ describe("administration", () => {
     expect(find('input[name="email"]')).not.toBeNull();
     expect(createSessionStore().token()).toBeNull();
   });
+
+  it("shows demo credential sign-in only when demoLogin is enabled and signs in via POST /auth/demo", async () => {
+    await show();
+    expect(find('[data-form="demo-login"]')).toBeNull();
+
+    await act(async () =>
+      root.render(
+        <App
+          apiUrl={API}
+          session={createSessionStore()}
+          linkToken={null}
+          demoLogin
+          navigate={navigate}
+          fetch={fakeFetch}
+          language="en"
+        />,
+      ),
+    );
+    expect(find('[data-form="demo-login"]')).not.toBeNull();
+
+    await type('input[name="demoEmail"]', "usr_ana@dev.invalid");
+    await type('input[name="demoPassword"]', "wrong");
+    replies["POST /auth/demo"] = [401, { code: "invalid_credentials" }];
+    await act(async () => {
+      get<HTMLFormElement>('[data-form="demo-login"]').requestSubmit();
+    });
+    expect(text()).toContain(en.error_invalid_credentials);
+
+    await type('input[name="demoPassword"]', "right-pass");
+    replies["POST /auth/demo"] = [200, { token: "demo.mac", expires_at: LATER }];
+    await act(async () => {
+      get<HTMLFormElement>('[data-form="demo-login"]').requestSubmit();
+    });
+    expect(last().route).toBe("POST /auth/demo");
+    expect(last().body).toEqual({ email: "usr_ana@dev.invalid", password: "right-pass" });
+    expect(createSessionStore().token()).toBe("demo.mac");
+  });
 });
 
 describe("text and addresses", () => {
