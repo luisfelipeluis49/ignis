@@ -1119,6 +1119,49 @@ Each card has helpful / wrong / dismiss buttons; the rate of "wrong" per signal 
 10. Every external vendor call goes through its port with a fake implementation; tests never call a real vendor unless tagged as live tests and skipped without keys.
 11. Finish with a short report: files changed, how to run it, what you tested, what is still open.
 
+### 17.1 Clean code style
+
+#### Code style
+
+- **Functions:** Target 4–20 lines; split into focused helpers when longer.
+- **Files:** Keep hand-written source files under 500 lines (excluding generated contract schemas under `packages/contracts/**/generated*` and static data tables); split by responsibility.
+- **Single responsibility:** One thing per function, one responsibility per module (SRP).
+- **Names:** Specific and unique; avoid generic names (`data`, `handler`, `Manager`); prefer domain names with fewer than 5 grep hits across the codebase.
+- **Types:** Explicit types everywhere; no `any`, no untyped `Record<string, any>`, and no untyped exported functions; reuse `@ignis/contracts` types.
+- **Duplication:** Never duplicate logic; extract shared behavior into a helper or module.
+- **Control flow:** Early returns over nested `if`s; target at most 2 levels of indentation.
+- **Error messages:** Include the error code, expected shape, and non-sensitive IDs (`session_id`, `company_id`); **never** echo user speech, emails, tokens, secrets, or raw client input (Section 8.4).
+
+#### Comments
+
+- Preserve existing comments during refactors — they carry intent, product rules (`7.x`/`8.x`), privacy constraints (`8.x`), and decision IDs (`D-xxx`).
+- Write WHY, not WHAT (skip redundant comments like `// increment counter` above `i++`).
+- Document exported functions and classes with concise JSDoc explaining intent (plus one short usage example when non-obvious).
+- Reference decision IDs (`D-xxx`), issue numbers (`#xxx`), or commit SHAs when code exists due to a specific bug or upstream constraint.
+
+#### Tests
+
+- Run the full repository verification suite (`corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test`, plus `scripts/security-docs.sh --check` and `corepack pnpm --filter @ignis/contracts run check:generated`).
+- Run backend tests with `corepack pnpm --filter @ignis/core test` (`bun test`).
+- Run web/desktop GUI tests with `corepack pnpm --filter @ignis/web test` and `corepack pnpm --filter @ignis/desktop test`.
+- Run marketing site checks with `cd apps/site && deno task check && deno task test`.
+- Run Rust contract tests with `cargo test --locked --manifest-path packages/contracts/rust/Cargo.toml`.
+- Every new function gets a test; every bug fix gets a regression test.
+- Mock external I/O (API, DB, filesystem, ASR, LLM, TTS) with named fake classes/ports (`FakeAsr`, `ScriptedModel`, `FakeTts`, `FakeIntegrations`, `MemoryClusterHub`), not ad-hoc inline stubs.
+- Tests must be **F.I.R.S.T**: fast, independent, repeatable, self-validating, timely.
+
+#### Dependencies & Structure
+
+- Inject dependencies via constructor or options object (`GatewayOptions`, `SlowPathDeps`, `PracticeDevices`), not module singletons/globals.
+- Wrap third-party libraries and external services behind thin project-owned port interfaces (`AsrAdapter`, `ModelPort`, `TtsAdapter`, `ClusterTransport`, `CalendarPort`).
+- Follow workspace conventions (`services/core/src/{gateway,intelligence,memory,models,asr,tts,storage,workers,practice}`, `apps/web/src/screens`, `apps/site`, `packages/{contracts,ui}`, `crates/ignis-capture`); prefer small focused modules over god files and preserve clean re-exports at module boundaries.
+
+#### Formatting & Linting
+
+- Format and lint TypeScript/JavaScript/CSS/JSON with Biome (`corepack pnpm lint` / `npx biome check --write <files>`).
+- Typecheck and format Deno code in `apps/site` with `deno task check` / `deno fmt`.
+- Format Rust crates with `cargo fmt`.
+
 ---
 
 ## 18. Running and testing
