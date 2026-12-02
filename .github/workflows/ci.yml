@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       core: ${{ steps.filter.outputs.core }}
+      site: ${{ steps.filter.outputs.site }}
       rust_contracts: ${{ steps.filter.outputs.rust_contracts }}
       demos: ${{ steps.filter.outputs.demos }}
       terraform: ${{ steps.filter.outputs.terraform }}
@@ -46,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           all_true() {
-            for k in core rust_contracts demos terraform docker room desktop; do
+            for k in core site rust_contracts demos terraform docker room desktop; do
               echo "$k=true" >> "$GITHUB_OUTPUT"
             done
           }
@@ -84,10 +85,11 @@ jobs:
           }
 
           match core '^(services/|packages/|apps/web/|apps/site/|bench/|scripts/|docs/security/|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig.*\.json|biome\.json|\.nvmrc|\.github/workflows/ci\.yml)'
+          match site '^(apps/site/|\.github/workflows/ci\.yml)'
           match rust_contracts '^(packages/contracts/|Cargo\.toml|Cargo\.lock|\.github/workflows/ci\.yml)'
           match demos '^(services/core/|packages/contracts/|scripts/(dev\.sh|say\.|demo-m8\.|demo-m9\.|reset\.sh|migrate\.sh)|infra/compose\.yaml|\.github/workflows/ci\.yml)'
           match terraform '^(infra/terraform/|\.github/workflows/ci\.yml)'
-          match docker '^(infra/docker/|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|services/core/package\.json|services/directory/package\.json|services/core/src/practice/models\.json|\.github/workflows/ci\.yml)'
+          match docker '^(infra/docker/|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|apps/web/package\.json|packages/contracts/package\.json|packages/ui/package\.json|services/core/package\.json|services/directory/package\.json|services/core/src/practice/models\.json|\.github/workflows/ci\.yml)'
           match room '^(device/roomd/|packages/contracts/|\.github/workflows/ci\.yml)'
           match desktop '^(apps/desktop/|crates/ignis-capture/|packages/contracts/|packages/ui/|Cargo\.toml|Cargo\.lock|\.github/workflows/ci\.yml)'
 
@@ -219,6 +221,29 @@ jobs:
       - name: Build the region directory image
         if: needs.changes.outputs.docker == 'true'
         run: docker build -f infra/docker/directory.Dockerfile -t ignis-directory:ci .
+      - name: Build the web image
+        if: needs.changes.outputs.docker == 'true'
+        run: docker build -f infra/docker/web.Dockerfile -t ignis-web:ci .
+
+  site:
+    name: Marketing site (Deno)
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - name: Typecheck site
+        working-directory: apps/site
+        run: deno task check
+      - name: Test site
+        working-directory: apps/site
+        run: deno task test
 
   # Fake hardware; the aarch64 build is compiled and linked, never run.
   room-device:

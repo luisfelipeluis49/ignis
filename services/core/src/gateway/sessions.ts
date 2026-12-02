@@ -67,6 +67,8 @@ export const STOPPED_SESSION_TTL_MS = 60_000;
 /** For a session without a socket: never connected, or disconnected and not back. */
 export const UNCONNECTED_SESSION_TTL_MS = 5 * 60_000;
 export const SESSION_SWEEP_MS = 30_000;
+/** Renew active cluster routing records well before the 1-hour cluster TTL expires. */
+export const SESSION_RENEW_MS = 15 * 60_000;
 export const SHUTDOWN_DRAIN_TIMEOUT_MS = 5000;
 
 /** AGENTS.md 14: IGNIS_SESSION_MAX_MINUTES and IGNIS_SILENCE_PAUSE_MINUTES. */
@@ -107,6 +109,8 @@ interface Capture {
   member: Membership | null;
   /** Listener help's time; null while it is off (F4, D-042). */
   listener: ListenerMeter | null;
+  /** True once monthly listener-help allowance is exhausted and system ASR is shut down. */
+  systemCapped: boolean;
 }
 
 /** Context packs and grouping (9.1, 9.4). */
@@ -148,6 +152,8 @@ export interface Session {
   meetingId: string | null;
   /** What is kept for the slow path; null without one. */
   readonly record: SessionRecord | null;
+  /** Last wall/session clock timestamp when cluster routing metadata was written. */
+  lastSyncedAt: number;
 }
 
 /** Counts only, across all sessions. */
@@ -219,6 +225,14 @@ function expired(session: Session, now: number): boolean {
   const { stoppedAt, unconnectedSince } = session;
   if (stoppedAt !== null) return now - stoppedAt >= STOPPED_SESSION_TTL_MS;
   return unconnectedSince !== null && now - unconnectedSince >= UNCONNECTED_SESSION_TTL_MS;
+}
+
+function isSystemCapped(plan: Plan | null): boolean {
+  return (
+    plan?.listener.enabled === true &&
+    plan.listener.leftSeconds !== null &&
+    plan.listener.leftSeconds <= 0
+  );
 }
 
 /** One socket. `seq` increases by one per socket (13.1). */
@@ -301,7 +315,19 @@ export class Connection {
     }
     if (!this.capture?.ready) return;
     this.capture.listener?.flush();
+    if (this.capture.listener && !this.capture.listener.left()) {
+      this.capSystemAudio(this.capture);
+    }
     for (const source of this.capture.sources.values()) source.pauseIfSilent(limits.silencePauseMs);
+  }
+
+  private capSystemAudio(capture: Capture): void {
+    if (capture.systemCapped) return;
+    capture.systemCapped = true;
+    capture.sources.get("system")?.close();
+    capture.sources.delete("system");
+    capture.listener?.stop();
+    capture.listener = null;
   }
 
   replace(): void {
@@ -450,6 +476,18 @@ export class Connection {
     if (frame?.source === FRAME_SOURCE.mic) name = "mic";
     else if (frame?.source === FRAME_SOURCE.system) name = "system";
     else if (frame?.source === FRAME_SOURCE.room) name = "room";
+    if (frame && name === "system") {
+      if (capture?.listener && !capture.listener.left()) {
+        this.capSystemAudio(capture);
+      }
+      if (capture?.systemCapped) {
+        const last = this.session.sequences.get(name);
+        if (last === undefined || frame.sequence > last) {
+          this.session.sequences.set(name, frame.sequence);
+        }
+        return;
+      }
+    }
     const source =
       enrolment && name === "mic"
         ? { frame: enrolment.frame.bind(enrolment) }
@@ -500,6 +538,7 @@ export class Connection {
       return this.startEnrolment();
     }
     if (data.type === "vad") {
+      if (data.source === "system" && this.capture?.systemCapped) return;
       if (data.speaking) this.capture?.sources.get(data.source)?.speech();
       return;
     }
@@ -584,6 +623,7 @@ export class Connection {
       member: null,
       listener: null,
       leaveRoom: null,
+      systemCapped: false,
     };
     let unavailable = false;
     const source = new Source({
@@ -740,6 +780,7 @@ export class Connection {
       member: null,
       listener: null,
       leaveRoom: null,
+      systemCapped: false,
     };
     let unavailable = false;
     // Only call audio of a desktop is matched (D-056): the microphone is its owner (8.5).
@@ -794,8 +835,21 @@ export class Connection {
     this.capture = capture;
     this.reported.clear();
     try {
-      await Promise.all([...sources.values()].map((source) => source.open()));
-      if (planner) capture.plan = await planned;
+      await Promise.all(
+        [...sources.entries()].map(async ([name, source]) => {
+          if (name === "system") {
+            const plan = await planned;
+            if (this.capture !== capture) return;
+            capture.plan = plan;
+            if (isSystemCapped(plan)) {
+              this.capSystemAudio(capture);
+              return;
+            }
+          }
+          await source.open();
+        }),
+      );
+      if (planner && !capture.plan) capture.plan = await planned;
     } catch (error) {
       if (this.capture !== capture) return;
       this.endCapture();
@@ -1251,6 +1305,7 @@ export class Sessions {
 
   private syncSessionRecord(session: Session): void {
     if (!this.cluster) return;
+    session.lastSyncedAt = this.context.now();
     const owner = session.connection ? this.cluster.instanceId : null;
     void this.cluster.saveSession(this.toShared(session, owner)).catch(() => {});
   }
@@ -1406,14 +1461,19 @@ export class Sessions {
     const written = session.record?.finish(reason);
     const { companyId, userId, meetingId, id } = session;
     if (!meetingId || !this.slow) return;
-    const openLocally = [...this.all.values()].some(
-      (s) => s.companyId === companyId && s.meetingId === meetingId && s.stoppedAt === null,
-    );
-    if (openLocally) return;
-    const repo = this.slow.storage.forCompany({ company_id: companyId, user_id: userId });
+    // Always remove this session from the cluster's meeting set so stale entries never prevent the
+    // final stop from closing the meeting row.
     const checkCluster = this.cluster
       ? this.cluster.untrackMeetingSession(companyId, meetingId, id).catch(() => 0)
       : Promise.resolve(0);
+    const openLocally = [...this.all.values()].some(
+      (s) => s.companyId === companyId && s.meetingId === meetingId && s.stoppedAt === null,
+    );
+    if (openLocally) {
+      void checkCluster;
+      return;
+    }
+    const repo = this.slow.storage.forCompany({ company_id: companyId, user_id: userId });
     void Promise.all([written ?? Promise.resolve(), checkCluster])
       .then(([, remaining]) => {
         if (remaining > 0) return;
@@ -1556,6 +1616,7 @@ export class Sessions {
       localRoom: null,
       meetingId: null,
       record: null,
+      lastSyncedAt: this.context.now(),
     };
   }
 
@@ -1737,8 +1798,19 @@ export class Sessions {
   sweep(): void {
     const now = this.context.now();
     for (const session of this.all.values()) {
-      if (expired(session, now)) this.evict(session);
-      else session.connection?.tick();
+      if (expired(session, now)) {
+        this.evict(session);
+        continue;
+      }
+      session.connection?.tick();
+      if (
+        this.cluster &&
+        session.stoppedAt === null &&
+        session.connection !== null &&
+        now - session.lastSyncedAt >= SESSION_RENEW_MS
+      ) {
+        this.syncSessionRecord(session);
+      }
     }
   }
 

@@ -1,18 +1,19 @@
 import type { AuthToken } from "@ignis/contracts";
 import { BrandMark, preferredLanguage, UI_LANGUAGES, type UiLanguage } from "@ignis/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createApi, safeRedirect } from "./api.ts";
 import { createServerFinder, type DirectoryConfig } from "./directory.ts";
 import { forgetJobId } from "./job.ts";
 import type { PracticeDevices } from "./practice.ts";
 import type { OpenRoomSocket } from "./room.ts";
-import { Home } from "./screens/Home.tsx";
 import { MyData } from "./screens/MyData.tsx";
 import { ConfirmLink, RequestLink, SessionCode, SsoReturn } from "./screens/SignIn.tsx";
 import type { SessionStore } from "./session.ts";
 import type { SsoReturned } from "./sso.ts";
 import { TEXT } from "./text.ts";
 import type { VoiceDevices } from "./voice.ts";
+
+const Home = lazy(() => import("./screens/Home.tsx").then((m) => ({ default: m.Home })));
 
 export interface AppProps {
   apiUrl: string;
@@ -175,18 +176,20 @@ export function App(props: AppProps) {
         <SessionCode t={t} code={screen.code} onContinue={() => setScreen({ name: "home" })} />
       )}
       {screen.name === "home" && (
-        <Home
-          api={api}
-          t={t}
-          navigate={props.navigate}
-          joinCode={props.joinCode ?? null}
-          openRoomSocket={props.openRoomSocket}
-          voiceDevices={props.voiceDevices}
-          practiceDevices={props.practiceDevices}
-          token={session.token}
-          language={language}
-          onSignOut={signOut}
-        />
+        <Suspense fallback={<p className="hint">{t.loading}</p>}>
+          <Home
+            api={api}
+            t={t}
+            navigate={props.navigate}
+            joinCode={props.joinCode ?? null}
+            openRoomSocket={props.openRoomSocket}
+            voiceDevices={props.voiceDevices}
+            practiceDevices={props.practiceDevices}
+            token={session.token}
+            language={language}
+            onSignOut={signOut}
+          />
+        </Suspense>
       )}
       {screen.name === "data" && (
         <>

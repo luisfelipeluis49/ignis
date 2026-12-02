@@ -1,7 +1,7 @@
 // Listener help (F4, 7.6, D-042): its timing rules on the fast path alone, then through the
 // gateway against a real Postgres (skipped without DATABASE_URL, except in CI).
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import type { Card } from "@ignis/contracts";
+import { type Card, encodeFrame, FRAME_SOURCE } from "@ignis/contracts";
 import pg from "pg";
 import { FakeAsr, FakeAsrStream } from "../src/asr/fake.ts";
 import { signToken } from "../src/auth.ts";
@@ -248,10 +248,25 @@ async function sql(url: string, text: string) {
   }
 }
 
+class SpyStream extends FakeAsrStream {
+  isClosed = false;
+  packets = 0;
+
+  override async send(pcm16: Uint8Array): Promise<void> {
+    this.packets++;
+    return super.send(pcm16);
+  }
+
+  override async close(): Promise<void> {
+    this.isClosed = true;
+    return super.close();
+  }
+}
+
 class SpyAsr extends FakeAsr {
-  readonly streams: FakeAsrStream[] = [];
+  readonly streams: SpyStream[] = [];
   override async open(): Promise<FakeAsrStream> {
-    const stream = new FakeAsrStream();
+    const stream = new SpyStream();
     this.streams.push(stream);
     return stream;
   }
@@ -469,18 +484,58 @@ describe.skipIf(!enabled)("listener help through the gateway", () => {
     if (stopped?.type === "stopped") expect(stopped.words_needed).toEqual([]);
   });
 
-  it("stops at the month's cap", async () => {
+  it("stops at the month's cap without opening system recognition", async () => {
     await set(true, 1);
     await storage
       .forCompany(ana)
       .addListenerTime({ meeting_id: newUuid(), seconds: 3600, sharedBy: 1 });
     const calls = model.calls.length;
+    const openedSystemBefore = system.streams.length;
     const a = await join(ana);
-    a.streams.system.inject("The Zephyr numbers are ready now.");
-    a.streams.system.inject(CAKE);
-    await Bun.sleep(150);
-    expect(a.cards()).toEqual([]);
-    expect(model.calls.length).toBe(calls);
+    expect(system.streams.length).toBe(openedSystemBefore);
+
+    // Client still streaming system audio frames and vad after cap gets no error spam.
+    a.client.socket.send(encodeFrame(FRAME_SOURCE.system, 1, new Uint8Array([1, 2, 3])));
+    a.client.send({ type: "vad", source: "system", speaking: true, at_ms: 0 });
+    await a.client.settled();
+    expect(system.streams.length).toBe(openedSystemBefore);
+    expect(a.client.events.filter((e) => e.type === "error")).toEqual([]);
+
+    // Microphone recognition continues working normally (suggest call only, zero listener calls).
+    a.streams.mic.inject("I need to adiar my meeting tomorrow.");
+    await eventually(() => expect(a.cards().map((c) => c.expression)).toEqual(["postpone"]));
+    expect(
+      model.calls.slice(calls).filter((c) => c.task === "explain" || c.task === "misread"),
+    ).toEqual([]);
     await a.stop();
+  });
+
+  it("closes system recognition mid-session once the monthly cap runs out", async () => {
+    await set(true, 1);
+    await storage
+      .forCompany(ben)
+      .addListenerTime({ meeting_id: newUuid(), seconds: 3540, sharedBy: 1 });
+    const openedSystemBefore = system.streams.length;
+    const b = await join(ben);
+    expect(system.streams.length).toBe(openedSystemBefore + 1);
+    const systemStream = system.streams.at(-1) as SpyStream;
+    expect(systemStream.isClosed).toBe(false);
+
+    // Exhaust the remaining 60 seconds and send a system audio frame.
+    gateway.clock.now += 65_000;
+    const packetsBefore = systemStream.packets;
+    b.client.socket.send(encodeFrame(FRAME_SOURCE.system, 1, new Uint8Array([1, 2, 3])));
+    b.client.send({ type: "vad", source: "system", speaking: true, at_ms: 0 });
+    await b.client.settled();
+
+    expect(systemStream.isClosed).toBe(true);
+    expect(systemStream.packets).toBe(packetsBefore);
+    expect(system.streams.length).toBe(openedSystemBefore + 1);
+    expect(b.client.events.filter((e) => e.type === "error")).toEqual([]);
+
+    // Microphone recognition keeps running after system ASR shuts down.
+    b.streams.mic.inject("I need to adiar my meeting tomorrow.");
+    await eventually(() => expect(b.cards().map((c) => c.expression)).toEqual(["postpone"]));
+    await b.stop();
   });
 });

@@ -75,8 +75,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (props: Partial<AppProps> = {}) =>
-  act(async () =>
+const show = async (props: Partial<AppProps> = {}) => {
+  await act(async () =>
     root.render(
       <StrictMode>
         <App
@@ -91,6 +91,10 @@ const show = (props: Partial<AppProps> = {}) =>
       </StrictMode>,
     ),
   );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+};
 
 async function signedIn(me: Me, view?: string) {
   createSessionStore().save({ token: "body.mac", expires_at: LATER });
@@ -105,7 +109,12 @@ const get = <T extends Element = HTMLElement>(selector: string): T => {
   if (!element) throw new Error(`nothing matches ${selector}`);
   return element;
 };
-const click = (selector: string) => act(async () => get<HTMLElement>(selector).click());
+const click = async (selector: string) => {
+  await act(async () => get<HTMLElement>(selector).click());
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+};
 const type = (selector: string, value: string) =>
   act(async () => {
     const input = get<HTMLInputElement>(selector);

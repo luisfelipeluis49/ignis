@@ -12,9 +12,22 @@ import {
 import { Meetings } from "../src/gateway/meetings.ts";
 import type { SlowPathDeps } from "../src/gateway/record.ts";
 import { LIVE_MS } from "../src/gateway/seats.ts";
+import { SESSION_RENEW_MS } from "../src/gateway/sessions.ts";
+import { FakeIntegrations } from "../src/integrations/fake.ts";
 import { FakeModel } from "../src/models/fake.ts";
 import type { Storage } from "../src/storage/index.ts";
-import { admitted, Client, eventually, KEY, START, startGateway, token } from "./helpers.ts";
+import {
+  ANA,
+  admitted,
+  BEN,
+  Client,
+  eventually,
+  KEY,
+  START,
+  STOP,
+  startGateway,
+  token,
+} from "./helpers.ts";
 
 function stubRoomStorage(options: {
   company_id: string;
@@ -326,6 +339,176 @@ describe("multi-instance gateway coordination", () => {
     } finally {
       await gwDevice.close();
       await gwPhone.close();
+    }
+  });
+
+  it("closes a calendar meeting when the last participant stops (same gateway and cross-gateway)", async () => {
+    const hub = new MemoryClusterHub();
+    const calendar = new FakeIntegrations();
+    const endedMeetings: string[] = [];
+    let meetingSeq = 0;
+    const storage = {
+      forCompany: ({ user_id }: { company_id: string; user_id: string }) => ({
+        company: async () => ({ region: "sa-east-1" }),
+        approvedTerms: async () => [],
+        termUses: async () => new Map(),
+        countTerms: async () => {},
+        colleaguesByEmail: async (emails: string[]) =>
+          emails
+            .filter((e) => e !== `${user_id}@dev.invalid`)
+            .map((e) => ({
+              user_id: e.startsWith(ANA) ? ANA : BEN,
+              email: e,
+              display_name: e,
+              native_language: "pt-BR" as const,
+              learning_language: "en" as const,
+            })),
+        meetingFor: async () => `00000000-0000-4000-8000-00000000000${++meetingSeq}`,
+        startSession: async () => {},
+        endSession: async () => {},
+        utterance: async () => {},
+        intervention: async () => {},
+        endMeeting: async (id: string) => {
+          endedMeetings.push(id);
+        },
+        settings: async () => ({ listener_help_enabled: false, listener_help_hours_cap: null }),
+        listenerSeconds: async () => 0,
+        addListenerTime: async () => {},
+        myIntegrations: async () => [
+          { external_id: `conn-${user_id}`, provider: "google" as const, status: "connected" },
+        ],
+        teamCalendars: async () => [],
+      }),
+      forUser: () => ({
+        cards: async () => [],
+        personalKeyterms: async () => [],
+      }),
+      devices: { active: async () => true },
+    } as unknown as Storage;
+
+    const gwA = await startGateway("dev", async () => {}, {
+      cluster: hub.connect(),
+      slow: { storage, queue: silentQueue } as unknown as SlowPathDeps,
+      calendar,
+    });
+    const gwB = await startGateway("dev", async () => {}, {
+      cluster: hub.connect(),
+      slow: { storage, queue: silentQueue } as unknown as SlowPathDeps,
+      calendar,
+    });
+
+    try {
+      const anaTok = token("usr_ana");
+      const benTok = token("usr_ben");
+      const setCalendarEvent = (uid: string) => {
+        const start = Date.now() - 60_000;
+        const emails = [`${ANA}@dev.invalid`, `${BEN}@dev.invalid`];
+        for (const [uidSelf, emailSelf] of [
+          [ANA, `${ANA}@dev.invalid`],
+          [BEN, `${BEN}@dev.invalid`],
+        ] as const) {
+          calendar.events.set(`conn-${uidSelf}`, [
+            {
+              event_id: `evt-${uid}`,
+              uid,
+              occurrence_start: new Date(start).toISOString(),
+              start,
+              end: start + 3_600_000,
+              title: "Standup",
+              invitees: emails.map((email) => ({
+                email,
+                declined: false,
+                self: email === emailSelf,
+              })),
+              owner_declined: false,
+            },
+          ]);
+        }
+      };
+
+      // 1. Two sessions on the same gateway (gwA).
+      setCalendarEvent("uid-same-gw");
+      const a1 = await gwA.createSession(anaTok);
+      const b1 = await gwA.createSession(benTok);
+      const cA1 = await Client.open(a1.stream_url, anaTok);
+      const cB1 = await Client.open(b1.stream_url, benTok);
+      const sA1 = await cA1.start(["mic"]);
+      const sB1 = await cB1.start(["mic"]);
+      expect(sA1.payload.meeting_id).toBeTruthy();
+      expect(sB1.payload.meeting_id).toBe(sA1.payload.meeting_id);
+
+      cA1.send(STOP);
+      await cA1.next("session.state");
+      await Bun.sleep(30);
+      expect(endedMeetings).toEqual([]);
+
+      cB1.send(STOP);
+      await cB1.next("session.state");
+      await eventually(() => expect(endedMeetings).toEqual([sA1.payload.meeting_id as string]));
+      cA1.socket.close();
+      cB1.socket.close();
+
+      // 2. Two sessions across different gateways (gwA and gwB).
+      setCalendarEvent("uid-cross-gw");
+      const a2 = await gwA.createSession(anaTok);
+      const b2 = await gwB.createSession(benTok);
+      const cA2 = await Client.open(a2.stream_url, anaTok);
+      const cB2 = await Client.open(b2.stream_url, benTok);
+      const sA2 = await cA2.start(["mic"]);
+      const sB2 = await cB2.start(["mic"]);
+      expect(sA2.payload.meeting_id).toBeTruthy();
+      expect(sB2.payload.meeting_id).toBe(sA2.payload.meeting_id);
+
+      cA2.send(STOP);
+      await cA2.next("session.state");
+      await Bun.sleep(30);
+      expect(endedMeetings).toHaveLength(1);
+
+      cB2.send(STOP);
+      await cB2.next("session.state");
+      await eventually(() =>
+        expect(endedMeetings).toEqual([
+          sA1.payload.meeting_id as string,
+          sA2.payload.meeting_id as string,
+        ]),
+      );
+      cA2.socket.close();
+      cB2.socket.close();
+    } finally {
+      await gwA.close();
+      await gwB.close();
+    }
+  });
+
+  it("renews live session cluster routing records during sweep past the 1-hour TTL", async () => {
+    let nowMs = 0;
+    const hub = new MemoryClusterHub(() => nowMs);
+    const gwA = await startGateway("dev", async () => {}, { cluster: hub.connect() });
+    const gwB = await startGateway("dev", async () => {}, { cluster: hub.connect() });
+    try {
+      const anaTok = token("usr_ana");
+      const created = await gwA.createSession(anaTok);
+      const client = await Client.open(created.stream_url, anaTok);
+      await client.start(["mic"]);
+
+      // Advance past the 1-hour cluster TTL (75 min) in sweep intervals.
+      for (let step = 0; step < 5; step++) {
+        nowMs += SESSION_RENEW_MS;
+        gwA.clock.now = nowMs;
+        gwB.clock.now = nowMs;
+        gwA.sessions.sweep();
+        gwB.sessions.sweep();
+      }
+      await eventually(async () => {
+        const stopRes = await gwB.post(`/v1/sessions/${created.session_id}/stop`, anaTok);
+        expect(stopRes.status).toBe(204);
+      });
+      const stopped = await client.next("session.state");
+      expect(stopped.payload.status).toBe("stopped");
+      client.socket.close();
+    } finally {
+      await gwA.close();
+      await gwB.close();
     }
   });
 });

@@ -582,6 +582,59 @@ describe("graceful shutdown draining", () => {
     expect(published).toContain("sentence");
     expect(published).toContain("stopped");
   });
+
+  it("leaves ended_at NULL when publishing the stopped job fails so orphan recovery can recover it", async () => {
+    const events: { event: string; fields?: Record<string, unknown> }[] = [];
+    const { storage, state } = createMemoryStorage();
+    const company_id = newUuid();
+    const sessionId = newUuid();
+    const okSessionId = newUuid();
+    const queue = {
+      publish: async (job: Job) => {
+        if (job.type === "stopped" && job.session_id === sessionId) {
+          throw Object.assign(new Error("redis unavailable"), { code: "ECONNREFUSED" });
+        }
+      },
+      subscribe: async () => {},
+      close: async () => {},
+    };
+    const log = createLog((line) => events.push(JSON.parse(line)));
+    const person = () => ({
+      user_id: ANA,
+      display_name: "Ana",
+      native_language: "pt-BR" as const,
+      learning_language: "en" as const,
+    });
+
+    const failedRecord = new SessionRecord(
+      { queue, storage },
+      log,
+      { company_id, user_id: ANA },
+      sessionId,
+      person,
+    );
+    failedRecord.client({ kind: "desktop", version: "1.0.0", os: "linux" });
+    failedRecord.begin("meeting");
+    failedRecord.joined(null, []);
+    await failedRecord.finish("user");
+
+    expect(events.some((e) => e.event === "queue_failed")).toBe(true);
+    expect(state.sessions.get(sessionId)?.ended_at).toBeNull();
+
+    const okRecord = new SessionRecord(
+      { queue, storage },
+      log,
+      { company_id, user_id: ANA },
+      okSessionId,
+      person,
+    );
+    okRecord.client({ kind: "desktop", version: "1.0.0", os: "linux" });
+    okRecord.begin("meeting");
+    okRecord.joined(null, []);
+    await okRecord.finish("user");
+
+    expect(state.sessions.get(okSessionId)?.ended_at).not.toBeNull();
+  });
 });
 
 describe("hard-crash orphan recovery", () => {

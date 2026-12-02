@@ -73,8 +73,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (linkToken: string | null = null) =>
-  act(async () =>
+const show = async (linkToken: string | null = null) => {
+  await act(async () =>
     root.render(
       <App
         apiUrl={API}
@@ -86,6 +86,10 @@ const show = (linkToken: string | null = null) =>
       />,
     ),
   );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+};
 
 async function signedIn(me: Me) {
   createSessionStore().save({ token: "body.mac", expires_at: LATER });
@@ -99,7 +103,12 @@ const get = <T extends Element = HTMLElement>(selector: string): T => {
   if (!element) throw new Error(`nothing matches ${selector}`);
   return element;
 };
-const click = (selector: string) => act(async () => get<HTMLElement>(selector).click());
+const click = async (selector: string) => {
+  await act(async () => get<HTMLElement>(selector).click());
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+};
 const type = (selector: string, value: string) =>
   act(async () => {
     const input = get<HTMLInputElement>(selector);
@@ -544,7 +553,7 @@ describe("text and addresses", () => {
     expect(host.textContent).toContain(TEXT.en.startNoDownload);
     expect(find("a")).toBeNull();
 
-    const releaseUrl = "https://github.com/luisfelipeluis49/ignis-releases/releases/latest";
+    const releaseUrl = "https://github.com/luisfelipeluis49/ignis-releases/releases";
     act(() => root.render(<Start t={TEXT.en} downloadUrl={releaseUrl} />));
     const link = get<HTMLAnchorElement>("a");
     expect(link.href).toBe(releaseUrl);
