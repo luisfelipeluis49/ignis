@@ -4,131 +4,38 @@
 //
 // Everything said is held in memory only and goes with the session (8.4). Logs carry ids, codes
 // and timings, never a sentence.
-import type { Language, ServerEvent, SPEAKING_REASONS } from "@ignis/contracts";
-import type { TtsVoices } from "../config.ts";
+import type { Language } from "@ignis/contracts";
 import { errorCode } from "../log.ts";
-import type { ModelPort, PracticeLine, PracticeRequest } from "../models/types.ts";
-import type { TtsPort } from "../tts/types.ts";
-import { Clauses } from "./clauses.ts";
+import type { PracticeLine, PracticeRequest } from "../models/types.ts";
 import { ECHO_TAIL_MS, isEcho, type Spoken } from "./echo.ts";
-import type { PracticeLog, PracticeLogFields } from "./log.ts";
+import type { PracticeLogFields } from "./log.ts";
+import { endLine, runPracticeTurn, type TurnRunnerHost } from "./loop-turn.ts";
+import {
+  type Clock,
+  FEEDBACK_AT_MS,
+  FINAL_WAIT_MS,
+  HARD_STOP_MS,
+  NO_END_WAIT_MS,
+  type PracticeLoopOptions,
+  SYNTHESIS_AHEAD,
+  SYSTEM_CLOCK,
+  type Turn,
+} from "./loop-types.ts";
 import { targetsIn } from "./scene.ts";
-import type { TurnDetector, TurnEvents } from "./turn.ts";
+import type { TurnDetector } from "./turn.ts";
 
-const REASON: (typeof SPEAKING_REASONS)[number] = "practice";
-const FRAME_MS = 20;
-/** How many clauses are synthesised beyond the one being spoken. */
-export const SYNTHESIS_AHEAD = 2;
-/** How far ahead of real time audio is sent. */
-const LEAD_MS = 300;
-/** After the turn ended, how long the recogniser's final is awaited. */
-export const FINAL_WAIT_MS = 1500;
-/** A final the detector never closed (a quiet voice) is answered after this. */
-export const NO_END_WAIT_MS = 3500;
-/** From here the scene ends with the spoken feedback (7.5). */
-export const FEEDBACK_AT_MS = 4 * 60_000;
-/** Nothing is said after this. */
-export const HARD_STOP_MS = 7 * 60_000;
-
-/** The clock of the scene's two limits. */
-export interface Clock {
-  now(): number;
-  /** Returns what cancels it. */
-  after(ms: number, run: () => void): () => void;
-}
-
-export const SYSTEM_CLOCK: Clock = {
-  now: Date.now,
-  after: (ms, run) => {
-    const timer = setTimeout(run, ms);
-    return () => clearTimeout(timer);
-  },
+export {
+  type Clock,
+  FEEDBACK_AT_MS,
+  FINAL_WAIT_MS,
+  HARD_STOP_MS,
+  NO_END_WAIT_MS,
+  type PracticeLoopOptions,
+  SYNTHESIS_AHEAD,
+  SYSTEM_CLOCK,
 };
 
-export interface PracticeLoopOptions {
-  /** The request of the opening line; the loop changes its history and phase. */
-  request: PracticeRequest;
-  model: ModelPort;
-  tts: TtsPort;
-  voices: TtsVoices;
-  emit(event: Pick<ServerEvent, "type" | "payload">): void;
-  /** One Opus packet of Ignis's voice. */
-  audio(packet: Uint8Array): void;
-  log: PracticeLog;
-  /** Without one (the fake), every final transcript ends a turn. */
-  detector?: (events: TurnEvents) => TurnDetector;
-  /** Time one packet takes to play; 0 sends as fast as it is made. */
-  frameMs?: number;
-  finalWaitMs?: number;
-  noEndWaitMs?: number;
-  clock?: Clock;
-  /** When the scene first started, by `clock`; now when absent. */
-  startedAt?: number;
-  /** The targets Ignis has said in this session; handed in again to a reconnected one. */
-  prompted?: Set<string>;
-  /** Called once, when the feedback is over or the time is up: the session ends. */
-  ended?: (why: "feedback" | "time") => void;
-}
-
-class Queue<T> {
-  private readonly items: T[] = [];
-  private done = false;
-  private failure: unknown;
-  private wake: (() => void) | undefined;
-
-  push(item: T): void {
-    this.items.push(item);
-    this.wake?.();
-  }
-
-  end(failure?: unknown): void {
-    this.done = true;
-    this.failure ??= failure;
-    this.wake?.();
-  }
-
-  /** The next item, or undefined at the end or on abort. */
-  async next(signal: AbortSignal): Promise<T | undefined> {
-    for (;;) {
-      if (signal.aborted) return undefined;
-      if (this.items.length) return this.items.shift();
-      if (this.failure !== undefined) throw this.failure;
-      if (this.done) return undefined;
-      await new Promise<void>((resolve) => {
-        this.wake = resolve;
-        signal.addEventListener("abort", () => resolve(), { once: true });
-      });
-    }
-  }
-}
-
-interface Clause {
-  text: string;
-  frames: Queue<Uint8Array>;
-  synthesise(): void;
-}
-
-interface Turn {
-  readonly controller: AbortController;
-  /** Its history line, once something of it was announced. */
-  line: PracticeLine | null;
-  /** The line being spoken now. */
-  open: Spoken | null;
-  readonly segment: string | undefined;
-}
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (ms <= 0 || signal.aborted) return resolve();
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
-
+/** Orchestrates turn-taking, echo filtering, time limits, and streamed TTS replies for a practice session. */
 export class PracticeLoop {
   private readonly options: PracticeLoopOptions;
   private readonly request: PracticeRequest;
@@ -273,6 +180,7 @@ export class PracticeLoop {
     this.options.ended?.(why);
   }
 
+  /** Stops timers, aborts any active turn, and clears session text from memory. */
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -338,7 +246,7 @@ export class PracticeLoop {
       segment: this.segment,
     };
     this.turn = turn;
-    void this.run(turn).catch((error) => {
+    void runPracticeTurn(this.turnHost(), turn).catch((error) => {
       this.log({ stage: "turn", outcome: errorCode(error) });
     });
   }
@@ -350,7 +258,7 @@ export class PracticeLoop {
     // No packet leaves after this: the sender looks at the signal before each one.
     turn.controller.abort();
     if (turn.line) turn.line.interrupted = true;
-    this.endLine(turn, true);
+    endLine(this.turnHost(), turn, true);
     this.log({ stage: "turn", outcome, ...this.ids(turn) });
     if (this.request.phase !== "feedback" || this.over) return;
     // The feedback was cut before anybody heard it: it is still owed. Cut while heard: over.
@@ -358,157 +266,30 @@ export class PracticeLoop {
     else this.end("feedback");
   }
 
-  private async run(turn: Turn): Promise<void> {
-    const { model, tts, voices, emit } = this.options;
-    const { signal } = turn.controller;
-    const started = performance.now();
-    const feedback = this.request.phase === "feedback";
-    // D-034: the feedback is in the person's own language.
-    const language: Language = feedback
-      ? this.request.native_language
-      : this.request.learning_language;
-    const clauses = new Queue<Clause>();
-    let first = true;
-    const made: Clause[] = [];
-    let synthesising = 0;
-    let current = 0;
-    // A cut reply must not have paid for speech nobody was going to hear.
-    const ahead = () => {
-      while (!signal.aborted && synthesising <= current + SYNTHESIS_AHEAD) {
-        const clause = made[synthesising];
-        if (!clause) return;
-        synthesising++;
-        clause.synthesise();
-      }
+  private turnHost(): TurnRunnerHost {
+    return {
+      options: this.options,
+      request: this.request,
+      prompted: this.prompted,
+      speechEndedAt: () => this.speechEndedAt,
+      addSpoken: (line) => {
+        this.spoken.push(line);
+      },
+      pruneSpoken: (now) => {
+        this.spoken = this.spoken.filter(
+          (line) => line.endedAt === null || now - line.endedAt <= ECHO_TAIL_MS,
+        );
+      },
+      isCurrentTurn: (turn) => this.turn === turn,
+      clearTurn: () => {
+        this.turn = null;
+      },
+      isDetectorSpeaking: () => Boolean(this.detector?.speaking),
+      end: (why) => this.end(why),
+      respond: () => this.respond(),
+      timed: (stage, turn, since, outcome) => this.timed(stage, turn, since, outcome),
+      log: (fields) => this.log(fields),
     };
-    const speak = (text: string) => {
-      if (first) this.timed("model_first_clause", turn, started);
-      first = false;
-      const frames = new Queue<Uint8Array>();
-      const synthesise = () => {
-        const asked = performance.now();
-        void (async () => {
-          const voice = voices[language];
-          if (!voice) throw new Error("no_voice");
-          let heard = false;
-          for await (const frame of tts.speak(text, language, voice, signal)) {
-            if (!heard) this.timed("tts_first_audio", turn, asked);
-            heard = true;
-            frames.push(frame);
-          }
-          frames.end();
-        })().catch((error) => frames.end(error));
-      };
-      const clause = { text, frames, synthesise };
-      made.push(clause);
-      clauses.push(clause);
-      ahead();
-    };
-
-    let modelFailed = false;
-    void (async () => {
-      const splitter = new Clauses();
-      const request = { ...this.request, history: this.request.history.map((l) => ({ ...l })) };
-      for await (const piece of model.practiceTurn(request, signal))
-        for (const clause of splitter.push(piece)) speak(clause);
-      for (const clause of splitter.flush()) speak(clause);
-      clauses.end();
-    })().catch((error) => {
-      modelFailed = true;
-      clauses.end(error);
-    });
-
-    try {
-      for (;;) {
-        const clause = await clauses.next(signal);
-        if (!clause) break;
-        await this.say(turn, clause, language, started);
-        current++;
-        ahead();
-      }
-      if (signal.aborted) return;
-      this.timed("turn", turn, started, "done");
-    } catch {
-      if (signal.aborted) return;
-      const code = modelFailed ? "model_unavailable" : "tts_unavailable";
-      this.timed("turn", turn, started, code);
-      turn.controller.abort();
-      if (turn.line) turn.line.interrupted = true;
-      this.endLine(turn, true);
-      emit({
-        type: "error",
-        payload: {
-          code,
-          message: modelFailed ? "the model did not answer" : "speech synthesis is not available",
-        },
-      });
-    }
-    if (this.turn !== turn) return;
-    this.turn = null;
-    if (feedback) {
-      this.end("feedback");
-      return;
-    }
-    // What was said meanwhile is answered now, unless the person is still talking.
-    if (!this.detector?.speaking) this.respond();
-  }
-
-  private async say(
-    turn: Turn,
-    clause: Clause,
-    language: Language,
-    started: number,
-  ): Promise<void> {
-    const { emit, audio, frameMs = FRAME_MS } = this.options;
-    const { signal } = turn.controller;
-    let frame = await clause.frames.next(signal);
-    if (!frame) return;
-    emit({ type: "ignis.speaking", payload: { text: clause.text, language, reason: REASON } });
-    if (!turn.line) {
-      turn.line = { role: "ignis", text: clause.text };
-      this.request.history.push(turn.line);
-      this.timed("first_audio", turn, this.speechEndedAt ?? started);
-    } else turn.line.text += ` ${clause.text}`;
-    this.noteSaid(turn, turn.line.text);
-    turn.open = { text: clause.text, endedAt: null };
-    this.spoken.push(turn.open);
-    const playing = performance.now();
-    const until = (ms: number) => sleep(playing + ms - performance.now(), signal);
-    for (let count = 0; frame; count++) {
-      await until(count * frameMs - (frameMs ? LEAD_MS : 0));
-      if (signal.aborted) return;
-      audio(frame);
-      frame = await clause.frames.next(signal);
-      // The end is announced when the audio has had time to play, so that an interrupt finds it.
-      if (!frame) await until((count + 1) * frameMs);
-    }
-    if (!signal.aborted) this.endLine(turn, false);
-  }
-
-  /** In the scene Ignis never says a target first (7.5): when it does, that is logged. */
-  private noteSaid(turn: Turn, text: string): void {
-    const { targets, said_targets, phase } = this.request;
-    for (const word of targetsIn(text, targets)) {
-      if (this.prompted.has(word)) continue;
-      this.prompted.add(word);
-      // The feedback offers unused words as examples (7.5): that is not a leak.
-      if (phase === "scene" && !said_targets.includes(word))
-        this.log({ stage: "target_leak", ...this.ids(turn) });
-    }
-  }
-
-  private endLine(turn: Turn, interrupted: boolean): void {
-    if (!turn.open) return;
-    const now = Date.now();
-    turn.open.endedAt = now;
-    turn.open = null;
-    this.spoken = this.spoken.filter(
-      (line) => line.endedAt === null || now - line.endedAt <= ECHO_TAIL_MS,
-    );
-    this.options.emit({
-      type: "ignis.speaking.ended",
-      payload: { reason: REASON, interrupted },
-    });
   }
 
   private ids(turn: Turn) {
