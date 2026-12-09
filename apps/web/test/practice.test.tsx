@@ -69,3 +69,53 @@ it("sends the microphone, plays Ignis, interrupts and closes both when it ends",
   expect(close).toHaveBeenCalled();
   expect(phases.at(-1)).toBe("over");
 });
+
+it("cleans up when ended while connecting and ignores a later open event", async () => {
+  const sent: (string | Uint8Array)[] = [];
+  let events: PracticeSocketEvents | undefined;
+  let isOpen = false;
+  const socketClose = vi.fn();
+  const speakerClose = vi.fn();
+  const micSpy = vi.fn(async () => ({ stop: vi.fn() }));
+  const devices: PracticeDevices = {
+    socket: (_url, _token, given) => {
+      events = given;
+      return {
+        send: (data) => {
+          if (!isOpen) {
+            throw new DOMException(
+              "Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.",
+              "InvalidStateError",
+            );
+          }
+          sent.push(data);
+        },
+        close: socketClose,
+      };
+    },
+    mic: micSpy,
+    speaker: () => ({ play: vi.fn(), hush: vi.fn(), close: speakerClose }),
+  };
+  const phases: string[] = [];
+  const running = practise({
+    created: { session_id: "ses_1", stream_url: "wss://api.test/s" },
+    token: "t",
+    version: "web",
+    devices,
+    phase: (phase) => phases.push(phase),
+    said: () => {},
+    failed: () => {},
+  });
+
+  expect(() => running.end()).not.toThrow();
+  expect(socketClose).toHaveBeenCalledTimes(1);
+  expect(speakerClose).toHaveBeenCalledTimes(1);
+  expect(phases.at(-1)).toBe("over");
+
+  // Even if the socket fires open afterwards, it must not start the session or acquire the mic.
+  isOpen = true;
+  events?.open();
+  await Promise.resolve();
+  expect(sent).toEqual([]);
+  expect(micSpy).not.toHaveBeenCalled();
+});

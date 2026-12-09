@@ -16,9 +16,9 @@ deno task check
 | `/product` | What Ignis is being built to do |
 | `/pricing` | Planned prices and the savings estimate |
 | `/roadmap` | Done, next, later |
-| `/company` | Why now, corridor, moats, contact      |
+| `/` | Why now, corridor, moats, contact      |
 
-`CONTACT_EMAIL` (optional) is the address on `/company`. Without it the page shows
+`CONTACT_EMAIL` (optional) is the address on the home page pilot card. Without it the page shows
 `[CONTACT EMAIL]`.
 
 ## Deploy on Deno Deploy

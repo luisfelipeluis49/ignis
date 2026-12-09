@@ -163,21 +163,30 @@ export class SessionRecord {
     this.said = [];
     this.own = new Map();
     this.interventions = [];
+    let stopPublished = true;
     const handedOn =
       startedAt === null || mode !== "meeting"
         ? Promise.resolve()
-        : this.stopped(said, own, interventions, startedAt).catch((error) => this.failed(error));
-    this.finished = Promise.all([handedOn, this.ended(reason), ...this.pending]).then(() => {});
+        : this.stopped(said, own, interventions, startedAt).catch((error) => {
+            stopPublished = false;
+            this.failed(error);
+          });
+    // Wait for the stop job before closing the session row so a failed publish leaves ended_at
+    // NULL for orphan recovery instead of permanently hiding the lost report.
+    this.finished = Promise.all([
+      handedOn.then(() => this.ended(reason, stopPublished)),
+      ...this.pending,
+    ]).then(() => {});
     return this.finished;
   }
 
-  private async ended(reason: string): Promise<void> {
+  private async ended(reason: string, markEnded: boolean): Promise<void> {
     if (!this.row) return;
     const repo = this.deps.storage.forCompany(this.scope);
     const said = [...this.termsSaid];
     try {
       await this.row;
-      await repo.endSession(this.sessionId, reason);
+      if (markEnded) await repo.endSession(this.sessionId, reason);
       await repo.countTerms(said);
     } catch (error) {
       this.failed(error);

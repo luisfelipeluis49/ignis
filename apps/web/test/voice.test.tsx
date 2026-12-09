@@ -102,6 +102,9 @@ async function show(me: Me) {
       />,
     ),
   );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
   await settle();
 }
 

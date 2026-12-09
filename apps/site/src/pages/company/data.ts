@@ -1,0 +1,265 @@
+// Generated from the redesign canvas, then edited by hand.
+export const companyData = {
+  vision: [
+    {
+      t: "Every",
+      cls: "kw",
+    },
+    {
+      t: "global",
+      cls: "kw",
+    },
+    {
+      t: "company",
+      cls: "kw",
+    },
+    {
+      t: "will",
+      cls: "kw",
+    },
+    {
+      t: "have",
+      cls: "kw",
+    },
+    {
+      t: "a",
+      cls: "kw",
+    },
+    {
+      t: "layer",
+      cls: "kw",
+    },
+    {
+      t: "that",
+      cls: "kw",
+    },
+    {
+      t: "learns",
+      cls: "kw",
+    },
+    {
+      t: "how",
+      cls: "kw",
+    },
+    {
+      t: "its",
+      cls: "kw",
+    },
+    {
+      t: "people",
+      cls: "kw",
+    },
+    {
+      t: "talk,",
+      cls: "kw",
+    },
+    {
+      t: "and",
+      cls: "kw",
+    },
+    {
+      t: "helps",
+      cls: "kw hot",
+    },
+    {
+      t: "them",
+      cls: "kw hot",
+    },
+    {
+      t: "be",
+      cls: "kw hot",
+    },
+    {
+      t: "understood.",
+      cls: "kw hot",
+    },
+  ],
+  why: [
+    {
+      n: "01",
+      t: "Recognition can keep mixed languages",
+      d: "Streaming engines now offer code-switching and custom vocabulary. Quality varies a lot, so we benchmark them.",
+      mt: "0px",
+      cls: "lcard liftcard",
+    },
+    {
+      n: "02",
+      t: "Judging a sentence is cheap",
+      d: "Small, fast models make it practical to check the sentences that matter while they are still fresh.",
+      mt: "48px",
+      cls: "ncard liftcard",
+    },
+    {
+      n: "03",
+      t: "Translation became a feature",
+      d: "Meeting platforms now translate speech and offer interpreters. Both replace voices. The help layer — your own voice, a little help — is open.",
+      mt: "96px",
+      cls: "lcard liftcard",
+    },
+  ],
+  rings: [
+    {
+      label: "First",
+      text: "Nearshore firms across Latin America whose people work in English with US and European clients.",
+      size: "38%",
+      bg: "radial-gradient(circle,#FF7A3A,#C8380F)",
+      border: "0",
+      tagBg: "#0A1F44",
+      tagFg: "#FFFFFF",
+      range: "contain 0% contain 25%",
+      trange: "contain 0% contain 33%",
+    },
+    {
+      label: "Then",
+      text: "More corridors into English: Asia, Eastern Europe, Africa — wherever a company’s working language isn’t its people’s first.",
+      size: "68%",
+      bg: "rgba(255,90,38,0.16)",
+      border: "2px solid rgba(255,122,58,0.6)",
+      tagBg: "#FF5A26",
+      tagFg: "#0E0E0D",
+      range: "contain 25% contain 55%",
+      trange: "contain 33% contain 66%",
+    },
+    {
+      label: "Beyond",
+      text: "Any company, any pair of languages: 中文 ↔ 日本語, Deutsch ↔ Français, Español ↔ Português. Not only into English.",
+      size: "98%",
+      bg: "rgba(255,160,90,0.06)",
+      border: "2px dashed rgba(255,160,90,0.45)",
+      tagBg: "#15295A",
+      tagFg: "#FFB089",
+      range: "contain 55% contain 85%",
+      trange: "contain 66% contain 100%",
+    },
+  ],
+  moat: [
+    {
+      n: "1",
+      t: "The company’s memory",
+      d: "Its terms, what they mean in each team, and where its people get stuck — learned meeting by meeting.",
+      bg: "#FFFFFF",
+      fg: "#0E0E0D",
+      border: "1px solid #E3E1DA",
+      numc: "#FF5A26",
+      top: "96px",
+    },
+    {
+      n: "2",
+      t: "Measured restraint",
+      d: "A private benchmark of second-language moments, tuned to stay quiet unless help is worth it.",
+      bg: "#0A1F44",
+      fg: "#F4F3EF",
+      border: "1px solid #2A4178",
+      numc: "#FF7A3A",
+      top: "124px",
+    },
+    {
+      n: "3",
+      t: "Bought for outcomes",
+      d: "A learning budget with measurable results — not another meeting add-on.",
+      bg: "#EFEEEA",
+      fg: "#0E0E0D",
+      border: "1px solid #DAD8D2",
+      numc: "#C8380F",
+      top: "152px",
+    },
+    {
+      n: "4",
+      t: "Trust by design",
+      d: "No bot, no recordings saved by Ignis, no emotion reading, no individual data to managers.",
+      bg: "linear-gradient(135deg,#FF7A3A,#F0461A 50%,#B8320E)",
+      fg: "#FFFFFF",
+      border: "0",
+      numc: "#FFE7DC",
+      top: "180px",
+    },
+  ],
+  embers: [
+    {
+      cls: "ember-p a",
+      left: "92%",
+      size: "9px",
+      delay: "-6.04s",
+    },
+    {
+      cls: "ember-p b",
+      left: "37%",
+      size: "10px",
+      delay: "-8.34s",
+    },
+    {
+      cls: "ember-p a",
+      left: "74%",
+      size: "10px",
+      delay: "-7.78s",
+    },
+    {
+      cls: "ember-p b",
+      left: "19%",
+      size: "6px",
+      delay: "-2.57s",
+    },
+    {
+      cls: "ember-p a",
+      left: "56%",
+      size: "7px",
+      delay: "-3.63s",
+    },
+    {
+      cls: "ember-p b",
+      left: "93%",
+      size: "5px",
+      delay: "-1.28s",
+    },
+    {
+      cls: "ember-p a",
+      left: "38%",
+      size: "8px",
+      delay: "-4.73s",
+    },
+    {
+      cls: "ember-p b",
+      left: "75%",
+      size: "5px",
+      delay: "-0.79s",
+    },
+    {
+      cls: "ember-p a",
+      left: "20%",
+      size: "10px",
+      delay: "-7.44s",
+    },
+    {
+      cls: "ember-p b",
+      left: "57%",
+      size: "9px",
+      delay: "-6.60s",
+    },
+    {
+      cls: "ember-p a",
+      left: "94%",
+      size: "8px",
+      delay: "-5.00s",
+    },
+    {
+      cls: "ember-p b",
+      left: "39%",
+      size: "10px",
+      delay: "-8.35s",
+    },
+    {
+      cls: "ember-p a",
+      left: "76%",
+      size: "7px",
+      delay: "-4.48s",
+    },
+    {
+      cls: "ember-p b",
+      left: "21%",
+      size: "11px",
+      delay: "-8.58s",
+    },
+  ],
+};
+
+export type CompanyData = typeof companyData;

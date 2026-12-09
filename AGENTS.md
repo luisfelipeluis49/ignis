@@ -2,7 +2,7 @@
 
 This is the root `AGENTS.md` of the Ignis repository. It is written so that a coding agent (or a new teammate) can read it once and build Ignis from an empty repository: the business it serves, the product, the rules the product follows, the architecture, the contracts, the order of work and how to know each step is done. It needs no other document.
 
-- **Version:** 1.3, 2026-11-30 (1.3: one founder, D-133). 1.2, 2026-11-25 (1.2 moves the backend runtime to Bun, D-008. Earlier: 1.1, 2026-11-24; 1.0 the same day; 1.1 records the team's decisions D-001 to D-005, Section 20.1: model vendor by bake-off, TypeScript backend, AWS, Amazon RDS, the 18-month plan; and adds Ignis's voice (7.11), full unit costs with practice and hosting (5.3), the 18-month plan (5.9) and the founders' roles (5.10)). Facts about the market, competitors, vendors and law were checked on the web on that date; each carries a source in Section 22 and a confidence mark: **[V]** verified on a primary or several consistent sources, **[S]** single or vendor source, **[A]** our own assumption or estimate. Re-check every [S] and [A] before it goes into a contract, a price list or an investor slide.
+- **Version:** 1.4, 2026-12-02 (1.4: clean code style in 17.1; synced layout, config, commands and open decisions with D-024..D-144). 1.3, 2026-11-30 (1.3: one founder, D-133). 1.2, 2026-11-25 (1.2 moves the backend runtime to Bun, D-008. Earlier: 1.1, 2026-11-24; 1.0 the same day; 1.1 records the team's decisions D-001 to D-005, Section 20.1: model vendor by bake-off, TypeScript backend, AWS, Amazon RDS, the 18-month plan; and adds Ignis's voice (7.11), full unit costs with practice and hosting (5.3), the 18-month plan (5.9) and the founders' roles (5.10)). Facts about the market, competitors, vendors and law were checked on the web on that date; each carries a source in Section 22 and a confidence mark: **[V]** verified on a primary or several consistent sources, **[S]** single or vendor source, **[A]** our own assumption or estimate. Re-check every [S] and [A] before it goes into a contract, a price list or an investor slide.
 - **Lineage:** Ignis grew out of a hackathon prototype (November 2026: a Raspberry Pi table device plus a web app, English ↔ Brazilian Portuguese). What that prototype proved and where it failed is in Section 19. Nothing in this repository depends on its code.
 - **One rule above all:** the contracts in Section 13 are shared between the backend, the clients and the device. Do not rename, add or remove a field, event, endpoint or enum value on your own. Propose it to a human, and record the decision in `docs/DECISIONS.md`.
 
@@ -830,10 +830,15 @@ ignis/
   AGENTS.md                         this file
   docs/DECISIONS.md                 numbered decisions (D-001…), newest last
   docs/PRIVACY.md                   the employee-facing privacy page (source of truth for 8)
+  docs/STATUS.md                    build and deployment status per milestone
+  docs/SUBPROCESSORS.md             draft subprocessor list (generated)
+  docs/security/                    security answer sheet, continuity plan, policies, gaps
   packages/contracts/               JSON Schema (source) + generated TypeScript types + one example per message
-  packages/ui/                      React components shared by desktop, mobile, web
-  apps/desktop/                     Tauri 2 app (src-tauri/: Rust audio capture, VAD, socket client)
-  apps/mobile/                      Tauri 2 mobile targets (shares packages/ui)
+  packages/ui/                      React components shared by desktop and web
+  crates/ignis-capture/             shared Rust audio capture library (D-061)
+  apps/desktop/                     Tauri 2 app (src-tauri/: Rust shell using crates/ignis-capture)
+  apps/mobile/                      (planned, not yet created; phones currently join rooms via apps/web, D-052)
+  apps/site/                        Deno + Hono JSX public marketing site (D-132)
   apps/web/                         admin, team view, reports, practice in the browser
   services/core/                    TypeScript backend (D-002), one codebase, three entry points (gateway, workers, practice)
     src/gateway/                    WebSocket ingest, auth, meeting grouping, delivery, HTTP API
@@ -844,12 +849,14 @@ ignis/
     src/memory/                     MemoryPort, learning states, context packs
     src/workers/                    reports, used-on-your-own, aggregates, glossary, digests
     src/practice/                   practice voice loop (7.11, 10.5)
+    src/voice/                      voiceprint enrolment and recognition (off outside dev per D-057)
     src/storage/                    Postgres repositories, SQL migrations
     src/integrations/               calendar, Slack, glossary sources
     test/                           unit, integration (Postgres and Valkey in containers), contract
+  services/directory/               global region directory service (D-095)
   device/roomd/                     Room device service, wake phrase, DoA, ring, updates
   bench/                            benchmark sets (text + audio), runners, reports
-  infra/                            Terraform for AWS (10.10), Dockerfiles, compose for local dev
+  infra/                            Terraform for AWS (10.10), Dockerfiles, compose for local dev and demo
   scripts/                          dev.sh, say.sh, bench.sh, reset.sh
 ```
 
@@ -1031,20 +1038,33 @@ Environment variables (no secrets in code, commits or logs):
 ```text
 IGNIS_ENV=dev|staging|prod
 DATABASE_URL, REDIS_URL
-AWS_REGION=sa-east-1           (proposed first region, 10.10)
+AWS_REGION=sa-east-1           (proposed first region, 10.10, D-126)
 ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY   (only the vendors in use, 10.3)
 IGNIS_ASR_ENGINE=deepgram|soniox|gladia|elevenlabs|assemblyai|fake
 DEEPGRAM_API_KEY, SONIOX_API_KEY, GLADIA_API_KEY, ELEVENLABS_API_KEY, ASSEMBLYAI_API_KEY
-IGNIS_TTS_ENGINE=…            (chosen in M5, 7.11)
-IGNIS_JUDGE_MODEL=<vendor>:<model>      (chosen in M3, 10.3)   IGNIS_JUDGE_FALLBACK_MODEL=<vendor>:<model>
-IGNIS_REPORT_MODEL=<vendor>:<model>     (chosen in M4)
-IGNIS_PRACTICE_MODEL=<vendor>:<model>   (chosen in M5)
+IGNIS_TTS_ENGINE=elevenlabs|cartesia|fake   (locked to elevenlabs eleven_flash_v2_5 in D-130)
+IGNIS_JUDGE_MODEL=<vendor>:<model>          (locked to google:gemini-3.5-flash-lite in D-137)
+IGNIS_JUDGE_FALLBACK_MODEL=<vendor>:<model> (optional, e.g. google:gemini-3.6-flash)
+IGNIS_REPORT_MODEL=<vendor>:<model>         (locked to google:gemini-3.5-flash-lite in D-129)
+IGNIS_PRACTICE_MODEL=<vendor>:<model>       (locked to google:gemini-3.5-flash-lite in D-131)
+IGNIS_CARTESIA_TRAINING_OFF, IGNIS_ELEVENLABS_TRAINING_OFF, IGNIS_GLADIA_TRAINING_OFF,
+IGNIS_ASSEMBLYAI_TRAINING_OFF, IGNIS_GOOGLE_TRAINING_OFF   ("confirmed" required outside dev)
 IGNIS_HINT_DEADLINE_MS=2000   IGNIS_LISTENER_DEADLINE_MS=3000
 IGNIS_CARD_TTL_MS=8000        IGNIS_LISTENER_MIN_GAP_MS=8000
-IGNIS_TEAM_MIN_PEOPLE=3       (never below 3 for mistakes)
+IGNIS_TEAM_MIN_PEOPLE=3       (never below 3 for mistakes; D-086/D-128)
 IGNIS_UTTERANCE_RETENTION_DAYS=30
 IGNIS_SESSION_MAX_MINUTES=180 IGNIS_SILENCE_PAUSE_MINUTES=10   (a silent slide must not end a meeting)
 SESSION_SIGNING_KEY, DEVICE_CA_CERT
+
+IGNIS_API_URL, IGNIS_SIGN_IN_URL, IGNIS_SIGN_IN_ORIGINS, IGNIS_PRACTICE_URL
+IGNIS_EMAIL_FROM, IGNIS_EMAIL_CONFIGURATION_SET, IGNIS_EXPORTS_BUCKET, IGNIS_DEV_EXPORT_DIR
+WORKOS_API_KEY, WORKOS_CLIENT_ID, WORKOS_WEBHOOK_SECRET
+NANGO_SECRET_KEY, NANGO_WEBHOOK_SIGNING_KEY, IGNIS_NANGO_{GOOGLE,MICROSOFT,SLACK}_ID
+IGNIS_DIRECTORY_FILE, IGNIS_DIRECTORY_ORIGINS, IGNIS_DIRECTORY_PROXY_HOPS, IGNIS_DIRECTORY_RATE_LIMIT
+VITE_API_URL, VITE_DIRECTORY_URL, VITE_API_HOST_SUFFIXES, VITE_CONTACT_EMAIL, VITE_DOWNLOAD_URL, VITE_DEMO_LOGIN
+IGNIS_CLIENT_API_URL, IGNIS_CLIENT_DIRECTORY_URL, IGNIS_CLIENT_API_HOST_SUFFIXES
+IGNIS_DEMO_SEED, IGNIS_DEMO_LOGIN_EMAIL, IGNIS_DEMO_LOGIN_PASSWORD   (dev only, D-144)
+IGNIS_VOICEPRINTS                                                    (off outside dev, D-057)
 ```
 
 ---
@@ -1119,18 +1139,66 @@ Each card has helpful / wrong / dismiss buttons; the rate of "wrong" per signal 
 10. Every external vendor call goes through its port with a fake implementation; tests never call a real vendor unless tagged as live tests and skipped without keys.
 11. Finish with a short report: files changed, how to run it, what you tested, what is still open.
 
+### 17.1 Clean code style
+
+#### Code style
+
+- **Functions:** Target 4–20 lines; split into focused helpers when longer.
+- **Files:** Keep hand-written source files under 500 lines (excluding generated contract schemas under `packages/contracts/**/generated*` and static data tables); split by responsibility.
+- **Single responsibility:** One thing per function, one responsibility per module (SRP).
+- **Names:** Specific and unique; avoid generic names (`data`, `handler`, `Manager`); prefer domain names with fewer than 5 grep hits across the codebase.
+- **Types:** Explicit types everywhere; no `any`, no untyped `Record<string, any>`, and no untyped exported functions; reuse `@ignis/contracts` types.
+- **Duplication:** Never duplicate logic; extract shared behavior into a helper or module.
+- **Control flow:** Early returns over nested `if`s; target at most 2 levels of indentation.
+- **Error messages:** Include the error code, expected shape, and non-sensitive IDs (`session_id`, `company_id`); **never** echo user speech, emails, tokens, secrets, or raw client input (Section 8.4).
+
+#### Comments
+
+- Preserve existing comments during refactors — they carry intent, product rules (`7.x`/`8.x`), privacy constraints (`8.x`), and decision IDs (`D-xxx`).
+- Write WHY, not WHAT (skip redundant comments like `// increment counter` above `i++`).
+- Document exported functions and classes with concise JSDoc explaining intent (plus one short usage example when non-obvious).
+- Reference decision IDs (`D-xxx`), issue numbers (`#xxx`), or commit SHAs when code exists due to a specific bug or upstream constraint.
+
+#### Tests
+
+- Run the full repository verification suite (`corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test`, plus `scripts/security-docs.sh --check` and `corepack pnpm --filter @ignis/contracts run check:generated`).
+- Run backend tests with `corepack pnpm --filter @ignis/core test` (`bun test`).
+- Run web/desktop GUI tests with `corepack pnpm --filter @ignis/web test` and `corepack pnpm --filter @ignis/desktop test`.
+- Run marketing site checks with `cd apps/site && deno task check && deno task test`.
+- Run Rust contract tests with `cargo test --locked --manifest-path packages/contracts/rust/Cargo.toml`.
+- Every new function gets a test; every bug fix gets a regression test.
+- Mock external I/O (API, DB, filesystem, ASR, LLM, TTS) with named fake classes/ports (`FakeAsr`, `ScriptedModel`, `FakeTts`, `FakeIntegrations`, `MemoryClusterHub`), not ad-hoc inline stubs.
+- Tests must be **F.I.R.S.T**: fast, independent, repeatable, self-validating, timely.
+
+#### Dependencies & Structure
+
+- Inject dependencies via constructor or options object (`GatewayOptions`, `SlowPathDeps`, `PracticeDevices`), not module singletons/globals.
+- Wrap third-party libraries and external services behind thin project-owned port interfaces (`AsrAdapter`, `ModelPort`, `TtsAdapter`, `ClusterTransport`, `CalendarPort`).
+- Follow workspace conventions (`services/core/src/{gateway,intelligence,memory,models,asr,tts,storage,workers,practice}`, `apps/web/src/screens`, `apps/site`, `packages/{contracts,ui}`, `crates/ignis-capture`); prefer small focused modules over god files and preserve clean re-exports at module boundaries.
+
+#### Formatting & Linting
+
+- Format and lint TypeScript/JavaScript/CSS/JSON with Biome (`corepack pnpm lint` / `npx biome check --write <files>`).
+- Typecheck and format Deno code in `apps/site` with `deno task check` / `deno fmt`.
+- Format Rust crates with `cargo fmt`.
+
 ---
 
 ## 18. Running and testing
 
 ```text
-scripts/dev.sh                     start Postgres, Redis, the backend and the web app (compose)
+scripts/dev.sh                              start Postgres, Valkey, migrations and the backend (compose; does not start the web or desktop app)
 scripts/say.sh "<sentence>" [--as usr_ana] [--source mic|system]   inject a final transcript into a dev session
-scripts/bench.sh [text|audio]      run the benchmark
-scripts/reset.sh                   clear dev data
-pnpm --filter core test           backend and intelligence tests (`bun test`)
-pnpm test                          UI tests
-pnpm --filter desktop tauri dev    desktop app against the local backend
+scripts/bench.sh [text|audio]               run the benchmark
+scripts/reset.sh                            clear dev data
+scripts/security-docs.sh --check            verify generated security documents are in step
+corepack pnpm lint                          Biome check and workspace package lints
+corepack pnpm typecheck                     workspace TypeScript checks
+corepack pnpm test                          all workspace tests
+corepack pnpm --filter @ignis/core test     backend and intelligence tests (`bun test`)
+corepack pnpm --filter @ignis/web dev       web app against the local backend
+corepack pnpm --filter @ignis/desktop tauri dev   desktop app against the local backend
+cd apps/site && deno task check && deno task test   public marketing site checks and tests
 ```
 
 When the live path breaks, find the last stage that left a trace: client capture log → gateway `stream` line → ASR `result` line → `gate` line → `judge` line (model, latency) → `delivery` line → the screen.
@@ -1176,7 +1244,7 @@ Decisions already built into this file and not reopened: no media server (9.2); 
 
 1. **Speech recognition engine** (M2): by the benchmark rule in 10.2 (`#12`).
 2. *(Closed by D-130 (#27): `elevenlabs` `eleven_flash_v2_5`; Enterprise ZDR + DPA required before commercial customers.)*
-3. **Live judge model** (M3, `#16`): open (`D-108` provisional `google:gemini-3.5-flash-lite`); *(report & practice closed by D-129 (#24) and D-131 (#28): `google:gemini-3.5-flash-lite` on paid key, re-evaluate Gemini 4 Helium when launched, commercial ZDR/DPA required).*
+3. *(Closed by D-137 (#16), D-129 (#24), and D-131 (#28): `google:gemini-3.5-flash-lite` on a paid key for judge, report, and practice; optional judge fallback `google:gemini-3.6-flash`; re-evaluate Gemini 4 Helium on release; commercial ZDR/DPA required.)*
 4. *(Closed by D-008: Bun.)*
 5. *(Closed by D-126 (#78): São Paulo `sa-east-1` first with the global region directory; deploy `us-east-1` first only if the first paid pilot is a US company requiring US data.)*
 6. *(Closed by D-125 (#81): keep US$6k pilot / US$29 Team / US$45 Enterprise / US$149 Room as pilot test anchors; Team listener-help cap 20 hrs/seat/mo, Enterprise 40+ hrs.)*
@@ -1191,17 +1259,17 @@ Decisions already built into this file and not reopened: no media server (9.2); 
 15. **Legal review** of Section 8 before the first enterprise contract, especially the EU AI Act employment classification and US all-party consent states.
 16. *(Closed by D-133: one founder, Luís, CEO full-time; the technology and product roles are open.)*
 17. **A dated timeline** for M0–M9 and a discovery phase (five or more conversations with HR/L&D leaders and nearshore firms) before the build.
-18. **Python's place:** allowed in `bench/` and on the Room device, or nowhere (10.1).
+18. *(Closed by D-049: Rust on the Room device; Python only in `bench/`, tooling, and off-device wake-phrase training unless real hardware requires a Python wake-word process.)*
 19. **The name in speech:** whether "Ignis" survives speech recognition in both languages; test before the wake phrase is fixed.
-20. **Sign-in provider** for SSO and SCIM (M8), and the **integration layer** (Nango or hosted, 10.8).
+20. *(Closed by D-029 and D-024: WorkOS for SSO/SCIM behind a port; hosted Nango behind `IntegrationPort`, listed as a subprocessor.)*
 
 ### 20.3 Not verified (do not build as if they were true)
 
 - Vendor prices and latency claims marked [S] in 5.3, 7.11, 10.2, 10.3, 10.6 and 10.10.
-- The judge model's time to first token under our prompt, for every candidate (M3 measures it).
+- Live multi-vendor and Gemini 4 Helium latencies under production load (initial Gemini 3.5/3.6 bake-off measured in D-137; M2 audio engine benchmark still pending full 3-hour corpus).
 - Core Audio taps and WASAPI loopback reliability across the call apps and OS versions we support (M1 measures it).
 - XVF3800 direction-of-arrival accuracy for seat tracking at a 6–10 person table (M7).
-- Bun's behaviour under our load, and its support for Opus decoding, `onnxruntime` and the vendor SDKs (10.1).
+- Production multi-instance WAN gateway and practice behaviour under real vendor streams (`100`-stream Docker load and local ONNX practice CPU sizing measured in D-113 and D-116).
 - Whether AWS startup credits pay for third-party models on Bedrock.
 - Every [A] in Sections 3, 5 and 10.10.
 

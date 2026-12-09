@@ -31,6 +31,7 @@ export function createApp(config: SiteConfig) {
   const pages = [
     {
       path: "/",
+      css: "home",
       title: "Ignis: help in the sentence, not after the meeting",
       description:
         "Ignis is cross-cultural communication intelligence for global teams. It helps privately, while it still matters.",
@@ -38,35 +39,39 @@ export function createApp(config: SiteConfig) {
     },
     {
       path: "/product",
+      css: "product",
       title: "Product | Ignis",
       description: "What Ignis is being built to do before, during and after a meeting.",
       body: Product,
     },
     {
       path: "/pricing",
+      css: "pricing",
       title: "Pricing and savings | Ignis",
       description: "Planned prices for Ignis and an illustrative savings estimate.",
       body: Pricing,
     },
     {
       path: "/roadmap",
+      css: "roadmap",
       title: "Roadmap | Ignis",
       description: "What exists, what comes next and what comes later.",
       body: Roadmap,
     },
     {
       path: "/company",
+      css: "company",
       title: "Company | IgnisTalks",
       description: "Why now, where we start and what gets stronger.",
       body: Company,
     },
   ];
 
-  for (const { path, title, description, body: Body } of pages) {
+  for (const { path, title, description, css, body: Body } of pages) {
     app.get(path, (c) =>
       c.html(
         `<!doctype html>${(
-          <Layout path={path} title={title} description={description} config={config}>
+          <Layout title={title} description={description} pageCss={css} config={config}>
             <Body config={config} />
           </Layout>
         )}`,
@@ -86,14 +91,12 @@ export function createApp(config: SiteConfig) {
   app.notFound((c) =>
     c.html(
       `<!doctype html>${(
-        <Layout path="" title="Page not found | Ignis" description="Page not found" config={config}>
-          <section class="hero">
-            <div class="wrap">
-              <h1 class="page-title">That page isn’t here.</h1>
-              <a class="btn btn-primary" href="/">
-                Go to the home page
-              </a>
-            </div>
+        <Layout title="Page not found | Ignis" description="Page not found" config={config}>
+          <section class="sec notfound">
+            <h1 class="disp">That page isn’t here.</h1>
+            <a class="btn-fire" href="/">
+              Go to the home page
+            </a>
           </section>
         </Layout>
       )}`,

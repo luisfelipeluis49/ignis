@@ -23,7 +23,7 @@ Deno.test("static files are served and unknown paths are 404", async () => {
     "/savings.js",
     "/favicon.ico",
     "/brand/ignistalks-mark-on-dark.svg",
-    "/fonts/space-grotesk-latin-400-normal.woff2",
+    "/fonts/hanken-grotesk-latin.woff2",
   ];
   for (const path of files) {
     const res = await get(path);
@@ -38,9 +38,9 @@ Deno.test("static files are served and unknown paths are 404", async () => {
 });
 
 Deno.test("contact shows a placeholder until CONTACT_EMAIL is set", async () => {
-  assertStringIncludes(await (await get("/company")).text(), "[CONTACT EMAIL]");
-  const html = await (await get("/company", "pilots@example.com")).text();
-  assertStringIncludes(html, 'href="mailto:pilots@example.com"');
+  assertStringIncludes(await (await get("/")).text(), "[CONTACT EMAIL]");
+  const html = await (await get("/", "pilots@example.com")).text();
+  assertStringIncludes(html, 'href="mailto:pilots@example.com?subject=Ignis%20pilot"');
 });
 
 Deno.test("savings estimate", () => {

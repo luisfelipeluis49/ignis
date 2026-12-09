@@ -48,6 +48,7 @@ export function practise(options: {
   let mic: Mic | null = null;
   let speaker: Speaker | null = null;
   let over = false;
+  let opened = false;
   let sequence = 0;
 
   const send = (message: ClientMessage) => socket?.send(JSON.stringify(message));
@@ -102,7 +103,9 @@ export function practise(options: {
   // Made on the click that started this, so that the browser lets it play.
   speaker = devices.speaker();
   socket = devices.socket(created.stream_url, options.token, {
-    open: () =>
+    open: () => {
+      if (over) return;
+      opened = true;
       send({
         type: "session.start",
         mode: "practice",
@@ -110,7 +113,8 @@ export function practise(options: {
         meeting_hint: { calendar_event_id: null, join_code: null },
         sources: ["mic"],
         client: { kind: "phone", version: options.version, os: "web" },
-      }),
+      });
+    },
     message: receive,
     audio: (data) => {
       if (over) return;
@@ -137,7 +141,13 @@ export function practise(options: {
     /** Ends the scene. */
     end(): void {
       if (over) return;
-      send({ type: "session.stop", reason: "user" });
+      if (opened) {
+        try {
+          send({ type: "session.stop", reason: "user" });
+        } catch {
+          // Best-effort stop; socket may already be closing.
+        }
+      }
       finish();
     },
   };
@@ -203,7 +213,12 @@ export const browserPracticeDevices: PracticeDevices = {
       else events.audio(new Uint8Array(data as ArrayBuffer));
     };
     socket.onclose = () => events.closed();
-    return { send: (data) => socket.send(data), close: () => socket.close() };
+    return {
+      send: (data) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(data);
+      },
+      close: () => socket.close(),
+    };
   },
   // With the browser's echo cancellation on, so that Ignis does not hear itself.
   mic: (packet) => browserVoiceDevices.mic(packet),

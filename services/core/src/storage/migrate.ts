@@ -13,7 +13,6 @@ import { LANGUAGES, type Language } from "@ignis/contracts";
 import pg from "pg";
 import { loadRegion } from "../config.ts";
 import { errorCode } from "../log.ts";
-import { seedDemoData } from "./demo-seed.ts";
 import { seedDev } from "./operator.ts";
 
 const MIGRATIONS = new URL("./migrations/", import.meta.url);
@@ -159,6 +158,7 @@ if (import.meta.main) {
       };
       await seedDev(url, region, seedOptions);
       if (process.env.IGNIS_DEMO_SEED === "true") {
+        const { seedDemoData } = await import("./demo-seed.ts");
         await seedDemoData(url, region, seedOptions);
       }
     }

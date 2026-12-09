@@ -108,6 +108,9 @@ async function signedIn(me: Me, options: { code?: string; socket?: OpenRoomSocke
       />,
     ),
   );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
 }
 
 const find = <T extends Element>(selector: string) => host.querySelector<T>(selector);

@@ -9,22 +9,30 @@ Ignis is the product; IgnisTalks is the company. Ignis is cross-cultural communi
 someone in a meeting is about to be misunderstood (a missing word, a switch of language, an idiom)
 and to help quietly and privately, then turn those moments into each person's practice and an
 anonymous picture for the company. It is not a meeting translator, a note-taker or a performance
-monitor. The first language pair is English and Brazilian Portuguese.
+monitor. The initial language pairs are English ↔ Brazilian Portuguese (`pt-BR`) and English ↔ Latin American Spanish (`es-419`, `D-119`).
 Planned surfaces are a desktop app (macOS, Windows), web, a phone companion and a room device
 ([AGENTS.md](AGENTS.md) 6.1). The Tauri desktop shell also runs on Linux for local dev/testing
 only and will not be packaged or launched for customers (D-143, superseding D-101).
 
-## Where things stand (2026-11-27)
+## Where things stand (2026-12-02)
 
-- Milestones M0 to M8 are **built**: they pass what can be tested on a build machine, mostly with
-  fakes. **None has been seen working** with real people, calls or hardware.
-- M9 (enterprise readiness) is **being built**.
-- **Nothing is deployed.**
-- **No speech recognition, model or speech output vendor is chosen.**
+- Milestone M0 is **seen working** (2026-11-27), and milestones M1 to M9 are **built**: they pass
+  what can be tested on a build machine, mostly with fakes. **None of M1 to M9 has been seen
+  working** in real calls or on real macOS, Windows, or room hardware.
+- A demo stack (`infra/compose.demo.yaml`) is live on AWS Lightsail
+  (`ignis.cloversoftware.dev` / `api.ignis.cloversoftware.dev`), and the public marketing site
+  (`apps/site`) is built for Deno Deploy (`D-132`). Production AWS ECS/RDS Terraform
+  (`infra/terraform/`) has not been applied yet.
+- `IGNIS_JUDGE_MODEL`, `IGNIS_REPORT_MODEL`, and `IGNIS_PRACTICE_MODEL` are locked to
+  `google:gemini-3.5-flash-lite` (`D-137`, `D-129`, `D-131`; paid Gemini key only; Gemini 4 Helium
+  will be re-evaluated on release; commercial ZDR/DPA required before customer rollout), and
+  `IGNIS_TTS_ENGINE` is locked to `elevenlabs` (`eleven_flash_v2_5`, `D-130`; Enterprise ZDR + DPA
+  required). The M2 speech recognition engine (`#12`) remains open pending the full 3-hour
+  benchmark (Deepgram `nova-3` is used for dev/MVP per `D-104`).
 - iOS and Android apps do not exist yet, and the room device has run only with simulated hardware.
 
 [docs/STATUS.md](docs/STATUS.md) lists, per milestone, what has never run and what a person has to
-do next. It may lag on M9.
+do next.
 
 ## Prerequisites
 
@@ -32,6 +40,7 @@ do next. It may lag on M9.
 - Docker with Compose, for Postgres, Valkey and the demos.
 - `curl`. Bun is installed by pnpm; no separate install is needed.
 - Rust 1.92 or newer, only for the desktop app, the room device and Rust contract types.
+- Deno, only for the public marketing site (`apps/site`).
 
 The scripts are Bash and are developed on Linux. Run everything from the repository root.
 
@@ -65,12 +74,12 @@ IGNIS_ASR_ENGINE=deepgram DEEPGRAM_API_KEY=<your key> scripts/dev.sh
 
 ### Use a real judge model (Gemini)
 
-For fast local development (`#16` provisional recommendation, `D-108`), use a **paid** Google Gemini API key (unpaid keys allow training and human review and are forbidden by `D-107`):
+The live judge, report, and practice models are locked to `google:gemini-3.5-flash-lite` (`D-137`, `D-129`, `D-131`), with `google:gemini-3.6-flash` as optional judge fallback. Use a **paid** Google Gemini API key (unpaid keys allow training and human review and are forbidden by `D-107`):
 
-- `IGNIS_JUDGE_MODEL=google:gemini-3.5-flash-lite` (~`0.7–1.1s` typical latency vs ~`6.6s` on `gemini-3.6-flash`)
+- `IGNIS_JUDGE_MODEL=google:gemini-3.5-flash-lite` (`p50 828 ms` / `p95 1014 ms` in the 2026-12-01 paced bake-off vs `p50 1368 ms` / `p95 1807 ms` on `gemini-3.6-flash`)
 - `GEMINI_API_KEY=<your paid key>`
 
-Keep keys in `.env` (gitignored, `chmod 600 .env`) or your shell environment — never commit them. Note: **Gemini 4 Helium** is launching soon and is expected to be faster and cheaper than current candidates; it will be included in `#16` once available.
+Keep keys in `.env` (gitignored, `chmod 600 .env`) or your shell environment — never commit them. **Gemini 4 Helium** will be re-evaluated once launched.
 
 ## Build and run by device
 
@@ -87,13 +96,20 @@ Only Linux (`Pop!_OS 24.04 LTS`) has been built and run locally so far. macOS an
   VITE_API_URL=https://<api> corepack pnpm --filter @ignis/web build
   ```
 
+### Marketing site (`apps/site`)
+- **Deno + Hono JSX (server-rendered, `D-132`):**
+  ```sh
+  cd apps/site && deno task dev
+  cd apps/site && deno task check && deno task test
+  ```
+
 ### Desktop app (`apps/desktop`, Tauri 2 + `crates/ignis-capture`)
-Common setup on all desktop platforms: install **Rust 1.92+** and `rustup component add llvm-tools`, start the backend (`scripts/dev.sh`), mint a 12-hour development token privately (never paste it into chat or files), and paste it into the app's sign-in code field with server `http://127.0.0.1:8080`:
+Common setup on all desktop platforms: install **Rust 1.92+** and `rustup component add llvm-tools`, start the backend (`scripts/dev.sh`), mint a 12-hour development token privately (never paste it into chat or files), and paste it into the app's sign-in code field with server `http://127.0.0.1:8080`. Tag-triggered macOS and Windows preview installers are built by `.github/workflows/release-desktop.yml`:
 
 ```sh
 corepack pnpm --filter @ignis/desktop tauri dev
 # mint a dev token for usr_ana:
-(set -a; . scripts/.dev/env; corepack pnpm --filter core run dev-token --user usr_ana)
+(set -a; . scripts/.dev/env; corepack pnpm --filter @ignis/core run dev-token --user usr_ana)
 ```
 
 - **Linux (Ubuntu / Pop!_OS 24.04 — local dev/testing only per D-143; microphone only, no system/call audio capture):**
@@ -123,11 +139,12 @@ corepack pnpm --filter @ignis/desktop tauri dev
 ```sh
 corepack pnpm lint
 corepack pnpm typecheck
-corepack pnpm test                  # all workspace packages
-corepack pnpm --filter core test    # backend only
-scripts/bench.sh text               # scripted judge
-scripts/bench.sh audio              # synthetic sample, fake recogniser
-scripts/security-docs.sh --check    # generated security documents are in step
+corepack pnpm test                      # all workspace packages
+corepack pnpm --filter @ignis/core test # backend only
+cd apps/site && deno task check && deno task test
+scripts/bench.sh text                   # scripted judge
+scripts/bench.sh audio                  # synthetic sample, fake recogniser
+scripts/security-docs.sh --check        # generated security documents are in step
 ```
 
 Tests needing Postgres or Valkey are skipped without `DATABASE_URL` and `REDIS_URL`
@@ -156,13 +173,14 @@ of any model or recogniser.
 |---|---|
 | `packages/contracts` | Shared message and API contracts (JSON Schema, generated types) |
 | `packages/ui` | React components shared by the apps |
-| `apps/desktop`, `apps/web` | Tauri desktop app; web app |
+| `apps/desktop`, `apps/web`, `apps/site` | Tauri desktop app; web app; Deno + Hono JSX public marketing site (`D-132`) |
 | `crates/ignis-capture` | Rust audio capture library |
 | `services/core` | TypeScript backend on Bun: gateway, workers, practice |
 | `services/directory` | Region directory service |
 | `device/roomd` | Room device service (Rust) |
 | `bench` | Benchmarks, fixtures and spikes |
-| `infra` | Compose, Dockerfiles, Terraform (never applied) |
+| `infra` | Compose (`compose.yaml`, `compose.demo.yaml`), Dockerfiles, Terraform (never applied) |
+| `.github/workflows` | CI (`ci.yml`) and tag-triggered desktop preview releases (`release-desktop.yml`) |
 | `scripts` | Development, operator and demo scripts |
 | `docs` | Status, decisions, plans, security and design |
 

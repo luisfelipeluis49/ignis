@@ -1,0 +1,293 @@
+body{margin:0;background:#F6F6F3}
+a{color:inherit}
+a:hover{color:#B8320E}
+button{font-family:inherit;cursor:pointer}
+::selection{background:#FF5A26;color:#FFFFFF}
+.disp{font-family:'Big Shoulders','Noto Sans SC','Noto Sans JP',system-ui,sans-serif;font-variation-settings:'opsz' 72;font-weight:800;letter-spacing:-0.005em}
+.serif{font-family:Fraunces,'Noto Sans SC','Noto Sans JP',serif;font-style:italic;font-weight:600;font-variation-settings:'SOFT' 100,'WONK' 1,'opsz' 144;letter-spacing:-0.02em}
+.flame-text{background:linear-gradient(180deg,#FFA05A 0%,#FF5A26 48%,#C8380F 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.frame{max-width:1320px;margin:0 auto;border-left:1px solid #E3E1DA;border-right:1px solid #E3E1DA;position:relative}
+.sec{padding:128px 64px;border-top:1px solid #E3E1DA;position:relative}
+.tick{position:absolute;top:-4px;width:7px;height:7px;background:#F6F6F3;border:1px solid #CFCCC4}
+.idx{font-size:12px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#5E5C57;display:flex;align-items:center;gap:10px}
+.idx b{color:#B8320E}
+.label{font-size:12px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#B8320E}
+.btn-fire{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:12px;height:56px;padding:0 26px;border-radius:999px;background:#0A1F44;color:#FFFFFF;font-weight:700;font-size:16px;text-decoration:none;border:0;box-shadow:0 14px 30px -14px rgba(240,70,26,0.8)}
+.btn-fire::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 25%,rgba(255,214,190,0.55) 50%,transparent 75%);transform:translateX(-120%);transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.btn-fire:hover{color:#FFFFFF}
+.btn-fire:hover::after{transform:translateX(120%)}
+.btn-fire .arr{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.btn-fire:hover .arr{transform:translateX(5px)}
+.btn-ghost{display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 8px;color:#0E0E0D;font-weight:700;font-size:16px;text-decoration:underline;text-decoration-color:#FF5A26;text-underline-offset:6px;text-decoration-thickness:2px}
+.chip{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #E3E1DA;background:#FFFFFF;color:#0E0E0D;font-size:14px;font-weight:600;transition:transform .2s,border-color .2s,background .2s}
+.chip:hover{border-color:#0A1F44;transform:translateY(-2px)}
+.chip.on{background:#0A1F44;color:#FFFFFF;border-color:#0A1F44}
+.chip .dot{display:none;width:7px;height:7px;border-radius:50%;background:#FF5A26}
+.chip.on .dot{display:inline-block;animation:igBreathe 1.4s ease-in-out infinite}
+.navlink{text-decoration:none;font-size:14px;font-weight:600;color:#3A3935;padding:10px 6px}
+.ember{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 15% 10%,#FFB07A 0%,rgba(255,160,90,0) 55%),radial-gradient(90% 80% at 90% 85%,#7A1E05 0%,rgba(122,30,5,0) 60%),linear-gradient(135deg,#FF7A3A 0%,#F0461A 45%,#B8320E 100%)}
+.ember::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,0.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.08) 1px,transparent 1px);background-size:44px 44px;pointer-events:none}
+.card{background:#FFFFFF;border:1px solid #E3E1DA;border-radius:28px}
+.faq{width:100%;min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0;border:0;border-top:1px solid #E3E1DA;background:transparent;text-align:left;font-size:20px;font-weight:700;color:#0E0E0D}
+.faq:hover .pm{background:#0A1F44;color:#FFFFFF}
+.pm{transition:background .2s,color .2s}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#3A3935}
+.field input,.field select{height:48px;border-radius:14px;border:1px solid #E3E1DA;background:#FBFBF9;padding:0 14px;font:500 15px 'Hanken Grotesk',system-ui,sans-serif;color:#0E0E0D}
+.field input:focus,.field select:focus{outline:2px solid #FF5A26;outline-offset:1px;border-color:transparent}
+.pick{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #E3E1DA;background:#FFFFFF;font-size:13px;font-weight:600;color:#0E0E0D}
+.pick.on{background:#FFE7DC;border-color:#F0461A;color:#9A2C0B}
+/* hero */
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:24px;align-items:center;padding:80px 0 40px 64px}
+.stage{position:relative;width:680px;height:640px;zoom:1}
+.tilt{width:100%;height:100%;position:relative;transform:perspective(1600px) rotateX(calc(7deg + var(--rx,0deg))) rotateY(calc(-15deg + var(--ry,0deg)));transition:transform .5s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
+.rot{display:inline-grid;vertical-align:bottom;overflow:hidden;padding:0 0.04em 0.1em 0;margin-bottom:-0.1em}
+.rot>span{grid-area:1/1;transition:transform .75s cubic-bezier(.75,0,.2,1),opacity .5s;opacity:0;white-space:nowrap}
+.rot>span.down{transform:translateY(105%)}
+.rot>span.up{transform:translateY(-105%)}
+.rot>span.on{transform:none;opacity:1}
+.ember-p{position:absolute;bottom:40px;border-radius:50%;background:radial-gradient(circle,#FFD2B8 0%,#FF7A3A 45%,rgba(255,90,38,0) 70%);opacity:0;pointer-events:none}
+.ember-p.a{animation:igEmberA 7s ease-in infinite}
+.ember-p.b{animation:igEmberB 9s ease-in infinite}
+/* 3D devices */
+.d3{transform-style:preserve-3d}
+.slab{position:relative;transform-style:preserve-3d}
+.slab::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(118deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.1) 20%,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 78%,rgba(255,255,255,.12) 100%);pointer-events:none;z-index:3}
+.slab::before{content:"";position:absolute;left:6%;right:-4%;bottom:-9%;height:22%;border-radius:50%;background:radial-gradient(closest-side,rgba(10,31,68,.38),rgba(10,31,68,0));filter:blur(10px);transform:translateZ(-80px);pointer-events:none}
+.slab.desk{width:880px;height:560px;border-radius:18px;box-shadow:1px 1px 0 #E2E6EF,2px 2px 0 #DBE0EA,3px 3px 0 #D4D9E6,4px 4px 0 #CDD3E1,5px 5px 0 #C6CDDD,6px 6px 0 #BFC6D8,7px 7px 0 #B8C0D3,8px 8px 0 #B1BACF,9px 9px 0 #AAB4CA,10px 10px 0 #A3ADC5,11px 11px 0 #9CA7C1,12px 12px 0 #95A1BC,13px 13px 0 #8E9AB8,14px 14px 0 #8794B3,26px 40px 60px -10px rgba(10,31,68,.45),60px 90px 120px -30px rgba(240,70,26,.35)}
+.slab.phone{width:300px;height:620px;border-radius:52px;box-shadow:1px 1px 0 #3D5488,2px 2px 0 #384E80,3px 3px 0 #334877,4px 4px 0 #2E426F,5px 5px 0 #293C66,6px 6px 0 #24365E,7px 7px 0 #1E2F55,8px 8px 0 #19294D,9px 9px 0 #142344,10px 10px 0 #0F1D3C,11px 11px 0 #0A1733,12px 12px 0 #05112B,22px 34px 50px -10px rgba(10,31,68,.5),40px 70px 100px -30px rgba(240,70,26,.4)}
+.pose-hero{transform:rotateY(-6deg) rotateX(4deg)}
+.pose-app{transform:perspective(1600px) rotateY(-20deg) rotateX(9deg) rotateZ(1.5deg)}
+.pose-ph{transform:perspective(1400px) rotateY(-16deg) rotateX(8deg) rotateZ(-2deg);transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.pose-ph:hover{transform:perspective(1400px) rotateY(-4deg) rotateX(2deg) translateY(-10px)}
+/* 02: live conversation */
+.convo-stick{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:56px;align-items:center;padding:96px 64px}
+.beat{position:relative;display:flex;align-items:center;gap:16px;min-height:60px;border-top:1px solid #E3E1DA;color:#0E0E0D}
+.beat .n{font-family:'Big Shoulders',sans-serif;font-weight:800;font-size:16px;width:28px;color:#F0461A}
+.beat .t{font-size:19px;font-weight:700}
+.beat-bar{position:absolute;left:0;top:-1px;height:2px;width:100%;background:#F0461A;transform-origin:left;transform:scaleX(0)}
+.beat-bodies{display:grid}
+.beat-body{margin:0 0 12px;font-size:17px;line-height:1.6;color:#5E5C57;max-width:460px}
+.callwin{border-radius:28px;background:#0A1F44;overflow:hidden;box-shadow:0 50px 100px -40px rgba(10,31,68,.7),0 30px 80px -40px rgba(240,70,26,.5);transform:perspective(1600px) rotateY(-8deg) rotateX(4deg);transform-origin:left center}
+.feed{display:flex;flex-direction:column;justify-content:flex-end;gap:12px;padding:20px;height:560px;box-sizing:border-box;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 22%);mask-image:linear-gradient(transparent,#000 22%)}
+/* 03: meeting as audio */
+.meet-stick .player{position:relative;display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:20px;background:#15295A;border:1px solid #2A4178}
+.play-btn{width:48px;height:48px;flex-shrink:0;border-radius:50%;background:#FF5A26;display:flex;align-items:center;justify-content:center;gap:3px;box-shadow:0 0 30px rgba(255,90,38,.6)}
+.clock::after{content:"45"}
+.sparkcount::after{content:"3 times"}
+.pcard{border-radius:24px;background:#15295A;border:1px solid #2A4178;padding:24px;display:flex;flex-direction:column;gap:10px}
+.pcard:last-child{border-color:#FF5A26;box-shadow:0 0 60px -20px rgba(255,90,38,.7)}
+@property --mins{syntax:'<integer>';inherits:false;initial-value:0}
+@property --sparks{syntax:'<integer>';inherits:false;initial-value:0}
+@media (min-width:1001px) and (min-height:760px){
+@supports (animation-timeline: view()){
+  .convo-track{view-timeline-name:--convo;height:3400px}
+  .convo-stick{position:sticky;top:72px}
+  .beat{animation:igBeat linear both;animation-timeline:--convo}
+  @keyframes igBeat{0%{color:#B9B6AE}8%,92%{color:#0E0E0D}100%{color:#B9B6AE}}
+  .beat-bar{animation:igBeatBar linear both;animation-timeline:--convo}
+  @keyframes igBeatBar{from{transform:scaleX(0);opacity:1}97%{transform:scaleX(1);opacity:1}to{transform:scaleX(1);opacity:0}}
+  .beat-body{grid-area:1/1;animation:igBeatBody linear both;animation-timeline:--convo}
+  @keyframes igBeatBody{0%{opacity:0;translate:0 14px}10%,90%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -14px}}
+  .fi{max-height:0;opacity:0;animation:igMsgIn linear both;animation-timeline:--convo;overflow:hidden;padding:2px 4px 10px;margin-bottom:-10px}
+  .fi.card{animation-name:igCardIn}
+  @keyframes igMsgIn{0%{max-height:0;opacity:0;translate:0 24px;margin-top:-12px}100%{max-height:240px;opacity:1;translate:0 0;margin-top:0}}
+  @keyframes igCardIn{0%{max-height:0;opacity:0;scale:.7;translate:0 30px;margin-top:-12px}60%{max-height:240px;opacity:1;scale:1.05;translate:0 -4px}100%{max-height:240px;opacity:1;scale:1;translate:0 0;margin-top:0}}
+
+}
+}
+@media (min-width:1001px) and (min-height:860px){
+@supports (animation-timeline: view()){
+  .meet-track{view-timeline-name:--meet;height:3000px}
+  .meet-stick{position:sticky;top:72px}
+  .meet-stick .playhead{animation:igPlay linear both;animation-timeline:--meet;animation-range:contain 5% contain 90%}
+  .meet-stick .coal{animation-name:igCoal,igLit;animation-duration:2.6s,auto;animation-timing-function:ease-in-out,linear;animation-iteration-count:infinite,1;animation-direction:alternate,normal;animation-fill-mode:none,both;animation-timeline:auto,--meet}
+  .meet-stick .spark{animation-name:igFlick,igLitSpark;animation-duration:1.2s,auto;animation-timing-function:ease-in-out,linear;animation-iteration-count:infinite,1;animation-direction:alternate,normal;animation-fill-mode:none,both;animation-timeline:auto,--meet}
+  @keyframes igLit{from{opacity:.22}to{opacity:1}}
+  @keyframes igLitSpark{from{opacity:.2;box-shadow:none;filter:grayscale(1)}to{opacity:1;filter:none}}
+  .meet-stick .slabel{animation:igLabelOn linear both !important;animation-timeline:--meet !important;animation-delay:0s !important}
+  @keyframes igLabelOn{0%{opacity:0;transform:translateX(-50%) translateY(14px) scale(.5)}50%{opacity:1;transform:translateX(-50%) translateY(-6px) scale(1.25);box-shadow:0 0 34px 8px rgba(255,90,38,.85);background:#FFD2B8}100%{opacity:1;transform:translateX(-50%) scale(1);box-shadow:0 0 0 rgba(255,90,38,0)}}
+  .pcard{animation:igCardOn linear both;animation-timeline:--meet}
+  @keyframes igCardOn{0%{opacity:.25;translate:0 30px;scale:.95;border-color:#2A4178}60%{opacity:1;translate:0 -6px;scale:1.03;border-color:#FF5A26;box-shadow:0 0 70px -10px rgba(255,90,38,.9)}100%{opacity:1;translate:0 0;scale:1;border-color:#FF5A26;box-shadow:0 0 50px -20px rgba(255,90,38,.6)}}
+  .clock{animation:igClock linear both;animation-timeline:--meet;animation-range:contain 5% contain 90%;counter-reset:m var(--mins)}
+  .clock::after{content:counter(m,decimal-leading-zero)}
+  @keyframes igClock{from{--mins:0}to{--mins:45}}
+  .sparkcount{animation:igSparks linear both;animation-timeline:--meet;animation-range:contain 5% contain 90%;counter-reset:k var(--sparks)}
+  .sparkcount::after{content:counter(k) " time(s)"}
+  @keyframes igSparks{0%,19.3%{--sparks:0}19.5%,51.5%{--sparks:1}51.7%,79.3%{--sparks:2}79.5%,100%{--sparks:3}}
+}
+}
+@media (max-width:1000px){.convo-stick{grid-template-columns:minmax(0,1fr);padding:72px 24px;gap:32px}.callwin{transform:none}.feed{height:440px}}
+/* marquee */
+.marq{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.track{display:flex;gap:12px;width:max-content;animation:igMarq 60s linear infinite}
+.track.rev{animation-direction:reverse;animation-duration:70s}
+.marq:hover .track{animation-play-state:paused}
+/* tabs */
+.storytab{width:100%;display:flex;align-items:center;gap:16px;min-height:64px;padding:0;border:0;border-top:1px solid #E3E1DA;background:transparent;text-align:left;color:#9C9991;position:relative}
+.storytab .n{font-family: 'Big Shoulders',sans-serif;font-weight:700;font-size:14px;width:28px}
+.storytab .t{font-size:19px;font-weight:700}
+.storytab.on{color:#0E0E0D}
+.storytab.on .n{color:#F0461A}
+.storytab:hover{color:#0E0E0D}
+.prog{position:absolute;left:0;top:-1px;height:2px;background:#F0461A;animation:igProg 6.5s linear both}
+/* timeline */
+.coal{flex:1;border-radius:3px;background:#1E3366;transform-origin:bottom;animation:igCoal 2.6s ease-in-out infinite alternate}
+.spark{flex:1;border-radius:3px;background:linear-gradient(to top,#C8380F,#FF5A26 50%,#FFA05A);box-shadow:0 0 28px rgba(255,90,38,0.8);transform-origin:bottom;animation:igFlick 1.2s ease-in-out infinite alternate}
+.stag2{margin-top:56px}
+.stag3{margin-top:112px}
+/* flip cards */
+.flip{perspective:1200px;outline:none;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.flip:hover,.flip:focus-visible{transform:rotate(0deg) translateY(-8px) !important}
+.flip-in{position:relative;height:260px;transition:transform .8s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
+.flip:hover .flip-in,.flip:focus-visible .flip-in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:28px;padding:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
+.face.back{transform:rotateY(180deg)}
+.flip:focus-visible .face.front{outline:3px solid #FF5A26}
+/* shared animation classes, also used by the mockups */
+.ig-eq{transform-origin:bottom;animation:igEq .9s ease-in-out infinite alternate}
+.ig-d1{animation-delay:-.1s}
+.ig-d2{animation-delay:-.55s}
+.ig-d3{animation-delay:-.25s}
+.ig-d4{animation-delay:-.8s}
+.ig-d5{animation-delay:-.4s}
+.ig-pop{animation:igPop .6s cubic-bezier(.2,.9,.3,1.3) both}
+.ig-caret{animation:igCaret 1s steps(1) infinite}
+.ig-ring{animation:igRing 1.1s ease-in-out infinite}
+.ig-mark-hot{animation:igHot 1s ease-out}
+.ig-breathe{animation:igBreathe 2.4s ease-in-out infinite}
+.ig-rise-in{animation:igRiseIn .7s cubic-bezier(.2,.8,.2,1) both}
+.ig-flip-in{animation:igFlipIn .8s cubic-bezier(.2,.9,.3,1.2) both;transform-origin:50% 0}
+@keyframes igFlipIn{from{opacity:0;transform:perspective(700px) rotateX(-75deg) translateY(-10px)}to{opacity:1;transform:none}}
+.ig-float{animation:igFloat 7s ease-in-out infinite}
+.ig-glow{animation:igGlow 4s ease-in-out infinite alternate}
+.ig-sp{position:absolute;left:28px;top:26px;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle,#FFE0CC,#FF5A26);opacity:0;pointer-events:none}
+.ig-sp1{animation:igSp1 .9s ease-out .05s both}
+.ig-sp2{animation:igSp2 .8s ease-out .08s both}
+.ig-sp3{animation:igSp3 1s ease-out .02s both}
+.ig-sp4{animation:igSp4 .85s ease-out .1s both}
+.ig-sp5{animation:igSp5 .95s ease-out .04s both}
+.ig-sp6{animation:igSp6 .9s ease-out .07s both}
+@keyframes igEq{0%{transform:scaleY(.3)}100%{transform:scaleY(1)}}
+@keyframes igPop{0%{opacity:0;transform:translateY(16px) scale(.85)}60%{opacity:1;transform:translateY(-3px) scale(1.03)}100%{opacity:1;transform:none}}
+@keyframes igCaret{50%{opacity:0}}
+@keyframes igRing{0%,100%{box-shadow:inset 0 0 0 2px #FF5A26}50%{box-shadow:inset 0 0 0 4px #FF7A3A,0 0 26px rgba(255,90,38,.55)}}
+@keyframes igHot{0%{background:rgba(255,90,38,.24)}25%{background:#FF5A26;color:#FFFFFF}100%{background:rgba(255,90,38,.24)}}
+@keyframes igBreathe{50%{transform:scale(1.1)}}
+@keyframes igRiseIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes igFloat{50%{transform:translateY(-16px)}}
+@keyframes igGlow{from{opacity:.55;transform:scale(1)}to{opacity:1;transform:scale(1.06)}}
+@keyframes igSp1{0%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(-46px,-40px) scale(.2)}}
+@keyframes igSp2{0%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(10px,-58px) scale(.2)}}
+@keyframes igSp3{0%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(64px,-36px) scale(.2)}}
+@keyframes igSp4{0%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(-52px,8px) scale(.2)}}
+@keyframes igSp5{0%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(120px,-20px) scale(.2)}}
+@keyframes igSp6{0%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(36px,-70px) scale(.2)}}
+@keyframes igEmberA{0%{opacity:0;transform:translate(0,0)}12%{opacity:1}100%{opacity:0;transform:translate(-40px,-520px)}}
+@keyframes igEmberB{0%{opacity:0;transform:translate(0,0)}15%{opacity:.9}100%{opacity:0;transform:translate(50px,-600px)}}
+@keyframes igMarq{to{transform:translateX(-50%)}}
+@keyframes igProg{from{width:0}to{width:100%}}
+@keyframes igCoal{to{background:#6B2A1E}}
+@keyframes igFlick{0%{transform:scaleY(.9)}100%{transform:scaleY(1.05)}}
+/* ---------- section animations ---------- */
+.progress{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#C8380F,#FF5A26,#FFA05A);z-index:60;pointer-events:none}
+.tool{transition:color .3s,transform .3s}
+.tool:hover{color:#F0461A;transform:translateY(-3px)}
+/* spotlight that follows the mouse */
+.spot{position:relative;overflow:hidden}
+.spot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(255,122,58,.22),rgba(255,122,58,0) 60%)}
+.spot:hover::after{opacity:1}
+.liftcard{transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s,border-color .4s;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))}
+.liftcard:hover{border-color:#FF7A3A !important;box-shadow:0 30px 60px -30px rgba(255,90,38,.7)}
+.liftcard:hover .bignum{transform:translateY(-6px) scale(1.08)}
+.bignum{display:inline-block;transition:transform .5s cubic-bezier(.2,.9,.3,1.3)}
+/* ember panel breathing + embers inside */
+.ember.live{background-size:160% 160%,160% 160%,100% 100%;animation:igPanel 14s ease-in-out infinite alternate}
+.ember .ember-p{bottom:-10px}
+/* timeline playhead + sparks that pop when it passes */
+.playhead{position:absolute;top:-8px;bottom:-8px;width:2px;left:0;background:linear-gradient(#FFA05A,rgba(255,160,90,0));box-shadow:0 0 18px #FF5A26;animation:igPlay 9s linear infinite;pointer-events:none}
+.playhead::before{content:"";position:absolute;top:-5px;left:-5px;width:12px;height:12px;border-radius:50%;background:#FFD2B8;box-shadow:0 0 16px 4px #FF5A26}
+.slabel{animation:igLabel 9s ease-out infinite}
+/* section heading words sweep */
+.sweep{background:linear-gradient(100deg,#0E0E0D 40%,#FF5A26 50%,#0E0E0D 60%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:igSweep 6s ease-in-out infinite}
+.flame-text.shimmer{background-image:linear-gradient(100deg,#C8380F 0%,#FF5A26 30%,#FFD2B8 45%,#FF5A26 60%,#C8380F 100%);background-size:250% 100%;animation:igShimmer 5s ease-in-out infinite}
+/* corridor pills */
+.pill{transition:transform .35s cubic-bezier(.2,.9,.3,1.3),background .3s,color .3s,box-shadow .3s}
+.pill:hover{transform:translateY(-6px) rotate(-2deg);background:#FF5A26 !important;color:#FFFFFF !important;box-shadow:0 18px 30px -16px rgba(240,70,26,.9)}
+.pill:hover .arrw{color:#FFFFFF !important;transform:translateX(4px)}
+.arrw{display:inline-block;transition:transform .3s}
+/* FAQ */
+.faq>span:first-child{transition:transform .35s cubic-bezier(.2,.8,.2,1),color .3s}
+.faq:hover>span:first-child{transform:translateX(10px);color:#B8320E}
+.pm{transition:background .2s,color .2s,transform .45s cubic-bezier(.2,.9,.3,1.3)}
+.faq[aria-expanded="true"] .pm{transform:rotate(180deg);background:#FF5A26;color:#FFFFFF;border-color:#FF5A26 !important}
+/* privacy rows */
+.prow{position:relative;transition:padding-left .4s cubic-bezier(.2,.8,.2,1)}
+.prow::before{content:"";position:absolute;left:0;top:-1px;height:2px;width:100%;background:linear-gradient(90deg,#FF5A26,#FFA05A);transform:scaleX(0);transform-origin:left;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.prow:hover{padding-left:14px}
+.prow:hover::before{transform:scaleX(1)}
+.hearth{position:relative;height:150px;margin-top:12px;max-width:360px}
+.hearth .ember-p{bottom:0}
+/* footer letters */
+.fl{display:inline-block;transition:transform .5s cubic-bezier(.2,.9,.3,1.3),color .3s}
+.fl:hover{transform:translateY(-4vw) rotate(-4deg);color:#FF5A26}
+@keyframes igPanel{0%{background-position:0% 0%,100% 100%,0 0}100%{background-position:60% 40%,40% 60%,0 0}}
+@keyframes igPlay{from{left:0%}to{left:100%}}
+@keyframes igLabel{0%,100%{transform:translateX(-50%) scale(1);box-shadow:0 0 0 rgba(255,90,38,0)}3%{transform:translateX(-50%) translateY(-8px) scale(1.18);box-shadow:0 0 30px 6px rgba(255,90,38,.8);background:#FFD2B8}10%{transform:translateX(-50%) scale(1);box-shadow:0 0 0 rgba(255,90,38,0)}}
+@keyframes igSweep{0%,30%{background-position:100% 0}70%,100%{background-position:0% 0}}
+@keyframes igShimmer{0%,100%{background-position:100% 0}50%{background-position:0% 0}}
+@keyframes igSpin{to{transform:rotate(360deg)}}
+@supports (animation-timeline: view()){
+  .progress{animation:igGrow linear both;animation-timeline:scroll(root)}
+  @keyframes igGrow{to{transform:scaleX(1)}}
+  .reveal-x{animation:igRevealX linear both;animation-timeline:view();animation-range:entry 10% cover 40%}
+  @keyframes igRevealX{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+  .from-l{animation:igFromL linear both;animation-timeline:view();animation-range:entry 0% cover 35%}
+  .from-r{animation:igFromR linear both;animation-timeline:view();animation-range:entry 0% cover 35%}
+  @keyframes igFromL{from{opacity:0;transform:translateX(-140px) rotate(-3deg)}to{opacity:1;transform:none}}
+  @keyframes igFromR{from{opacity:0;transform:translateX(140px) rotate(3deg)}to{opacity:1;transform:none}}
+  .deal{animation:igDeal linear both;animation-timeline:view();animation-range:entry 0% cover 35%}
+  .deal:nth-child(2){animation-range:entry 8% cover 40%}.deal:nth-child(3){animation-range:entry 16% cover 45%}.deal:nth-child(4){animation-range:entry 24% cover 50%}
+  @keyframes igDeal{from{opacity:0;transform:translateY(160px) rotate(14deg) scale(.85)}to{opacity:1;transform:none}}
+  .swing{animation:igSwing linear both;animation-timeline:view();animation-range:entry 0% cover 45%}
+  @keyframes igSwing{from{opacity:0;transform:translateX(260px) rotateY(-50deg) scale(.9)}to{opacity:1;transform:none}}
+  .rise3d{animation:igRise3d linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
+  @keyframes igRise3d{from{opacity:0;translate:0 220px;rotate:x 35deg}to{opacity:1;translate:0 0;rotate:x 0deg}}
+  .zoomin{animation:igZoomIn linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
+  @keyframes igZoomIn{from{opacity:.3;scale:.86}to{opacity:1;scale:1}}
+  .grow-glow{animation:igGrowGlow linear both;animation-timeline:view();animation-range:cover 0% cover 100%}
+  @keyframes igGrowGlow{from{transform:translate(-50%,-50%) scale(.4);opacity:0}50%{opacity:1}to{transform:translate(-50%,-50%) scale(1.4);opacity:.2}}
+  .fl{animation:igFl linear both;animation-timeline:view();animation-range:entry 0% cover 30%}
+  .fl:nth-child(2){animation-range:entry 5% cover 33%}.fl:nth-child(3){animation-range:entry 10% cover 36%}.fl:nth-child(4){animation-range:entry 15% cover 39%}.fl:nth-child(5){animation-range:entry 20% cover 42%}
+  @keyframes igFl{from{translate:0 80%;opacity:0}to{translate:0 0;opacity:1}}
+}
+@supports (animation-timeline: view()){
+  .rv{animation:igRvIn linear both;animation-timeline:view();animation-range:entry 0% cover 25%}
+  .kw{animation:igKw linear both;animation-timeline:view();animation-range:cover 25% cover 45%}
+  .kw.hot{animation-name:igKwHot}
+  @keyframes igRvIn{from{opacity:0;translate:0 60px}to{opacity:1;translate:0 0}}
+  @keyframes igKw{from{color:#D6D3CB}to{color:#0E0E0D}}
+  @keyframes igKwHot{from{color:#D6D3CB}to{color:#F0461A}}
+}
+.kw.hot{color:#F0461A}
+@media (max-width:1180px){.hero-grid{grid-template-columns:minmax(0,1fr);padding:64px 32px 24px}.stage{zoom:.82;margin:0 auto}}
+@media (max-width:900px){.stage{zoom:.6}.sec{padding:88px 24px}.hide-sm{display:none !important}.stag2,.stag3{margin-top:0}}
+@media (max-width:600px){.stage{zoom:.46}.sec{padding:72px 20px}.hero-grid{padding:48px 20px 16px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important}}
+/* ---- subpage helpers ---- */
+.eyebrow{align-self:flex-start;display:inline-flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;border-radius:999px;background:#FFFFFF;border:1px solid #E3E1DA;font-size:13px;font-weight:700;color:#3A3935}
+.navy{border-radius:40px;background:#0A1F44;color:#F4F3EF;position:relative;overflow:hidden}
+.ncard{color:#F4F3EF;border-radius:24px;background:#15295A;border:1px solid #2A4178;padding:28px;display:flex;flex-direction:column;gap:12px}
+.lcard{border-radius:28px;background:#FFFFFF;border:1px solid #E3E1DA;padding:32px;display:flex;flex-direction:column;gap:12px}
+.muted{color:#5E5C57}
+.nmuted{color:#C3CCE0}
+.count{counter-reset:n var(--num)}
+.count::after{content:counter(n)}
+@property --num{syntax:'<integer>';inherits:false;initial-value:0}
+@supports (animation-timeline: view()){
+  .count{animation:igCount linear both;animation-timeline:view();animation-range:entry 30% cover 50%}
+  @keyframes igCount{from{--num:0}}
+  .grow-y{animation:igGrowY linear both;animation-timeline:view();animation-range:entry 20% cover 50%;transform-origin:bottom}
+  @keyframes igGrowY{from{scale:1 0}to{scale:1 1}}
+  .ignite{animation:igIgnite linear both;animation-timeline:view();animation-range:entry 60% cover 45%}
+  @keyframes igIgnite{from{background:#E3E1DA;box-shadow:none;scale:.7}to{background:#FF5A26;box-shadow:0 0 0 8px rgba(255,90,38,.18),0 0 40px rgba(255,90,38,.8);scale:1}}
+}
