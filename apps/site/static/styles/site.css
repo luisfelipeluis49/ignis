@@ -1,0 +1,42 @@
+/* Site-level pieces that are not in the canvas: skip link, 404, contact placeholder. */
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #0a1f44;
+  color: #ffffff;
+  font-weight: 700;
+}
+.skip:focus {
+  left: 8px;
+}
+.placeholder {
+  color: #b8320e;
+}
+.notfound {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 32px;
+  min-height: 60vh;
+  justify-content: center;
+}
+.notfound h1 {
+  margin: 0;
+  font-size: clamp(48px, 7vw, 96px);
+  line-height: 0.95;
+}
+:focus-visible {
+  outline: 2px solid #ff5a26;
+  outline-offset: 3px;
+}
+:where(.meet-stick){position:relative}
+/* background-clip:text on the parent paints every child's glyphs whatever its opacity, so the
+   rotating word stacked all six languages. The gradient is painted per word instead. */
+.rot.flame-text{background:none;-webkit-background-clip:border-box;background-clip:border-box}
+.rot>span{background:linear-gradient(180deg,#FFA05A 0%,#FF5A26 48%,#C8380F 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* The hero headline sits in a 1320px frame: past 1150px wide the viewport unit would only wrap it. */
+.hero-grid h1{font-size:clamp(52px,8vw,96px) !important}

@@ -1,0 +1,7 @@
+/* Pinned scroll scenes must fit the screen, so each is scaled by the height it has (D-145).
+   Natural heights measured at 1024-2560px wide: convo 830-900, meet 930-1075, lesson/corr 640-720.
+   Gates (min-width 1001px, min-height 760px, meet 860px) live next to the scenes' animations. */
+@media (min-width:1001px) and (min-height:760px) and (max-height:859px){.convo-stick{zoom:.75}.lesson-stick,.corr-stick{zoom:.9}}
+@media (min-width:1001px) and (min-height:860px) and (max-height:999px){.convo-stick{zoom:.86}.meet-stick{zoom:.72}}
+@media (min-width:1001px) and (min-height:1000px) and (max-height:1059px){.meet-stick{zoom:.81}}
+@media (min-width:1001px) and (min-height:1060px) and (max-height:1159px){.meet-stick{zoom:.91}}

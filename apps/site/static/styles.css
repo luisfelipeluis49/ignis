@@ -1,5 +1,5 @@
-/* Tokens from docs/design/brand-logo/IgnisTalks-brand-guide.md. Flat colour, 1px lines. */
-@import url("/styles/base.css");
-@import url("/styles/layout.css");
-@import url("/styles/components.css");
-@import url("/styles/pages.css");
+/* Design from the redesign canvas (D-145): navy and flame, Big Shoulders, Fraunces, Hanken Grotesk. */
+@import url("/styles/fonts.css");
+@import url("/styles/redesign.css");
+@import url("/styles/fit.css");
+@import url("/styles/site.css");

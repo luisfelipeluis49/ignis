@@ -1,0 +1,19 @@
+.rings{position:relative;width:min(640px,100%);aspect-ratio:1;margin:0 auto}
+.ring{position:absolute;left:50%;top:50%;border-radius:50%;translate:-50% -50%;display:flex;align-items:flex-start;justify-content:center;box-sizing:border-box}
+.ring span{margin-top:18px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.stack{position:relative}
+.scard{position:sticky;border-radius:32px;padding:44px;display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start;min-height:300px;box-sizing:border-box;margin-bottom:40px;box-shadow:0 -20px 60px -30px rgba(10,31,68,.5)}
+@media (min-width:1001px) and (min-height:760px){
+@supports (animation-timeline: view()){
+  .corr{view-timeline-name:--corr}
+  .ring{animation:igRing linear both;animation-timeline:--corr}
+  @keyframes igRing{from{scale:0;opacity:0}70%{scale:1.06;opacity:1}to{scale:1;opacity:1}}
+  .corr-text{animation:igBeatBody linear both;animation-timeline:--corr}
+  .corr-track{height:2400px}
+  .corr-stick{position:sticky;top:72px}
+}
+}
+.corr-texts{display:grid}
+.corr-text{grid-area:1/1}
+@supports not (animation-timeline: view()){.corr-texts{display:flex;flex-direction:column;gap:20px}}
+@media (max-width:1000px), (max-height:759px){.corr-texts{display:flex;flex-direction:column;gap:20px}}
