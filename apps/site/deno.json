@@ -14,8 +14,8 @@
     "jsxImportSource": "hono/jsx"
   },
   "tasks": {
-    "dev": "deno run --watch --allow-net --allow-read --allow-env=CONTACT_EMAIL main.ts",
-    "start": "deno run --allow-net --allow-read --allow-env=CONTACT_EMAIL main.ts",
+    "dev": "deno run --watch --allow-net --allow-read --allow-env=CONTACT_EMAIL,SITE_URL main.ts",
+    "start": "deno run --allow-net --allow-read --allow-env=CONTACT_EMAIL,SITE_URL main.ts",
     "check": "deno check main.ts test/app_test.ts",
     "test": "deno test --allow-read test/"
   }

@@ -1,13 +1,24 @@
+import { raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { SiteFooter, SiteNav } from "./chrome.tsx";
 
-export type SiteConfig = { contactEmail?: string };
+/** `siteUrl` is the public origin (SITE_URL); without it the request's own origin is used. */
+export type SiteConfig = { contactEmail?: string; siteUrl?: string };
+
+const SITE_NAME = "IgnisTalks";
+const OG_ALT = "Ignis: help in the sentence. The IgnisTalks flame mark on a navy background.";
 
 type Props = {
   title: string;
   description: string;
   /** Per-page stylesheet under /styles/page-<name>.css, when the page has one. */
   pageCss?: string;
+  /** Absolute canonical URL of this page. Omit for pages that must not be indexed. */
+  canonical?: string;
+  /** Absolute URL of the 1200x630 share image. */
+  image?: string;
+  /** Structured data, serialised into a JSON-LD script. */
+  jsonLd?: Record<string, unknown>;
   config: SiteConfig;
   children: Child;
 };
@@ -18,7 +29,10 @@ const ROOT_STYLE =
 /** Preloaded so the display face is not swapped in after first paint. */
 const PRELOAD = ["/fonts/big-shoulders-latin.woff2", "/fonts/hanken-grotesk-latin.woff2"];
 
-export function Layout({ title, description, pageCss, children }: Props) {
+/** `</` would end the script element early, so it is escaped inside the JSON. */
+const jsonLdText = (data: Record<string, unknown>) => JSON.stringify(data).replaceAll("</", "<\\/");
+
+export function Layout({ title, description, pageCss, canonical, image, jsonLd, children }: Props) {
   return (
     <html lang="en">
       <head>
@@ -28,7 +42,30 @@ export function Layout({ title, description, pageCss, children }: Props) {
         <meta name="description" content={description} />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
+        <meta
+          name="robots"
+          content={canonical ? "index, follow, max-image-preview:large" : "noindex"}
+        />
+        {canonical && <link rel="canonical" href={canonical} />}
+        <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:type" content="website" />
+        <meta property="og:locale" content="en_US" />
+        {canonical && <meta property="og:url" content={canonical} />}
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        {image && (
+          <>
+            <meta property="og:image" content={image} />
+            <meta property="og:image:type" content="image/png" />
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
+            <meta property="og:image:alt" content={OG_ALT} />
+            <meta name="twitter:image" content={image} />
+            <meta name="twitter:image:alt" content={OG_ALT} />
+          </>
+        )}
+        {jsonLd && <script type="application/ld+json">{raw(jsonLdText(jsonLd))}</script>}
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

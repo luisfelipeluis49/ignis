@@ -22,6 +22,7 @@ Deno.test("static files are served and unknown paths are 404", async () => {
     "/site.js",
     "/savings.js",
     "/favicon.ico",
+    "/og-image.png",
     "/brand/ignistalks-mark-on-dark.svg",
     "/fonts/hanken-grotesk-latin.woff2",
   ];
@@ -53,4 +54,30 @@ Deno.test("savings estimate", () => {
   const enterprise = estimate({ seats: 100, percent: 1, plan: "enterprise" });
   assertEquals(money(enterprise.net), "−US$41,494");
   assertEquals(enterprise.breakEvenPercent.toFixed(1), "4.3");
+});
+
+Deno.test("pages carry canonical, Open Graph and Twitter card tags", async () => {
+  const html = await (await get("/pricing")).text();
+  assertStringIncludes(html, '<link rel="canonical" href="http://localhost/pricing"/>');
+  assertStringIncludes(html, 'property="og:image" content="http://localhost/og-image.png"');
+  assertStringIncludes(html, 'name="twitter:card" content="summary_large_image"');
+  assertStringIncludes(html, 'property="og:image:width" content="1200"');
+  assertStringIncludes(await (await get("/")).text(), '"@type":"Organization"');
+});
+
+Deno.test("SITE_URL decides the public origin; unknown pages are not indexed", async () => {
+  const res = await createApp({ siteUrl: "https://ignis.example" }).request("http://internal/");
+  assertStringIncludes(await res.text(), 'href="https://ignis.example/"');
+  assertStringIncludes(await (await get("/nope")).text(), 'content="noindex"');
+});
+
+Deno.test("robots.txt and sitemap.xml list every page", async () => {
+  assertStringIncludes(
+    await (await get("/robots.txt")).text(),
+    "Sitemap: http://localhost/sitemap.xml",
+  );
+  const xml = await (await get("/sitemap.xml")).text();
+  for (const path of ["/", "/product", "/pricing", "/roadmap", "/company"]) {
+    assertStringIncludes(xml, `<loc>http://localhost${path}</loc>`);
+  }
 });

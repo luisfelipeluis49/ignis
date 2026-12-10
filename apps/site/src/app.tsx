@@ -1,4 +1,5 @@
 import { serveDir } from "@std/http/file-server";
+import type { Context } from "hono";
 import { Hono } from "hono";
 import { Layout, type SiteConfig } from "./layout.tsx";
 import { Company } from "./pages/company.tsx";
@@ -18,6 +19,29 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+/** Schema.org data for the home page: who publishes the site and what the product is. */
+function organisationData(base: string): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${base}/#organization`,
+        name: "IgnisTalks",
+        url: base,
+        logo: `${base}/android-chrome-512x512.png`,
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${base}/#website`,
+        url: base,
+        name: "Ignis",
+        publisher: { "@id": `${base}/#organization` },
+      },
+    ],
+  };
+}
+
 export function createApp(config: SiteConfig) {
   const app = new Hono();
 
@@ -28,11 +52,13 @@ export function createApp(config: SiteConfig) {
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
   });
 
+  const origin = (c: Context) => config.siteUrl ?? new URL(c.req.url).origin;
+
   const pages = [
     {
       path: "/",
       css: "home",
-      title: "Ignis: help in the sentence, not after the meeting",
+      title: "IgnisTalks",
       description:
         "Ignis is cross-cultural communication intelligence for global teams. It helps privately, while it still matters.",
       body: Home,
@@ -47,7 +73,7 @@ export function createApp(config: SiteConfig) {
     {
       path: "/pricing",
       css: "pricing",
-      title: "Pricing and savings | Ignis",
+      title: "Pricing | Ignis",
       description: "Planned prices for Ignis and an illustrative savings estimate.",
       body: Pricing,
     },
@@ -61,23 +87,44 @@ export function createApp(config: SiteConfig) {
     {
       path: "/company",
       css: "company",
-      title: "Company | IgnisTalks",
+      title: "Company | Ignis",
       description: "Why now, where we start and what gets stronger.",
       body: Company,
     },
   ];
 
   for (const { path, title, description, css, body: Body } of pages) {
-    app.get(path, (c) =>
-      c.html(
+    app.get(path, (c) => {
+      const base = origin(c);
+      return c.html(
         `<!doctype html>${(
-          <Layout title={title} description={description} pageCss={css} config={config}>
+          <Layout
+            title={title}
+            description={description}
+            pageCss={css}
+            canonical={`${base}${path}`}
+            image={`${base}/og-image.png`}
+            jsonLd={path === "/" ? organisationData(base) : undefined}
+            config={config}
+          >
             <Body config={config} />
           </Layout>
         )}`,
-      ),
-    );
+      );
+    });
   }
+
+  app.get("/robots.txt", (c) =>
+    c.text(`User-agent: *\nAllow: /\n\nSitemap: ${origin(c)}/sitemap.xml\n`),
+  );
+
+  app.get("/sitemap.xml", (c) => {
+    const urls = pages.map(({ path }) => `  <url><loc>${origin(c)}${path}</loc></url>`).join("\n");
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    return c.body(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+    );
+  });
 
   app.get("*", async (c) => {
     const res = await serveDir(c.req.raw, { fsRoot: staticRoot, quiet: true });

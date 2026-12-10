@@ -18,6 +18,10 @@ deno task check
 | `/roadmap` | Done, next, later |
 | `/` | Why now, corridor, moats, contact      |
 
+`SITE_URL` (optional, e.g. `https://ignistalks.com`) is the public origin used in canonical URLs, share cards
+and the sitemap. Without it the request's own origin is used, which is wrong behind a proxy that rewrites the
+host, so set it in production. Share cards use `static/og-image.png` (1200x630).
+
 `CONTACT_EMAIL` (optional) is the address on the home page pilot card. Without it the page shows
 `[CONTACT EMAIL]`.
 
