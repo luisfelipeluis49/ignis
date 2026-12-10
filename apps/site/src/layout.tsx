@@ -40,6 +40,10 @@ export function Layout({ title, description, pageCss, canonical, image, jsonLd, 
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
         <meta name="description" content={description} />
+        <meta
+          name="google-site-verification"
+          content="ymmnurZi1G8lsJLNdl0AjNwRt4_0EYYDYnmbQZbqPSM"
+        />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
         <meta
