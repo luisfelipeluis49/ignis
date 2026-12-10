@@ -59,7 +59,7 @@ export function HomeMeetingAudio({ d }: { d: HomeData }) {
               class="disp"
               style="margin-left: auto; font-size: 30px; font-variant-numeric: tabular-nums"
             >
-              <span class="clock"></span>:00 <span style="color: #5D6F96">/ 45:00</span>
+              <span class="clock"></span>:00 <span style="color: #9AABCE">/ 45:00</span>
             </span>
           </div>
           <div style="position: relative; margin-top: 18px">

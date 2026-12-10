@@ -18,7 +18,7 @@ Deno.test("every page renders, loads nothing from third parties and has the CSP"
 
 Deno.test("static files are served and unknown paths are 404", async () => {
   const files = [
-    "/styles.css",
+
     "/site.js",
     "/savings.js",
     "/favicon.ico",

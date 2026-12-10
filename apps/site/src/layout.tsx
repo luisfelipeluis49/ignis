@@ -27,7 +27,14 @@ const ROOT_STYLE =
   "font-family: 'Hanken Grotesk', system-ui, sans-serif; color: #0E0E0D; background: #F6F6F3; min-height: 100vh; overflow-x: clip";
 
 /** Preloaded so the display face is not swapped in after first paint. */
-const PRELOAD = ["/fonts/big-shoulders-latin.woff2", "/fonts/hanken-grotesk-latin.woff2"];
+const PRELOAD = [
+  "/fonts/big-shoulders-latin.woff2",
+  "/fonts/hanken-grotesk-latin.woff2",
+  "/fonts/fraunces-italic-latin.woff2",
+];
+
+/** Linked side by side, not through @import, so the browser fetches them in parallel. */
+const STYLESHEETS = ["fonts", "redesign", "fit", "site"];
 
 /** `</` would end the script element early, so it is escaped inside the JSON. */
 const jsonLdText = (data: Record<string, unknown>) => JSON.stringify(data).replaceAll("</", "<\\/");
@@ -78,7 +85,9 @@ export function Layout({ title, description, pageCss, canonical, image, jsonLd, 
         {PRELOAD.map((href) => (
           <link rel="preload" href={href} as="font" type="font/woff2" crossorigin="" />
         ))}
-        <link rel="stylesheet" href="/styles.css" />
+        {STYLESHEETS.map((name) => (
+          <link rel="stylesheet" href={`/styles/${name}.css`} />
+        ))}
         {pageCss && <link rel="stylesheet" href={`/styles/page-${pageCss}.css`} />}
         <script type="module" src="/site.js"></script>
       </head>

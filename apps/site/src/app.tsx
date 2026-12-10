@@ -42,6 +42,12 @@ function organisationData(base: string): Record<string, unknown> {
   };
 }
 
+/** Fonts never change under the same name; the rest revalidates so a deploy shows up at once. */
+function cacheControl(pathname: string): string {
+  if (pathname.startsWith("/fonts/")) return "public, max-age=31536000, immutable";
+  return "public, max-age=300, stale-while-revalidate=86400";
+}
+
 export function createApp(config: SiteConfig) {
   const app = new Hono();
 
@@ -57,7 +63,7 @@ export function createApp(config: SiteConfig) {
   const pages = [
     {
       path: "/",
-      css: "home",
+      css: undefined,
       title: "IgnisTalks",
       description:
         "Ignis is cross-cultural communication intelligence for global teams. It helps privately, while it still matters.",
@@ -132,7 +138,9 @@ export function createApp(config: SiteConfig) {
       return c.notFound();
     }
     // A new Response so the middleware can add headers.
-    return new Response(res.body, res);
+    const out = new Response(res.body, res);
+    out.headers.set("Cache-Control", cacheControl(new URL(c.req.url).pathname));
+    return out;
   });
 
   app.notFound((c) =>
