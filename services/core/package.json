@@ -16,12 +16,12 @@
     "models": "bun --no-env-file --no-install src/practice/fetch-models.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1179.0",
-    "@aws-sdk/client-sesv2": "3.1179.0",
-    "@aws-sdk/s3-request-presigner": "3.1179.0",
+    "@aws-sdk/client-s3": "3.1187.0",
+    "@aws-sdk/client-sesv2": "3.1187.0",
+    "@aws-sdk/s3-request-presigner": "3.1187.0",
     "@ignis/contracts": "workspace:*",
     "iovalkey": "0.4.0",
-    "libopus-wasm": "0.4.1",
+    "libopus-wasm": "0.5.1",
     "onnxruntime-node": "1.31.1",
     "opus-decoder": "0.7.12",
     "pg": "8.23.1"
