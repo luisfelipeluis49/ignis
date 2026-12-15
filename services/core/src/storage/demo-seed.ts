@@ -357,11 +357,11 @@ export async function seedDemoData(
   options: DevSeedOptions & { now?: Date } = {},
 ): Promise<void> {
   const company = devId("cmp_dev");
-  const adminEmail = options.adminEmail?.trim().toLowerCase() || "demo_ana@ycombinator.com";
+  const adminEmail = options.adminEmail?.trim().toLowerCase() || "demo_ana@example.com";
   const adminNative: Language = options.adminNativeLanguage ?? "es-419";
   const adminDomain = adminEmail.split("@")[1];
   const domains = [
-    ...new Set(["dev.invalid", "ycombinator.com", ...(adminDomain ? [adminDomain] : [])]),
+    ...new Set(["dev.invalid", "example.com", ...(adminDomain ? [adminDomain] : [])]),
   ];
   const now = options.now ?? new Date();
   const meetings = buildMeetingWindows(now);

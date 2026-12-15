@@ -16,7 +16,7 @@ export interface DemoMember {
 export const DEMO_MEMBERS: readonly DemoMember[] = [
   {
     key: "usr_ana",
-    email: "demo_ana@ycombinator.com",
+    email: "demo_ana@example.com",
     display_name: "Ana Morales",
     native_language: "es-419",
     learning_language: "en",
@@ -26,7 +26,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_ben",
-    email: "ben.silva@ycombinator.com",
+    email: "ben.silva@example.com",
     display_name: "Ben Silva",
     native_language: "pt-BR",
     learning_language: "en",
@@ -36,7 +36,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_e2e",
-    email: "elena.rojas@ycombinator.com",
+    email: "elena.rojas@example.com",
     display_name: "Elena Rojas",
     native_language: "es-419",
     learning_language: "en",
@@ -46,7 +46,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_04",
-    email: "mateo.gomez@ycombinator.com",
+    email: "mateo.gomez@example.com",
     display_name: "Mateo Gómez",
     native_language: "es-419",
     learning_language: "en",
@@ -56,7 +56,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_05",
-    email: "camila.santos@ycombinator.com",
+    email: "camila.santos@example.com",
     display_name: "Camila Santos",
     native_language: "pt-BR",
     learning_language: "en",
@@ -66,7 +66,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_06",
-    email: "diego.herrera@ycombinator.com",
+    email: "diego.herrera@example.com",
     display_name: "Diego Herrera",
     native_language: "es-419",
     learning_language: "en",
@@ -76,7 +76,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_07",
-    email: "hannah.clark@ycombinator.com",
+    email: "hannah.clark@example.com",
     display_name: "Hannah Clark",
     native_language: "en",
     learning_language: "es-419",
@@ -86,7 +86,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_08",
-    email: "lucas.oliveira@ycombinator.com",
+    email: "lucas.oliveira@example.com",
     display_name: "Lucas Oliveira",
     native_language: "pt-BR",
     learning_language: "en",
@@ -96,7 +96,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_09",
-    email: "sofia.castro@ycombinator.com",
+    email: "sofia.castro@example.com",
     display_name: "Sofía Castro",
     native_language: "es-419",
     learning_language: "en",
@@ -106,7 +106,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_10",
-    email: "rafael.costa@ycombinator.com",
+    email: "rafael.costa@example.com",
     display_name: "Rafael Costa",
     native_language: "pt-BR",
     learning_language: "en",
@@ -116,7 +116,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_11",
-    email: "valentina.ruiz@ycombinator.com",
+    email: "valentina.ruiz@example.com",
     display_name: "Valentina Ruiz",
     native_language: "es-419",
     learning_language: "en",
@@ -126,7 +126,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_12",
-    email: "gabriel.almeida@ycombinator.com",
+    email: "gabriel.almeida@example.com",
     display_name: "Gabriel Almeida",
     native_language: "pt-BR",
     learning_language: "en",
@@ -136,7 +136,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_13",
-    email: "jordan.lee@ycombinator.com",
+    email: "jordan.lee@example.com",
     display_name: "Jordan Lee",
     native_language: "en",
     learning_language: "pt-BR",
@@ -146,7 +146,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_14",
-    email: "mariana.diaz@ycombinator.com",
+    email: "mariana.diaz@example.com",
     display_name: "Mariana Díaz",
     native_language: "es-419",
     learning_language: "en",
@@ -156,7 +156,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_15",
-    email: "thiago.ferreira@ycombinator.com",
+    email: "thiago.ferreira@example.com",
     display_name: "Thiago Ferreira",
     native_language: "pt-BR",
     learning_language: "en",
@@ -166,7 +166,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_16",
-    email: "paula.mendoza@ycombinator.com",
+    email: "paula.mendoza@example.com",
     display_name: "Paula Mendoza",
     native_language: "es-419",
     learning_language: "en",
@@ -176,7 +176,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_17",
-    email: "bruno.rocha@ycombinator.com",
+    email: "bruno.rocha@example.com",
     display_name: "Bruno Rocha",
     native_language: "pt-BR",
     learning_language: "en",
@@ -186,7 +186,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "usr_demo_18",
-    email: "carolina.vargas@ycombinator.com",
+    email: "carolina.vargas@example.com",
     display_name: "Carolina Vargas",
     native_language: "es-419",
     learning_language: "en",

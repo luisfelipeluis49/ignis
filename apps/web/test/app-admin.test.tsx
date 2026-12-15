@@ -242,7 +242,7 @@ describe("administration", () => {
     );
     expect(state.host.querySelectorAll("form.card")).toHaveLength(1);
     expect(find('[data-action="sso"]')).toBeNull();
-    expect(get<HTMLInputElement>('input[name="email"]').value).toBe("demo_ana@ycombinator.com");
+    expect(get<HTMLInputElement>('input[name="email"]').value).toBe("demo_ana@example.com");
     expect(find('input[name="demoPassword"]')).not.toBeNull();
 
     await type('input[name="demoPassword"]', "wrong");
@@ -258,7 +258,7 @@ describe("administration", () => {
       get<HTMLFormElement>('[data-form="link"]').requestSubmit();
     });
     expect(last().route).toBe("POST /auth/demo");
-    expect(last().body).toEqual({ email: "demo_ana@ycombinator.com", password: "right-pass" });
+    expect(last().body).toEqual({ email: "demo_ana@example.com", password: "right-pass" });
     expect(createSessionStore().token()).toBe("demo.mac");
   });
 });

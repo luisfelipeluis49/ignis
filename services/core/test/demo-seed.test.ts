@@ -7,7 +7,7 @@ describe("demo 18-seat data seed (demo-seed)", () => {
   it("defines 18 unique active members starting with Ana", () => {
     expect(DEMO_MEMBERS).toHaveLength(18);
     expect(DEMO_MEMBERS[0]?.key).toBe("usr_ana");
-    expect(DEMO_MEMBERS[0]?.email).toBe("demo_ana@ycombinator.com");
+    expect(DEMO_MEMBERS[0]?.email).toBe("demo_ana@example.com");
     expect(DEMO_MEMBERS[0]?.role).toBe("admin");
 
     const emails = new Set(DEMO_MEMBERS.map((m) => m.email.toLowerCase()));

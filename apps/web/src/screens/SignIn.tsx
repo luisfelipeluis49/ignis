@@ -17,7 +17,7 @@ export function RequestLink(props: {
 }) {
   const { api, t } = props;
   const demoMode = Boolean(props.demoLogin && props.onSignedIn);
-  const [email, setEmail] = useState(() => (demoMode ? "demo_ana@ycombinator.com" : ""));
+  const [email, setEmail] = useState(() => (demoMode ? "demo_ana@example.com" : ""));
   const [demoPassword, setDemoPassword] = useState("");
   const [sent, setSent] = useState(false);
   const [missing, setMissing] = useState(false);
