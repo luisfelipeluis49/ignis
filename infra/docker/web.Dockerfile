@@ -1,6 +1,6 @@
 # The web app (apps/web, SPA). Build from the repository root:
 #   docker build -f infra/docker/web.Dockerfile --build-arg VITE_API_URL=http://localhost:8080 -t ignis-web .
-FROM node:22.23.5-slim AS build
+FROM node:22.24.0-slim AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 
@@ -30,7 +30,7 @@ ENV VITE_API_URL=$VITE_API_URL \
 
 RUN pnpm --filter @ignis/web build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 COPY infra/docker/web.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80
